@@ -20,6 +20,10 @@ set(SRC_FILES
     ResourcePaths.cpp
     GameContext.cpp
     ActionRegistry.cpp
+    GameInput.cpp
+    PlayScript.cpp
+    Playtest.cpp
+    AppPlaytest.cpp
 )
 
 set(INCLUDE_FILES
@@ -46,6 +50,9 @@ set(INCLUDE_FILES
     ResourcePaths.hpp
     GameContext.hpp
     ActionRegistry.hpp
+    GameInput.hpp
+    PlayScript.hpp
+    Playtest.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -58,4 +65,5 @@ set(TEST_FILES
     AssetNamesTest.cpp
     GameContextTest.cpp
     ActionRegistryTest.cpp
+    PlaytestTest.cpp
 )

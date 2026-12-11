@@ -1,7 +1,7 @@
 #include "ShopMenu.hpp"
+#include "GameInput.hpp"
 #include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 
 ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
@@ -169,7 +169,7 @@ void ShopMenu::UpdatePreviewImage() {
 // -------------------------------------------------------------------
 ShopMenu::Result ShopMenu::Update() {
     // Toggle buy/sell with TAB (immediate)
-    if (Util::Input::IsKeyDown(Util::Keycode::TAB)) {
+    if (GameInput::IsKeyDown(Util::Keycode::TAB)) {
         ToggleMode();
         m_InputTimer = INPUT_DELAY;
         return Result::NONE;
@@ -178,7 +178,7 @@ ShopMenu::Result ShopMenu::Update() {
     // Cooldown
     if (m_InputTimer > 0) {
         --m_InputTimer;
-        if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE))
+        if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE))
             return Result::BACK;
         return Result::NONE;
     }
@@ -186,10 +186,10 @@ ShopMenu::Result ShopMenu::Update() {
     if (m_DisplayList.empty()) return Result::NONE;
 
     bool moved = false;
-    if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::W)) {
+    if (GameInput::IsKeyDown(Util::Keycode::UP) || GameInput::IsKeyDown(Util::Keycode::W)) {
         m_CursorIndex = (m_CursorIndex - 1 + m_DisplayList.size()) % m_DisplayList.size();
         moved = true;
-    } else if (Util::Input::IsKeyDown(Util::Keycode::DOWN) || Util::Input::IsKeyDown(Util::Keycode::S)) {
+    } else if (GameInput::IsKeyDown(Util::Keycode::DOWN) || GameInput::IsKeyDown(Util::Keycode::S)) {
         m_CursorIndex = (m_CursorIndex + 1) % m_DisplayList.size();
         moved = true;
     }
@@ -199,12 +199,12 @@ ShopMenu::Result ShopMenu::Update() {
         m_InputTimer = INPUT_DELAY;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::Z) || Util::Input::IsKeyDown(Util::Keycode::RETURN)) {
+    if (GameInput::IsKeyDown(Util::Keycode::Z) || GameInput::IsKeyDown(Util::Keycode::RETURN)) {
         m_SelectedItemName = m_DisplayList[m_CursorIndex].itemName;
         return (m_Mode == Mode::BUY) ? Result::BUY_ITEM : Result::SELL_ITEM;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE))
+    if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE))
         return Result::BACK;
 
     return Result::NONE;

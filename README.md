@@ -45,7 +45,10 @@ cmake -DCMAKE_BUILD_TYPE=Debug -B build
 cmake --build build -j4
 ./build/RPGEngine
 ctest --test-dir build/tests --output-on-failure   # headless game-logic tests
+./build/RPGEngine --script tests/play/new_game.play  # scripted run: PASSED/FAILED, dumps in playtest/
 ```
+
+Play scripts (`tests/play/*.play`) drive the real game with scripted key presses and check its state, so screens and input can be tested without a person at the keyboard. Each `dump` writes the game state as JSON and a screenshot; the commands are listed in [`include/PlayScript.hpp`](include/PlayScript.hpp). A scripted run uses its own save folder and never touches your saves.
 
 Release build that runs from any folder:
 
@@ -70,12 +73,14 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── ActionRegistry    What NPCs do after talking (give item, shop, warp, …), by name, testable without a window
 │   ├── SaveSystem        Save slots (JSON)
+│   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
 ├── Resources/
 │   ├── data/             JSON game data: items, NPCs, props, tiles, music
 │   ├── maps/             <Name>_ground.csv + <Name>_props.csv, connections.txt (warps)
 │   └── UI/, npcs/, player/, tiles/, props/, audio/, …   assets
 ├── tests/                googletest suite, runs without a window (target RPGEngineTests)
+│   └── play/             Play scripts for the running game
 ├── docs/                 DETECTIVE_PLAN.md: the roadmap
 ├── CMakeLists.txt        Build, install and packaging
 └── files.cmake           List of source, header and test files (add new files here)

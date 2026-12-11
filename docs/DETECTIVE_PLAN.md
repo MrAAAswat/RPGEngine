@@ -116,7 +116,12 @@ with the Pokémon game is the git tag `pokemon-final`.
   Key Items to the new category number.
 - Tests: save migration from a Pokémon save; every map's props layer only uses known IDs.
 
-### Phase 3 — Scripted play-testing
+### Phase 3 — Scripted play-testing ✔
+Done on `phase3/scripted-playtest`, as planned below except the last point (hidden window and
+CI), which waits until it is needed. Scripts: `tests/play/new_game.play`, `talk_to_ta.play`,
+`bag.play`. The first runs found a leftover `POKEBALLS` item category in `npcs.json` (now checked
+by `DataConsistencyTest`). Debug commands also include `give ITEM [N]`.
+
 Added 2026-12-12, before the gameplay phases, so that every later phase can be checked end to end
 by an agent or CI and not only by a person at the keyboard. The headless tests stay the main
 safety net for rules; scripted runs check what they can't: input, screens and their wiring.

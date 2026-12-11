@@ -2,7 +2,7 @@
 #include "ResourcePaths.hpp"
 #include "GameSettings.hpp"
 #include "ResourceManager.hpp"
-#include "Util/Input.hpp"
+#include "GameInput.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Color.hpp"
 
@@ -78,7 +78,7 @@ bool SettingsMenu::Update() {
     if (!m_Open) return false;
     if (m_SkipFirstFrame) { m_SkipFirstFrame = false; return false; }
 
-    using Util::Input;
+    namespace Input = GameInput;
     using Util::Keycode;
     const int count = static_cast<int>(m_Rows.size());
 

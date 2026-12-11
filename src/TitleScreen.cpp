@@ -1,8 +1,8 @@
 #include "TitleScreen.hpp"
+#include "GameInput.hpp"
 #include "ResourcePaths.hpp"
 #include "SaveSystem.hpp"
 #include "ResourceManager.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include "Util/Color.hpp"
@@ -258,21 +258,21 @@ void TitleScreen::HandleInput() {
     if (m_SubState == SubState::ANIMATING_IN) return;
 
     if (m_SubState == SubState::CONFIRM_DELETE) {
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
+        if (GameInput::IsKeyDown(Util::Keycode::Z)) {
             DeleteSlot(m_SelectedIndex);
             m_DeletePromptObj->SetVisible(false);
             m_SubState = SubState::IDLE;
             RebuildCards();
-        } else if (Util::Input::IsKeyDown(Util::Keycode::X) ||
-                   Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
+        } else if (GameInput::IsKeyDown(Util::Keycode::X) ||
+                   GameInput::IsKeyDown(Util::Keycode::ESCAPE)) {
             m_DeletePromptObj->SetVisible(false);
             m_SubState = SubState::IDLE;
         }
         return;
     }
 
-    bool left  = Util::Input::IsKeyDown(Util::Keycode::LEFT)  || Util::Input::IsKeyDown(Util::Keycode::A);
-    bool right = Util::Input::IsKeyDown(Util::Keycode::RIGHT) || Util::Input::IsKeyDown(Util::Keycode::D);
+    bool left  = GameInput::IsKeyDown(Util::Keycode::LEFT)  || GameInput::IsKeyDown(Util::Keycode::A);
+    bool right = GameInput::IsKeyDown(Util::Keycode::RIGHT) || GameInput::IsKeyDown(Util::Keycode::D);
 
     int prev = m_SelectedIndex;
     if (left  && m_SelectedIndex > 0)               --m_SelectedIndex;
@@ -283,19 +283,19 @@ void TitleScreen::HandleInput() {
         m_Cards[m_SelectedIndex].highlightObj->SetVisible(true);
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
+    if (GameInput::IsKeyDown(Util::Keycode::Z)) {
         bool isNewGame = (m_SelectedIndex == static_cast<int>(m_Slots.size()));
         m_SelectedSlot = isNewGame ? -1 : m_SelectedIndex;
         m_Confirmed    = true;
         m_SubState     = SubState::CONFIRMED;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::S)) {
+    if (GameInput::IsKeyDown(Util::Keycode::S)) {
         m_SettingsRequested = true;
         return;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::X)) {
+    if (GameInput::IsKeyDown(Util::Keycode::X)) {
         bool isNewGame = (m_SelectedIndex == static_cast<int>(m_Slots.size()));
         if (!isNewGame && m_Slots[m_SelectedIndex].exists) {
             m_DeletePromptObj->SetVisible(true);

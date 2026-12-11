@@ -1,0 +1,21 @@
+# The start menu and the bag.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+give StudentCard
+give Axe_Item 2
+press I
+expect state START_MENU
+dump start_menu
+press Z                     # BAG is the first option
+expect state INVENTORY_MENU
+dump bag_general
+press Right                 # next category: Key Items
+dump bag_key_items
+press X
+wait_until state OVERWORLD max 30

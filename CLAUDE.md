@@ -6,13 +6,13 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 2 (branch `phase2/remove-pokemon`, 2026-12-12). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 3 (branch `phase3/scripted-playtest`, 2026-12-12). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
-- New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `ActionRegistry` handlers do), so they can be tested headlessly; `App` only draws and reads input.
+- New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `ActionRegistry` handlers do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.
 - New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
 
 ---
@@ -44,7 +44,11 @@ ctest --test-dir build/tests --output-on-failure
 1. The build must succeed with no new warnings.
 2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, `GameContext` (flags, items, module save sections), every NPC action through the `ActionRegistry` with a recording `ActionScreen`, NPC lifetime, save round-trip, corrupt saves, save versions and migrations (including a Pokémon-era save), exact-case asset names, and **data consistency** (every `npcs.json` action is registered and its data valid, item names resolve, IDs are unique across props/NPCs/items, every map props layer uses known IDs). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 and on Windows (MSYS2 MinGW-w64) for every push and pull request, and checks the `cmake --install` layout on Linux. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
-4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
+4. **Play scripts** check the running game: input, screens and their wiring. After a change to UI, maps, input or anything `App` does, run every script in `tests/play/`:
+   ```bash
+   for s in tests/play/*.play; do ./build/RPGEngine --script "$s"; done   # prints PASSED/FAILED per script
+   ```
+   A run opens the window, ignores the real keyboard, and writes `playtest/<script>/`: `report.txt` (every check), and `<name>.json` + `<name>.png` for each `dump` (read the PNGs to see the screen). Exit code 0 = passed, 1 = a check failed or the run stopped, 2 = the script has errors. Commands are documented in `include/PlayScript.hpp` (`wait`, `press`, `hold`, `walk`, `wait_until`, `expect`, `dump`, debug `flag`/`give`/`warp`/`action`, `quit`). Add a script for each new screen or interaction. Feel, timing and sound still need a person; say so in your summary.
 
 ---
 
@@ -53,6 +57,7 @@ ctest --test-dir build/tests --output-on-failure
 ```
 include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
 tests/              googletest tests (own CMakeLists.txt; target RPGEngineTests)
+tests/play/         Play scripts (*.play) run with RPGEngine --script; output in playtest/ (ignored)
 files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
 CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD); writes build/compile_commands.json
 .github/workflows/  CI: Linux Debug build + tests
@@ -85,6 +90,13 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s (text only for now; phase 5 adds choices).
 - **`GameContext`** (`include/GameContext.hpp`, owned by `App` as `m_Game`) — the state rules work on: flags (stored in `GameFlags`), the player's items and money (the `Character`), and **game modules** (`GameModule`: `SaveKey()`, `Save()`, `Load()`, `Reset()`), each saved in its own section of the save's `"modules"` object. Add a module with `AddModule`, find it with `GetModule<T>()`. Map and position are not in it yet (they live in `Map`/`Player`).
 - **NPC actions** are names in an **`ActionRegistry`** (`include/ActionRegistry.hpp`, `App::m_Actions`). When the last dialogue line closes, `ProcessDialogueState` copies the NPC's action out (`NPC::GetActionCall()` → `ActionCall{name, ActionArgs}`), releases `m_ActiveNPC`, and `RunNpcAction` runs the handler on the `GameContext`; dialogue it returns is shown. Handlers that need the screen call **`ActionScreen`** (`OpenShop`, `Warp`), which `App` implements. `RegisterEngineActions` has `SET_FLAG` (sets the NPC's `flagOnInteract`), `GIVE_ITEM` (once only when the NPC has a flag), `CHECK_ITEM`, `SHOP`, `WARP`. `"NONE"`/empty means no action. **A new action** = one `Register("NAME", handler)` call (plus a method on `ActionScreen` only if it needs the screen) and a test with `RecordingScreen`; `CheckNpcActions` reports names in `npcs.json` without a handler (logged at start, fails `DataConsistencyTest`).
+
+### Input and scripted runs
+
+- **Game code reads the keyboard and frame time only through `GameInput`** (`include/GameInput.hpp`: `IsKeyPressed`, `IsKeyDown`, `IfExit`, `DeltaMs`), never `Util::Input` / `Util::Time` directly; otherwise scripted runs can't drive it.
+- `RPGEngine --script FILE.play [--out DIR]` (`src/main.cpp`): parses the script (`PlayScript`), points `RPGENGINE_USER_DIR` at `<out>/user` (emptied of saves and settings first; the player's saves are never touched), and installs a `Playtest` as the `InputSource`. A scripted run uses a fixed 1/60 s frame time, `srand(1)` and volume 0, so the same script gives the same frames.
+- Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `dialogue`, `money`, `flags`, `items`), `SaveScreenshot()` (`glReadPixels` → PNG), and the debug commands. A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
+- `Playtest` and `PlayScript` have no SDL or GL; `PlaytestTest` runs them against a fake game.
 
 ### Paths
 
@@ -124,7 +136,8 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 - C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. Format new and changed code with the root `.clang-format`; existing files haven't been reformatted, so don't reformat lines you aren't changing.
 - Prefer moving hard-coded data into `Resources/data/*.json` over adding constants to code.
-- Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
+- Randomness currently uses `rand()` (seeded with 1 in scripted runs); don't add new kinds of RNG without a reason.
+- Keyboard and frame time come from `GameInput`, not `Util::Input` / `Util::Time` (see §3).
 - Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
 - Don't edit `PTSD/` for game features.
 - Keep `README.md` in sync, including its roadmap table.
@@ -134,7 +147,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) with `ctest` on `phase2/remove-pokemon`: 51 tests pass. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. The game itself has not been play-tested since the removal.
+Verified on Windows (MinGW) on `phase3/scripted-playtest`: 71 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta` and `bag` pass (title → new game → stairs; NPC dialogue, its once-only item and flagged second dialogue; start menu and bag). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -143,7 +156,7 @@ Verified on Windows (MinGW) with `ctest` on `phase2/remove-pokemon`: 51 tests pa
 | 0 — Housekeeping: docs rewritten, `PokemonRIPOFF` → `RPGEngine` | `phase0/housekeeping` | merged |
 | 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | `phase1/foundation` | merged |
 | 2 — Remove the Pokémon game (tag `pokemon-final` = last version with it); items become General/Key Items; save v3 | `phase2/remove-pokemon` | done, not yet merged |
-| 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` (on top of phase 2) | in progress |
+| 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` (on top of phase 2) | done, not yet merged |
 | 4 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | next |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |
@@ -161,11 +174,14 @@ Update this table when a phase starts or merges.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
 - Leftovers of the old world that still work but mean nothing yet: the PC prop (89, no interaction), NPCs whose action became `NONE` (former healers and shopkeepers), `GameConfig` constants such as `PROP_POKEMONGYM`, `PROP_POKECENTER`. Replace them as the case content arrives.
 - `InventoryMenu.cpp` and `ShopMenu.cpp` load `/UI/itemstorage_bg.PNG`; the file is `itemstorage_bg.png`, so this fails on Linux.
+- The title screen draws a large green panel over slot 1 and an extra player sprite at the left edge (seen in play-script screenshots); not yet checked whether this is old behaviour.
+- One scripted run (of about 30) ended with a segmentation fault after its last dump; not reproduced since. If it recurs, run under `gdb` to see whether it is in shutdown.
 
 
 ### Infrastructure
 
 - Windows Release zips are made locally (`cpack`); CI builds and tests on Windows but only packages Linux on version tags.
+- Play scripts don't run in CI yet: that needs a hidden window (Windows) and a virtual display such as `xvfb-run` (Linux).
 - CI warns that its actions still run on Node 20 (deprecated) and that MSYS2 recommends UCRT64 over MINGW64; update `ci.yml` before those stop working.
 - Decide whether `README.pdf` belongs in git.
 - Splitting `App.cpp` into per-state scenes is still worthwhile; do it as new screens (Notebook, Accusation) are added rather than as a separate rewrite.

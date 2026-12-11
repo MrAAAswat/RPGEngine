@@ -1,7 +1,7 @@
 #include "InventoryMenu.hpp"
+#include "GameInput.hpp"
 #include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include <algorithm>
 
@@ -76,12 +76,12 @@ ItemCategory InventoryMenu::GetCurrentTab() const {
 bool InventoryMenu::Update() {
     if (m_InputTimer > 0) {
         --m_InputTimer;
-        if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE))
+        if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE))
             return true;
         return false;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
+    if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE)) {
         return true; 
     }
 
@@ -89,14 +89,14 @@ bool InventoryMenu::Update() {
     auto it = m_CategorizedItems.find(m_CurrentTab);
     bool hasItems = (it != m_CategorizedItems.end() && !it->second.empty());
 
-    if (Util::Input::IsKeyDown(Util::Keycode::RIGHT) || Util::Input::IsKeyDown(Util::Keycode::D)) {
+    if (GameInput::IsKeyDown(Util::Keycode::RIGHT) || GameInput::IsKeyDown(Util::Keycode::D)) {
         int nextTab = (static_cast<int>(m_CurrentTab) + 1) % static_cast<int>(ItemCategory::COUNT);
         m_CurrentTab = static_cast<ItemCategory>(nextTab);
         m_SelectedIndex = 0; 
         m_ScrollOffset = 0;
         needsRedraw = true;
     }
-    else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::A)) {
+    else if (GameInput::IsKeyDown(Util::Keycode::LEFT) || GameInput::IsKeyDown(Util::Keycode::A)) {
         int prevTab = (static_cast<int>(m_CurrentTab) - 1);
         if (prevTab < 0) prevTab = static_cast<int>(ItemCategory::COUNT) - 1;
         m_CurrentTab = static_cast<ItemCategory>(prevTab);
@@ -107,14 +107,14 @@ bool InventoryMenu::Update() {
 
     if (hasItems) {
         const auto& currentList = it->second;
-        if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::W)) {
+        if (GameInput::IsKeyDown(Util::Keycode::UP) || GameInput::IsKeyDown(Util::Keycode::W)) {
             if (m_SelectedIndex > 0) {
                 m_SelectedIndex--;
                 if (m_SelectedIndex < m_ScrollOffset) m_ScrollOffset--;
                 needsRedraw = true;
             }
         }
-        else if (Util::Input::IsKeyDown(Util::Keycode::DOWN) || Util::Input::IsKeyDown(Util::Keycode::S)) {
+        else if (GameInput::IsKeyDown(Util::Keycode::DOWN) || GameInput::IsKeyDown(Util::Keycode::S)) {
             if (m_SelectedIndex < static_cast<int>(currentList.size()) - 1) {
                 m_SelectedIndex++;
                 if (m_SelectedIndex >= m_ScrollOffset + MAX_VISIBLE_ITEMS) m_ScrollOffset++;

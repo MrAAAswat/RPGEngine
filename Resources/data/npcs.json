@@ -541,7 +541,7 @@
       "dynamicZ": true,
       "action": "SET_FLAG",
       "actionData": "",
-      "itemCategory": "POKEBALLS",
+      "itemCategory": "GENERAL",
       "flagOnInteract": "received_firstPokeBalls",
       "movement": {
         "type": "STILL",

@@ -1,4 +1,5 @@
 #include "App.hpp"
+#include "GameInput.hpp"
 #include "GameConfig.hpp"
 #include "GameSettings.hpp"
 #include "InventoryMenu.hpp"
@@ -10,7 +11,6 @@
 #include "SaveSystem.hpp"
 #include "StartMenu.hpp"
 #include "TitleScreen.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include "Util/Text.hpp"
@@ -41,7 +41,7 @@ void App::Start() {
 }
 
 void App::Update() {
-    if (Util::Input::IfExit()) {
+    if (GameInput::IfExit()) {
         m_CurrentState = State::END;
         return;
     }
@@ -49,7 +49,7 @@ void App::Update() {
     HandleGlobalShortcuts();
 
     // Handle QuickSave trigger
-    if (Util::Input::IsKeyDown(Util::Keycode::F) && m_CurrentState == State::UPDATE) {
+    if (GameInput::IsKeyDown(Util::Keycode::F) && m_CurrentState == State::UPDATE) {
         PerformQuickSave();
     }
 
@@ -88,7 +88,8 @@ void App::InitSystems() {
     ResourcePaths::MigrateLegacyUserFiles();
 
     ItemDatabase::Load(ResourcePath("/data/items.json"));
-    srand(static_cast<unsigned int>(time(nullptr)));
+    // A scripted run uses a fixed seed, so NPCs wander the same way every time.
+    srand(GameInput::IsScripted() ? 1u : static_cast<unsigned int>(time(nullptr)));
     
     m_Renderer = std::make_shared<Util::Renderer>();
     m_Map = std::make_shared<Map>();
@@ -108,6 +109,7 @@ void App::InitSystems() {
     m_BGM = std::make_shared<Util::BGM>(RES + "/audio/bgm/Route 1.mp3");
     m_CurrentBGMPath = "";
     GameSettings::Load();   // restores + applies the saved volume
+    if (GameInput::IsScripted()) GameSettings::SetVolume(0);   // silent (not saved)
 
     m_SettingsMenu = std::make_shared<SettingsMenu>(m_Renderer);
     m_InventoryMenu = std::make_shared<InventoryMenu>(m_Renderer);
@@ -262,7 +264,7 @@ void App::ProcessStartMenuState() {
 
 void App::ProcessOverworldUpdateState() {
     // A. INTERACTION
-    if (Util::Input::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
+    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
         int checkX = m_Character->GetGridX();
         int checkY = m_Character->GetGridY();
 
@@ -369,14 +371,14 @@ void App::HandleOverworldWarping() {
 // ==========================================
 
 void App::HandleGlobalShortcuts() {
-    if (Util::Input::IsKeyDown(Util::Keycode::I)) {
+    if (GameInput::IsKeyDown(Util::Keycode::I)) {
         if (m_CurrentState == State::UPDATE) {
             OpenStartMenu();
         } else if (m_CurrentState == State::START_MENU) {
             CloseAllMenus();
         }
     }
-    if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
+    if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE)) {
         if (m_CurrentState == State::INVENTORY_MENU) ReturnToStartMenu();
     }
 }

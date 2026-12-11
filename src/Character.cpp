@@ -1,5 +1,5 @@
 #include "Character.hpp"
-#include "Util/Time.hpp"
+#include "GameInput.hpp"
 #include "Map.hpp"
 
 Character::Character(float x, float y) {
@@ -60,7 +60,7 @@ glm::vec2 Character::Update(std::shared_ptr<Map> map) {
     // --- NEW: Get Delta Time in seconds ---
     // (Assuming GetDeltaTimeMs() returns milliseconds. If your engine just has 
     // GetDeltaTime() that already returns seconds, you don't need the / 1000.0f)
-    float dt = Util::Time::GetDeltaTimeMs() / 1000.0f; 
+    float dt = GameInput::DeltaMs() / 1000.0f; 
 
     // 1. Z-SORTING FIX
     if (m_UseDynamicZ) {

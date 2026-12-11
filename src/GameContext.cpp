@@ -3,6 +3,10 @@
 #include "GameFlags.hpp"
 #include "Util/Logger.hpp"
 
+std::map<std::string, bool> GameContext::Flags() const {
+    return {GameFlags::Flags.begin(), GameFlags::Flags.end()};
+}
+
 bool GameContext::Flag(const std::string& name) const { return GameFlags::Get(name); }
 
 void GameContext::SetFlag(const std::string& name, bool value) { GameFlags::Set(name, value); }

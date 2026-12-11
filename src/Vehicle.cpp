@@ -1,6 +1,6 @@
 #include "Vehicle.hpp"
+#include "GameInput.hpp"
 #include "Map.hpp"
-#include "Util/Time.hpp"
 #include "Util/Logger.hpp"
 
 Vehicle::Vehicle(float x, float y, const std::string& texturePath)
@@ -17,7 +17,7 @@ Vehicle::Vehicle(float x, float y, const std::string& texturePath)
 }
 
 glm::vec2 Vehicle::Update(std::shared_ptr<Map> map) {
-    float dt = Util::Time::GetDeltaTimeMs() / 1000.0f;
+    float dt = GameInput::DeltaMs() / 1000.0f;
 
     // 1. If waiting for spawn, tick timer
     if (!m_IsActive) {

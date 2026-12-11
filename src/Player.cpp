@@ -1,7 +1,7 @@
 #include "Player.hpp"
+#include "GameInput.hpp"
 #include "ResourcePaths.hpp"
 #include "GameConfig.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Map.hpp"
 
@@ -94,15 +94,15 @@ void Player::HandleInput(std::shared_ptr<Map> map) {
     if (IsMoving()) return;
 
     // Read shift state before anything else
-    m_IsRunning = Util::Input::IsKeyPressed(Util::Keycode::LSHIFT) ||
-                  Util::Input::IsKeyPressed(Util::Keycode::RSHIFT);
+    m_IsRunning = GameInput::IsKeyPressed(Util::Keycode::LSHIFT) ||
+                  GameInput::IsKeyPressed(Util::Keycode::RSHIFT);
 
     int dx = 0, dy = 0;
 
-    if      (Util::Input::IsKeyPressed(Util::Keycode::W)   || Util::Input::IsKeyPressed(Util::Keycode::UP))    { dy = -1; m_Direction = Direction::UP; }
-    else if (Util::Input::IsKeyPressed(Util::Keycode::S)   || Util::Input::IsKeyPressed(Util::Keycode::DOWN))  { dy =  1; m_Direction = Direction::DOWN; }
-    else if (Util::Input::IsKeyPressed(Util::Keycode::A)   || Util::Input::IsKeyPressed(Util::Keycode::LEFT))  { dx = -1; m_Direction = Direction::LEFT; }
-    else if (Util::Input::IsKeyPressed(Util::Keycode::D)   || Util::Input::IsKeyPressed(Util::Keycode::RIGHT)) { dx =  1; m_Direction = Direction::RIGHT; }
+    if      (GameInput::IsKeyPressed(Util::Keycode::W)   || GameInput::IsKeyPressed(Util::Keycode::UP))    { dy = -1; m_Direction = Direction::UP; }
+    else if (GameInput::IsKeyPressed(Util::Keycode::S)   || GameInput::IsKeyPressed(Util::Keycode::DOWN))  { dy =  1; m_Direction = Direction::DOWN; }
+    else if (GameInput::IsKeyPressed(Util::Keycode::A)   || GameInput::IsKeyPressed(Util::Keycode::LEFT))  { dx = -1; m_Direction = Direction::LEFT; }
+    else if (GameInput::IsKeyPressed(Util::Keycode::D)   || GameInput::IsKeyPressed(Util::Keycode::RIGHT)) { dx =  1; m_Direction = Direction::RIGHT; }
 
     if (dx != 0 || dy != 0) {
         int targetX = m_GridX + dx;

@@ -1,0 +1,30 @@
+# Talking to an NPC whose action gives a key item once (GIVE_ITEM with a flag).
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+warp Class12F 8 7           # two tiles below the TA
+walk Up 1
+expect facing Up
+press Z
+expect state DIALOGUE
+expect dialogue "Hey! You there!"
+dump talking
+press Z
+press Z
+press Z                     # last line: the dialogue closes and the action runs
+expect state OVERWORLD
+expect flags.met_ta1 true
+expect items.StudentCard 1
+
+# Second time: the flagged lines, and no second card.
+press Z
+expect dialogue "Not bad last time."
+press Z
+press Z
+expect state OVERWORLD
+expect items.StudentCard 1

@@ -8,6 +8,7 @@
 #include "InventoryMenu.hpp"
 #include "Item.hpp"
 #include "Map.hpp"
+#include "Playtest.hpp"
 #include "NPC.hpp"
 #include "Player.hpp"
 #include "SettingsMenu.hpp"
@@ -26,8 +27,9 @@ struct DialogueLine {
     DialogueLine(const char* line) : text(line) {}
 };
 
-// App implements ActionScreen: the screen side of NPC actions (ActionRegistry).
-class App : private ActionScreen {
+// App implements ActionScreen: the screen side of NPC actions (ActionRegistry),
+// and PlaytestHost: what a play script can see and do (src/AppPlaytest.cpp).
+class App : private ActionScreen, private PlaytestHost {
 public:
     enum class State {
         START,
@@ -42,6 +44,7 @@ public:
     };
 
     State GetCurrentState() const { return m_CurrentState; }
+    PlaytestHost& GetPlaytestHost() { return *this; }
 
     void Start();
     void Update();
@@ -104,6 +107,12 @@ private:
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;
     void Warp(const std::string& mapFile, int x, int y) override;
+    // PlaytestHost (src/AppPlaytest.cpp)
+    nlohmann::json Snapshot() const override;
+    bool SaveScreenshot(const std::string& pngPath) override;
+    std::string SetFlag(const std::string& name) override;
+    std::string GiveItem(const std::string& name, int count) override;
+    std::string RunAction(const ActionCall& call) override;
 
     // State Processing Delegates
     void ProcessDialogueState();

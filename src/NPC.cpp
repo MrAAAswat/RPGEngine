@@ -1,6 +1,6 @@
 #include "NPC.hpp"
+#include "GameInput.hpp"
 #include "Map.hpp"
-#include "Util/Time.hpp"
 #include "Util/Logger.hpp"
 #include "GameFlags.hpp"
 #include "Util/Animation.hpp"
@@ -129,7 +129,7 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
     }
 
     // Decision timer
-    float dt = Util::Time::GetDeltaTimeMs() / 1000.0f;
+    float dt = GameInput::DeltaMs() / 1000.0f;
     m_MoveTimer -= dt;
     if (m_MoveTimer > 0.0f) {
         glm::vec2 movement = Character::Update(map);

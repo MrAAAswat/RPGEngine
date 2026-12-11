@@ -68,6 +68,11 @@ TEST_F(DataConsistencyTest, NpcActionDataIsValid) {
             EXPECT_TRUE(s_ItemNames.count(data))
                 << where << action << " of unknown item \"" << data << '"';
         }
+        if (npc.contains("itemCategory")) {
+            const std::string category = npc.value("itemCategory", "");
+            EXPECT_TRUE(category == "GENERAL" || category == "KEY_ITEMS")
+                << where << "itemCategory \"" << category << "\" (GENERAL or KEY_ITEMS)";
+        }
         if (action == "SET_FLAG") {
             EXPECT_FALSE(npc.value("flagOnInteract", "").empty())
                 << where << "SET_FLAG without flagOnInteract";
@@ -77,6 +82,14 @@ TEST_F(DataConsistencyTest, NpcActionDataIsValid) {
                 EXPECT_TRUE(s_ItemNames.count(item.value("itemName", "")))
                     << where << "sells unknown item " << item.value("itemName", "");
         }
+    }
+}
+
+TEST_F(DataConsistencyTest, ItemCategoriesAreKnown) {
+    for (const auto& item : s_Items["items"]) {
+        const std::string category = item.value("category", "GENERAL");
+        EXPECT_TRUE(category == "GENERAL" || category == "KEY_ITEMS")
+            << "items.json: " << item.value("name", "?") << ": category \"" << category << '"';
     }
 }
 

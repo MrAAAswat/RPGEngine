@@ -1,8 +1,8 @@
 // App: overworld dialogue and the NPC actions that run when it closes.
 #include "App.hpp"
+#include "GameInput.hpp"
 #include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
@@ -44,7 +44,7 @@ void App::ShowDialogueLine() {
 // ==========================================
 
 void App::ProcessDialogueState() {
-    if (!Util::Input::IsKeyDown(Util::Keycode::Z)) return;
+    if (!GameInput::IsKeyDown(Util::Keycode::Z)) return;
 
     // Next line
     if (!m_CurrentDialogueLines.empty() &&

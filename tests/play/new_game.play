@@ -1,0 +1,22 @@
+# Title screen -> new game -> down the stairs to the ground floor.
+# Run: ./build/RPGEngine --script tests/play/new_game.play
+wait_until state TITLE max 60
+wait 90                     # the slot cards slide in
+press Right
+press Right
+press Right                 # "New Game" (after the 3 empty slots)
+press Z
+wait_until state OVERWORLD max 300
+expect map PlayerHouse2F
+expect x 3
+expect y 5
+expect money 3000
+dump bedroom
+
+walk Right 8
+walk Up 4                   # next to the stairs
+walk Left 1                 # into the stairs (an invisible door)
+expect map PlayerHouse
+expect x 10
+expect y 1
+dump downstairs

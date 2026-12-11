@@ -506,3 +506,6 @@ savegame.json
 # Extra build folders and install/package output
 /build-*/
 /dist/
+
+# Play-test runs (RPGEngine --script)
+/playtest/

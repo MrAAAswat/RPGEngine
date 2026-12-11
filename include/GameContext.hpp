@@ -37,6 +37,8 @@ public:
 
     // ---- Story flags ----
     bool Flag(const std::string& name) const;
+    // Every flag that has been set or cleared, by name.
+    std::map<std::string, bool> Flags() const;
     void SetFlag(const std::string& name, bool value = true);
     void ClearFlags();
 

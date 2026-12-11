@@ -1,7 +1,7 @@
 #include "StartMenu.hpp"
+#include "GameInput.hpp"
 #include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
-#include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 
 StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
@@ -128,22 +128,22 @@ StartMenu::Option StartMenu::ProcessInput() {
         return Option::NONE;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::W)) {
+    if (GameInput::IsKeyDown(Util::Keycode::UP) || GameInput::IsKeyDown(Util::Keycode::W)) {
         m_CursorIndex = (m_CursorIndex - 1 + m_Items.size()) % m_Items.size();
         UpdateCursorPosition();
         m_InputTimer = INPUT_COOLDOWN;
     }
-    else if (Util::Input::IsKeyDown(Util::Keycode::DOWN) || Util::Input::IsKeyDown(Util::Keycode::S)) {
+    else if (GameInput::IsKeyDown(Util::Keycode::DOWN) || GameInput::IsKeyDown(Util::Keycode::S)) {
         m_CursorIndex = (m_CursorIndex + 1) % m_Items.size();
         UpdateCursorPosition();
         m_InputTimer = INPUT_COOLDOWN;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::RETURN) || Util::Input::IsKeyDown(Util::Keycode::Z)) {
+    if (GameInput::IsKeyDown(Util::Keycode::RETURN) || GameInput::IsKeyDown(Util::Keycode::Z)) {
         return m_Items[m_CursorIndex].value;
     }
 
-    if (Util::Input::IsKeyDown(Util::Keycode::ESCAPE) || Util::Input::IsKeyDown(Util::Keycode::X)) {
+    if (GameInput::IsKeyDown(Util::Keycode::ESCAPE) || GameInput::IsKeyDown(Util::Keycode::X)) {
         return Option::CANCEL;
     }
 
