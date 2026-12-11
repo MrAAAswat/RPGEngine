@@ -1,5 +1,5 @@
 // NPCs are owned by Map and destroyed when a level loads. Anything that keeps
-// one longer (App's open dialogue, the map's approaching trainer) holds a
+// one longer (App's open dialogue, the map's approaching NPC) holds a
 // weak_ptr, so it sees "gone" instead of a dangling pointer.
 //
 // Map itself can't be built here: its constructor loads tile images, which

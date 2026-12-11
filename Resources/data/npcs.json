@@ -1,6 +1,5 @@
 {
   "_comment": "NPC id values must match your GameConfig constants (e.g. GameConfig::NPC_NURSE).",
-
   "npcs": [
     {
       "id": 100,
@@ -8,7 +7,7 @@
       "visualOffsetY": 12.0,
       "zIndex": 0.2,
       "dynamicZ": false,
-      "action": "HEAL",
+      "action": "NONE",
       "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
@@ -32,17 +31,8 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SHOP",
+      "action": "NONE",
       "actionData": "",
-      "shopItems": [
-        { "itemName": "Potion",   "quantity": -1 },
-        { "itemName": "Pokeball", "quantity": -1 },
-        { "itemName": "Antidote", "quantity": -1 },
-        { "itemName": "Paralyze Heal", "quantity": -1 },
-        { "itemName": "Awakening", "quantity": -1 },
-        { "itemName": "Burn Heal", "quantity": -1 },
-        { "itemName": "Ice Heal", "quantity": -1 }
-      ],
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
@@ -90,15 +80,10 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Trainer_TA",
-      "itemCategory": "GENERAL",
+      "action": "GIVE_ITEM",
+      "actionData": "StudentCard",
+      "itemCategory": "KEY_ITEMS",
       "flagOnInteract": "met_ta1",
-      "rewardMoney": 2000,
-      "reward": {
-        "itemCategory": "KEY_ITEMS",
-        "itemName": "StudentCard"
-      },
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
@@ -128,8 +113,8 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Trainer_Student1",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "defeated_student2",
       "movement": {
@@ -152,8 +137,8 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Trainer_Student1",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "defeated_student1_route1",
       "movement": {
@@ -185,8 +170,14 @@
         "moveInterval": 0.0,
         "wanderRadius": 0,
         "patrolPoints": [
-          { "x": 18, "y": 15 },
-          { "x": 18, "y": 19 }
+          {
+            "x": 18,
+            "y": 15
+          },
+          {
+            "x": 18,
+            "y": 19
+          }
         ]
       },
       "dialogue": {
@@ -233,7 +224,7 @@
         ]
       }
     },
-        {
+    {
       "id": 108,
       "texture": "Squirtle",
       "visualOffsetY": -8.0,
@@ -262,8 +253,8 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Grant",
+      "action": "NONE",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
@@ -280,14 +271,14 @@
         "flags": []
       }
     },
-        {
+    {
       "id": 110,
       "texture": "Grant",
       "visualOffsetY": -8.0,
       "zIndex": 1.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Grant",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "defeated_brock",
       "movement": {
@@ -304,17 +295,17 @@
         "flags": []
       }
     },
-      {
+    {
       "id": 111,
       "texture": "TA2",
       "visualOffsetY": -8.0,
       "zIndex": 1.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Grant",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "defeated_ta_lab",
-      "facing":"Left",
+      "facing": "Left",
       "sightRange": 4,
       "sightDirection": "Left",
       "movement": {
@@ -337,13 +328,8 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SHOP",
+      "action": "NONE",
       "actionData": "",
-      "shopItems": [
-        { "itemName": "Potion",   "quantity": -1 },
-        { "itemName": "Pokeball", "quantity": -1 },
-        { "itemName": "Greatball", "quantity": -1 }
-      ],
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
@@ -366,16 +352,11 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
+      "action": "SET_FLAG",
       "facing": "Right",
-      "actionData": "Test_TA",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "met_ta1",
-      "rewardMoney": 500,
-      "reward": {
-        "itemName": "Potion",
-        "quantity": 3
-      },
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
@@ -423,55 +404,54 @@
         ]
       },
       "flags": [
-      {
-        "condition": "fight_boss1",
-        "lines": [
-          "Hey! You there!",
-          "Ready to go?"
-        ]
-      }
-    ]
-      
+        {
+          "condition": "fight_boss1",
+          "lines": [
+            "Hey! You there!",
+            "Ready to go?"
+          ]
+        }
+      ]
     },
-{
-  "id": 115,
-  "texture": "Sailor",
-  "visualOffsetY": -9.0,
-  "zIndex": 0.8,
-  "dynamicZ": true,
-  "action": "WARP",
-  "facing": "Down",
-  "actionData": "level 16 21",
-  "flagRequired": "chosen_starter",
-  "movement": {
-    "type": "STILL",
-    "moveInterval": 1.8
-  },
-  "dialogue": {
-    "default": [
-      "You don't have a Pokémon yet!",
-      "Come back when you've chosen one."
-    ],
-    "flags": [
-      {
-        "condition": "chosen_starter",
-        "lines": [
-          "Hey! You there!",
-          "Ready to go?"
+    {
+      "id": 115,
+      "texture": "Sailor",
+      "visualOffsetY": -9.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "action": "WARP",
+      "facing": "Down",
+      "actionData": "level 16 21",
+      "flagRequired": "chosen_starter",
+      "movement": {
+        "type": "STILL",
+        "moveInterval": 1.8
+      },
+      "dialogue": {
+        "default": [
+          "You don't have a Pokémon yet!",
+          "Come back when you've chosen one."
+        ],
+        "flags": [
+          {
+            "condition": "chosen_starter",
+            "lines": [
+              "Hey! You there!",
+              "Ready to go?"
+            ]
+          }
         ]
       }
-    ]
-  }
-},
+    },
     {
       "id": 116,
       "texture": "PokeBall",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SELECT_STARTER",
-      "actionData": "Bulbasaur",
-      "flagOnInteract": "",
+      "action": "SET_FLAG",
+      "actionData": "",
+      "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -499,9 +479,9 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SELECT_STARTER",
-      "actionData": "Charmander",
-      "flagOnInteract": "",
+      "action": "SET_FLAG",
+      "actionData": "",
+      "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -529,9 +509,9 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SELECT_STARTER",
-      "actionData": "Squirtle",
-      "flagOnInteract": "",
+      "action": "SET_FLAG",
+      "actionData": "",
+      "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -553,14 +533,14 @@
         ]
       }
     },
-      {
+    {
       "id": 119,
       "texture": "Oak",
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "GIVE_ITEM",
-      "actionData": "Pokeball",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "POKEBALLS",
       "flagOnInteract": "received_firstPokeBalls",
       "movement": {
@@ -599,14 +579,8 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SHOP",
+      "action": "NONE",
       "actionData": "",
-      "shopItems": [
-        { "itemName": "Greatball", "quantity": -1 },
-        { "itemName": "Ultraball", "quantity": -1 },
-        { "itemName": "Masterball","quantity": -1 },
-        { "itemName": "Pokeball", " quantity": -1 }
-      ],
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
@@ -630,7 +604,7 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BUY_POKEMON",
+      "action": "NONE",
       "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
@@ -656,13 +630,8 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SHOP",
+      "action": "NONE",
       "actionData": "",
-      "shopItems": [
-        { "itemName": "Potion",   "quantity": -1},
-        { "itemName": "Potion1 ", "quantity": -1 }
-
-      ],
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
@@ -679,13 +648,13 @@
         "flags": []
       }
     },
-        {
+    {
       "id": 123,
       "texture": "Bed",
       "visualOffsetY": -48.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "HEAL",
+      "action": "NONE",
       "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "",
@@ -703,14 +672,14 @@
         "flags": []
       }
     },
-  {
+    {
       "id": 124,
       "texture": "Grunt",
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Grunt1",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "fight_grunt",
       "flagToHide": "fight_grunt",
@@ -763,7 +732,6 @@
               "Thank you for saving our town"
             ]
           }
-
         ]
       }
     },
@@ -789,7 +757,7 @@
           "There are some dangerous men who took over the town"
         ],
         "flags": [
-            {
+          {
             "condition": "fight_boss1",
             "lines": [
               "Thank you for saving our town"
@@ -804,14 +772,13 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Grunt2",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "fight_grunt2",
       "flagToHide": "fight_grunt2",
-      "rewardMoney": 700,
-      "sightRange": 4,  
-      "sightDirection": "Down", 
+      "sightRange": 4,
+      "sightDirection": "Down",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
@@ -839,15 +806,14 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Boss1",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "fight_boss1",
       "flagToHide": "fight_boss1",
-      "rewardMoney": 2000,
-      "facing": "Right",              
-      "sightRange": 4,                  
-      "sightDirection": "Right",            
+      "facing": "Right",
+      "sightRange": 4,
+      "sightDirection": "Right",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
@@ -927,8 +893,8 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "SnorLacking",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "SnorLacking",
       "flagToHide": "SnorLacking",
@@ -946,7 +912,7 @@
         "flags": []
       }
     },
-        {
+    {
       "id": 132,
       "texture": "Grunt",
       "visualOffsetY": -8.0,
@@ -956,7 +922,6 @@
       "facing": "Down",
       "actionData": "",
       "itemCategory": "GENERAL",
-      "rewardMoney": 700,
       "flagOnInteract": "",
       "flagToHide": "fight_boss1",
       "movement": {
@@ -979,14 +944,13 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Gym1NPC",
-      "rewardMoney": 1000,
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "fight_GymNPC1",
       "facing": "Left",
-      "sightRange": 4,  
-      "sightDirection": "Left", 
+      "sightRange": 4,
+      "sightDirection": "Left",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.0,
@@ -1007,10 +971,10 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE", 
+      "action": "NONE",
       "actionData": "",
-      "flagOnInteract": "event_enterNTUT", 
-      "flagToHide":"event_enterNTUT",
+      "flagOnInteract": "event_enterNTUT",
+      "flagToHide": "event_enterNTUT",
       "sightRange": 4,
       "sightDirection": "Right",
       "movement": {
@@ -1025,14 +989,14 @@
         ]
       }
     },
-        {
+    {
       "id": 135,
       "texture": "Pikachu",
       "visualOffsetY": 0.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "event_pikachu",
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "event_pikachu",
       "flagToHide": "event_pikachu",
@@ -1056,9 +1020,9 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SELECT_STARTER",
-      "actionData": "Gengar",
-      "flagOnInteract": "",
+      "action": "SET_FLAG",
+      "actionData": "",
+      "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -1086,14 +1050,13 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE",
-      "actionData": "Trainer_Student1",
-      "rewardMoney": 1000,
+      "action": "SET_FLAG",
+      "actionData": "",
       "itemCategory": "GENERAL",
       "flagOnInteract": "NTUT_battle_1",
       "facing": "Right",
-      "sightRange": 5,  
-      "sightDirection": "Right", 
+      "sightRange": 5,
+      "sightDirection": "Right",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.0,
@@ -1108,7 +1071,7 @@
         "flags": []
       }
     },
-        {
+    {
       "id": 138,
       "texture": "TreeObstical",
       "visualOffsetY": 0.0,
@@ -1133,9 +1096,8 @@
           "If we had an axe we could cut it down"
         ]
       }
-    }
-    ,
-            {
+    },
+    {
       "id": 139,
       "texture": "TreeObstical",
       "visualOffsetY": 0.0,
@@ -1161,17 +1123,17 @@
         ]
       }
     },
-        {
+    {
       "id": 140,
       "texture": "Professor",
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "BATTLE", 
+      "action": "SET_FLAG",
       "facing": "Down",
-      "actionData": "professor_boss",
-      "flagOnInteract": "event_NTUT_boss", 
-      "flagToHide":"event_NTUT_boss",
+      "actionData": "",
+      "flagOnInteract": "event_NTUT_boss",
+      "flagToHide": "event_NTUT_boss",
       "movement": {
         "type": "STILL"
       },

@@ -8,7 +8,6 @@
 #include <fstream>  
 #include <sstream>  
 #include <iostream> 
-#include "TrainerDatabase.hpp"
 #include "ResourceManager.hpp"
 #include "GameFlags.hpp"
 #include "nlohmann/json.hpp"
@@ -45,7 +44,6 @@ MovementType Map::StringToMovement(const std::string& s) {
 }
  
 ItemCategory Map::StringToCategory(const std::string& s) {
-    if (s == "POKEBALLS") return ItemCategory::POKEBALLS;
     if (s == "KEY_ITEMS") return ItemCategory::KEY_ITEMS;
     if (s != "GENERAL" && !s.empty())
         LOG_WARN("NPCRegistry: unknown itemCategory '{}', defaulting to GENERAL", s);
@@ -249,16 +247,9 @@ void Map::LoadNPCsFromJSON(const std::string& path) {
         props.flagToShow    = entry.value("flagToShow",    "");
         props.flagRequired = entry.value("flagRequired", "");
         props.visible      = entry.value("visible",       true);
-        // ── Sight (trainer‑spotting) ──────────────────────────────
+        // ── Sight (NPC spots the player and walks up) ──────────────────────────────
         props.sightRange     = entry.value("sightRange", 0);
         props.sightDirection = entry.value("sightDirection", "Down");
-        props.rewardMoney  = entry.value("rewardMoney", 0);
-        if (entry.contains("reward") && entry["reward"].is_object()) {
-            props.reward.itemName = entry["reward"].value("itemName", "");
-            props.reward.quantity = entry["reward"].value("quantity", 1);
-            props.reward.category = StringToCategory(entry["reward"].value("itemCategory", "GENERAL"));
-
-        }
         props.initialFacing = entry.value("facing", "Down");
         // ── Dialogue ────────────────────────────────────────────────────────
         if (entry.contains("dialogue") && entry["dialogue"].is_object()) {
@@ -450,8 +441,6 @@ void Map::SpawnTilesAndProps() {
                 npc->SetZIndex(npcProps.zIndex);
                 npc->SetBaseZIndex(npcProps.zIndex);
                 npc->SetDynamicZ(npcProps.dynamicZ);
-                npc->SetReward(npcProps.reward.itemName, npcProps.reward.quantity, npcProps.reward.category);
-                npc->SetRewardMoney(npcProps.rewardMoney);
             
                 if (npcProps.sightRange > 0) {
                     npc->SetSight(npcProps.sightRange, npcProps.sightDirection);
@@ -462,10 +451,6 @@ void Map::SpawnTilesAndProps() {
                 npc->SetAction(npcProps.action, npcProps.actionData, npcProps.itemCategory);
                 npc->SetRequiredFlag(npcProps.flagRequired);
                 npc->SetShopItems(npcProps.shopItems);
-                if (npcProps.action == "BATTLE") {
-                    auto loadedParty = TrainerDatabase::CreateTrainerParty(npcProps.actionData);
-                    for (const auto& p : loadedParty) npc->GetParty().push_back(p);
-                }
 
                 npc->SetMovementType(npcProps.movementType);
                 npc->SetMoveInterval(npcProps.moveInterval);
@@ -677,7 +662,7 @@ bool Map::IsWalkable(int x, int y) {
         return false;
     }
  
-    // 4. Active NPCs — inactive NPCs (defeated trainers, hidden by flag)
+    // 4. Active NPCs — inactive NPCs (hidden by flag)
     //    are skipped so the player and other NPCs can pass through them.
     for (const auto& npc : m_NPCs) {
         if (!npc->IsActive()) continue;
@@ -806,7 +791,7 @@ void Map::Draw() {
     // Intentionally empty — the Renderer handles all drawing.
 }
 
-void Map::StartNPCTrainerApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY) {
+void Map::StartNPCApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY) {
     m_NPCApproachActive = true;
     m_ApproachNPC = npc;   // remember who's chasing
     if (auto player = GetPlayer()) {
@@ -818,7 +803,7 @@ void Map::StartNPCTrainerApproach(const std::shared_ptr<NPC>& npc, int targetX, 
     npc->SetChaseTarget(targetX, targetY);
 }
 
-void Map::EndNPCTrainerApproach() {
+void Map::EndNPCApproach() {
     m_NPCApproachActive = false;
     m_ApproachNPC.reset();
     if (auto player = GetPlayer()) player->SetLocked(false);

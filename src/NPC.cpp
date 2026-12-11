@@ -80,16 +80,6 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
     // 3. Otherwise it's active – keep it visible
     SetVisible(true);
 
-    // ─── NEW: DEFEATED TRAINER STATE SYNCHRONIZATION ────────────────
-    // If this is a battle NPC and their defeat flag is already set in the world state...
-    if (HasAction("BATTLE") && !m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag)) {
-        // EXCLUSION: Only strip the battle action if they DO NOT offer an item reward
-        if (GetRewardItemName().empty()) { 
-            m_Action.clear();
-        }
-    }
-    // ────────────────────────────────────────────────────────────────
-
     // If chasing but mid‑step, finish the current tile first
     if (m_Chasing && m_IsMoving) {
         glm::vec2 movement = Character::Update(map);
@@ -112,7 +102,7 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
             m_PlayerTargetY = map->GetPlayerGridY();
             
             // Reuse your excellent tile-approach logic for standard dialogue/events
-            map->StartNPCTrainerApproach(shared_from_this(), m_PlayerTargetX, m_PlayerTargetY);
+            map->StartNPCApproach(shared_from_this(), m_PlayerTargetX, m_PlayerTargetY);
             m_Chasing = true;
             return m_Transform.translation;
         }
@@ -183,11 +173,6 @@ std::vector<std::string> NPC::Interact(const Character& player) {
     FaceToward(player.GetGridX(), player.GetGridY());
     SetLocked(true);
 
-    // If the interact flag is set, disable battle (one‑time fight)
-    if (!m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag)) {
-        if (HasAction("BATTLE")) m_Action.clear();
-    }
-
     // If a required flag is missing, suppress some actions
     if (!m_FlagRequired.empty() && !GameFlags::Get(m_FlagRequired)) {
         if (HasAction("WARP")) m_Action.clear();
@@ -219,13 +204,6 @@ ActionCall NPC::GetActionCall() const {
     call.args.flag      = m_InteractFlag;
     call.args.category  = m_ActionCategory;
     call.args.shopItems = m_ShopItems;
-    if (m_Action == "BATTLE") {
-        call.args.party          = m_PokemonParty;
-        call.args.rewardItem     = m_RewardItemName;
-        call.args.rewardQty      = m_RewardQty;
-        call.args.rewardMoney    = m_RewardMoney;
-        call.args.rewardCategory = m_RewardItemCategory;
-    }
     return call;
 }
 
@@ -432,16 +410,11 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
         m_Triggered = true;
         m_State = State::IDLE;
 
-        // ─── CLEANUP CUTSCENE FOR DIALOGUE-ONLY ENTITIES ────────────────
-        if (!HasAction("BATTLE")) {
-            // 1. Permanently raise the flag so they don't ambush the player again
-            if (!m_InteractFlag.empty()) {
-                GameFlags::Set(m_InteractFlag, true);
-            }
-
-            // 2. Call your map's cleanup function to reset flags and unlock characters
-            map->EndNPCTrainerApproach(); 
+        // Raise the flag so they don't stop the player again, and end the approach.
+        if (!m_InteractFlag.empty()) {
+            GameFlags::Set(m_InteractFlag, true);
         }
+        map->EndNPCApproach();
         // ────────────────────────────────────────────────────────────────
 
         // 3. Hand control over to the dialogue system

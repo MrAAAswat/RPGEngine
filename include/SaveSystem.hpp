@@ -3,8 +3,6 @@
 #include "ResourcePaths.hpp"
 #include "GameFlags.hpp"
 #include "Item.hpp"
-#include "Pokemon.hpp"
-#include "PokemonDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
 #include <map>
@@ -29,7 +27,9 @@ namespace SaveSystem {
     // MigrateSave that turns the previous version into the new one.
     //   1  original format
     //   2  "version" and "modules" fields; "Sword Dance" renamed "Swords Dance"
-    constexpr int SAVE_VERSION = 2;
+    //   3  Pokémon game removed: no party, PC box or heal spot; item categories
+    //      0 general, 1 key items (was 2); Pokémon-only items dropped
+    constexpr int SAVE_VERSION = 3;
 
     // Full path of save slot `slot` (0-based) in the per-user folder.
     inline std::string SlotPath(int slot) {
@@ -44,12 +44,6 @@ namespace SaveSystem {
         int money = 0;  
         std::unordered_map<std::string, InventoryData> inventory;
         std::unordered_set<std::string> lootedItems;
-        std::vector<std::shared_ptr<Pokemon>> party;
-        std::vector<std::shared_ptr<Pokemon>> pcBox;
-
-        std::string lastHealMapPath;
-        int lastHealX = -1;
-        int lastHealY = -1; 
 
         // Game modules' sections (GameContext::SaveModules / LoadModules).
         std::map<std::string, json> modules;
@@ -74,6 +68,28 @@ namespace SaveSystem {
                 }
             }
         }
+
+        // 2 -> 3: the Pokémon game was removed (tag pokemon-final).
+        inline void MigrateV2ToV3(json& j) {
+            for (const char* key : {"party", "pcBox", "lastHealMapPath", "lastHealX", "lastHealY"})
+                j.erase(key);
+            if (!j.contains("inventory") || !j["inventory"].is_object()) return;
+
+            // Items that only worked on Pokémon, as they were named in items.json.
+            static const std::unordered_set<std::string> removed = {
+                "Potion", "Potion1", "Antidote", "Paralyze Heal", "Burn Heal", "Ice Heal",
+                "Awakening", "Full Heal", "Rare Candy"};
+            json kept = json::object();
+            for (auto& [name, data] : j["inventory"].items()) {
+                if (data.is_object()) {   // anything else is corrupt; LoadGame rejects it
+                    const int category = data.value("category", 0);
+                    if (category == 1 || removed.count(name)) continue;   // 1 was Poké Balls
+                    if (category == 2) data["category"] = 1;              // key items
+                }
+                kept[name] = data;
+            }
+            j["inventory"] = kept;
+        }
     } // namespace Detail
 
     // Turns save JSON of any older version into SAVE_VERSION in place and
@@ -84,7 +100,8 @@ namespace SaveSystem {
         if (from > SAVE_VERSION) return -1;
         int version = from;
         if (version == 1) { Detail::MigrateV1ToV2(j); version = 2; }
-        // Next format change: if (version == 2) { Detail::MigrateV2ToV3(j); version = 3; }
+        if (version == 2) { Detail::MigrateV2ToV3(j); version = 3; }
+        // Next format change: if (version == 3) { Detail::MigrateV3ToV4(j); version = 4; }
         j["version"] = version;
         return from;
     }
@@ -113,80 +130,6 @@ namespace SaveSystem {
     }
 
     // ------------------------------------------------------------------
-    // Pokemon <-> JSON
-    // ------------------------------------------------------------------
-    inline json PokemonToJson(const Pokemon& p) {
-        json pkmnJson;
-        pkmnJson["name"]       = p.GetName();
-        pkmnJson["level"]      = p.GetLevel();
-        pkmnJson["currentHp"]  = p.GetCurrentHP();
-        pkmnJson["exp"]        = p.GetCurrentExp();
-        pkmnJson["status"]     = static_cast<int>(p.GetStatus());
-        pkmnJson["sleepTurns"] = p.GetSleepTurns();
-        pkmnJson["heldItem"]   = p.GetHeldItem();
-        pkmnJson["caughtBall"] = p.GetCaughtBall();
-
-        pkmnJson["moves"] = json::array();
-        const auto moves = p.GetMoves();
-        for (int i = 0; i < static_cast<int>(moves.size()); ++i) {
-            pkmnJson["moves"].push_back({ {"name", moves[i]}, {"pp", p.GetMovePP(i)} });
-        }
-
-        // Only needed for species that are missing from pokemon.json.
-        pkmnJson["type1"]     = static_cast<int>(p.GetType1());
-        pkmnJson["type2"]     = static_cast<int>(p.GetType2());
-        pkmnJson["maxHp"]     = p.GetMaxHP();
-        pkmnJson["atk"]       = p.GetAttack();
-        pkmnJson["def"]       = p.GetDefense();
-        pkmnJson["spa"]       = p.GetSpecialAttack();
-        pkmnJson["spd"]       = p.GetSpecialDefense();
-        pkmnJson["spe"]       = p.GetSpeed();
-        pkmnJson["catchRate"] = p.GetCatchRate();
-        return pkmnJson;
-    }
-
-    inline std::shared_ptr<Pokemon> PokemonFromJson(const json& pkmnJson) {
-        std::string name = pkmnJson.value("name", "Unknown");
-        int lvl          = pkmnJson.value("level", 1);
-
-        // Rebuild from species data so stats follow the level formula.
-        auto pkmn = PokemonDatabase::CreatePokemon(name, lvl);
-        if (!pkmn) {
-            // Unknown species: fall back to the stats stored in the save.
-            int mhp = pkmnJson.value("maxHp", 10);
-            pkmn = std::make_shared<Pokemon>(
-                name, lvl,
-                static_cast<PokemonType>(pkmnJson.value("type1", 0)),
-                static_cast<PokemonType>(pkmnJson.value("type2", 0)),
-                mhp, pkmnJson.value("atk", 5), pkmnJson.value("def", 5),
-                pkmnJson.value("spa", 5), pkmnJson.value("spd", 5),
-                pkmnJson.value("spe", 5), pkmnJson.value("catchRate", 45));
-        }
-
-        pkmn->SetCurrentHP(pkmnJson.value("currentHp", pkmn->GetMaxHP()));
-        pkmn->SetCurrentExp(pkmnJson.value("exp", 0));
-        pkmn->SetStatus(static_cast<StatusCondition>(pkmnJson.value("status", 0)));
-        pkmn->SetSleepTurns(pkmnJson.value("sleepTurns", 0));
-        pkmn->SetHeldItem(pkmnJson.value("heldItem", ""));
-        pkmn->SetCaughtBall(pkmnJson.value("caughtBall", ""));
-
-        if (pkmnJson.contains("moves")) {
-            pkmn->ClearMoves();
-            for (const auto& move : pkmnJson["moves"]) {
-                if (move.is_string()) {                 // old saves: just the name
-                    pkmn->LearnMove(move.get<std::string>());
-                } else {
-                    std::string moveName = move.value("name", "");
-                    if (moveName.empty() || !pkmn->LearnMove(moveName)) continue;
-                    int slot = static_cast<int>(pkmn->GetMoves().size()) - 1;
-                    pkmn->SetMovePP(slot, move.value("pp", pkmn->GetMoveMaxPP(slot)));
-                }
-            }
-        }
-        return pkmn;
-    }
-
-    // ------------------------------------------------------------------
     // SaveGame
     // ------------------------------------------------------------------
     inline void SaveGame(const GameState& state,
@@ -199,10 +142,6 @@ namespace SaveSystem {
         j["gridY"]     = state.gridY;
         j["direction"] = state.direction;
         j["money"]     = state.money;
-
-        j["lastHealMapPath"] = ToRelativeMapPath(state.lastHealMapPath);
-        j["lastHealX"]       = state.lastHealX;
-        j["lastHealY"]       = state.lastHealY;
 
         j["flags"] = json::object();
         for (const auto& [name, value] : GameFlags::Flags)
@@ -218,14 +157,6 @@ namespace SaveSystem {
             };
         }
 
-        j["party"] = json::array();
-        for (const auto& p : state.party)
-            if (p) j["party"].push_back(PokemonToJson(*p));
-
-        j["pcBox"] = json::array();
-        for (const auto& p : state.pcBox)
-            if (p) j["pcBox"].push_back(PokemonToJson(*p));
-
         j["modules"] = json::object();
         for (const auto& [key, data] : state.modules)
             j["modules"][key] = data;
@@ -234,9 +165,8 @@ namespace SaveSystem {
         if (outFile.is_open()) {
             outFile << j.dump(4);
             outFile.close();
-            LOG_INFO("Game Saved as JSON: Map={}, Pos={},{}  HealSpot={}",
-                     ToRelativeMapPath(state.mapPath), state.gridX, state.gridY,
-                     ToRelativeMapPath(state.lastHealMapPath));
+            LOG_INFO("Game Saved as JSON: Map={}, Pos={},{}",
+                     ToRelativeMapPath(state.mapPath), state.gridX, state.gridY);
         }
     }
 
@@ -277,10 +207,6 @@ namespace SaveSystem {
             state.direction = j.value("direction", 0);
             state.money     = j.value("money", 0);
 
-            state.lastHealMapPath = ToAbsoluteMapPath(j.value("lastHealMapPath", ""));
-            state.lastHealX = j.value("lastHealX", -1);
-            state.lastHealY = j.value("lastHealY", -1);
-
             if (j.contains("flags")) {
                 for (auto& [key, value] : j["flags"].items())
                     flags[key] = value.get<bool>();
@@ -295,19 +221,11 @@ namespace SaveSystem {
             if (j.contains("inventory")) {
                 for (auto& [key, value] : j["inventory"].items()) {
                     state.inventory[key].quantity = value["quantity"].get<int>();
-                    state.inventory[key].category = static_cast<ItemCategory>(
-                        value["category"].get<int>());
+                    const int category = value["category"].get<int>();
+                    if (category < 0 || category >= static_cast<int>(ItemCategory::COUNT))
+                        throw json::type_error::create(302, "unknown item category", &value);
+                    state.inventory[key].category = static_cast<ItemCategory>(category);
                 }
-            }
-
-            if (j.contains("party")) {
-                for (const auto& pkmnJson : j["party"])
-                    state.party.push_back(PokemonFromJson(pkmnJson));
-            }
-
-            if (j.contains("pcBox")) {
-                for (const auto& pkmnJson : j["pcBox"])
-                    state.pcBox.push_back(PokemonFromJson(pkmnJson));
             }
 
             if (j.contains("modules") && j["modules"].is_object()) {

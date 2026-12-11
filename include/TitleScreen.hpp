@@ -27,9 +27,7 @@ private:
         bool        exists      = false;
         std::string mapName;
         int         money       = 0;
-        int         partySize   = 0;
-        std::string leadPokemon;
-        int         leadLevel   = 1;
+        int         itemCount   = 0;   // different items in the bag
         std::string savePath;
     };
 

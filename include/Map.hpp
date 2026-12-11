@@ -41,7 +41,7 @@ struct PropProperties {
     float visualOffsetY = 0.0f; 
     PropAnimMode animMode = PropAnimMode::STATIC;  
     int animFrameDelay = 8; 
-    std::string interaction;   // e.g. "POKEMON_PC"; empty if none
+    std::string interaction;   // props.json "interaction" (unused by the engine now); empty if none
 };
 
 struct PatrolPoint {
@@ -75,13 +75,6 @@ struct NPCProperties {
     std::vector<std::string>      defaultDialogue;
     std::vector<NPCDialogueEntry> conditionalDialogue;
     std::string flagToShow;
-    
-    int rewardMoney;
-    struct Reward {
-        std::string itemName;
-        int         quantity = 1;
-        ItemCategory category = ItemCategory::GENERAL;
-    } reward;
 };
 
 struct ItemProperties {
@@ -133,9 +126,9 @@ public:
     static ItemCategory StringToCategory(const std::string& s);   
     float GetWorldOffsetX() const { return m_WorldOffsetX; }
     float GetWorldOffsetY() const { return m_WorldOffsetY; }
-    void EndNPCTrainerApproach();
-    void StartNPCTrainerApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY);
-    bool IsNPCTrainerApproachActive() const { return m_NPCApproachActive; }
+    void EndNPCApproach();
+    void StartNPCApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY);
+    bool IsNPCApproachActive() const { return m_NPCApproachActive; }
     // An NPC wants to talk (walked up to the player): calls the interaction callback.
     void TriggerInteraction(const std::shared_ptr<NPC>& npc);
 

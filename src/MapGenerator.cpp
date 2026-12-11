@@ -83,8 +83,6 @@ GeneratedMap MapGenerator::GenerateCave(int width, int height, int seed) {
     if (stamps.biome == "cave") {
         GrowGrassPatches(result.ground, result.props, width, height, 4, rng,
                          stamps.floorTile);
-        PlaceRewardsInNooks(result.ground, result.props, width, height,
-                            stamps.floorTile);
         PlaceGuardNPCs(result.ground, result.props, width, height,
                        stamps.floorTile, stamps.wallTile);
     } else {
@@ -249,14 +247,12 @@ void MapGenerator::PlaceSidewalkProps(Grid& ground, Grid& props,
 }
 
 void MapGenerator::ApplyDistrictDensity(Grid& props, int w, int h, RNG& rng) {
-    // Density culling only removes sidewalk/scatter props (grass, pokeballs).
+    // Density culling only removes sidewalk/scatter props (grass).
     // Any prop that could belong to a stamp is exempt вЂ” culling mid-stamp
     // leaves partial buildings which look broken.
     // Only these lightweight scatter props are eligible for culling:
     static const std::unordered_set<int> cullable = {
         GameConfig::PROP_TALLGRASS,
-        GameConfig::ITEM_POKEBALL,
-        GameConfig::ITEM_POTION,
     };
 
     float centerX = w / 2.0f;
@@ -427,29 +423,6 @@ void MapGenerator::GrowGrassPatches(const Grid& ground, Grid& props,
                     }
                 }
             }
-        }
-    }
-}
-
-void MapGenerator::PlaceRewardsInNooks(const Grid& ground, Grid& props,
-                                        int w, int h, int floorTile) {
-    const int dx[] = { 0,  0, 1, -1 };
-    const int dy[] = { 1, -1, 0,  0 };
-
-    for (int y = 1; y < h - 1; y++) {
-        for (int x = 1; x < w - 1; x++) {
-            if (ground[y][x] != floorTile || props[y][x] != 0) continue;
-
-            int floorNeighbours = 0;
-            for (int d = 0; d < 4; d++) {
-                int nx = x + dx[d], ny = y + dy[d];
-                if (nx >= 0 && ny >= 0 && nx < w && ny < h &&
-                    ground[ny][nx] == floorTile)
-                    floorNeighbours++;
-            }
-
-            if (floorNeighbours == 1)
-                props[y][x] = GameConfig::ITEM_POKEBALL;
         }
     }
 }
@@ -686,8 +659,7 @@ void MapGenerator::PlaceProps(const Grid& ground, Grid& props,
         for (int x = 1; x < w - 1; x++) {
             if (ground[y][x] != floorTile || props[y][x] != 0) continue;
             int r = roll(rng);
-            if (r < 18) props[y][x] = GameConfig::ITEM_POKEBALL;
-            else if (r < 21 && y + 1 < h - 1 && x + 1 < w - 1) {
+            if (r < 3 && y + 1 < h - 1 && x + 1 < w - 1) {
                 props[y][x]       = GameConfig::PROP_TREE;
                 props[y + 1][x]   = 999;
                 props[y + 1][x+1] = 999;

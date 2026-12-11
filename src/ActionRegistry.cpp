@@ -58,7 +58,16 @@ std::optional<WarpTarget> ParseWarp(const std::string& data) {
 }
 
 void RegisterEngineActions(ActionRegistry& registry, ActionScreen& screen) {
+    registry.Register("SET_FLAG", [](GameContext& game, const ActionArgs& args) {
+        if (args.flag.empty())
+            LOG_WARN("SET_FLAG without a flag (flagOnInteract) does nothing");
+        else
+            game.SetFlag(args.flag);
+        return ActionResult{};
+    });
+
     registry.Register("GIVE_ITEM", [](GameContext& game, const ActionArgs& args) {
+        if (!args.flag.empty() && game.Flag(args.flag)) return ActionResult{};   // given already
         if (!args.data.empty()) {
             game.GiveItem(args.data, args.category, 1);
             LOG_INFO("Player received: {} (qty: 1)", args.data);

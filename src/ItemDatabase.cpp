@@ -35,50 +35,8 @@ void ItemDatabase::Load(const std::string& jsonPath) {
         props.sellPrice   = entry.value("sellPrice", 0);
 
         s_Database[props.name] = props;
-        s_Effects[props.name]  = ParseEffect(entry);
     }
     LOG_INFO("ItemDatabase loaded {} items", s_Database.size());
-}
-
-// "effect": { "type": "HEAL", "amount": 20 }
-//           { "type": "CURE", "status": "POISON" }   ("ALL" cures any status)
-//           { "type": "LEVEL_UP", "amount": 1 }
-//           { "type": "CATCH", "multiplier": 1.5 }
-ItemEffect ItemDatabase::ParseEffect(const json& entry) {
-    ItemEffect effect;
-    if (!entry.contains("effect") || !entry["effect"].is_object()) return effect;
-
-    const json& e = entry["effect"];
-    const std::string type = e.value("type", "NONE");
-    effect.amount     = e.value("amount", 0);
-    effect.multiplier = e.value("multiplier", 1.0f);
-
-    if (type == "HEAL") {
-        effect.type = ItemEffectType::HEAL;
-    } else if (type == "CURE") {
-        effect.type = ItemEffectType::CURE;
-        const std::string status = e.value("status", "ALL");
-        effect.curesAll = (status == "ALL");
-        effect.cures    = Pokemon::StatusFromString(status);
-        if (!effect.curesAll && effect.cures == StatusCondition::NONE) {
-            LOG_WARN("ItemDatabase: '{}' cures unknown status '{}'", entry.value("name", "?"), status);
-            effect.type = ItemEffectType::NONE;
-        }
-    } else if (type == "LEVEL_UP") {
-        effect.type = ItemEffectType::LEVEL_UP;
-        if (effect.amount <= 0) effect.amount = 1;
-    } else if (type == "CATCH") {
-        effect.type = ItemEffectType::CATCH;
-    } else if (type != "NONE") {
-        LOG_WARN("ItemDatabase: '{}' has unknown effect type '{}'", entry.value("name", "?"), type);
-    }
-    return effect;
-}
-
-const ItemEffect& ItemDatabase::GetEffect(const std::string& name) {
-    static const ItemEffect none;
-    auto it = s_Effects.find(name);
-    return (it != s_Effects.end()) ? it->second : none;
 }
 
 const ItemProperties& ItemDatabase::GetProperties(const std::string& name) {

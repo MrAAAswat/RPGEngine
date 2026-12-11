@@ -133,9 +133,6 @@ namespace GameConfig {
      //
 
 
-    // Item IDs
-    constexpr int ITEM_POTION   = 50;
-    constexpr int ITEM_POKEBALL = 51;
 
 
     //NPC IDs

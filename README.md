@@ -6,7 +6,7 @@ A top-down 2D RPG engine in **C++17**, built on the **PTSD (Practical Tools for 
 
 ## Status
 
-RPGEngine starts from [PokemonLikeEngine](https://github.com/MrAAAswat/PokemonLikeEngine), a Pokémon-style RPG, and keeps its engine: maps, warps, NPCs with flag-based dialogue, inventory, saves, packaging and a headless test suite. The Pokémon game (battles, catching, the party) is still in the code and still playable; it is frozen and will be removed once the detective game replaces it.
+RPGEngine starts from [PokemonLikeEngine](https://github.com/MrAAAswat/PokemonLikeEngine), a Pokémon-style RPG, and keeps its engine: maps, warps, NPCs with flag-based dialogue, inventory, saves, packaging and a headless test suite. The Pokémon game (battles, catching, the party) has been removed; the last version with it is the tag `pokemon-final`. Until the first case is written, the old maps and characters remain as a walkable test world.
 
 The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 
@@ -14,15 +14,16 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | --- | --- |
 | 0 | Housekeeping: rename to RPGEngine, rewrite the docs |
 | 1 | Foundation: `GameContext`, action registry, versioned saves, Windows CI |
-| 2 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
-| 3 | Dialogue trees with choices |
-| 4 | Clues, the Notebook screen, presenting clues in dialogue |
-| 5 | The case, the accusation and its endings |
-| 6 | Maps made in the Tiled editor |
-| 7 | The first case: 3 locations, 4–5 characters, about 6 clues |
-| 8 | Remove the Pokémon game; split engine and game |
+| 2 | Remove the Pokémon game |
+| 3 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
+| 4 | Dialogue trees with choices |
+| 5 | Clues, the Notebook screen, presenting clues in dialogue |
+| 6 | The case, the accusation and its endings |
+| 7 | Maps made in the Tiled editor |
+| 8 | The first case: 3 locations, 4–5 characters, about 6 clues |
+| 9 | Split engine and game |
 
-The engine grows with the game: each system is built because the first case needs it, and kept free of detective- or Pokémon-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
+The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
 ## Controls
 
@@ -68,12 +69,11 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── ActionRegistry    What NPCs do after talking (give item, shop, warp, …), by name, testable without a window
 │   ├── SaveSystem        Save slots (JSON)
-│   ├── ResourcePaths     Finds Resources/ and the per-user folder at runtime
-│   └── Battle*, Pokemon* The Pokémon game (frozen, removed in phase 8)
+│   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
 ├── Resources/
-│   ├── data/             JSON game data: items, NPCs, props, tiles, encounters, …
+│   ├── data/             JSON game data: items, NPCs, props, tiles, music
 │   ├── maps/             <Name>_ground.csv + <Name>_props.csv, connections.txt (warps)
-│   └── UI/, npcs/, player/, tiles/, props/, audio/, Pokemon/, …   assets
+│   └── UI/, npcs/, player/, tiles/, props/, audio/, …   assets
 ├── tests/                googletest suite, runs without a window (target RPGEngineTests)
 ├── docs/                 DETECTIVE_PLAN.md: the roadmap
 ├── CMakeLists.txt        Build, install and packaging

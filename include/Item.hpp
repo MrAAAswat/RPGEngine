@@ -7,12 +7,12 @@
 #include <string>
 #include <memory>
 
-    enum class ItemCategory {
-        GENERAL = 0,
-        POKEBALLS = 1,
-        KEY_ITEMS = 2,
-        COUNT = 3 
-    };
+// Bag tabs, in order. Saves store the number (see SaveSystem migrations).
+enum class ItemCategory {
+    GENERAL = 0,
+    KEY_ITEMS = 1,
+    COUNT = 2
+};
 
 class Item : public Util::GameObject {
 public:

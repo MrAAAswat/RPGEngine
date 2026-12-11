@@ -134,7 +134,6 @@ void InventoryMenu::RebuildDisplay() {
     ClearDisplayItems();
 
     if (m_CurrentTab == ItemCategory::GENERAL)         m_HeaderText->SetText("ITEMS");
-    else if (m_CurrentTab == ItemCategory::POKEBALLS) m_HeaderText->SetText("POKEBALLS");
     else if (m_CurrentTab == ItemCategory::KEY_ITEMS) m_HeaderText->SetText("KEY ITEMS");
 
     float headerW = m_HeaderText->GetSize().x;

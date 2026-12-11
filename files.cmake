@@ -9,40 +9,17 @@ set(SRC_FILES
     Item.cpp
     StartMenu.cpp
     InventoryMenu.cpp
-    Pokemon.cpp
-    PokemonMenu.cpp
-    BattleManager.cpp
-    BattleUI.cpp
-    MoveDatabase.cpp
-    PokemonDatabase.cpp
-    TrainerDatabase.cpp
-    PokeballAnimator.cpp
-    BattleAnimator.cpp
     MapGenerator.cpp
-    BattleAnimation.cpp
-    AnimationPlayer.cpp
     ShopMenu.cpp
     ShopData.cpp
     ItemDatabase.cpp
-    ItemHelper.cpp
     TitleScreen.cpp
-    PCMenu.cpp
     GameSettings.cpp
     SettingsMenu.cpp
-    BattleEvent.cpp
-    NpcActions.cpp
     AppDialogue.cpp
-    BattleUIFight.cpp
-    BattleUIBag.cpp
-    BattleUIParty.cpp
-    BattleUIMessages.cpp
     ResourcePaths.cpp
-    TypeChart.cpp
     GameContext.cpp
     ActionRegistry.cpp
-
-
-
 )
 
 set(INCLUDE_FILES
@@ -59,30 +36,14 @@ set(INCLUDE_FILES
     Item.hpp
     StartMenu.hpp
     InventoryMenu.hpp
-    Pokemon.hpp
-    PokemonMenu.hpp
-    BattleManager.hpp
-    BattleUI.hpp
-    MoveDatabase.hpp
-    PokemonDatabase.hpp
-    TrainerDatabase.hpp
-    PokeballAnimator.hpp
-    BattleAnimator.hpp
     MapGenerator.hpp
-    BattleAnimation.hpp
-    AnimationPlayer.hpp
     ShopMenu.hpp
     ShopData.hpp
     ItemDatabase.hpp
-    ItemHelper.hpp
     TitleScreen.hpp
-    PCMenu.hpp
     GameSettings.hpp
     SettingsMenu.hpp
-    BattleEvent.hpp
-    NpcActions.hpp
     ResourcePaths.hpp
-    TypeChart.hpp
     GameContext.hpp
     ActionRegistry.hpp
 )
@@ -90,15 +51,9 @@ set(INCLUDE_FILES
 # Test sources in tests/ (built into RPGEngineTests)
 set(TEST_FILES
     TestHelpers.hpp
-    TypeChartTest.cpp
-    BattleTest.cpp
-    PokemonTest.cpp
     SaveSystemTest.cpp
     DataConsistencyTest.cpp
     ResourcePathsTest.cpp
-    BattleEventTest.cpp
-    StatStageTest.cpp
-    NpcActionsTest.cpp
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
     GameContextTest.cpp

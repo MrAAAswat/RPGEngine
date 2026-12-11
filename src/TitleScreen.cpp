@@ -65,12 +65,8 @@ void TitleScreen::ScanSlots() {
         slot.money   = j.value("money", 0);
         slot.mapName = PrettyMapName(j.value("mapPath", ""));
 
-        if (j.contains("party") && j["party"].is_array() && !j["party"].empty()) {
-            slot.partySize   = static_cast<int>(j["party"].size());
-            const auto& lead = j["party"][0];
-            slot.leadPokemon = lead.value("name", "?");
-            slot.leadLevel   = lead.value("level", 1);
-        }
+        if (j.contains("inventory") && j["inventory"].is_object())
+            slot.itemCount = static_cast<int>(j["inventory"].size());
     }
 }
 
@@ -98,7 +94,7 @@ void TitleScreen::BuildUI() {
     // Title Block Text
     m_TitleText = std::make_shared<Util::Text>(
         ResourcePath("/Fonts/power clear.ttf"), 64,
-        "POKEMON PROJECT", Util::Color(255, 215, 0));
+        "RPG ENGINE", Util::Color(255, 215, 0));
     m_TitleObj = std::make_shared<Util::GameObject>();
     m_TitleObj->SetDrawable(m_TitleText);
     m_TitleObj->SetZIndex(Z_TEXT);
@@ -182,8 +178,8 @@ void TitleScreen::RebuildCards() {
             titleStr = "SLOT " + std::to_string(i + 1);
             if (s.exists) {
                 detailStr  = s.mapName + "\n\n";
-                detailStr += s.leadPokemon + " Lv." + std::to_string(s.leadLevel) + "\n";
-                detailStr += "Party: " + std::to_string(s.partySize) + "  $" + std::to_string(s.money);
+                detailStr += "Items: " + std::to_string(s.itemCount) + "\n";
+                detailStr += "$" + std::to_string(s.money);
             } else {
                 detailStr = "\n\n--- EMPTY ---";
             }

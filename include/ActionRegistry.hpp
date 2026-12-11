@@ -5,7 +5,7 @@
 // ActionScreen interface, which App implements and tests replace with a fake.
 //
 // Adding an action: write a handler, Register() it in RegisterEngineActions
-// (or a game module's Register*Actions), and use its name in npcs.json.
+// (or a game module's own Register*Actions), and use its name in npcs.json.
 #include "GameContext.hpp"
 #include "Item.hpp"
 #include "ShopData.hpp"
@@ -16,8 +16,6 @@
 #include <unordered_map>
 #include <vector>
 
-class Pokemon;
-
 // The NPC's action settings, copied out of the NPC when its dialogue closes
 // (the NPC may be destroyed by the action, e.g. a warp).
 struct ActionArgs {
@@ -25,13 +23,6 @@ struct ActionArgs {
     std::string flag;   // story flag the action sets (the NPC's flagOnInteract)
     ItemCategory category = ItemCategory::GENERAL;
     std::vector<ShopItem> shopItems;   // SHOP
-
-    // Pokémon game only (removed with it): BATTLE
-    std::vector<std::shared_ptr<Pokemon>> party;
-    std::string rewardItem;
-    ItemCategory rewardCategory = ItemCategory::GENERAL;
-    int rewardQty   = 0;
-    int rewardMoney = 0;
 };
 
 // An action by name with its arguments.
@@ -50,11 +41,6 @@ public:
     virtual ~ActionScreen() = default;
     virtual void OpenShop(const std::vector<ShopItem>& items) = 0;
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
-
-    // Pokémon game only (removed with it)
-    virtual void SetRespawnPointHere() = 0;   // where a white-out returns the player
-    virtual void StartTrainerBattle(const ActionArgs& args) = 0;
-    virtual void OfferStarter(std::shared_ptr<Pokemon> starter) = 0;
 };
 
 using ActionHandler = std::function<ActionResult(GameContext&, const ActionArgs&)>;
@@ -92,7 +78,9 @@ struct WarpTarget {
 std::optional<WarpTarget> ParseWarp(const std::string& data);
 
 // Engine actions:
-//   GIVE_ITEM   give `data` (1, `category`); set `flag`
+//   SET_FLAG    set `flag`
+//   GIVE_ITEM   give `data` (1, `category`) and set `flag`; with a flag, only
+//               once (nothing happens if `flag` is already set)
 //   CHECK_ITEM  set `flag` if the player has `data`
 //   SHOP        open the shop with `shopItems`
 //   WARP        go to `data` ("<mapFile> <x> <y>")

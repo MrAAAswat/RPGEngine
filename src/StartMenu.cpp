@@ -26,15 +26,6 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
     m_MoneyTextObj->SetVisible(false);
     m_Renderer->AddChild(m_MoneyTextObj);
 
-    m_PartyText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/micross.ttf"), 24,
-        "Party: 0/6", Util::Color(50, 50, 50));
-    m_PartyTextObj = std::make_shared<Util::GameObject>();
-    m_PartyTextObj->SetDrawable(m_PartyText);
-    m_PartyTextObj->SetZIndex(91.0f);
-    m_PartyTextObj->SetVisible(false);
-    m_Renderer->AddChild(m_PartyTextObj);
-
     // Build menu options (text + icons)
     BuildMenuGraphics();
 
@@ -99,19 +90,12 @@ void StartMenu::BuildMenuGraphics() {
 // -------------------------------------------------------------------
 void StartMenu::BuildInfoDisplay() {
     // Position the info lines at the top of the menu
-    float yMoney = INFO_START_Y;
-    float yParty = yMoney - INFO_SPACING;
-
-    m_MoneyTextObj->m_Transform.translation = {TEXT_LEFT_MARGIN + 100.0f, yMoney};
-    m_PartyTextObj->m_Transform.translation = {TEXT_LEFT_MARGIN + 100.0f, yParty};
-
+    m_MoneyTextObj->m_Transform.translation = {TEXT_LEFT_MARGIN + 100.0f, INFO_START_Y};
     m_MoneyTextObj->SetVisible(true);
-    m_PartyTextObj->SetVisible(true);
 }
 
-void StartMenu::SetPlayerInfo(int money, int partySize) {
+void StartMenu::SetPlayerInfo(int money) {
     m_MoneyText->SetText("Money: $" + std::to_string(money));
-    m_PartyText->SetText("Party: " + std::to_string(partySize) + "/6");
     BuildInfoDisplay();  // reposition them when shown
 }
 
@@ -124,7 +108,6 @@ void StartMenu::SetVisible(bool visible) {
     for (auto& go : m_ItemSprites) go->SetVisible(visible);
     m_CursorUI->SetVisible(visible);
     m_MoneyTextObj->SetVisible(visible);
-    m_PartyTextObj->SetVisible(visible);
 
     if (visible) {
         m_CursorIndex = 0;

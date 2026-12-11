@@ -10,7 +10,6 @@ class StartMenu {
 public:
     enum class Option {
         NONE = -1,
-        POKEMON,
         BAG,
         SAVE,
         SETTINGS,
@@ -31,7 +30,7 @@ public:
     Option Update();
 
     // Call before SetVisible(true) to show player stats
-    void SetPlayerInfo(int money, int partySize);
+    void SetPlayerInfo(int money);
 
     
 
@@ -57,7 +56,6 @@ private:
 
     // Data – edit this to change the menu
     const std::vector<Item> m_Items = {
-        {"POKEMON", Option::POKEMON},
         {"BAG",     Option::BAG},
         {"SAVE",    Option::SAVE},
         {"SETTINGS", Option::SETTINGS},
@@ -76,8 +74,6 @@ private:
     // Player info (static text)
     std::shared_ptr<Util::GameObject> m_MoneyTextObj;
     std::shared_ptr<Util::Text>       m_MoneyText;
-    std::shared_ptr<Util::GameObject> m_PartyTextObj;
-    std::shared_ptr<Util::Text>       m_PartyText;
 
     void BuildInfoDisplay();
     void ClearAll();

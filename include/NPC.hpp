@@ -92,25 +92,12 @@ public:
     void SetShopItems(const std::vector<ShopItem>& items) { m_ShopItems = items; }
     const std::vector<ShopItem>& GetShopItems() const { return m_ShopItems; }
 
-    // Reward (post‑battle item / money)
-    void SetReward(const std::string& itemName, int qty, ItemCategory cat) {
-    m_RewardItemName = itemName;
-    m_RewardQty      = qty;
-    m_RewardItemCategory = cat;
-}
-    void SetRewardMoney(int money) { m_RewardMoney = money; }
-    std::string GetRewardItemName() const { return m_RewardItemName; }
-    int         GetRewardQuantity()  const { return m_RewardQty; }
-    int         GetRewardMoney()     const { return m_RewardMoney; }
-
     bool IsActive() const;
     void SetRequiredFlag(const std::string& flag) { m_FlagRequired = flag; }
     void SetAlwaysVisible(bool visible) { m_IsVisibleFromConfig = visible; }
     void SetVisualOffsetY(float offset) { m_VisualOffsetY = offset; }
     void SetFlagToShow(const std::string& flag) { m_FlagToShow = flag; }
     const std::string& GetFlagToShow() const { return m_FlagToShow; }
-    void SetRewardItemCategory(ItemCategory cat) { m_RewardItemCategory = cat; }
-    ItemCategory GetRewardItemCategory() const { return m_RewardItemCategory; }
 
 protected:
     void LoadSprites() override;
@@ -140,7 +127,6 @@ private:
     ItemCategory m_ActionCategory = ItemCategory::GENERAL;
     std::string  m_FlagRequired;
     std::string m_FlagToShow;
-    ItemCategory m_RewardItemCategory = ItemCategory::GENERAL;
 
 
     MovementType m_MovementType = MovementType::STILL;
@@ -156,9 +142,6 @@ private:
     int  m_PatrolIndex   = 0;
     bool m_PatrolReverse = false;
 
-    std::string m_RewardItemName;
-    int         m_RewardQty    = 0;
-    int         m_RewardMoney  = 0;
     std::string m_InteractFlag;
     std::string m_FlagToHide;
 

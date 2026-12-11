@@ -36,7 +36,7 @@ std::string Normal(const fs::path& p) {
 class UserDirEnvironment : public ::testing::Environment {
 public:
     void SetUp() override {
-        m_Dir = fs::temp_directory_path() / "pokemon_tests_user";
+        m_Dir = fs::temp_directory_path() / "rpgengine_tests_user";
         fs::remove_all(m_Dir);
         SetEnv("RPGENGINE_USER_DIR", m_Dir.string());
     }
@@ -52,7 +52,7 @@ protected:
     fs::path m_Temp;
     void SetUp() override {
         m_Temp = fs::temp_directory_path() /
-                 ("pokemon_paths_" + std::string(::testing::UnitTest::GetInstance()
+                 ("rpgengine_paths_" + std::string(::testing::UnitTest::GetInstance()
                                                      ->current_test_info()->name()));
         fs::remove_all(m_Temp);
         fs::create_directories(m_Temp);
@@ -68,7 +68,7 @@ protected:
 TEST_F(ResourcePathsTest, RootIsTheSourceTreeWhenRunFromTheBuildFolder) {
     // Nothing is installed next to the test executable, so the dev fallback wins.
     EXPECT_EQ(ResourcePaths::Root(), Normal(fs::u8path(DEV_RESOURCE_DIR)));
-    EXPECT_TRUE(fs::exists(fs::u8path(ResourcePaths::Get("data/moves.json"))));
+    EXPECT_TRUE(fs::exists(fs::u8path(ResourcePaths::Get("data/npcs.json"))));
 }
 
 TEST_F(ResourcePathsTest, GetJoinsWithOrWithoutLeadingSlash) {
@@ -99,7 +99,7 @@ TEST_F(ResourcePathsTest, UserDirIsCreated) {
 
 TEST_F(ResourcePathsTest, SavesAndSettingsGoInTheUserDir) {
     const std::string user = ResourcePaths::UserDir();
-    EXPECT_EQ(user, Normal(fs::temp_directory_path() / "pokemon_tests_user"));
+    EXPECT_EQ(user, Normal(fs::temp_directory_path() / "rpgengine_tests_user"));
     EXPECT_EQ(SaveSystem::SlotPath(2), user + "/save_slot_2.json");
     EXPECT_EQ(ResourcePaths::UserFile("settings.json"), user + "/settings.json");
 }

@@ -11,14 +11,6 @@ public:
     void ClearDoorFlag()              { m_HitDoor = false; }
     void HandleInput(std::shared_ptr<Map> map);
     bool JustFinishedMoving()   const { return m_JustFinishedMoving; }
-    bool HasWildEncounter()     const { return m_WildEncounterTriggered; }
-    void ClearEncounterFlag()         { m_WildEncounterTriggered = false; }
-    void SwapPokemon(int index1, int index2) {
-        if (index1 >= 0 && index1 < static_cast<int>(m_PokemonParty.size()) && 
-            index2 >= 0 && index2 < static_cast<int>(m_PokemonParty.size())) {
-            std::swap(m_PokemonParty[index1], m_PokemonParty[index2]);
-        }
-    }
     void SetLocked(bool locked) { m_Locked = locked; }
     bool IsLocked() const { return m_Locked; }
     float GetVisualOffsetY() const { return m_VisualOffsetY; }
@@ -32,7 +24,6 @@ private:
     void UpdateSprite() override;
     bool m_HitDoor                  = false;
     bool m_JustFinishedMoving       = false;
-    bool m_WildEncounterTriggered   = false;
     bool m_IsRunning = false;
     bool m_Locked = false;
     

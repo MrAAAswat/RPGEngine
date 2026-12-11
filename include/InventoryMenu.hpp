@@ -23,7 +23,7 @@ public:
     void Hide();
     bool Update(); 
 
-    // Public getters requested by BattleUI.cpp
+    // Public getters
     std::string GetSelectedItem() const;
     ItemCategory GetCurrentTab() const;
 

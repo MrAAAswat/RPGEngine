@@ -100,9 +100,6 @@ private:
                                   int w, int h, int numSeeds,
                                   RNG& rng, int floorTile);
 
-    static void PlaceRewardsInNooks(const Grid& ground, Grid& props,
-                                     int w, int h, int floorTile);
-
     static void PlaceGuardNPCs(const Grid& ground, Grid& props,
                                 int w, int h,
                                 int floorTile, int wallTile);

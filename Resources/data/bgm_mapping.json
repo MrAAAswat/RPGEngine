@@ -15,13 +15,5 @@
   "woodB1":  "/audio/bgm/Cave.mp3",
   "NTUT":  "/audio/bgm/Islands.mp3",
 
-  "WILD_BATTLE": "/audio/bgm/Battle wild.mp3",
-  
-  "DEFAULT_BATTLE": "/audio/bgm/Battle roaming.mp3",
-  "rival_fight_1": "/audio/bgm/Rival Theme.mp3",
-  "fight_boss1": "/audio/bgm/Battle Champion.mp3",
-  "event_NTUT_boss": "/audio/bgm/Battle Champion.mp3",
-
-
   "DEFAULT": "/audio/bgm/Route 1.mp3"
 }

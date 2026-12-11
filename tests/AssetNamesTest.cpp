@@ -47,9 +47,8 @@ const json& List(const json& j, const char* key) {
 class AssetNamesTest : public GameDataTest {};
 
 TEST_F(AssetNamesTest, DataFilesExist) {
-    for (const char* f : {"trainers.json", "data/pokemon.json", "data/moves.json", "data/types.json",
-                          "data/items.json", "data/npcs.json", "data/props.json", "data/tiles.json",
-                          "data/bgm_mapping.json", "data/encounters.json"})
+    for (const char* f : {"data/items.json", "data/npcs.json", "data/props.json",
+                          "data/tiles.json", "data/bgm_mapping.json"})
         EXPECT_TRUE(ExistsExactly(f)) << f;
 }
 
@@ -94,33 +93,10 @@ TEST_F(AssetNamesTest, NpcSprites) {
 }
 
 TEST_F(AssetNamesTest, Music) {
-    // Known gap: the rival battle track was never added to the repository.
-    const std::set<std::string> knownMissing = {"/audio/bgm/Rival Theme.mp3"};
     const json bgm = Load("data/bgm_mapping.json");
     for (const auto& [key, value] : bgm.items()) {
         if (!value.is_string()) continue;
         const std::string path = value.get<std::string>();
-        if (knownMissing.count(path)) continue;
         EXPECT_TRUE(ExistsExactly(path.substr(1))) << key << ": " << path;
     }
-}
-
-TEST_F(AssetNamesTest, PokemonSpritesUseTheSpeciesName) {
-    // BattleUI and the menus load "Pokemon/<Name>_<view>.png" with the species
-    // name as written in pokemon.json. Species without any sprite are a known
-    // gap; a species with some sprites must have all four, named exactly.
-    int withSprites = 0;
-    const json pokemon = Load("data/pokemon.json");
-    for (const auto& species : pokemon["species"]) {
-        const std::string name = species["name"].get<std::string>();
-        const std::string base = "Pokemon/" + name;
-        bool any = false;
-        for (const char* view : {"_front_1.png", "_front_2.png", "_back_1.png", "_back_2.png"})
-            any = any || ExistsExactly(base + view);
-        if (!any) continue;
-        ++withSprites;
-        for (const char* view : {"_front_1.png", "_front_2.png", "_back_1.png", "_back_2.png"})
-            EXPECT_TRUE(ExistsExactly(base + view)) << base + view;
-    }
-    EXPECT_GE(withSprites, 20);   // all starters and their evolutions, at least
 }
