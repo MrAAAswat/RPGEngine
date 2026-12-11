@@ -15,13 +15,14 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 0 | Housekeeping: rename to RPGEngine, rewrite the docs |
 | 1 | Foundation: `GameContext`, action registry, versioned saves, Windows CI |
 | 2 | Remove the Pokémon game |
-| 3 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
-| 4 | Dialogue trees with choices |
-| 5 | Clues, the Notebook screen, presenting clues in dialogue |
-| 6 | The case, the accusation and its endings |
-| 7 | Maps made in the Tiled editor |
-| 8 | The first case: 3 locations, 4–5 characters, about 6 clues |
-| 9 | Split engine and game |
+| 3 | Scripted play-testing: play scripts, state dumps and screenshots |
+| 4 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
+| 5 | Dialogue trees with choices |
+| 6 | Clues, the Notebook screen, presenting clues in dialogue |
+| 7 | The case, the accusation and its endings |
+| 8 | Maps made in the Tiled editor |
+| 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
+| 10 | Split engine and game |
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 

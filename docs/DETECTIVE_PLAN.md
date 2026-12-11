@@ -116,7 +116,32 @@ with the Pokémon game is the git tag `pokemon-final`.
   Key Items to the new category number.
 - Tests: save migration from a Pokémon save; every map's props layer only uses known IDs.
 
-### Phase 3 — Conditions, effects and events
+### Phase 3 — Scripted play-testing
+Added 2026-12-12, before the gameplay phases, so that every later phase can be checked end to end
+by an agent or CI and not only by a person at the keyboard. The headless tests stay the main
+safety net for rules; scripted runs check what they can't: input, screens and their wiring.
+
+- **One input point for game code.** `GameInput` replaces direct `Util::Input` / `Util::Time`
+  calls in game code: keys held, keys pressed this frame, frame time. Normally it passes through
+  to PTSD; in a scripted run it takes keys from the script and uses a fixed 1/60 s frame time.
+  PTSD is not changed.
+- **Play scripts** (`RPGEngine --script tests/play/<name>.play`): one command per line, counted
+  in frames so a run is the same every time (fixed frame time, fixed random seed):
+  `wait`, `press`, `hold`, `walk` (until the player has moved N tiles), `wait_until`,
+  `expect`, `dump`, plus debug commands `flag`, `warp`, `action` to jump to the moment under
+  test. Errors name the script file and line.
+- **State dump.** `dump <name>` writes `<name>.json` (screen state, map, position, facing,
+  dialogue text, flags, inventory, money) and `<name>.png` (the rendered frame). `expect`
+  checks a value in the same JSON (`expect flags.met_ta1 true`), so a script is a test.
+- A run writes into its own folder (default `playtest/<script>/`) with a temporary user folder,
+  so it never touches the player's saves. The exit code is the number of failed expectations.
+- Tests: script parsing and errors, the runner's key timing (press/hold/walk/wait_until) against
+  a fake game, key edge detection; plus a few scripts in `tests/play/` that are run by hand
+  (and later in CI) — title screen to overworld, talking to an NPC, the bag.
+- Later, when needed: a hidden window and running the scripts in CI (needs a virtual display on
+  Linux).
+
+### Phase 4 — Conditions, effects and events
 A small, data-driven way to say *when* something happens and *what* it does:
 ```json
 "if":   [{ "flag": "found_letter" }, { "not_flag": "accused" }, { "has_clue": "torn_letter" }],
@@ -138,7 +163,7 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - Tests: parsing, evaluation, unknown kinds/fields reported with file and field, requests
   returned for screen effects, triggers firing once, `Casebook` save/load round-trip.
 
-### Phase 4 — Dialogue trees with choices
+### Phase 5 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**
   that lead to other nodes. An NPC refers to a dialogue id instead of holding its lines.
 - A `DialogueRunner` (pure logic: current node, available choices, apply effects) and a choice
@@ -146,7 +171,7 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - Keep the old `default`/`flags` format working by converting it to a one-node tree on load.
 - Tests: walking a tree, hidden choices, effects applied once.
 
-### Phase 5 — Clues and the notebook
+### Phase 6 — Clues and the notebook
 - `Resources/data/clues.json`: `{ "id", "name", "description", "icon" }`; `Casebook` checks ids.
 - A **Notebook** screen from the start menu (list + description).
 - **Present a clue** in dialogue: a choice that opens the clue list; the dialogue reacts per clue
@@ -154,18 +179,18 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - Examining props (desk, footprints) uses the same dialogue system.
 - Tests: adding clues, no duplicates, presenting the right/wrong clue.
 
-### Phase 6 — The case and the accusation
+### Phase 7 — The case and the accusation
 - `Resources/data/case.json`: suspects, the culprit, which clues prove it, and the endings.
 - `CaseEvaluator` (pure): given a suspect and chosen clues → correct / right person but weak
   evidence / wrong person.
 - An **Accusation** screen (pick a suspect, then up to 3 clues) and an ending screen.
 - Tests: every outcome; the data's required clues all exist in `clues.json`.
 
-### Phase 7 — Maps from Tiled
+### Phase 8 — Maps from Tiled
 - Load Tiled JSON maps (`.tmj`, orthogonal, CSV-encoded layers, external `.tsj` tilesets):
   a ground layer, a props layer, and an **object layer** for NPCs (by string id, not numeric),
   props, warps (`target_map`, `target_x`, `target_y`) and trigger zones (feeding `MapEntered`-style
-  events from phase 3).
+  events from phase 4).
 - Tiled maps replace the `GameConfig::NPC_*` constants and `connections.txt` entries for those
   maps; existing CSV maps keep loading unchanged.
 - Map validation: unknown NPC/prop ids, warps to missing maps or blocked tiles, tiles outside the
@@ -173,19 +198,19 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - A short "making a map" guide in `docs/`.
 - Tests: load a small test `.tmj`, object placement, warps both ways, validation errors.
 
-### Phase 8 — The first case (content)
+### Phase 9 — The first case (content)
 - Write the case: setting, victim, 4–5 characters with motives and alibis, the clue trail.
 - Build 3 maps in Tiled from the existing tiles, place characters and props, write dialogue.
 - Extend `DataConsistencyTest`: every dialogue/clue/flag/trigger reference resolves, every clue
   is obtainable, the case is solvable.
 - Play-test the whole case start to finish.
 
-### Phase 9 — Engine/game split
+### Phase 10 — Engine/game split
 - Split the code into an `engine/` library and a `games/detective/` folder (code + content), so
   `engine/` builds and tests without any game. Replace `rand()` with a seeded `RandomService`.
 - Remaining sprites, tiles and audio: check where they came from before a public release.
 
-## Open questions (decide by phase 5)
+## Open questions (decide by phase 6)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the
 Notebook screen is built.
@@ -198,7 +223,7 @@ Notebook screen is built.
 ## Starting a new session
 
 Open Claude Code in this folder (`C:\Users\aaasw\Desktop\RPGEngine`) and say, for example:
-> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 3.
+> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 4.
 
 Build and test as in `CLAUDE.md` (`cmake --build build -j4`, `ctest --test-dir build/tests`).
 `PTSD/lib/` dependencies are already downloaded. If CMake rejects `build/` because it was

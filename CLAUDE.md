@@ -2,7 +2,7 @@
 
 A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). Most game content is data-driven from `Resources/`.
 
-**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–9); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, profiling and a custom editor are deliberately deferred.
+**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–10); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, profiling and a custom editor are deliberately deferred.
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
 
@@ -13,7 +13,7 @@ This file describes the repo as of phase 2 (branch `phase2/remove-pokemon`, 2026
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
 - New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `ActionRegistry` handlers do), so they can be tested headlessly; `App` only draws and reads input.
-- New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 7), checked by `DataConsistencyTest`.
+- New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
 
 ---
 
@@ -71,7 +71,7 @@ Resources/
 
 ## 3. Architecture
 
-Everything under `src/` is engine or test-world code: the Pokémon game was removed in phase 2 (tag `pokemon-final` has it). The maps, NPCs and items in `Resources/` are the old game's world with its Pokémon parts taken out; they are a test world until the first case replaces them (phase 8).
+Everything under `src/` is engine or test-world code: the Pokémon game was removed in phase 2 (tag `pokemon-final` has it). The maps, NPCs and items in `Resources/` are the old game's world with its Pokémon parts taken out; they are a test world until the first case replaces them (phase 9).
 
 ### App (`App.cpp` + `AppDialogue.cpp`) — top-level state machine
 
@@ -82,7 +82,7 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - Overworld: `HandleOverworldInteraction` (NPCs, props, items on the ground), `HandleOverworldWarping` (doors).
 - **NPC lifetime:** `Map` owns NPCs (`std::vector<std::shared_ptr<NPC>>`) and destroys them when a level loads. NPCs pass themselves on with `shared_from_this()` (`NPC` derives from `std::enable_shared_from_this`, so create them with `make_shared`). Anything that keeps an NPC beyond the current frame holds a `std::weak_ptr<NPC>`: `App::m_ActiveNPC` (open dialogue) and `Map::m_ApproachNPC` (an NPC walking up). Don't store raw `NPC*`.
 - **Line of sight:** an NPC with `sight` in `npcs.json` that sees the player walks up (`Map::StartNPCApproach`) and starts its dialogue; its `flagOnInteract` is set so it doesn't do it again.
-- Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s (text only for now; phase 4 adds choices).
+- Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s (text only for now; phase 5 adds choices).
 - **`GameContext`** (`include/GameContext.hpp`, owned by `App` as `m_Game`) — the state rules work on: flags (stored in `GameFlags`), the player's items and money (the `Character`), and **game modules** (`GameModule`: `SaveKey()`, `Save()`, `Load()`, `Reset()`), each saved in its own section of the save's `"modules"` object. Add a module with `AddModule`, find it with `GetModule<T>()`. Map and position are not in it yet (they live in `Map`/`Player`).
 - **NPC actions** are names in an **`ActionRegistry`** (`include/ActionRegistry.hpp`, `App::m_Actions`). When the last dialogue line closes, `ProcessDialogueState` copies the NPC's action out (`NPC::GetActionCall()` → `ActionCall{name, ActionArgs}`), releases `m_ActiveNPC`, and `RunNpcAction` runs the handler on the `GameContext`; dialogue it returns is shown. Handlers that need the screen call **`ActionScreen`** (`OpenShop`, `Warp`), which `App` implements. `RegisterEngineActions` has `SET_FLAG` (sets the NPC's `flagOnInteract`), `GIVE_ITEM` (once only when the NPC has a flag), `CHECK_ITEM`, `SHOP`, `WARP`. `"NONE"`/empty means no action. **A new action** = one `Register("NAME", handler)` call (plus a method on `ActionScreen` only if it needs the screen) and a test with `RecordingScreen`; `CheckNpcActions` reports names in `npcs.json` without a handler (logged at start, fails `DataConsistencyTest`).
 
@@ -143,13 +143,14 @@ Verified on Windows (MinGW) with `ctest` on `phase2/remove-pokemon`: 51 tests pa
 | 0 — Housekeeping: docs rewritten, `PokemonRIPOFF` → `RPGEngine` | `phase0/housekeeping` | merged |
 | 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | `phase1/foundation` | merged |
 | 2 — Remove the Pokémon game (tag `pokemon-final` = last version with it); items become General/Key Items; save v3 | `phase2/remove-pokemon` | done, not yet merged |
-| 3 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | next |
-| 4 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
-| 5 — Clues, Notebook screen, presenting clues | | not started |
-| 6 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
-| 7 — Tiled (`.tmj`) maps with object layers for NPCs, props, warps, triggers | | not started |
-| 8 — The first case (content, 3 maps, play-test) | | not started |
-| 9 — `engine/` vs `games/detective/` split, seeded `RandomService` | | not started |
+| 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` (on top of phase 2) | in progress |
+| 4 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | next |
+| 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
+| 6 — Clues, Notebook screen, presenting clues | | not started |
+| 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
+| 8 — Tiled (`.tmj`) maps with object layers for NPCs, props, warps, triggers | | not started |
+| 9 — The first case (content, 3 maps, play-test) | | not started |
+| 10 — `engine/` vs `games/detective/` split, seeded `RandomService` | | not started |
 
 Update this table when a phase starts or merges.
 
