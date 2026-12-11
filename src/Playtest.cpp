@@ -145,8 +145,13 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
             json state = host.Snapshot();
             state["frame"] = m_Frame;
             f << state.dump(2) << '\n';
-            if (!host.SaveScreenshot(pngPath))
+            int missing = 0;
+            if (!host.SaveScreenshot(pngPath, missing))
                 Fail(cmd, "cannot write " + pngPath);
+            else if (missing > MISSING_TEXTURE_LIMIT)
+                Fail(cmd, "FAILED: " + std::to_string(missing) +
+                              " pixels of the missing-texture pattern on screen (an image didn't load; see " +
+                              pngPath + ")");
             else
                 Note(cmd, "wrote " + jsonPath + " and .png");
             break;
@@ -179,4 +184,13 @@ void Playtest::Fail(const PlayCommand& cmd, const std::string& message) {
 void Playtest::Abort(const PlayCommand& cmd, const std::string& message) {
     Fail(cmd, message + " (run stopped)");
     m_Finished = true;
+}
+
+int CountMissingTexturePixels(const unsigned char* rgba, size_t pixelCount) {
+    int count = 0;
+    for (size_t i = 0; i < pixelCount; ++i) {
+        const unsigned char r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
+        if (r >= 190 && g <= 8 && b >= 160 && b <= 235) ++count;
+    }
+    return count;
 }

@@ -1,0 +1,30 @@
+# Walks to the edges of maps whose props layer was once smaller than the
+# ground layer (Map read past the end of it). Run in CI with
+# -D_GLIBCXX_ASSERTIONS, where such a read stops the game.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+warp StartLab 4 8
+wait 5
+hold Right 120
+hold Down 120
+dump startlab_corner
+expect map StartLab
+expect x 10                 # the right-hand part had no props cells before
+expect y 11
+expect state OVERWORLD
+
+warp FirstRoute 16 20
+wait 5
+hold Down 200
+hold Left 200
+dump firstroute_bottom
+expect map FirstRoute
+expect x 6                  # rows 21-29 had no props cells before
+expect y 29
+expect state OVERWORLD

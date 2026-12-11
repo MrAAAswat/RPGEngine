@@ -43,7 +43,19 @@ void GameSettings::SetVolume(int percent) {
     ApplyVolume();
 }
 
+bool GameSettings::AudioIsOpen() {
+    return Mix_QuerySpec(nullptr, nullptr, nullptr) != 0;
+}
+
 void GameSettings::ApplyVolume() {
+    // Without an audio device (CI, some VMs) SDL_mixer never opened, and its
+    // volume calls divide by zero. The game runs silent instead.
+    if (!AudioIsOpen()) {
+        static bool logged = false;
+        if (!logged) LOG_WARN("GameSettings: audio is not open; volume not applied (no sound)");
+        logged = true;
+        return;
+    }
     int mixVol = s_Volume * MIX_MAX_VOLUME / 100;
     Mix_VolumeMusic(mixVol);
     Mix_Volume(-1, mixVol);   // all SFX channels

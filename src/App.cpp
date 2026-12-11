@@ -50,7 +50,7 @@ void App::Update() {
 
     // Handle QuickSave trigger
     if (GameInput::IsKeyDown(Util::Keycode::F) && m_CurrentState == State::UPDATE) {
-        PerformQuickSave();
+        if (!PerformQuickSave()) ShowDialogue({"The game could not be saved."});
     }
 
     // Main State Machine routing
@@ -185,7 +185,7 @@ void App::InitUI() {
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
 }
 
-void App::PerformQuickSave() {
+bool App::PerformQuickSave() {
     // If we started a New Game and never saved, auto‑pick a free slot.
     if (m_ActiveSaveSlot < 0) {
         // Find the first empty slot by checking file existence.
@@ -214,9 +214,9 @@ void App::PerformQuickSave() {
     current.lootedItems     = GameConfig::LootedItems;
     current.modules         = m_Game->SaveModules();
 
-    SaveSystem::SaveGame(current, savePath);   // <-- uses the slot path
-
+    if (!SaveSystem::SaveGame(current, savePath)) return false;
     LOG_INFO("Game saved to slot {} → {}", m_ActiveSaveSlot, savePath);
+    return true;
 }
 
 // ==========================================
@@ -235,8 +235,9 @@ void App::ProcessStartMenuState() {
         }
 
         case StartMenu::Option::SAVE: {
-            PerformQuickSave();
+            const bool saved = PerformQuickSave();
             CloseAllMenus();
+            if (!saved) ShowDialogue({"The game could not be saved."});
             break;
         }
 
@@ -534,15 +535,8 @@ std::string App::GetMapBGM(const std::string& mapPath) {
     static bool s_ConfigLoaded = false;
 
     if (!s_ConfigLoaded) {
-        // 1. Try loading from your standard data folder first
-        std::string configPath = RES + "/data/bgm_mapping.json"; 
+        std::string configPath = RES + "/data/bgm_mapping.json";
         std::ifstream file(configPath);
-        
-        // Fallback to config folder if data folder isn't used
-        if (!file.is_open()) {
-            configPath = RES + "/config/bgm_mapping.json";
-            file.open(configPath);
-        }
 
         if (file.is_open()) {
             try {

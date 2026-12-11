@@ -16,6 +16,8 @@ public:
 
     // Push the current volume to SDL_mixer (music + every SFX channel).
     static void ApplyVolume();
+    // Whether SDL_mixer has opened an audio device (false headless and on CI).
+    static bool AudioIsOpen();
 
 private:
     // settings.json in the per-user folder.

@@ -3,6 +3,9 @@
 // "POKEBALL.png" works on Windows and breaks the Linux build. These tests list
 // each folder and compare names exactly, so they fail on Windows too.
 #include "ResourcePaths.hpp"
+
+#include <iterator>
+#include <regex>
 #include "TestHelpers.hpp"
 #include <filesystem>
 #include <fstream>
@@ -99,4 +102,26 @@ TEST_F(AssetNamesTest, Music) {
         const std::string path = value.get<std::string>();
         EXPECT_TRUE(ExistsExactly(path.substr(1))) << key << ": " << path;
     }
+}
+
+// Asset paths written in code, such as ResourcePath("/UI/x.png") or
+// TILE_DIR + "/Water1.png", name files that exist with exactly that spelling.
+// (Bag and shop once loaded itemstorage_bg.PNG, which fails on Linux.)
+TEST_F(AssetNamesTest, PathsInCodeExist) {
+    const std::regex literal(
+        R"re((ResourcePath\(|RES \+ |ResourcePaths::Root\(\) \+\s*|TILE_DIR \+ )"(/?[^"]+\.(png|PNG|mp3|wav|ttf|json|csv|txt))")re");
+    int paths = 0;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/src"))) {
+        std::ifstream f(entry.path());
+        const std::string code((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        for (std::sregex_iterator m(code.begin(), code.end(), literal), end; m != end; ++m) {
+            std::string path = (*m)[2].str();
+            if (!path.empty() && path[0] == '/') path.erase(0, 1);
+            if ((*m)[1].str().rfind("TILE_DIR", 0) == 0) path = "tiles/" + path;
+            ++paths;
+            EXPECT_TRUE(ExistsExactly(path)) << entry.path().filename().u8string() << ": \"" << path
+                                             << "\" not found with this spelling under Resources/";
+        }
+    }
+    EXPECT_GT(paths, 10);
 }

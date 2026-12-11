@@ -1,5 +1,6 @@
 # Builds the game on Linux and Windows (MinGW) and runs the headless
-# game-logic tests.
+# game-logic tests. On Linux it also runs the play scripts (tests/play) in a
+# virtual display and uploads their reports, dumps and screenshots.
 # Pushing a version tag (v0.1.0, ...) also builds a Release zip and attaches it
 # to a GitHub release.
 name: CI
@@ -29,7 +30,8 @@ jobs:
             libgl1-mesa-dev libglu1-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
             libxss-dev libxfixes-dev libxinerama-dev \
-            libasound2-dev libpulse-dev
+            libasound2-dev libpulse-dev \
+            xvfb xauth libgl1-mesa-dri
 
       # Downloaded dependency sources (PTSD puts them in PTSD/lib).
       - name: Cache dependency downloads
@@ -39,7 +41,12 @@ jobs:
           key: ptsd-lib-${{ hashFiles('PTSD/cmake/Dependencies.cmake') }}
 
       - name: Configure
-        run: cmake -G Ninja -DCMAKE_BUILD_TYPE=$BUILD_TYPE -B build
+        # Debug builds check standard-library bounds, so an out-of-range
+        # vector read (as Map once did) stops the tests and play scripts.
+        run: |
+          flags=""
+          if [ "$BUILD_TYPE" = Debug ]; then flags="-D_GLIBCXX_ASSERTIONS"; fi
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_CXX_FLAGS="$flags" -B build
 
       - name: Build
         run: cmake --build build -j4
@@ -47,8 +54,28 @@ jobs:
       - name: Test
         run: ctest --test-dir build/tests --output-on-failure
 
+      # The game in a virtual display, with software OpenGL and no sound
+      # device. Every script runs even if one fails.
+      - name: Play scripts
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          status=0
+          for s in tests/play/*.play; do
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          done
+          exit $status
+
+      - name: Upload play-script results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-linux
+          path: playtest/
+          if-no-files-found: ignore
+
       # The installed folder must hold everything the game loads at runtime.
-      # (CI has no display, so the game itself isn't started.)
       - name: Install and check layout
         run: |
           cmake --install build --component game --prefix dist/RPGEngine

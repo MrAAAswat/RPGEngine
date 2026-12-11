@@ -10,7 +10,7 @@ InventoryMenu::InventoryMenu(std::shared_ptr<Util::Renderer> renderer)
 {
     // Background Frame
     m_BoxUI = std::make_shared<Util::GameObject>();
-    auto bgImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.PNG"));
+    auto bgImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.png"));
     m_BoxUI->SetDrawable(bgImg);
     m_BoxUI->SetZIndex(80.0f);
     m_BoxUI->m_Transform.translation = {0.0f, 0.0f};

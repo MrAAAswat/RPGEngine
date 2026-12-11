@@ -2,6 +2,7 @@
 // that don't resolve are skipped with a warning at load, so the game would
 // still run; these tests catch them before that.
 #include "Casebook.hpp"
+#include "MapGrid.hpp"
 #include "NpcRules.hpp"
 #include "Rules.hpp"
 #include "Triggers.hpp"
@@ -95,6 +96,28 @@ TEST_F(DataConsistencyTest, IdsAreUniqueAcrossPropsNpcsAndItems) {
         for (int id : Ids(*file, list))
             EXPECT_TRUE(seen.insert(id).second) << "ID " << id << " is used twice (" << list << ")";
     }
+}
+
+// Both layers of a map are the same rectangle, so every ground cell has a props
+// cell (StartLab, FirstRoute and others once didn't, and Map read past the end).
+TEST_F(DataConsistencyTest, MapLayersAreTheSameRectangle) {
+    int maps = 0;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(ResourcePaths::Root() + "/maps"))) {
+        const std::string file = entry.path().filename().u8string();
+        if (file.size() < 11 || file.compare(file.size() - 11, 11, "_ground.csv") != 0) continue;
+        ++maps;
+        const std::string name = file.substr(0, file.size() - 11);
+        const std::string dir = ResourcePaths::Root() + "/maps/";
+        const MapLayer ground = MapGrid::LoadCsv(dir + name + "_ground.csv");
+        const MapLayer props = MapGrid::LoadCsv(dir + name + "_props.csv");
+        EXPECT_FALSE(ground.empty()) << name << "_ground.csv is empty";
+        if (const auto e = MapGrid::CheckRectangular(ground); !e.empty()) ADD_FAILURE() << name << "_ground.csv: " << e;
+        if (const auto e = MapGrid::CheckRectangular(props); !e.empty()) ADD_FAILURE() << name << "_props.csv: " << e;
+        if (ground.empty() || props.empty()) continue;
+        EXPECT_EQ(props.size(), ground.size()) << name << ": the layers have different numbers of rows";
+        EXPECT_EQ(props[0].size(), ground[0].size()) << name << ": the layers have different widths";
+    }
+    EXPECT_GT(maps, 0);
 }
 
 TEST_F(DataConsistencyTest, MapPropsLayersOnlyUseKnownIds) {

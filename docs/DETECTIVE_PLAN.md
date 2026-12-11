@@ -192,7 +192,14 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - Tests: parsing, evaluation, unknown kinds/fields reported with file and field, requests
   returned for screen effects, triggers firing once, `Casebook` save/load round-trip.
 
-### Phase 4.5 — Stabilise (next)
+### Phase 4.5 — Stabilise (in progress)
+On `phase4.5/stabilise`. Done: the audio guard, bounds-checked map reads (`MapGrid`) and the map
+layers padded with `-1` (FirstRoute, StartLab, NTUT, level, HallWay12, inside, side1), the
+`.PNG` paths with a test that checks asset paths in `src/`, atomic saves and corrupt-save copies,
+`--hidden`, the missing-texture check on every dump, `map_edges.play`, and Linux CI running the
+play scripts under `xvfb-run` with `-D_GLIBCXX_ASSERTIONS`. Still open: the crash on exit, and
+the CI action updates (Node 20, UCRT64).
+
 Added 2026-12-12 after an outside roadmap review that built and ran the game on Ubuntu. Every
 defect below was confirmed against the code. They come before phase 5 because CI can't run the
 play scripts until the audio crash is fixed, and later phases rely on those scripts.

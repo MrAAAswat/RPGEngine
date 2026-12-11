@@ -9,7 +9,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 {
     // ── Full‑screen background (same as inventory) ──────────────────────
     m_BoxUI = std::make_shared<Util::GameObject>();
-    auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.PNG"));
+    auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.png"));
     m_BoxUI->SetDrawable(boxImg);
     m_BoxUI->SetZIndex(90.0f);
     m_BoxUI->m_Transform.translation = {0.0f, 0.0f};

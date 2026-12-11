@@ -66,7 +66,7 @@ json App::Snapshot() const {
     return state;
 }
 
-bool App::SaveScreenshot(const std::string& pngPath) {
+bool App::SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) {
     // The frame just drawn is still in the back buffer (it is shown after this).
     const auto context = Core::Context::GetInstance();
     const int w = static_cast<int>(context->GetWindowWidth());
@@ -74,6 +74,7 @@ bool App::SaveScreenshot(const std::string& pngPath) {
     std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    missingTexturePixels = CountMissingTexturePixels(pixels.data(), static_cast<size_t>(w) * h);
 
     // OpenGL rows go bottom-up; PNG rows top-down.
     std::vector<unsigned char> flipped(pixels.size());

@@ -121,6 +121,7 @@ public:
     std::string state = "OVERWORLD";
     std::vector<json> done;
     std::vector<std::string> screenshots;
+    int missingPixels = 0;
     std::string doError;
 
     void Update(const InputSource& in) {
@@ -140,8 +141,9 @@ public:
         json j = {{"state", state}, {"map", "test"}, {"x", x}, {"y", y}, {"moving", stepFrames > 0}};
         return j;
     }
-    bool SaveScreenshot(const std::string& path) override {
+    bool SaveScreenshot(const std::string& path, int& missingTexturePixels) override {
         screenshots.push_back(path);
+        missingTexturePixels = missingPixels;
         return true;
     }
     std::string Do(const json& effects) override {
@@ -299,4 +301,27 @@ TEST(GameInputTest, AScriptReplacesTheKeyboardAndFrameTime) {
     EXPECT_FLOAT_EQ(GameInput::DeltaMs(), 1000.0f / 60.0f);
     GameInput::SetSource(nullptr);
     EXPECT_FALSE(GameInput::IsScripted());
+}
+
+TEST(MissingTextureTest, CountsOnlyTheMissingTexturePink) {
+    const std::vector<unsigned char> pixels = {
+        255, 0,   220, 255,   // the pattern's pink
+        202, 0,   174, 255,   // a darker shade of it
+        30,  0,   26,  255,   // its near-black squares: not counted
+        255, 0,   0,   255,   // red
+        255, 255, 255, 255,   // white
+        200, 40,  200, 255,   // a purple with green in it
+    };
+    EXPECT_EQ(CountMissingTexturePixels(pixels.data(), pixels.size() / 4), 2);
+}
+
+TEST_F(PlaytestTest, ADumpShowingAMissingTextureFails) {
+    game.missingPixels = Playtest::MISSING_TEXTURE_LIMIT + 1;
+    Start("dump broken");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    game.missingPixels = Playtest::MISSING_TEXTURE_LIMIT;
+    Start("dump fine");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
 }

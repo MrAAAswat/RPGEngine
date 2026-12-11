@@ -14,18 +14,27 @@ public:
     virtual ~PlaytestHost() = default;
     // The state dump: see PlayScript.hpp for the fields.
     virtual nlohmann::json Snapshot() const = 0;
-    // Writes the frame just drawn as a PNG; false if it couldn't.
-    virtual bool SaveScreenshot(const std::string& pngPath) = 0;
+    // Writes the frame just drawn as a PNG; false if it couldn't. Sets
+    // `missingTexturePixels` to CountMissingTexturePixels of that frame.
+    virtual bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) = 0;
     // Runs effects (JSON as in npcs.json "then"). Returns an error message
     // (bad effects, or not possible now), or "" when done.
     virtual std::string Do(const nlohmann::json& effects) = 0;
 };
+
+// Pixels in the pink of PTSD's missing-texture checkerboard (255, 0, 220 and
+// its darker shades), in RGBA bytes. A dump with more than
+// Playtest::MISSING_TEXTURE_LIMIT of them fails: an image didn't load.
+int CountMissingTexturePixels(const unsigned char* rgba, size_t pixelCount);
 
 class Playtest : public InputSource {
 public:
     static constexpr float FRAME_MS = 1000.0f / 60.0f;
     // A run that takes longer than this (10 minutes of game time) is stopped.
     static constexpr int MAX_FRAMES = 36000;
+    // More missing-texture pixels than this in a dump fails it (the texture is
+    // drawn in large squares, so a real one is far above this).
+    static constexpr int MISSING_TEXTURE_LIMIT = 16;
 
     // `outDir` receives dumps; it must exist.
     Playtest(PlayScript script, std::string outDir);

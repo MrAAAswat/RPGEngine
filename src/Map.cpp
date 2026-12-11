@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "ResourcePaths.hpp"
 #include "Map.hpp"
+#include "MapGrid.hpp"
 #include "Prop.hpp"
 #include "GameConfig.hpp" 
 #include <cstdio> 
@@ -297,31 +298,6 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
     return errors;
 }
 
-std::vector<std::vector<int>> Map::LoadCSV(const std::string& filepath) {
-    std::vector<std::vector<int>> data;
-    std::ifstream file(filepath);
-    if (!file.is_open()) {
-        std::cerr << "ERROR: Could not open map file at " << filepath << "!\n";
-        return data;
-    }
-    std::string line;
-    while (std::getline(file, line)) {
-        std::vector<int> row;
-        std::stringstream ss(line);
-        std::string cell;
-        while (std::getline(ss, cell, ',')) {
-            try {
-                row.push_back(std::stoi(cell));
-            } catch (const std::exception& e) {
-                std::cerr << "Bad CSV value '" << cell << "' at row " << data.size() << ": " << e.what() << "\n";
-                row.push_back(0);
-            }
-        }
-        data.push_back(row);
-    }
-    return data;
-}
-
 void Map::LoadConnections(const std::string& filepath) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
@@ -515,8 +491,8 @@ void Map::LoadGeneratedLevel(const std::string& mapName,
 void Map::LoadLevel(const std::string& mapName) {
     ClearMap();
     m_CurrentLevelPath = mapName;
-    m_LevelData = LoadCSV(mapName + "_ground.csv");
-    m_PropData  = LoadCSV(mapName + "_props.csv");
+    m_LevelData = MapGrid::LoadCsv(mapName + "_ground.csv");
+    m_PropData  = MapGrid::LoadCsv(mapName + "_props.csv");
     if (m_LevelData.empty()) return;
     SpawnTilesAndProps();
     EmitMapEntered();
@@ -602,13 +578,9 @@ void Map::WarpTo(int gridX, int gridY) {
 }
 
 bool Map::IsWalkable(int x, int y) {
-    // 1. Bounds
-    if (x < 0 || x >= (int)m_LevelData[0].size() ||
-        y < 0 || y >= (int)m_LevelData.size()) {
-        //printf("WALK FAILED: Tile (%d, %d) is out of bounds!\n", x, y);
-        return false;
-    }
- 
+    // 1. Bounds (the ground layer decides what is inside the map)
+    if (MapGrid::CellAt(m_LevelData, x, y, -1) == -1) return false;
+
     // 2. Ground tile
     int tileID = m_LevelData[y][x];
     if (m_TileRegistry.count(tileID) == 0) {
@@ -620,8 +592,8 @@ bool Map::IsWalkable(int x, int y) {
         return false;
     }
  
-    // 3. Props and items
-    int propID = m_PropData[y][x];
+    // 3. Props and items (a props layer smaller than the ground has none there)
+    int propID = GetPropType(x, y);
     if (m_PropRegistry.count(propID) > 0 && !m_PropRegistry[propID].isWalkable) {
         //printf("WALK FAILED: Blocked by solid Prop ID %d!\n", propID);
         return false;
@@ -662,13 +634,11 @@ bool Map::IsWalkable(int x, int y) {
 }
 
 int Map::GetTileType(int gridX, int gridY) {
-    if (gridY < 0 || gridY >= (int)m_LevelData.size() || gridX < 0 || gridX >= (int)m_LevelData[0].size()) return -1;
-    return m_LevelData[gridY][gridX];
+    return MapGrid::CellAt(m_LevelData, gridX, gridY, -1);
 }
 
 int Map::GetPropType(int gridX, int gridY) {
-    if (gridY < 0 || gridY >= (int)m_PropData.size() || gridX < 0 || gridX >= (int)m_PropData[0].size()) return 0;
-    return m_PropData[gridY][gridX];
+    return MapGrid::CellAt(m_PropData, gridX, gridY, 0);
 }
 
 std::string Map::GetPropInteraction(int gridX, int gridY) {

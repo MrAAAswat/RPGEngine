@@ -6,6 +6,8 @@
 list(TRANSFORM TEST_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 add_executable(RPGEngineTests ${TEST_FILES})
 target_link_libraries(RPGEngineTests PRIVATE RPGEngineCore GTest::gtest_main)
+# AssetNamesTest reads src/ to check asset paths written in code.
+target_compile_definitions(RPGEngineTests PRIVATE RPGENGINE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 if(MSVC)
     target_compile_options(RPGEngineTests PRIVATE /W4)

@@ -129,10 +129,21 @@ namespace SaveSystem {
         return ResourcePaths::Root() + "/" + storedPath;
     }
 
+    // Where LoadGame keeps a copy of a save it couldn't read:
+    // save_slot_1.json -> save_slot_1.corrupt.json.
+    inline std::string CorruptCopyPath(const std::string& path) {
+        std::filesystem::path p = std::filesystem::u8path(path);
+        return (p.parent_path() / std::filesystem::u8path(p.stem().u8string() + ".corrupt" +
+                                                          p.extension().u8string())).u8string();
+    }
+
     // ------------------------------------------------------------------
     // SaveGame
     // ------------------------------------------------------------------
-    inline void SaveGame(const GameState& state,
+    // Writes `path` + ".tmp" and renames it over `path`, so a crash or a full
+    // disk mid-write leaves the previous save intact. Returns false (and
+    // logs) if the save couldn't be written; the old file is then unchanged.
+    inline bool SaveGame(const GameState& state,
                          const std::string& path = SAVE_PATH) {
         json j;
 
@@ -161,18 +172,47 @@ namespace SaveSystem {
         for (const auto& [key, data] : state.modules)
             j["modules"][key] = data;
 
-        std::ofstream outFile(path);
-        if (outFile.is_open()) {
+        namespace fs = std::filesystem;
+        const fs::path target = fs::u8path(path);
+        const fs::path temp = fs::u8path(path + ".tmp");
+        {
+            std::ofstream outFile(temp, std::ios::binary | std::ios::trunc);
             outFile << j.dump(4);
-            outFile.close();
-            LOG_INFO("Game Saved as JSON: Map={}, Pos={},{}",
-                     ToRelativeMapPath(state.mapPath), state.gridX, state.gridY);
+            outFile.flush();
+            if (!outFile) {
+                LOG_ERROR("Could not write save file {}", temp.u8string());
+                outFile.close();
+                std::error_code ignored;
+                fs::remove(temp, ignored);
+                return false;
+            }
         }
+        std::error_code ec;
+        fs::rename(temp, target, ec);   // replaces the old save in one step
+        if (ec) {
+            LOG_ERROR("Could not replace save file {}: {}", path, ec.message());
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            return false;
+        }
+        LOG_INFO("Game Saved as JSON: Map={}, Pos={},{}",
+                 ToRelativeMapPath(state.mapPath), state.gridX, state.gridY);
+        return true;
     }
 
     // ------------------------------------------------------------------
     // LoadGame
     // ------------------------------------------------------------------
+    // Keeps an unreadable save as CorruptCopyPath(path), so saving over the
+    // slot doesn't destroy what might still be recovered by hand.
+    inline void KeepCorruptCopy(const std::string& path) {
+        std::error_code ec;
+        std::filesystem::copy_file(std::filesystem::u8path(path), std::filesystem::u8path(CorruptCopyPath(path)),
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) LOG_ERROR("Could not keep a copy of corrupt save {}: {}", path, ec.message());
+        else LOG_ERROR("Kept the corrupt save as {}", CorruptCopyPath(path));
+    }
+
     inline bool LoadGame(GameState& outState,
                          const std::string& path = SAVE_PATH) {
         if (!std::filesystem::exists(path)) return false;
@@ -189,6 +229,7 @@ namespace SaveSystem {
             inFile >> j;
             if (!j.is_object()) {
                 LOG_ERROR("Save file {} is not a JSON object; ignoring it", path);
+                KeepCorruptCopy(path);
                 return false;
             }
             const int fileVersion = MigrateSave(j);
@@ -234,6 +275,7 @@ namespace SaveSystem {
             }
         } catch (const json::exception& e) {
             LOG_ERROR("Save file {} is corrupt ({}); ignoring it", path, e.what());
+            KeepCorruptCopy(path);
             return false;
         }
 

@@ -3,6 +3,8 @@
 #include "GameInput.hpp"
 #include "Playtest.hpp"
 
+#include <SDL.h>
+
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -15,9 +17,10 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--script FILE.play [--out DIR]]\n"
+    std::cerr << "usage: RPGEngine [--script FILE.play [--out DIR] [--hidden]]\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
-                 "  --out     where dumps and report.txt go (default: playtest/<script name>)\n";
+                 "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
+                 "  --hidden  hide the window during the run\n";
 }
 
 void SetUserDir(const fs::path& dir) {
@@ -59,10 +62,12 @@ void WriteReport(const Playtest& playtest, const fs::path& out, const std::strin
 
 int main(int argc, char** argv) {
     std::string scriptPath, outArg;
+    bool hidden = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--script" && i + 1 < argc) scriptPath = argv[++i];
         else if (arg == "--out" && i + 1 < argc) outArg = argv[++i];
+        else if (arg == "--hidden") hidden = true;
         else { Usage(); return 2; }
     }
 
@@ -78,12 +83,15 @@ int main(int argc, char** argv) {
         if (!PrepareOutDir(out)) return 2;
         playtest = std::make_unique<Playtest>(std::move(script), out.u8string());
         GameInput::SetSource(playtest.get());
-    } else if (!outArg.empty()) {
+    } else if (!outArg.empty() || hidden) {
         Usage();
         return 2;
     }
 
     auto context = Core::Context::GetInstance();
+    // PTSD shows its window on creation; hide it at once (it may flash).
+    // Drawing and screenshots still happen in the hidden window.
+    if (hidden) SDL_HideWindow(SDL_GL_GetCurrentWindow());
     Util::Logger::Init();
     Util::Logger::SetLevel(Util::Logger::Level::INFO);
     App app;

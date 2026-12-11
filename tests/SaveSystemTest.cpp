@@ -19,6 +19,9 @@ protected:
         GameFlags::Flags.clear();
     }
     void TearDown() override {
+        std::error_code ignored;
+        fs::remove_all(m_Path.string() + ".tmp", ignored);
+        fs::remove(SaveSystem::CorruptCopyPath(m_Path.string()), ignored);
         fs::remove(m_Path);
         GameFlags::Flags.clear();
     }
@@ -186,4 +189,52 @@ TEST_F(SaveSystemTest, ModuleSectionsRoundTrip) {
     SaveSystem::GameState loaded;
     ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
     EXPECT_EQ(loaded.modules, state.modules);
+}
+
+// ---- Writing safely and keeping corrupt saves ------------------------------
+
+namespace {
+std::string ReadAll(const fs::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+}  // namespace
+
+TEST_F(SaveSystemTest, SavingReplacesTheOldSaveAndLeavesNoTempFile) {
+    SaveSystem::GameState state;
+    state.money = 1;
+    ASSERT_TRUE(SaveSystem::SaveGame(state, m_Path.string()));
+    state.money = 2;
+    ASSERT_TRUE(SaveSystem::SaveGame(state, m_Path.string()));   // over an existing file
+    EXPECT_FALSE(fs::exists(m_Path.string() + ".tmp"));
+    SaveSystem::GameState loaded;
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    EXPECT_EQ(loaded.money, 2);
+}
+
+TEST_F(SaveSystemTest, AFailedSaveLeavesTheOldSaveIntact) {
+    SaveSystem::GameState state;
+    state.money = 1;
+    ASSERT_TRUE(SaveSystem::SaveGame(state, m_Path.string()));
+    const std::string before = ReadAll(m_Path);
+
+    fs::create_directory(m_Path.string() + ".tmp");   // the temp file can't be written
+    state.money = 2;
+    EXPECT_FALSE(SaveSystem::SaveGame(state, m_Path.string()));
+    EXPECT_EQ(ReadAll(m_Path), before);
+}
+
+TEST_F(SaveSystemTest, ACorruptSaveIsKeptAsACopy) {
+    WriteRaw("{ \"gridX\": ");
+    SaveSystem::GameState loaded;
+    EXPECT_FALSE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    const fs::path copy = fs::u8path(SaveSystem::CorruptCopyPath(m_Path.string()));
+    EXPECT_EQ(copy.filename().u8string(), m_Path.stem().u8string() + ".corrupt.json");
+    EXPECT_EQ(ReadAll(copy), "{ \"gridX\": ");
+    EXPECT_TRUE(fs::exists(m_Path));   // the slot itself is left alone
+
+    fs::remove(copy);
+    WriteRaw("{ \"version\": 99 }");   // newer, not corrupt: no copy
+    EXPECT_FALSE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    EXPECT_FALSE(fs::exists(copy));
 }

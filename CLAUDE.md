@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4 (branch `phase4/conditions-effects`, 2026-12-12). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.5 (branch `phase4.5/stabilise`, 2026-12-12). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -42,13 +42,13 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, `GameContext` (flags, items, events, module save sections), every condition and effect kind through `Rules` with a recording `ActionScreen` (`RulesTest`, which also covers NPC rules, triggers and the `Casebook`), NPC lifetime, save round-trip, corrupt saves, save versions and migrations (including a Pokémon-era save), exact-case asset names, and **data consistency** (`npcs.json` and `triggers.json` parse with the game's rules, so every kind, event, field and item name resolves, IDs are unique across props/NPCs/items, every map props layer uses known IDs). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
-3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 and on Windows (MSYS2 MinGW-w64) for every push and pull request, and checks the `cmake --install` layout on Linux. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, `GameContext` (flags, items, events, module save sections), every condition and effect kind through `Rules` with a recording `ActionScreen` (`RulesTest`, which also covers NPC rules, triggers and the `Casebook`), NPC lifetime, save round-trip, corrupt saves (kept as a copy), interrupted saves, save versions and migrations (including a Pokémon-era save), map layers (`MapGridTest`), settings without an audio device, exact-case asset names (in data files and in asset paths written in `src/`), and **data consistency** (`npcs.json` and `triggers.json` parse with the game's rules, so every kind, event, field and item name resolves, IDs are unique across props/NPCs/items, every map props layer uses known IDs, both layers of every map are the same rectangle). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
+3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 and on Windows (MSYS2 MinGW-w64) for every push and pull request. On Linux it also builds Debug with `-D_GLIBCXX_ASSERTIONS` (an out-of-range vector read stops the run), runs every play script under `xvfb-run` with `SDL_AUDIODRIVER=dummy` and software OpenGL, uploads `playtest/` as the `playtest-linux` artifact, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. **Play scripts** check the running game: input, screens and their wiring. After a change to UI, maps, input or anything `App` does, run every script in `tests/play/`:
    ```bash
-   for s in tests/play/*.play; do ./build/RPGEngine --script "$s"; done   # prints PASSED/FAILED per script
+   for s in tests/play/*.play; do ./build/RPGEngine --script "$s" --hidden; done   # prints PASSED/FAILED per script
    ```
-   A run opens the window, ignores the real keyboard, and writes `playtest/<script>/`: `report.txt` (every check), and `<name>.json` + `<name>.png` for each `dump` (read the PNGs to see the screen). Exit code 0 = passed, 1 = a check failed or the run stopped, 2 = the script has errors. Commands are documented in `include/PlayScript.hpp` (`wait`, `press`, `hold`, `walk`, `wait_until`, `expect`, `dump`, `do EFFECTS` and its shorthands `flag`/`give`/`warp`, `quit`). Add a script for each new screen or interaction. Feel, timing and sound still need a person; say so in your summary.
+   A run opens the window (`--hidden` hides it as soon as PTSD creates it; it may flash), ignores the real keyboard, and writes `playtest/<script>/`: `report.txt` (every check), and `<name>.json` + `<name>.png` for each `dump` (read the PNGs to see the screen). A dump fails if the frame shows more than a few pixels of PTSD's pink missing-texture pattern (an image didn't load). Exit code 0 = passed, 1 = a check failed or the run stopped, 2 = the script has errors. Commands are documented in `include/PlayScript.hpp` (`wait`, `press`, `hold`, `walk`, `wait_until`, `expect`, `dump`, `do EFFECTS` and its shorthands `flag`/`give`/`warp`, `quit`). Add a script for each new screen or interaction. Feel, timing and sound still need a person; say so in your summary.
 
 ---
 
@@ -111,13 +111,13 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 ### Data and state
 
 - `ItemDatabase` (`items.json`) — static, loaded at start; `ItemDatabase::Has(name)`. Items have a category, `GENERAL` or `KEY_ITEMS` (`ItemCategory` in `Item.hpp`), and no effects.
-- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) in the per-user folder (`SaveSystem::SlotPath(n)`). Stores map, position, inventory, money, flags, looted items and module sections (`modules`). Saves carry `"version"` (`SAVE_VERSION`, now 3; none = 1); `MigrateSave` upgrades older JSON one version at a time before it is read (1 → 2 renames "Sword Dance"; 2 → 3 drops the party, PC box, heal spot and Pokémon items and renumbers Key Items from 2 to 1). **Changing the format** = raise `SAVE_VERSION`, add a `MigrateVNToVN+1` step and a test. `LoadGame` returns `false` for a missing, corrupt or newer-version file and then changes nothing (the slot starts a new game).
+- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) in the per-user folder (`SaveSystem::SlotPath(n)`). Stores map, position, inventory, money, flags, looted items and module sections (`modules`). Saves carry `"version"` (`SAVE_VERSION`, now 3; none = 1); `MigrateSave` upgrades older JSON one version at a time before it is read (1 → 2 renames "Sword Dance"; 2 → 3 drops the party, PC box, heal spot and Pokémon items and renumbers Key Items from 2 to 1). **Changing the format** = raise `SAVE_VERSION`, add a `MigrateVNToVN+1` step and a test. `LoadGame` returns `false` for a missing, corrupt or newer-version file and then changes nothing (the slot starts a new game); a corrupt one is first copied to `save_slot_<N>.corrupt.json`. `SaveGame` writes `<path>.tmp` and renames it over the save, so an interrupted save leaves the old one; it returns `false` on failure, and `App` then says "The game could not be saved."
 - Global state (being replaced by `GameContext` as code is touched): `GameFlags::Flags` (story flags), `LootedItems`, `GameConfig::DoorRouting`.
 - `GameSettings` — `settings.json` in the per-user folder (volume).
 
 ### Maps
 
-- Each map is `Resources/maps/<Name>_ground.csv` (tile IDs, see `GameConfig::TILE_*` and `tiles.json`) and `<Name>_props.csv` (`-1` = empty; otherwise an ID from `props.json`, `npcs.json` (100+, mirrored as `GameConfig::NPC_*`) or `items.json` (an item lying on the ground)). The three share one ID space; `DataConsistencyTest` checks IDs are unique and that every props layer uses only known ones.
+- Each map is `Resources/maps/<Name>_ground.csv` (tile IDs, see `GameConfig::TILE_*` and `tiles.json`) and `<Name>_props.csv` (`-1` = empty; otherwise an ID from `props.json`, `npcs.json` (100+, mirrored as `GameConfig::NPC_*`) or `items.json` (an item lying on the ground)). The three share one ID space; `DataConsistencyTest` checks IDs are unique and that every props layer uses only known ones. **Both layers must be the same rectangle** (pad with `-1`: no tile, no prop); `MapGrid` (`include/MapGrid.hpp`) reads layers and bounds-checks every cell read (`MapGrid::CellAt`).
 - `connections.txt` — warps, one per line: `srcMap srcX srcY -> destMap dstX dstY`. Add both directions.
 - `bgm_mapping.json` — map name → music file.
 - `GENERATED_CAVE` is produced by `MapGenerator`.
@@ -151,7 +151,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4/conditions-effects`: 85 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta` and `bag` pass (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.5/stabilise`: 96 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta`, `bag` and `map_edges` pass with `--hidden` (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -162,7 +162,7 @@ Verified on Windows (MinGW) on `phase4/conditions-effects`: 85 tests pass with `
 | 2 — Remove the Pokémon game (tag `pokemon-final` = last version with it); items become General/Key Items; save v3 | `phase2/remove-pokemon` | merged |
 | 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` | merged |
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
-| 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | next |
+| 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | in progress |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |
 | 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
@@ -178,7 +178,7 @@ Update this table when a phase starts or merges.
 - The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
 - Leftovers of the old world that still work but mean nothing yet: the PC prop (89, no interaction), NPCs with no `then` (former healers and shopkeepers), `GameConfig` constants such as `PROP_POKEMONGYM`, `PROP_POKECENTER`. Replace them as the case content arrives.
-- Known defects scheduled for phase 4.5 (see the plan): `Mix_Volume` called when audio failed to open; props layers smaller than ground layers on some maps; `/UI/itemstorage_bg.PNG` in `InventoryMenu.cpp` and `ShopMenu.cpp` (the file is `.png`, so it fails on Linux); saves overwritten in place.
+- Volume changes are skipped (logged once) when SDL_mixer has no audio device (`GameSettings::AudioIsOpen`); the game runs silent.
 - The title screen draws a large green panel over slot 1 and an extra player sprite at the left edge (seen in play-script screenshots); not yet checked whether this is old behaviour.
 - Scripted runs sometimes end with a segmentation fault after the report is written (about 1 run in 6 on Windows; the exit code is then 139, not 0). It is audio at shutdown: with `SDL_AUDIODRIVER=dummy` it didn't happen in 12 runs, and it never happens under `gdb`. Likely cause: PTSD's static `BGM`/`SFX` asset stores free their `Mix_Music`/`Mix_Chunk` during static destruction, after `Context`'s destructor has already called `Mix_CloseAudio`, `Mix_Quit` and `SDL_Quit`. Closing audio earlier in `main` made every run crash, so the fix is to empty those stores before `Context` is destroyed (phase 4.5).
 
@@ -186,7 +186,7 @@ Update this table when a phase starts or merges.
 ### Infrastructure
 
 - Windows Release zips are made locally (`cpack`); CI builds and tests on Windows but only packages Linux on version tags.
-- Play scripts don't run in CI yet: that needs a hidden window (Windows) and a virtual display such as `xvfb-run` (Linux).
+- Play scripts run in CI on Linux only; Windows CI would need `--hidden` and a GPU-less OpenGL, not tried.
 - CI warns that its actions still run on Node 20 (deprecated) and that MSYS2 recommends UCRT64 over MINGW64; update `ci.yml` before those stop working.
 - Decide whether `README.pdf` belongs in git.
 - Splitting `App.cpp` into per-state scenes is still worthwhile; do it as new screens (Notebook, Accusation) are added rather than as a separate rewrite.

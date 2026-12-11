@@ -2,6 +2,7 @@ set(SRC_FILES
     App.cpp
     Character.cpp
     Map.cpp
+    MapGrid.cpp
     Prop.cpp
     Player.cpp
     NPC.cpp
@@ -33,6 +34,7 @@ set(INCLUDE_FILES
     App.hpp
     Character.hpp
     Map.hpp
+    MapGrid.hpp
     Prop.hpp
     Player.hpp
     NPC.hpp
@@ -70,6 +72,8 @@ set(TEST_FILES
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
     GameContextTest.cpp
+    GameSettingsTest.cpp
+    MapGridTest.cpp
     RulesTest.cpp
     PlaytestTest.cpp
 )

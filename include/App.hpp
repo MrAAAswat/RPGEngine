@@ -99,7 +99,8 @@ private:
     void InitSystems();
     void InitGameLoad(int slot = -1);
     void InitUI();
-    void PerformQuickSave();
+    // Saves to the active slot (or the first free one); false if it failed.
+    bool PerformQuickSave();
 
     // ---- Rules, effects and triggers (src/AppDialogue.cpp) ----
     // Registers the engine's and modules' rules, loads triggers.json, and
@@ -116,7 +117,7 @@ private:
     void Warp(const std::string& mapFile, int x, int y) override;
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
-    bool SaveScreenshot(const std::string& pngPath) override;
+    bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;
     std::string Do(const nlohmann::json& effects) override;
 
     // State Processing Delegates
