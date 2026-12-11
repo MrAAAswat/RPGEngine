@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(PokemonRIPOFF VERSION 0.1.0)
+project(RPGEngine VERSION 0.1.0)
 
 # Single-config generators (Makefiles, Ninja) default to Debug, as before.
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
@@ -47,26 +47,26 @@ list(TRANSFORM SRC_FILES PREPEND ${SRC_DIR}/)
 list(TRANSFORM INCLUDE_FILES PREPEND ${INCLUDE_DIR}/)
 
 # Game code is built once as a library, linked by the game and by the tests.
-add_library(PokemonGame STATIC
+add_library(RPGEngineCore STATIC
     ${SRC_FILES}
     ${INCLUDE_FILES}
 )
 
 if(MSVC)
-    target_compile_options(PokemonGame PRIVATE /W4)
+    target_compile_options(RPGEngineCore PRIVATE /W4)
 else()
-    target_compile_options(PokemonGame PRIVATE -Wall -Wextra -pedantic)
+    target_compile_options(RPGEngineCore PRIVATE -Wall -Wextra -pedantic)
 endif()
 
 # Resources/ is found at runtime (include/ResourcePaths.hpp). The source-tree
 # path is only the last fallback, for running straight from the build folder.
-target_compile_definitions(PokemonGame PUBLIC DEV_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
+target_compile_definitions(RPGEngineCore PUBLIC DEV_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
 
-target_include_directories(PokemonGame SYSTEM PUBLIC ${DEPENDENCY_INCLUDE_DIRS})
-target_include_directories(PokemonGame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
-target_include_directories(PokemonGame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(RPGEngineCore SYSTEM PUBLIC ${DEPENDENCY_INCLUDE_DIRS})
+target_include_directories(RPGEngineCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
+target_include_directories(RPGEngineCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
-target_link_libraries(PokemonGame PUBLIC
+target_link_libraries(RPGEngineCore PUBLIC
     PTSD
     nlohmann_json::nlohmann_json
 )
@@ -83,7 +83,7 @@ endif()
 
 target_link_libraries(${PROJECT_NAME}
     SDL2::SDL2main
-    PokemonGame
+    RPGEngineCore
 )
 
 if(MINGW)
@@ -94,7 +94,7 @@ endif()
 
 # ---- Install / package ---------------------------------------------------
 # Flat layout, runnable from any folder:
-#   PokemonRIPOFF[.exe]
+#   RPGEngine[.exe]
 #   Resources/            game data and assets
 #   ptsd-assets/shaders/  PTSD's shaders (PTSD/include/Util/AssetsPath.hpp)
 # Only the "game" component is packaged: the bundled libraries (SDL, freetype,
@@ -114,7 +114,7 @@ set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_GENERATOR ZIP)
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
-set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)   # zip contains PokemonRIPOFF-<ver>-<OS>/
+set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)   # zip contains RPGEngine-<ver>-<OS>/
 set(CPACK_COMPONENTS_ALL game)
 set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
 set(CPACK_ARCHIVE_GAME_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
@@ -122,8 +122,8 @@ include(CPack)
 
 # ---- Tests ---------------------------------------------------------------
 # Headless tests of the game logic (no window). See tests/CMakeLists.txt.
-option(POKEMON_BUILD_TESTS "Build the game-logic tests" ON)
-if(POKEMON_BUILD_TESTS)
+option(RPGENGINE_BUILD_TESTS "Build the game-logic tests" ON)
+if(RPGENGINE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()

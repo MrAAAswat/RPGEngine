@@ -11,7 +11,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const char* APP_NAME = "PokemonRIPOFF";
+const char* APP_NAME = "RPGEngine";
 
 std::string EnvVar(const char* name) {
     const char* value = std::getenv(name);
@@ -47,8 +47,8 @@ namespace ResourcePaths::Detail {
 std::string FindRoot() {
     std::vector<std::pair<std::string, fs::path>> candidates;
 
-    if (std::string env = EnvVar("POKEMON_RESOURCE_DIR"); !env.empty())
-        candidates.push_back({"POKEMON_RESOURCE_DIR", fs::u8path(env)});
+    if (std::string env = EnvVar("RPGENGINE_RESOURCE_DIR"); !env.empty())
+        candidates.push_back({"RPGENGINE_RESOURCE_DIR", fs::u8path(env)});
     if (std::string exe = ExecutableDir(); !exe.empty())
         candidates.push_back({"next to the executable", fs::u8path(exe) / "Resources"});
 #ifdef DEV_RESOURCE_DIR
@@ -63,14 +63,14 @@ std::string FindRoot() {
             return root;
         }
     }
-    LOG_ERROR("Resources folder not found (checked $POKEMON_RESOURCE_DIR, next to the "
+    LOG_ERROR("Resources folder not found (checked $RPGENGINE_RESOURCE_DIR, next to the "
               "executable, the source tree and the working directory). Using ./Resources.");
     return Clean(fs::path("Resources"));
 }
 
 std::string FindUserDir() {
     fs::path dir;
-    if (std::string env = EnvVar("POKEMON_USER_DIR"); !env.empty()) {
+    if (std::string env = EnvVar("RPGENGINE_USER_DIR"); !env.empty()) {
         dir = fs::u8path(env);
     } else if (char* pref = SDL_GetPrefPath("", APP_NAME)) {
         dir = fs::u8path(pref);

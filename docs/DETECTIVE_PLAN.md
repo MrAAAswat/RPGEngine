@@ -130,4 +130,5 @@ Open Claude Code in this folder (`C:\Users\aaasw\Desktop\RPGEngine`) and say, fo
 > Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 0.
 
 Build and test as in `CLAUDE.md` (`cmake --build build -j4`, `ctest --test-dir build/tests`).
-The `build/` folder and `PTSD/lib/` dependencies already exist in this copy.
+`PTSD/lib/` dependencies are already downloaded. If CMake rejects `build/` because it was
+configured in another folder, configure a fresh one.

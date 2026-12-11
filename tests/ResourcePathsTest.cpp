@@ -32,13 +32,13 @@ std::string Normal(const fs::path& p) {
 }
 
 // Keeps the test run's saves out of the real per-user folder: every test
-// binary run uses a throwaway POKEMON_USER_DIR, set before anything asks for it.
+// binary run uses a throwaway RPGENGINE_USER_DIR, set before anything asks for it.
 class UserDirEnvironment : public ::testing::Environment {
 public:
     void SetUp() override {
         m_Dir = fs::temp_directory_path() / "pokemon_tests_user";
         fs::remove_all(m_Dir);
-        SetEnv("POKEMON_USER_DIR", m_Dir.string());
+        SetEnv("RPGENGINE_USER_DIR", m_Dir.string());
     }
     void TearDown() override { fs::remove_all(m_Dir); }
 
@@ -58,7 +58,7 @@ protected:
         fs::create_directories(m_Temp);
     }
     void TearDown() override {
-        UnsetEnv("POKEMON_RESOURCE_DIR");
+        UnsetEnv("RPGENGINE_RESOURCE_DIR");
         fs::remove_all(m_Temp);
     }
 };
@@ -78,23 +78,23 @@ TEST_F(ResourcePathsTest, GetJoinsWithOrWithoutLeadingSlash) {
 }
 
 TEST_F(ResourcePathsTest, EnvironmentVariableOverridesRoot) {
-    SetEnv("POKEMON_RESOURCE_DIR", m_Temp.string());
+    SetEnv("RPGENGINE_RESOURCE_DIR", m_Temp.string());
     EXPECT_EQ(ResourcePaths::Detail::FindRoot(), Normal(m_Temp));
 }
 
 TEST_F(ResourcePathsTest, MissingOverrideFallsThrough) {
-    SetEnv("POKEMON_RESOURCE_DIR", (m_Temp / "does_not_exist").string());
+    SetEnv("RPGENGINE_RESOURCE_DIR", (m_Temp / "does_not_exist").string());
     EXPECT_EQ(ResourcePaths::Detail::FindRoot(), Normal(fs::u8path(DEV_RESOURCE_DIR)));
 }
 
 TEST_F(ResourcePathsTest, UserDirIsCreated) {
     const fs::path dir = m_Temp / "nested" / "user";
-    const char* old = std::getenv("POKEMON_USER_DIR");
+    const char* old = std::getenv("RPGENGINE_USER_DIR");
     const std::string saved = old ? old : "";
-    SetEnv("POKEMON_USER_DIR", dir.string());
+    SetEnv("RPGENGINE_USER_DIR", dir.string());
     EXPECT_EQ(ResourcePaths::Detail::FindUserDir(), Normal(dir));
     EXPECT_TRUE(fs::is_directory(dir));
-    SetEnv("POKEMON_USER_DIR", saved);
+    SetEnv("RPGENGINE_USER_DIR", saved);
 }
 
 TEST_F(ResourcePathsTest, SavesAndSettingsGoInTheUserDir) {

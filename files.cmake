@@ -83,7 +83,7 @@ set(INCLUDE_FILES
     TypeChart.hpp
 )
 
-# Test sources in tests/ (built into PokemonTests)
+# Test sources in tests/ (built into RPGEngineTests)
 set(TEST_FILES
     TestHelpers.hpp
     TypeChartTest.cpp

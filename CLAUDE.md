@@ -4,9 +4,9 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 **Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–6); read it before starting any feature work.
 
-Until phase 6, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–5) may depend on it. The executable is still called `PokemonRIPOFF` until the phase 0 rename.
+Until phase 6, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–5) may depend on it. The executable is `RPGEngine`.
 
-This file describes the repo as of `main` at 2026-12-11 plus phase 0 in progress (branch `phase0/housekeeping`). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 0 (branch `phase0/housekeeping`, 2026-12-11). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -22,22 +22,22 @@ This file describes the repo as of `main` at 2026-12-11 plus phase 0 in progress
 ```bash
 cmake -DCMAKE_BUILD_TYPE=Debug -B build
 cmake --build build -j4
-./build/PokemonRIPOFF
+./build/RPGEngine
 ```
 
-- **Release / packaging:** `cmake -DCMAKE_BUILD_TYPE=Release -B build-release`, build, then `cmake --install build-release --component game --prefix dist/PokemonRIPOFF` gives a folder that runs anywhere (`PokemonRIPOFF`, `Resources/`, `ptsd-assets/shaders/`); `cpack` in the build folder zips it. Only the `game` install component is packaged: bundled libraries register install rules of their own. On MinGW the game links its C++ runtime statically.
+- **Release / packaging:** `cmake -DCMAKE_BUILD_TYPE=Release -B build-release`, build, then `cmake --install build-release --component game --prefix dist/RPGEngine` gives a folder that runs anywhere (`RPGEngine`, `Resources/`, `ptsd-assets/shaders/`); `cpack` in the build folder zips it. Only the `game` install component is packaged: bundled libraries register install rules of their own. On MinGW the game links its C++ runtime statically.
 - **Paths are found at runtime** (`ResourcePaths`, see §3); nothing depends on where the source tree is, except the last-resort fallback used when running from a build folder.
 - **First configure downloads dependencies** (SDL2, SDL2_image/ttf/mixer, GLEW, glm, spdlog, googletest, imgui, nlohmann/json) into `PTSD/lib/` and `build/_deps/`. It needs network access to GitHub. On Linux it also needs OpenGL headers (`libgl1-mesa-dev libglu1-mesa-dev`).
   - If `github.com/.../archive/refs/tags/...zip` downloads are blocked (some sandboxes), `git clone --depth 1 --branch <tag>` spdlog `v1.10.0`, googletest `v1.13.0` and imgui `v1.90.4-docking` into `PTSD/lib/<name>` and pass `-DFETCHCONTENT_SOURCE_DIR_SPDLOG=…` (and `_GOOGLETEST`, `_IMGUI`) pointing at them.
 - **Use `-j4` or lower** on machines with little RAM; `-j16` has been seen to get `cc1plus` killed.
 - Include paths and **asset file names are case-sensitive on Linux**: PTSD headers are under `Util/`, `Core/`, not `util/`, and a JSON reference to `POKEBALL.png` doesn't find `Pokeball.png`. Windows hides these mistakes; `AssetNamesTest` compares names exactly, so it catches them on Windows too. Pokémon sprites are `Resources/Pokemon/<Species>_<front|back>_<1|2>.png` with the species name exactly as in `pokemon.json`. To change only the case of a tracked file on Windows, use `git mv -f old New`.
 - A clean build has 5 known warnings in game code on Linux (3 unused parameters in `MapGenerator.cpp`, an unused `TypeToString` in `PokemonMenu.cpp`, an extra `;` in `Character.hpp`); MinGW reports the first 4. Don't add more.
-- Game code under `src/` is built once as the static library `PokemonGame`; the game (`main.cpp`) and the tests both link it.
+- Game code under `src/` is built once as the static library `RPGEngineCore`; the game (`main.cpp`) and the tests both link it.
 
 ### Verifying a change
 
 ```bash
-cmake --build build -j4                         # builds the game and PokemonTests
+cmake --build build -j4                         # builds the game and RPGEngineTests
 ctest --test-dir build/tests --output-on-failure
 ```
 
@@ -52,7 +52,7 @@ ctest --test-dir build/tests --output-on-failure
 
 ```
 include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
-tests/              googletest tests (own CMakeLists.txt; target PokemonTests)
+tests/              googletest tests (own CMakeLists.txt; target RPGEngineTests)
 files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
 CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD); writes build/compile_commands.json
 .github/workflows/  CI: Linux Debug build + tests
@@ -96,8 +96,8 @@ Resources/
 
 ### Paths
 
-- `ResourcePaths` (`include/ResourcePaths.hpp`) — `ResourcePath("UI/x.png")` / `ResourcePaths::Root()` for read-only data; found at startup as `$POKEMON_RESOURCE_DIR`, else `Resources/` next to the executable, else the source tree (`DEV_RESOURCE_DIR`), else `./Resources`. Use it for every asset path; there is no `RESOURCE_DIR` macro any more.
-- `ResourcePaths::UserFile(name)` — per-user folder for saves and settings: `$POKEMON_USER_DIR`, else SDL's pref path (`%APPDATA%\PokemonRIPOFF`, `~/.local/share/PokemonRIPOFF`). Tests point `POKEMON_USER_DIR` at a temp folder.
+- `ResourcePaths` (`include/ResourcePaths.hpp`) — `ResourcePath("UI/x.png")` / `ResourcePaths::Root()` for read-only data; found at startup as `$RPGENGINE_RESOURCE_DIR`, else `Resources/` next to the executable, else the source tree (`DEV_RESOURCE_DIR`), else `./Resources`. Use it for every asset path; there is no `RESOURCE_DIR` macro any more.
+- `ResourcePaths::UserFile(name)` — per-user folder for saves and settings: `$RPGENGINE_USER_DIR`, else SDL's pref path (`%APPDATA%\RPGEngine`, `~/.local/share/RPGEngine`; saves in PokemonLikeEngine's `%APPDATA%\PokemonRIPOFF` are deliberately not migrated). Tests point `RPGENGINE_USER_DIR` at a temp folder.
 - PTSD finds its shaders the same way (`PTSD/include/Util/AssetsPath.hpp`: `$PTSD_ASSETS_DIR`, `ptsd-assets/` next to the executable, then the source tree). This and the two shader lines in `PTSD/src/Util/Image.cpp` / `Text.cpp` are local PTSD changes.
 - Map paths are absolute at runtime; saves store them relative to `Resources/`; `encounters.json` keys are `"Resources/" + relative path`.
 
@@ -140,7 +140,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 - Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
 - Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
 - Don't edit `PTSD/` for game features.
-- Keep `README.md` in sync. It still describes the Pokémon game and an older layout (`Resources/Pokémon/`, `Trainer`, `getInstance()`); rewriting it is part of phase 0.
+- Keep `README.md` in sync, including its roadmap table.
 - Keep `docs/DETECTIVE_PLAN.md` current: if a phase's scope changes or an open question is decided, record it there.
 
 ---
@@ -153,7 +153,7 @@ Verified on Windows (MinGW) with `ctest` at `d023334`: 85 tests pass. The engine
 
 | Phase | Branch | Status |
 | --- | --- | --- |
-| 0 — Housekeeping: rewrite `CLAUDE.md`/`README.md`, rename `PokemonRIPOFF` → `RPGEngine` (CMake project, `ResourcePaths` `APP_NAME`, CI install check, release zip), CI on the new repo | `phase0/housekeeping` | in progress: `CLAUDE.md` done |
+| 0 — Housekeeping: rewrite `CLAUDE.md`/`README.md`, rename `PokemonRIPOFF` → `RPGEngine` (CMake project, `ResourcePaths` `APP_NAME`, CI install check, release zip), CI on the new repo | `phase0/housekeeping` | done, awaiting merge |
 | 1 — `Condition` / `Effect` in JSON over a `GameState` interface; screen effects returned as requests; minimal `Casebook`; NPC `action` translated to effects | | not started |
 | 2 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`) | | not started |
 | 3 — Clues, `Casebook`, Notebook screen, presenting clues | | not started |
@@ -163,10 +163,12 @@ Verified on Windows (MinGW) with `ctest` at `d023334`: 85 tests pass. The engine
 
 Update this table when a phase starts or merges.
 
-### Things to watch during phase 0
+### Notes from phase 0
 
-- Renaming `APP_NAME` moves the user folder (`%APPDATA%\PokemonRIPOFF` → `%APPDATA%\RPGEngine`). Decide whether to copy old saves across (as `MigrateLegacyUserFiles` does for older locations) or start fresh; the Pokémon saves have no value for the detective game.
-- `.github/workflows/ci.yml` hard-codes `dist/PokemonRIPOFF` and checks for `moves.json`/`types.json` in the install; update the name now, the file list in phase 6.
+- The user folder is now `%APPDATA%\RPGEngine`; old Pokémon saves are not copied over. `MigrateLegacyUserFiles` still copies saves from the working directory (pre-user-folder builds).
+- The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
+- `.github/workflows/ci.yml` still checks `moves.json`/`types.json`/`trainers.json` in the install; replace them with detective-game data in phase 6.
+- A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
 
 ### Inherited, not planned
 

@@ -6,15 +6,15 @@
 // another folder or machine.
 //
 // Resources/ is the first of:
-//   1. $POKEMON_RESOURCE_DIR, if set
+//   1. $RPGENGINE_RESOURCE_DIR, if set
 //   2. a Resources/ folder next to the executable (`cmake --install` puts it there)
 //   3. the source tree's Resources/ (DEV_RESOURCE_DIR, for running from the build folder)
 //   4. Resources/ in the working directory
 //
-// User files go in $POKEMON_USER_DIR if set, otherwise SDL's per-user folder:
-//   Windows  %APPDATA%\PokemonRIPOFF
-//   Linux    ~/.local/share/PokemonRIPOFF
-//   macOS    ~/Library/Application Support/PokemonRIPOFF
+// User files go in $RPGENGINE_USER_DIR if set, otherwise SDL's per-user folder:
+//   Windows  %APPDATA%\RPGEngine
+//   Linux    ~/.local/share/RPGEngine
+//   macOS    ~/Library/Application Support/RPGEngine
 namespace ResourcePaths {
 
     // Absolute path of the Resources/ folder, without a trailing slash.

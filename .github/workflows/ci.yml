@@ -50,12 +50,12 @@ jobs:
       # (CI has no display, so the game itself isn't started.)
       - name: Install and check layout
         run: |
-          cmake --install build --component game --prefix dist/PokemonRIPOFF
-          for f in PokemonRIPOFF Resources/data/moves.json Resources/data/types.json \
+          cmake --install build --component game --prefix dist/RPGEngine
+          for f in RPGEngine Resources/data/moves.json Resources/data/types.json \
                    Resources/trainers.json ptsd-assets/shaders/Base.vert ptsd-assets/shaders/Base.frag; do
-            test -e "dist/PokemonRIPOFF/$f" || { echo "missing from install: $f"; exit 1; }
+            test -e "dist/RPGEngine/$f" || { echo "missing from install: $f"; exit 1; }
           done
-          if ldd dist/PokemonRIPOFF/PokemonRIPOFF | grep "not found"; then exit 1; fi
+          if ldd dist/RPGEngine/RPGEngine | grep "not found"; then exit 1; fi
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
