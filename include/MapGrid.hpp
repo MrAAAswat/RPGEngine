@@ -7,7 +7,7 @@
 using MapLayer = std::vector<std::vector<int>>;
 
 namespace MapGrid {
-// Reads a CSV layer. A trailing comma adds no cell; a cell that isn't a number
+// Reads a CSV layer (LF or CRLF line endings, read the same on every OS). A trailing comma adds no cell; a cell that isn't a number
 // becomes 0 (reported to stderr). A missing file gives an empty layer.
 MapLayer LoadCsv(const std::string& path);
 // The cell at (x, y), or `outside` when the layer has no such cell. Each row is

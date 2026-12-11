@@ -15,6 +15,10 @@ MapLayer LoadCsv(const std::string& path) {
     }
     std::string line;
     while (std::getline(file, line)) {
+        // Files with Windows line endings keep a '\r' here on Linux (Windows
+        // strips it); without this a trailing comma or a blank line became an
+        // extra 0 cell on Linux only.
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         std::vector<int> row;
         std::stringstream ss(line);
         std::string cell;
