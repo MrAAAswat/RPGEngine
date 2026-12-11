@@ -2,9 +2,9 @@
 
 A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). Most game content is data-driven from `Resources/`.
 
-**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–6); read it before starting any feature work.
+**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–8); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, profiling and a custom editor are deliberately deferred.
 
-Until phase 6, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–5) may depend on it. The executable is `RPGEngine`.
+Until phase 8, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–7) may depend on it. The executable is `RPGEngine`.
 
 This file describes the repo as of phase 0 (branch `phase0/housekeeping`, 2026-12-11). If you change something listed here, update this file in the same commit.
 
@@ -13,7 +13,7 @@ This file describes the repo as of phase 0 (branch `phase0/housekeeping`, 2026-1
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
 - New game rules go in plain classes with no SDL/rendering (as `NpcActions` does), so they can be tested headlessly; `App` only draws and reads input.
-- New content is data-first: `Resources/data/*.json` (`dialogues.json`, `clues.json`, `case.json` are planned), checked by `DataConsistencyTest`.
+- New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 6), checked by `DataConsistencyTest`.
 
 ---
 
@@ -73,7 +73,7 @@ Resources/
 ## 3. Architecture
 
 **Engine (keep and build on):** App state machine, dialogue, NPCs and `NpcActions`, maps and warps, `GameFlags`, inventory/items, `SaveSystem`, `ResourcePaths`, settings, title/start menus.
-**Pokémon game (frozen until phase 6):** `Pokemon`, `BattleManager`, `BattleUI*`, `BattleAnimator`, `PokeballAnimator`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `PokemonMenu`, `PCMenu`, catching, starters, wild encounters, the Pokémon sale in `NpcActions`. The *Battle* subsection below is reference only.
+**Pokémon game (frozen until phase 8):** `Pokemon`, `BattleManager`, `BattleUI*`, `BattleAnimator`, `PokeballAnimator`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `PokemonMenu`, `PCMenu`, catching, starters, wild encounters, the Pokémon sale in `NpcActions`. The *Battle* subsection below is reference only.
 
 ### App (`App.cpp` ~900 lines + `AppDialogue.cpp`) — top-level state machine
 
@@ -153,13 +153,15 @@ Verified on Windows (MinGW) with `ctest` at `d023334`: 85 tests pass. The engine
 
 | Phase | Branch | Status |
 | --- | --- | --- |
-| 0 — Housekeeping: rewrite `CLAUDE.md`/`README.md`, rename `PokemonRIPOFF` → `RPGEngine` (CMake project, `ResourcePaths` `APP_NAME`, CI install check, release zip), CI on the new repo | `phase0/housekeeping` | done, awaiting merge |
-| 1 — `Condition` / `Effect` in JSON over a `GameState` interface; screen effects returned as requests; minimal `Casebook`; NPC `action` translated to effects | | not started |
-| 2 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`) | | not started |
-| 3 — Clues, `Casebook`, Notebook screen, presenting clues | | not started |
-| 4 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
-| 5 — The first case (content, 3 maps, play-test) | | not started |
-| 6 — Remove the Pokémon game | | not started |
+| 0 — Housekeeping: docs rewritten, `PokemonRIPOFF` → `RPGEngine` | `phase0/housekeeping` | done, awaiting merge |
+| 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | | next |
+| 2 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | not started |
+| 3 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
+| 4 — Clues, Notebook screen, presenting clues | | not started |
+| 5 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
+| 6 — Tiled (`.tmj`) maps with object layers for NPCs, props, warps, triggers | | not started |
+| 7 — The first case (content, 3 maps, play-test) | | not started |
+| 8 — Remove the Pokémon game; `engine/` vs `games/detective/` split | | not started |
 
 Update this table when a phase starts or merges.
 
@@ -167,12 +169,12 @@ Update this table when a phase starts or merges.
 
 - The user folder is now `%APPDATA%\RPGEngine`; old Pokémon saves are not copied over. `MigrateLegacyUserFiles` still copies saves from the working directory (pre-user-folder builds).
 - The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
-- `.github/workflows/ci.yml` still checks `moves.json`/`types.json`/`trainers.json` in the install; replace them with detective-game data in phase 6.
+- `.github/workflows/ci.yml` still checks `moves.json`/`types.json`/`trainers.json` in the install; replace them with detective-game data in phase 8.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
 
 ### Inherited, not planned
 
-The Pokémon backlog (unimplemented move mechanics, stone/trade evolutions, missing species sprites, "Sword Dance" saves, the missing `Rival Theme.mp3`) is out of scope; it goes away in phase 6. Fix only what breaks the build or tests.
+The Pokémon backlog (unimplemented move mechanics, stone/trade evolutions, missing species sprites, "Sword Dance" saves, the missing `Rival Theme.mp3`) is out of scope; it goes away in phase 8. Fix only what breaks the build or tests.
 
 ### Infrastructure
 

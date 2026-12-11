@@ -1,8 +1,8 @@
 # Plan: turning RPGEngine into a detective game
 
-Written 2026-12-11. RPGEngine is a copy of PokemonLikeEngine (same history, commit `d023334`),
-so `CLAUDE.md` still describes the Pokémon game. Read it for the build, tests and conventions;
-read this file for where the project is going.
+Written 2026-12-11; revised the same day after an external architecture review (see
+"Direction" below). RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`).
+`CLAUDE.md` has the build, tests and conventions; this file says where the project is going.
 
 ## Goal
 
@@ -40,84 +40,138 @@ one accusation with a good and a bad ending.** Everything below serves that.
 
 `Pokemon`, `BattleManager`, `BattleUI*`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`,
 `TrainerDatabase`, catching, PC box, starters, wild encounters, `PokemonMenu`, `NpcActions`'
-Pokémon sale. Keep them compiling until phase 6 so the tests stay green while the new systems
-are built; nothing in phases 1–5 should depend on them.
+Pokémon sale. Keep them compiling until phase 8 so the tests stay green while the new systems
+are built; nothing in phases 1–7 should depend on them.
+
+## Direction: a game-driven engine
+
+Decided 2026-12-11. An external review proposed turning RPGEngine into a general-purpose RPG
+engine first (scenes, `GameContext`, event bus, content pipeline, game modules, editor). We take
+its architecture but **let the detective case decide what gets built**: every engine piece
+below is needed by the first case, and is built so that a second, different game could reuse it.
+
+Rules that follow from this:
+
+- **Engine vs. game.** Engine code (state, conditions/effects, events, dialogue, maps, saves,
+  content loading) never names detective or Pokémon concepts. Detective rules (`Casebook`,
+  `CaseEvaluator`, clues, accusation) and the frozen Pokémon game register themselves with the
+  engine (effects, conditions, save sections) instead of the engine knowing about them.
+- **Explicit dependencies.** New code receives a `GameContext&` instead of reading globals
+  (`GameFlags::Flags`, static databases) or `App`. The old globals stay until their last user
+  goes; the Pokémon databases stay static until phase 8.
+- **Content errors name the file and field** (`npcs.json: guard.dialogue: unknown dialogue
+  "gaurd_intro"`), are collected at load, and fail `DataConsistencyTest`; nothing is skipped
+  silently.
+- **`App` shrinks as screens arrive.** Each new screen (choice dialogue, Notebook, Accusation)
+  is its own class with `Update()`; `App` only switches between them. No big-bang split.
+
+From the review, **deliberately deferred** until a measured need (the first case is 3 small
+maps with a handful of NPCs): ECS, map chunking, camera culling, spatial indexes, a fixed
+timestep, profiling, hot reload, a custom editor. A seeded `RandomService` replaces `rand()` when
+the detective game first needs randomness, or when Pokémon code is removed. Asset caching
+already exists (`ResourceManager::GetImageStore()`).
 
 ## Phases
 
-Each phase is one branch and one pull request with headless tests for its logic, a `CLAUDE.md`
-update, and a play-test before merging. Game rules go in plain classes with no SDL/rendering
-(like `NpcActions`), so they can be tested; `App` only draws and reads input.
+Each phase is one branch (`phase<N>/<topic>`) and one pull request with headless tests for its
+logic, a `CLAUDE.md` update, and a play-test before merging. Game rules go in plain classes with
+no SDL/rendering (like `NpcActions`), so they can be tested; `App` only draws and reads input.
+Phases 1–2 change no behaviour the player can see; they must leave all existing tests green.
 
-### Phase 0 — Housekeeping (small)
-- Rewrite `CLAUDE.md` and `README.md` for RPGEngine: the goal above, this plan, what's
-  still Pokémon code.
-- Rename the executable and CMake project (`PokemonRIPOFF` → e.g. `RPGEngine`), the user-data
-  folder name in `ResourcePaths` and the release zip name.
-- Make sure CI runs on the new repository.
+### Phase 0 — Housekeeping ✔
+- `CLAUDE.md` and `README.md` rewritten for RPGEngine; `PokemonRIPOFF` renamed to `RPGEngine`
+  (executable, CMake project, user folder, release zip, environment variables, CI).
 
-### Phase 1 — Conditions and effects (the foundation)
-A small, data-driven way to say *when* something happens and *what* it does, in JSON:
+### Phase 1 — Foundation: context, action registry, save versions
+- **`GameContext`** owns the mutable game state that new code needs: flags, inventory, money,
+  current map/position, and a slot for game modules' state (`Casebook` later). `App` owns one and
+  passes it down. It wraps `GameFlags` at first (same storage) so old code keeps working.
+- **Action registry** replacing the `NPCAction` enum + switch + `Handle<Action>Action` trio:
+  `ActionRegistry::Register("heal", handler)`; an NPC's `action` string is looked up at load
+  (unknown name = content error). Existing actions are registered unchanged; Pokémon-only ones
+  (`SELECT_STARTER`, `BUY_POKEMON`, `BATTLE`) from one Pokémon registration file.
+  Handlers that need the screen return requests to `App`, as `NpcActionRequest` does now.
+- **Save versions:** a `"version"` field in save files, and a migration step per version
+  (missing field = version 1 = today's format). Module state is saved in its own section.
+- **Windows CI:** a MinGW job building and running the tests, next to the Linux one.
+- Tests: every old action still dispatches; unknown action names reported with file and NPC id;
+  old saves load as version 1; a v1 → v2 migration round-trip.
+
+### Phase 2 — Conditions, effects and events
+A small, data-driven way to say *when* something happens and *what* it does:
 ```json
 "if":   [{ "flag": "found_letter" }, { "not_flag": "accused" }, { "has_clue": "torn_letter" }],
 "then": [{ "set_flag": "asked_about_letter" }, { "add_clue": "alibi_lie" }, { "warp": "Study 4 7" }]
 ```
-- `Condition` (flag set / not set, has item, has clue) and `Effect` (set/clear flag, give/take
-  item, add clue, warp, start dialogue, end the case) with JSON parsing and evaluation.
-- The existing NPC actions become effects; keep the old `action` field working by translating it.
-- **Pure effects vs. requests.** Effects that only change state (flags, items, clues) are applied
-  directly by the pure code. Effects that need the screen (`warp`, `start_dialogue`, `end_case`)
-  are returned as requests for `App` to carry out, like `NpcActionRequest` today. That keeps all
-  of `Effect` testable headlessly.
-- **A `GameState` interface** (flags, inventory, clues) is passed to `Condition`/`Effect` instead
-  of them reading globals or `App`, so tests can build one in a few lines.
-- **A minimal `Casebook`** (ordered clue ids, no duplicates, saved in the save file) is built here,
-  because `has_clue`/`add_clue` need it. Phase 3 adds `clues.json` and the Notebook screen on top.
-- Tests: parsing, evaluation, unknown names rejected with a clear error, requests returned for
-  screen effects, `Casebook` save/load round-trip.
+- `Condition` and `Effect`, parsed from JSON into objects once at load, built on the phase 1
+  registry: engine kinds (`flag`, `not_flag`, `has_item`; `set_flag`, `clear_flag`, `give_item`,
+  `take_item`, `warp`, `start_dialogue`) plus kinds registered by game modules.
+- **Pure effects vs. requests.** Effects that only change `GameContext` are applied directly;
+  effects that need the screen (`warp`, `start_dialogue`, `end_case`) are returned as requests
+  for `App`. Everything is testable headlessly.
+- **Events and triggers.** A small `EventBus` with engine events (`NpcTalkedTo`, `PropExamined`,
+  `ItemObtained`, `MapEntered`, `DialogueEnded`, `FlagChanged`) and `Resources/data/triggers.json`:
+  `{ "on": "MapEntered", "map": "Study", "if": [...], "then": [...], "once": true }`. This is the
+  review's "event-driven quest system", sized for a case: clue discoveries and scripted moments.
+- **Detective module, first piece:** a minimal `Casebook` (ordered clue ids, no duplicates, own
+  save section) registering `has_clue` / `add_clue`.
+- The NPC `action` field becomes sugar for a one-effect `then` list.
+- Tests: parsing, evaluation, unknown kinds/fields reported with file and field, requests
+  returned for screen effects, triggers firing once, `Casebook` save/load round-trip.
 
-### Phase 2 — Dialogue trees with choices
+### Phase 3 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**
   that lead to other nodes. An NPC refers to a dialogue id instead of holding its lines.
 - A `DialogueRunner` (pure logic: current node, available choices, apply effects) and a choice
-  menu in the dialogue box.
+  menu in the dialogue box. The dialogue box moves out of `App` into its own screen class.
 - Keep the old `default`/`flags` format working by converting it to a one-node tree on load.
 - Tests: walking a tree, hidden choices, effects applied once.
 
-### Phase 3 — Clues and the notebook
-- `Resources/data/clues.json`: `{ "id", "name", "description", "icon" }`.
-- `Casebook` (from phase 1) checks clue ids against `clues.json`.
+### Phase 4 — Clues and the notebook
+- `Resources/data/clues.json`: `{ "id", "name", "description", "icon" }`; `Casebook` checks ids.
 - A **Notebook** screen from the start menu (list + description).
 - **Present a clue** in dialogue: a choice that opens the clue list; the dialogue reacts per clue
   (`"present": { "torn_letter": "node_id", "default": "node_id" }`).
 - Examining props (desk, footprints) uses the same dialogue system.
-- Tests: adding clues, no duplicates, save/load round-trip, presenting the right/wrong clue.
+- Tests: adding clues, no duplicates, presenting the right/wrong clue.
 
-### Phase 4 — The case and the accusation
+### Phase 5 — The case and the accusation
 - `Resources/data/case.json`: suspects, the culprit, which clues prove it, and the endings.
 - `CaseEvaluator` (pure): given a suspect and chosen clues → correct / right person but weak
   evidence / wrong person.
 - An **Accusation** screen (pick a suspect, then up to 3 clues) and an ending screen.
 - Tests: every outcome; the data's required clues all exist in `clues.json`.
 
-### Phase 5 — The first case (content)
+### Phase 6 — Maps from Tiled
+- Load Tiled JSON maps (`.tmj`, orthogonal, CSV-encoded layers, external `.tsj` tilesets):
+  a ground layer, a props layer, and an **object layer** for NPCs (by string id, not numeric),
+  props, warps (`target_map`, `target_x`, `target_y`) and trigger zones (feeding `MapEntered`-style
+  events from phase 2).
+- Tiled maps replace the `GameConfig::NPC_*` constants and `connections.txt` entries for those
+  maps; existing CSV maps keep loading unchanged.
+- Map validation: unknown NPC/prop ids, warps to missing maps or blocked tiles, tiles outside the
+  tileset; all reported with map name and object.
+- A short "making a map" guide in `docs/`.
+- Tests: load a small test `.tmj`, object placement, warps both ways, validation errors.
+
+### Phase 7 — The first case (content)
 - Write the case: setting, victim, 4–5 characters with motives and alibis, the clue trail.
-- Build 3 maps from the existing tiles, place characters and props, write dialogue.
-- Extend `DataConsistencyTest`: every dialogue/clue/flag reference resolves, every clue is
-  obtainable, the case is solvable.
+- Build 3 maps in Tiled from the existing tiles, place characters and props, write dialogue.
+- Extend `DataConsistencyTest`: every dialogue/clue/flag/trigger reference resolves, every clue
+  is obtainable, the case is solvable.
 - Play-test the whole case start to finish.
 
-### Phase 6 — Remove the Pokémon game
-- Delete or move out the Pokémon-specific code, data and assets; drop their tests.
-- To make this gradual, the Pokémon code can first go behind a CMake option
-  (e.g. `RPGENGINE_POKEMON`, default off once phase 5 is done), then be deleted piece by piece.
-- Optionally split the code into an `engine/` library and a `games/<name>/` folder.
+### Phase 8 — Remove the Pokémon game; engine/game split
+- Put the Pokémon code behind a CMake option (`RPGENGINE_POKEMON`, off by default), then delete
+  it piece by piece with its data, assets and tests. Replace `rand()` with a seeded `RandomService`.
+- Split the code into an `engine/` library and a `games/detective/` folder (code + content), so
+  `engine/` builds and tests without any game.
 - Remaining sprites, tiles and audio: check where they came from before a public release.
 
-## Open questions (decide by phase 3)
+## Open questions (decide by phase 4)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the
-Notebook screen is built, not in phase 5.
+Notebook screen is built.
 
 - Setting and tone: modern, historical, fantasy? A campus mystery would reuse the current maps.
 - Art: are the current overworld tiles and NPC sprites usable for a non-Pokémon game?
@@ -127,7 +181,7 @@ Notebook screen is built, not in phase 5.
 ## Starting a new session
 
 Open Claude Code in this folder (`C:\Users\aaasw\Desktop\RPGEngine`) and say, for example:
-> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 0.
+> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 1.
 
 Build and test as in `CLAUDE.md` (`cmake --build build -j4`, `ctest --test-dir build/tests`).
 `PTSD/lib/` dependencies are already downloaded. If CMake rejects `build/` because it was

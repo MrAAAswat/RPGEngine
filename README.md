@@ -13,14 +13,16 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | Phase | What |
 | --- | --- |
 | 0 | Housekeeping: rename to RPGEngine, rewrite the docs |
-| 1 | Conditions and effects in JSON, a clue list (`Casebook`) |
-| 2 | Dialogue trees with choices |
-| 3 | Clues, the Notebook screen, presenting clues in dialogue |
-| 4 | The case, the accusation and its endings |
-| 5 | The first case: 3 locations, 4–5 characters, about 6 clues |
-| 6 | Remove the Pokémon game |
+| 1 | Foundation: `GameContext`, action registry, versioned saves, Windows CI |
+| 2 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
+| 3 | Dialogue trees with choices |
+| 4 | Clues, the Notebook screen, presenting clues in dialogue |
+| 5 | The case, the accusation and its endings |
+| 6 | Maps made in the Tiled editor |
+| 7 | The first case: 3 locations, 4–5 characters, about 6 clues |
+| 8 | Remove the Pokémon game; split engine and game |
 
-The first milestone is one complete case that can be played start to finish.
+The engine grows with the game: each system is built because the first case needs it, and kept free of detective- or Pokémon-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
 ## Controls
 
@@ -66,7 +68,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── NpcActions        What NPCs do after talking (heal, shop, give item, warp, …), testable without a window
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── ResourcePaths     Finds Resources/ and the per-user folder at runtime
-│   └── Battle*, Pokemon* The Pokémon game (frozen, removed in phase 6)
+│   └── Battle*, Pokemon* The Pokémon game (frozen, removed in phase 8)
 ├── Resources/
 │   ├── data/             JSON game data: items, NPCs, props, tiles, encounters, …
 │   ├── maps/             <Name>_ground.csv + <Name>_props.csv, connections.txt (warps)
