@@ -1,8 +1,19 @@
-# CLAUDE.md — PokemonLikeEngine
+# CLAUDE.md — RPGEngine
 
-A Pokémon-style RPG in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). The executable is `PokemonRIPOFF`. Most game content is data-driven from `Resources/`.
+A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). Most game content is data-driven from `Resources/`.
 
-This file describes the repo as of the `improve/fixes-tests-gameplay` branch (2026-12-11). If you change something listed here, update this file in the same commit.
+**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–6); read it before starting any feature work.
+
+Until phase 6, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–5) may depend on it. The executable is still called `PokemonRIPOFF` until the phase 0 rename.
+
+This file describes the repo as of `main` at 2026-12-11 plus phase 0 in progress (branch `phase0/housekeeping`). If you change something listed here, update this file in the same commit.
+
+### Working on the plan
+
+- One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
+- Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
+- New game rules go in plain classes with no SDL/rendering (as `NpcActions` does), so they can be tested headlessly; `App` only draws and reads input.
+- New content is data-first: `Resources/data/*.json` (`dialogues.json`, `clues.json`, `case.json` are planned), checked by `DataConsistencyTest`.
 
 ---
 
@@ -61,7 +72,10 @@ Resources/
 
 ## 3. Architecture
 
-### App (`App.cpp` ~930 lines + `AppDialogue.cpp`) — top-level state machine
+**Engine (keep and build on):** App state machine, dialogue, NPCs and `NpcActions`, maps and warps, `GameFlags`, inventory/items, `SaveSystem`, `ResourcePaths`, settings, title/start menus.
+**Pokémon game (frozen until phase 6):** `Pokemon`, `BattleManager`, `BattleUI*`, `BattleAnimator`, `PokeballAnimator`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `PokemonMenu`, `PCMenu`, catching, starters, wild encounters, the Pokémon sale in `NpcActions`. The *Battle* subsection below is reference only.
+
+### App (`App.cpp` ~900 lines + `AppDialogue.cpp`) — top-level state machine
 
 `App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `POKEMON_MENU`, `INVENTORY_MENU`, `BATTLE`, `SHOP`, `PC`, `SETTINGS`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
 
@@ -73,7 +87,7 @@ Resources/
 - When the last line closes, `ProcessDialogueState` copies the NPC's action into an `NpcActionRequest` (`TakeNpcAction`), releases `m_ActiveNPC`, and `RunNpcAction` calls one `Handle<Action>Action` per NPC `action` value: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`. A new action needs a value in `NPCAction`, a handler, and a case there.
 - The rules behind those actions that don't need the screen (healing, which starters exist, parsing warp data, selling Pokémon) are in `NpcActions` (`include/NpcActions.hpp`) and tested headlessly. The Pokémon for sale and the starters are still hard-coded there.
 
-### Battle
+### Battle (Pokémon, frozen)
 
 - `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, stat stages (−6..+6 on Attack, Defense, Sp. Atk, Sp. Def, Speed, accuracy, evasion; stored on `Pokemon`, not saved, reset when a Pokémon enters battle or switches in; main-series multipliers), catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
 - `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
@@ -126,27 +140,40 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 - Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
 - Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
 - Don't edit `PTSD/` for game features.
-- Keep `README.md` in sync; its layout section still describes an older layout (`Resources/Pokémon/`, `Trainer`, `getInstance()`).
+- Keep `README.md` in sync. It still describes the Pokémon game and an older layout (`Resources/Pokémon/`, `Trainer`, `getInstance()`); rewriting it is part of phase 0.
+- Keep `docs/DETECTIVE_PLAN.md` current: if a phase's scope changes or an open question is decided, record it there.
 
 ---
 
-## 6. Current state and backlog
+## 6. Current state and roadmap
 
-Verified on Windows (MinGW) with `ctest`: 85 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
+Verified on Windows (MinGW) with `ctest` at `d023334`: 85 tests pass. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, NPC actions, inventory, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging.
 
-### Gameplay gaps (highest priority first)
+### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
-1. **Move mechanics the engine doesn't implement.** Moves are in `moves.json` but behave as plain hits or do nothing: multi-hit (Double Kick, Fury Swipes, … hit once), fixed/variable damage (Seismic Toss, Night Shade, Super Fang, Dragon Rage, Counter, Endeavor, Flail: 0 damage), one-hit KOs (0 damage), confusion, flinch, recoil, draining, healing (Recover, Rest, …), screens, Haze, Focus Energy, Transform. Each carries a `note`. Fixed damage and healing would make the most moves work next. The trainer AI ignores status and stat moves unless nothing does damage.
-2. Abra, Cubone, Marowak, Magikarp, Ditto and Togepi know no damaging move at Lv 5 (Ditto's Transform does nothing yet).
-3. Stone and trade evolutions (Pikachu, Eevee, Kadabra, …) don't exist; only level-up evolution is supported.
-4. Old saves where a Pokémon knew "Sword Dance" drop that move on load (renamed to "Swords Dance").
-5. Missing assets: most species have no sprites in `Resources/Pokemon/` (only ~24 do), and `bgm_mapping.json`'s `rival_fight_1` points to `Rival Theme.mp3`, which isn't in the repository.
+| Phase | Branch | Status |
+| --- | --- | --- |
+| 0 — Housekeeping: rewrite `CLAUDE.md`/`README.md`, rename `PokemonRIPOFF` → `RPGEngine` (CMake project, `ResourcePaths` `APP_NAME`, CI install check, release zip), CI on the new repo | `phase0/housekeeping` | in progress: `CLAUDE.md` done |
+| 1 — `Condition` / `Effect` in JSON over a `GameState` interface; screen effects returned as requests; minimal `Casebook`; NPC `action` translated to effects | | not started |
+| 2 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`) | | not started |
+| 3 — Clues, `Casebook`, Notebook screen, presenting clues | | not started |
+| 4 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
+| 5 — The first case (content, 3 maps, play-test) | | not started |
+| 6 — Remove the Pokémon game | | not started |
+
+Update this table when a phase starts or merges.
+
+### Things to watch during phase 0
+
+- Renaming `APP_NAME` moves the user folder (`%APPDATA%\PokemonRIPOFF` → `%APPDATA%\RPGEngine`). Decide whether to copy old saves across (as `MigrateLegacyUserFiles` does for older locations) or start fresh; the Pokémon saves have no value for the detective game.
+- `.github/workflows/ci.yml` hard-codes `dist/PokemonRIPOFF` and checks for `moves.json`/`types.json` in the install; update the name now, the file list in phase 6.
+
+### Inherited, not planned
+
+The Pokémon backlog (unimplemented move mechanics, stone/trade evolutions, missing species sprites, "Sword Dance" saves, the missing `Rival Theme.mp3`) is out of scope; it goes away in phase 6. Fix only what breaks the build or tests.
 
 ### Infrastructure
 
-- Windows Release zips are made locally (`cpack`); CI only packages Linux on version tags. A Windows CI job (MinGW) would need its own setup.
+- Windows Release zips are made locally (`cpack`); CI only packages Linux on version tags.
 - Decide whether `README.pdf` belongs in git.
-
-### Structure (do incrementally, not as one big rewrite)
-
-- Split `App.cpp` into per-state scenes (overworld, battle, menus); dialogue is already in `AppDialogue.cpp`. Move the sale list and starters from `NpcActions` into JSON.
+- Splitting `App.cpp` into per-state scenes is still worthwhile; do it as new screens (Notebook, Accusation) are added rather than as a separate rewrite.
