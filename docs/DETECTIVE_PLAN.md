@@ -234,6 +234,52 @@ adds a small sample game in `games/sample/` to prove the engine stands alone. De
 second case needs them: an automatic solvability search, a four-way evidence model, a
 `ScreenManager` rewrite, per-module save migrations.
 
+### Phase 4.6 — Noir look, replacement art, content tools (in progress)
+Added 2026-12-12. Three parts:
+
+**1. The noir look (done on `phase4.6/noir-look`).** A whole-screen colour grade from
+`Resources/data/display.json`: grayscale with an S-curve, lifted blacks, a slight warm tint and
+a vignette, drawn over each finished frame. The art files stay in colour and keep their sizes,
+so nothing about proportions or balance changes, and the grade is a data setting (`"mode":
+"none"` or `--no-grade` turns it off). Tried and rejected: baking grayscale copies of the art
+(same result, twice the files) and a 4-tone palette (chairs and dark props turn to blobs).
+
+**2. Replacement art (to decide).** Black and white doesn't change where the art comes from:
+the sprites are still FireRed-style. Candidates found so far, to check before choosing:
+- *Kenney 1-Bit Pack*: CC0, 16×16 tiles, more than a thousand tiles, characters, objects and
+  items, already black-and-white. Fits the noir look and can live in a public repo. Its
+  characters are 16×16, smaller than the current 16×24, so people would look shorter unless
+  they are redrawn or padded.
+- *LimeZu Modern Interiors / Exteriors*: modern 16×16 tiles with 16×32 characters, closest in
+  look to a city detective story. Paid for commercial use and **not redistributable**, so it
+  could not be committed to this public repository; it would need a private asset download.
+- Other CC0 16×16 modern/city packs on OpenGameArt and itch.io (e.g. Ritpop's *Modern Houses*);
+  sizes and character heights unchecked.
+- Commissioned or self-drawn 16×24 characters on top of a CC0 tileset: keeps the current
+  proportions exactly.
+Whatever is chosen: record each asset's source and licence in `Resources/CREDITS.md`, keep
+the 16 px grid and 4× scale, and replace one map first to check the balance.
+
+**3. Content tools for people and AI agents (proposed, in this order).** All of them reuse the
+checks the tests already run, and print plain text so an agent can read them:
+- `RPGEngine --check [DIR]`: validates all content (npcs, triggers, items, maps, display) and
+  prints `file: field: problem` lines; exit code 0/1. For content authors without a compiler.
+- `RPGEngine --schema DIR`: writes JSON Schemas for `npcs.json` and `triggers.json` generated
+  from the `Rules` registry (every condition, effect, event and field), so VS Code autocompletes
+  and underlines mistakes, and agents get the exact format. Always in step with the code.
+- `RPGEngine --story-report`: for every flag, clue and item, where it is set and where it is
+  read (NPC dialogue, `visibleIf`, triggers), as Markdown plus a Mermaid graph; warns about
+  flags read but never set (unreachable content) and set but never read. The cheap first step
+  towards "the case is solvable".
+- `RPGEngine --map-text NAME`: a map as text (walls, floor, props, NPC ids, items, warps) with a
+  legend, so an agent can see a map's layout and a reviewer can read a map change in a diff.
+- An in-game developer panel (Dear ImGui is already in PTSD), toggled with F1 in debug builds:
+  flags, clues, fired triggers, position, warp to any map, and a box that runs effect JSON.
+- Phase 8 (Tiled): a Tiled project with custom property types for NPC ids, triggers and warps,
+  so maps and their trigger zones are made in a GUI editor and checked by `--check`.
+- `docs/CONTENT.md`: recipes for a new NPC, clue, trigger and map, written for people and
+  agents alike.
+
 ### Phase 5 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**
   that lead to other nodes. An NPC refers to a dialogue id instead of holding its lines.
@@ -287,7 +333,7 @@ Setting and art decide clue icons and which maps can be reused, so settle these 
 Notebook screen is built.
 
 - Setting and tone: modern, historical, fantasy? A campus mystery would reuse the current maps.
-- Art: are the current overworld tiles and NPC sprites usable for a non-Pokémon game?
+- Art: the current sprites are FireRed-style, so they are replaced (see phase 4.6 for candidates). Which source?
 - A wrong accusation: game over, retry, or a "bad ending" that still ends the case?
 - Any pressure (time of day, limited questioning), or none for the first case?
 

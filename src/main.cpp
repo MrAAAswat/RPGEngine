@@ -1,7 +1,9 @@
 #include "App.hpp"
+#include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
 #include "Playtest.hpp"
+#include "ResourcePaths.hpp"
 
 #include <SDL.h>
 
@@ -17,7 +19,8 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--script FILE.play [--out DIR] [--hidden]]\n"
+    std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden]]\n"
+                 "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
                  "  --hidden  hide the window during the run\n";
@@ -62,12 +65,13 @@ void WriteReport(const Playtest& playtest, const fs::path& out, const std::strin
 
 int main(int argc, char** argv) {
     std::string scriptPath, outArg;
-    bool hidden = false;
+    bool hidden = false, noGrade = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--script" && i + 1 < argc) scriptPath = argv[++i];
         else if (arg == "--out" && i + 1 < argc) outArg = argv[++i];
         else if (arg == "--hidden") hidden = true;
+        else if (arg == "--no-grade") noGrade = true;
         else { Usage(); return 2; }
     }
 
@@ -96,6 +100,14 @@ int main(int argc, char** argv) {
     Util::Logger::SetLevel(Util::Logger::Level::INFO);
     App app;
 
+    // The whole-screen colour grade (data/display.json), drawn after the game.
+    std::vector<std::string> gradeErrors;
+    ColorGrade grade = ColorGrade::Load(ResourcePath("/data/display.json"), gradeErrors);
+    for (const auto& error : gradeErrors) LOG_ERROR("{}", error);
+    if (noGrade) grade.mode = ColorGrade::Mode::NONE;
+    ColorGradePass gradePass(grade);
+    app.SetColorGradePass(&gradePass);
+
     while (!context->GetExit()) {
         switch (app.GetCurrentState()) {
             case App::State::START:
@@ -117,6 +129,7 @@ int main(int argc, char** argv) {
                 context->SetExit(true);
                 break;
         }
+        gradePass.Apply(static_cast<int>(context->GetWindowWidth()), static_cast<int>(context->GetWindowHeight()));
         // After drawing, before the frame is shown: the script checks this
         // frame and picks the next frame's keys.
         if (playtest && !context->GetExit()) {

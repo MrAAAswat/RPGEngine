@@ -3,6 +3,7 @@
 
 #include "pch.hpp"
 #include "Rules.hpp"
+#include "ColorGradePass.hpp"
 #include "Triggers.hpp"
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
@@ -46,6 +47,9 @@ public:
 
     State GetCurrentState() const { return m_CurrentState; }
     PlaytestHost& GetPlaytestHost() { return *this; }
+    // The colour grade drawn over each frame (main owns it); screenshots
+    // check for missing textures in the frame before grading.
+    void SetColorGradePass(const ColorGradePass* pass) { m_GradePass = pass; }
 
     void Start();
     void Update();
@@ -76,6 +80,7 @@ private:
     Rules m_Rules;
     // triggers.json; a module of m_Game (which "once" triggers fired is saved).
     Triggers* m_Triggers = nullptr;
+    const ColorGradePass* m_GradePass = nullptr;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;

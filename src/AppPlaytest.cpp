@@ -74,7 +74,13 @@ bool App::SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) 
     std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    missingTexturePixels = CountMissingTexturePixels(pixels.data(), static_cast<size_t>(w) * h);
+    // Count in the ungraded frame: a colour grade turns the pink gray.
+    std::vector<unsigned char> ungraded;
+    int uw = 0, uh = 0;
+    if (m_GradePass && m_GradePass->ReadUngraded(ungraded, uw, uh))
+        missingTexturePixels = CountMissingTexturePixels(ungraded.data(), static_cast<size_t>(uw) * uh);
+    else
+        missingTexturePixels = CountMissingTexturePixels(pixels.data(), static_cast<size_t>(w) * h);
 
     // OpenGL rows go bottom-up; PNG rows top-down.
     std::vector<unsigned char> flipped(pixels.size());

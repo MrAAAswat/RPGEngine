@@ -18,6 +18,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 3 | Scripted play-testing: play scripts, state dumps and screenshots |
 | 4 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
 | 4.5 | Stabilise: crash and bounds fixes, safe saves, play scripts in CI |
+| 4.6 | Noir look (a black-and-white colour grade), replacement art, content tools |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |

@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.5 (branch `phase4.5/stabilise`, 2026-12-12). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.6 (branch `phase4.6/noir-look`, 2026-12-12). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -101,6 +101,11 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `dialogue`, `money`, `flags`, `items`, `modules` = every module's save section), `SaveScreenshot()` (`glReadPixels` → PNG), and `Do(effects)` for the script's `do` command (overworld only; parsed with the game's `Rules`). A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
 - `Playtest` and `PlayScript` have no SDL or GL; `PlaytestTest` runs them against a fake game.
 
+### Colour grade (the noir look)
+
+- `Resources/data/display.json` → `"colorGrade"`: `mode` (`"noir"` or `"none"`), `contrast`, `black`, `white`, `tint` `[r,g,b]`, `vignette`. `ColorGrade` (`include/ColorGrade.hpp`) parses it with errors naming the field and holds the maths (`Gray`), tested headlessly; `ColorGradePass` (GL) copies each finished frame into a texture and redraws it through a grading shader. `main` calls it after `App` draws and before the play-script check, so screenshots show the graded frame. The art files stay in colour; `RPGEngine --no-grade` draws without the grade.
+- The missing-texture check counts pixels in the ungraded copy (`ColorGradePass::ReadUngraded`), because the grade turns PTSD's pink gray.
+
 ### Paths
 
 - `ResourcePaths` (`include/ResourcePaths.hpp`) — `ResourcePath("UI/x.png")` / `ResourcePaths::Root()` for read-only data; found at startup as `$RPGENGINE_RESOURCE_DIR`, else `Resources/` next to the executable, else the source tree (`DEV_RESOURCE_DIR`), else `./Resources`. Use it for every asset path; there is no `RESOURCE_DIR` macro any more.
@@ -128,6 +133,7 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 
 | To add | Edit |
 | --- | --- |
+| The screen's look (noir grade) | `Resources/data/display.json` `colorGrade` |
 | An item | `Resources/data/items.json` (`id` unique across props/NPCs/items, `name`, `category` `GENERAL` or `KEY_ITEMS`, `texture`) |
 | An NPC | `npcs.json` (`dialogue`, `visibleIf`, `then`; + a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv` |
 | Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
@@ -151,7 +157,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4.5/stabilise`: 96 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta`, `bag` and `map_edges` pass with `--hidden` (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.6/noir-look`: 100 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta`, `bag` and `map_edges` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -163,6 +169,7 @@ Verified on Windows (MinGW) on `phase4.5/stabilise`: 96 tests pass with `ctest`,
 | 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` | merged |
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | in progress |
+| 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | in progress |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |
 | 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |

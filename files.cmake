@@ -24,6 +24,8 @@ set(SRC_FILES
     NpcRules.cpp
     Triggers.cpp
     Casebook.cpp
+    ColorGrade.cpp
+    ColorGradePass.cpp
     GameInput.cpp
     PlayScript.cpp
     Playtest.cpp
@@ -58,6 +60,8 @@ set(INCLUDE_FILES
     NpcRules.hpp
     Triggers.hpp
     Casebook.hpp
+    ColorGrade.hpp
+    ColorGradePass.hpp
     GameInput.hpp
     PlayScript.hpp
     Playtest.hpp
@@ -72,6 +76,7 @@ set(TEST_FILES
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
     GameContextTest.cpp
+    ColorGradeTest.cpp
     GameSettingsTest.cpp
     MapGridTest.cpp
     RulesTest.cpp

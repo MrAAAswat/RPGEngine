@@ -1,0 +1,10 @@
+{
+  "colorGrade": {
+    "mode": "noir",
+    "contrast": 0.6,
+    "black": 0.06,
+    "white": 0.95,
+    "tint": [1.0, 0.98, 0.94],
+    "vignette": 0.3
+  }
+}
