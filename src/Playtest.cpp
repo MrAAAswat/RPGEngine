@@ -105,10 +105,7 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
             return false;
         }
 
-        case Kind::FLAG:
-        case Kind::GIVE:
-        case Kind::WARP:
-        case Kind::ACTION:
+        case Kind::DO:
             // Changes the game, then gives it one frame so a dump after it
             // shows the change in both the JSON and the picture.
             if (tick == 0) {
@@ -154,26 +151,9 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
                 Note(cmd, "wrote " + jsonPath + " and .png");
             break;
         }
-        case Kind::FLAG:
-            if (const auto error = host.SetFlag(cmd.name); !error.empty()) Fail(cmd, error);
+        case Kind::DO:
+            if (const auto error = host.Do(cmd.value); !error.empty()) Abort(cmd, error);
             break;
-        case Kind::GIVE:
-            if (const auto error = host.GiveItem(cmd.name, cmd.count); !error.empty()) Fail(cmd, error);
-            break;
-        case Kind::WARP: {
-            ActionCall call;
-            call.name = "WARP";
-            call.args.data = cmd.data;
-            if (const auto error = host.RunAction(call); !error.empty()) Abort(cmd, error);
-            break;
-        }
-        case Kind::ACTION: {
-            ActionCall call;
-            call.name = cmd.name;
-            call.args.data = cmd.data;
-            if (const auto error = host.RunAction(call); !error.empty()) Abort(cmd, error);
-            break;
-        }
         case Kind::QUIT:
             Note(cmd, "quit");
             m_Finished = true;

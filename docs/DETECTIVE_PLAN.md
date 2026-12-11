@@ -146,7 +146,31 @@ safety net for rules; scripted runs check what they can't: input, screens and th
 - Later, when needed: a hidden window and running the scripts in CI (needs a virtual display on
   Linux).
 
-### Phase 4 — Conditions, effects and events
+### Phase 4 — Conditions, effects and events ✔
+Built on `phase4/conditions-effects`. Differences from the plan below, decided while building it:
+- **One registry, `Rules`, replaces the action registry** rather than sitting on top of it:
+  conditions, effects and events are all registered by name, each with a `Check` that validates
+  its JSON argument at load. NPC actions are gone; an NPC's `then` is a list of effects.
+- **Screen effects call `ActionScreen`** (kept from phase 1) instead of being returned as
+  requests: `warp` and `shop` call `App`, and tests use a recording screen. Effects that speak
+  use `say`, whose lines `App` shows after the effects run. `start_dialogue` waits for phase 5's
+  dialogue trees.
+- **No separate `EventBus`:** events are queued in `GameContext` (`Emit`, `TakeEvents`) and
+  triggers run at the start of an overworld frame, never in the middle of a dialogue or menu, for
+  up to 8 rounds of follow-up events. Events so far: `MapEntered`, `NpcTalkedTo`,
+  `DialogueEnded`, `ItemObtained`, `FlagChanged`, and the Casebook's `ClueAdded`.
+  `PropExamined` waits until a prop has something to examine.
+- **`npcs.json` was converted, not sugared:** the old fields (`action`, `actionData`,
+  `flagToShow`, `flagToHide`, `flagRequired`, the `default`/`flags` dialogue object) are now
+  errors naming their replacement: `visibleIf`, `then`, and a `dialogue` list of
+  `{"if", "lines"}`. One format to read and validate.
+- Play scripts: `action NAME DATA` became `do EFFECTS` (JSON); `flag`, `give`, `warp` are
+  shorthands for it. State dumps include `modules` (e.g. `modules.casebook.clues`).
+- Demo content: `triggers.json` has a once-only message on first entering `PlayerHouse` and a
+  clue added when the TA's dialogue ends; `new_game.play` and `talk_to_ta.play` check both.
+
+The original plan:
+
 A small, data-driven way to say *when* something happens and *what* it does:
 ```json
 "if":   [{ "flag": "found_letter" }, { "not_flag": "accused" }, { "has_clue": "torn_letter" }],
@@ -167,6 +191,41 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - The NPC `action` field becomes sugar for a one-effect `then` list.
 - Tests: parsing, evaluation, unknown kinds/fields reported with file and field, requests
   returned for screen effects, triggers firing once, `Casebook` save/load round-trip.
+
+### Phase 4.5 — Stabilise (next)
+Added 2026-12-12 after an outside roadmap review that built and ran the game on Ubuntu. Every
+defect below was confirmed against the code. They come before phase 5 because CI can't run the
+play scripts until the audio crash is fixed, and later phases rely on those scripts.
+One branch, `phase4.5/stabilise`:
+- **Audio when there is no sound device:** `GameSettings::ApplyVolume` calls `Mix_VolumeMusic` /
+  `Mix_Volume` even when SDL_mixer failed to open (a divide-by-zero crash at startup without an
+  audio device, as on CI). Skip them and log once. Also fix the crash on exit (about 1 scripted run in 6 on
+  Windows): PTSD's static `BGM`/`SFX` stores free audio after `Mix_Quit`; empty them before
+  `Context` is destroyed.
+- **Map layers of different sizes:** FirstRoute, StartLab, NTUT, level (and possibly HallWay12,
+  inside) have props layers smaller or more ragged than their ground layers, and `IsWalkable`,
+  `GetPropType`, `CollectItemAt` read the props layer with the ground layer's bounds. Bounds-check
+  them, make both layers the same rectangle, and add a `DataConsistencyTest` check for it.
+- **`.PNG` paths:** `InventoryMenu.cpp` / `ShopMenu.cpp` load `itemstorage_bg.PNG` (the file is
+  `.png`), so the bag and shop have no background on Linux. Fix them, and extend `AssetNamesTest`
+  to string paths in `src/`.
+- **Saves:** `SaveGame` overwrites in place. Write `save_slot_N.json.tmp`, then rename it over the
+  old file; return `bool` and say so on screen when saving fails. Keep a corrupt save as
+  `save_slot_N.corrupt.json` instead of quietly treating the slot as empty.
+- **CI:** run every `tests/play/*.play` on Linux under `xvfb-run` with `SDL_AUDIODRIVER=dummy`,
+  upload `playtest/` as an artifact. Play scripts check state, not pixels (a missing texture still
+  passes), so add cheap pixel checks first, such as "no magenta missing-texture squares", rather
+  than full reference-image diffs, which are fragile across GPUs and Mesa. Update `ci.yml` off
+  Node 20 and MSYS2 to UCRT64 in a separate commit.
+- **Done when:** a fresh checkout builds, unit tests and play scripts pass in CI on Linux, a
+  `-D_GLIBCXX_ASSERTIONS` build walks the map edges without aborting, and a save interrupted
+  mid-write leaves the previous save intact.
+
+Also taken from that review: decide the art source during phases 5–7, before any case map is
+drawn (see the open questions); phase 8 converts one map to prove the loader and stops; phase 10
+adds a small sample game in `games/sample/` to prove the engine stands alone. Deferred until a
+second case needs them: an automatic solvability search, a four-way evidence model, a
+`ScreenManager` rewrite, per-module save migrations.
 
 ### Phase 5 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**
@@ -228,7 +287,7 @@ Notebook screen is built.
 ## Starting a new session
 
 Open Claude Code in this folder (`C:\Users\aaasw\Desktop\RPGEngine`) and say, for example:
-> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 4.
+> Read docs/DETECTIVE_PLAN.md and CLAUDE.md, then start phase 4.5 (stabilise).
 
 Build and test as in `CLAUDE.md` (`cmake --build build -j4`, `ctest --test-dir build/tests`).
 `PTSD/lib/` dependencies are already downloaded. If CMake rejects `build/` because it was

@@ -55,13 +55,7 @@ struct NPCProperties {
     float        visualOffsetY;
     float        zIndex;
     bool         dynamicZ;
-    std::string  action;          // ActionRegistry name; empty for none
-    std::string  actionData   = "";
-    std::vector<ShopItem> shopItems;
-    ItemCategory itemCategory = ItemCategory::GENERAL;
-    std::string  flagOnInteract;
-    std::string  flagToHide;
-    std::string  flagRequired;
+    std::string  flagOnInteract;   // set when it walks up to the player
     bool         visible = true;
     std::string initialFacing = "Down";
     MovementType             movementType = MovementType::STILL;
@@ -71,10 +65,8 @@ struct NPCProperties {
     int         sightRange     = 0;         
     std::string sightDirection = "Down";       
 
-    // Dialogue — default first, then flag-conditional entries in priority order
-    std::vector<std::string>      defaultDialogue;
-    std::vector<NPCDialogueEntry> conditionalDialogue;
-    std::string flagToShow;
+    // visibleIf, dialogue, then (shared by every NPC spawned from this entry)
+    std::shared_ptr<const NpcRules> rules;
 };
 
 struct ItemProperties {
@@ -93,7 +85,14 @@ class Player;
 
 class Map : public Util::GameObject, public std::enable_shared_from_this<Map> {
 public:
-    Map(); 
+    Map();
+    // The rules NPC data is read with and the state it is checked against.
+    // Loads the NPC registry (npcs.json); call once, before loading a level.
+    // Returns the problems found in npcs.json (they are also logged).
+    std::vector<std::string> SetGame(const Rules& rules, GameContext& game);
+    GameContext* Game() const { return m_Game; }
+    // Conditions against the game state (true when empty or before SetGame).
+    bool Holds(const Conditions& conditions) const;
     void WarpTo(int gridX, int gridY);
     int GetPropType(int gridX, int gridY);
     // The "interaction" field of the prop at this tile in props.json, or "".
@@ -146,6 +145,8 @@ public:
 private:
 
     Player* m_Player = nullptr;
+    const Rules* m_Rules = nullptr;
+    GameContext* m_Game = nullptr;
     bool    m_NPCApproachActive = false;
     // --- MAP DATA ---
     std::vector<std::shared_ptr<NPC>> m_NPCs;
@@ -176,7 +177,6 @@ private:
     
     void InitTileRegistry(); 
     void InitPropRegistry();
-    void InitNPCRegistry(); 
     void InitItemRegistry();
     void AddToRenderer(std::shared_ptr<Util::GameObject> obj);
     void SpawnTilesAndProps();
@@ -195,7 +195,8 @@ private:
     int m_OutOfBoundsPropID = -1;
     std::vector<bool> m_TileVisible; // parallel to m_Tiles
     
-    void LoadNPCsFromJSON(const std::string& path);
+    std::vector<std::string> LoadNPCsFromJSON(const std::string& path);
+    void EmitMapEntered();
     void LoadTilesFromJSON(const std::string& path);
     void LoadPropsFromJSON(const std::string& path);
     void LoadItemsFromJSON(const std::string& path);

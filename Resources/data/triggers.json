@@ -1,0 +1,22 @@
+{
+  "triggers": [
+    {
+      "id": "breakfast_smell",
+      "on": "MapEntered",
+      "map": "PlayerHouse",
+      "once": true,
+      "then": [
+        { "say": "Something smells like breakfast downstairs." },
+        { "set_flag": "smelled_breakfast" }
+      ]
+    },
+    {
+      "id": "first_clue",
+      "on": "DialogueEnded",
+      "npc": 101,
+      "if": [{ "flag": "met_ta1" }],
+      "once": true,
+      "then": [{ "add_clue": "ta_handed_over_card" }]
+    }
+  ]
+}

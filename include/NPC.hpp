@@ -1,8 +1,8 @@
 #ifndef NPC_HPP
 #define NPC_HPP
 
-#include "ActionRegistry.hpp"
 #include "Character.hpp"
+#include "NpcRules.hpp"
 #include "Player.hpp"          // for Player::SetLocked / StopMoving
 #include "Item.hpp"
 #include "ShopData.hpp"
@@ -20,14 +20,6 @@ enum class MovementType {
 };
 
 // ============================================================
-//  NPCDialogueEntry — one flag-conditional dialogue block
-// ============================================================
-struct NPCDialogueEntry {
-    std::string              condition;
-    std::vector<std::string> lines;
-};
-
-// ============================================================
 //  NPC
 // ============================================================
 // NPCs are owned by Map (shared_ptr) and destroyed when a level loads. Code
@@ -38,28 +30,22 @@ public:
 
     glm::vec2 Update(std::shared_ptr<Map> map) override;
 
-    void SetDialogue(const std::vector<std::string>&      defaultLines,
-                     const std::vector<NPCDialogueEntry>&  conditionalLines) {
-        m_DefaultDialogue     = defaultLines;
-        m_ConditionalDialogue = conditionalLines;
-    }
+    // npcs.json id (also the NPC's events' "npc" field).
+    void SetId(int id) { m_Id = id; }
+    int GetId() const { return m_Id; }
 
-    std::vector<std::string> Interact(const Character& player);
+    // Visibility, dialogue and the effects after talking (npcs.json), shared
+    // with the map's NPC registry.
+    void SetRules(std::shared_ptr<const NpcRules> rules) { m_Rules = std::move(rules); }
+
+    // Turns to the player and locks; returns the lines to say now.
+    std::vector<std::string> Interact(const Character& player, const Rules& rules, const GameContext& game);
+    // The effects to run when the dialogue closes.
+    const Effects& GetThen() const;
     void FaceToward(int playerGridX, int playerGridY);
 
     void SetLocked(bool locked) { m_Locked = locked; }
     bool IsLocked() const       { return m_Locked; }
-
-    // Action after the dialogue closes: a name from the ActionRegistry ("HEAL",
-    // "WARP", ...), empty for none.
-    void SetAction(const std::string& name, const std::string& data = "",
-                   ItemCategory itemCategory = ItemCategory::GENERAL);
-    const std::string& GetAction() const { return m_Action; }
-    bool HasAction(const std::string& name) const { return m_Action == name; }
-    // The action and its arguments, copied so they outlive this NPC.
-    ActionCall GetActionCall() const;
-    std::string  GetActionData()     const { return m_ActionData; }
-    ItemCategory GetActionCategory() const { return m_ActionCategory; }
 
     // Movement
     void SetMovementType(MovementType type) { m_MovementType = type; }
@@ -73,11 +59,9 @@ public:
     // Misc
     void SetDynamicZ(bool dynamic) { m_UseDynamicZ = dynamic; }
 
-    // Flags
+    // Set when the NPC spots the player and walks up, so it doesn't again.
     void SetInteractFlag(const std::string& flag) { m_InteractFlag = flag; }
     const std::string& GetInteractFlag() const { return m_InteractFlag; }
-    void SetFlagToHide(const std::string& flag) { m_FlagToHide = flag; }
-    const std::string& GetFlagToHide() const { return m_FlagToHide; }
 
     // --- Sight & Chase ---
     void SetSight(int range, const std::string& facing);
@@ -88,16 +72,11 @@ public:
     // Helper to convert string to Direction
     static Character::Direction StringToDirection(const std::string& s);
 
-    // Shop
-    void SetShopItems(const std::vector<ShopItem>& items) { m_ShopItems = items; }
-    const std::vector<ShopItem>& GetShopItems() const { return m_ShopItems; }
-
-    bool IsActive() const;
-    void SetRequiredFlag(const std::string& flag) { m_FlagRequired = flag; }
+    // Shown and talkable: its visibleIf holds (updated every frame by Update).
+    bool IsActive() const { return m_Active; }
+    void RefreshActive(const Map& map);
     void SetAlwaysVisible(bool visible) { m_IsVisibleFromConfig = visible; }
     void SetVisualOffsetY(float offset) { m_VisualOffsetY = offset; }
-    void SetFlagToShow(const std::string& flag) { m_FlagToShow = flag; }
-    const std::string& GetFlagToShow() const { return m_FlagToShow; }
 
 protected:
     void LoadSprites() override;
@@ -116,17 +95,9 @@ protected:
 private:
     std::string m_SpritePath;
     bool        m_IsVisibleFromConfig = true;
-    std::vector<ShopItem> m_ShopItems;
-
-    std::vector<std::string>      m_DefaultDialogue;
-    std::vector<NPCDialogueEntry> m_ConditionalDialogue;
-    std::string                   m_FlagCondition;   // unused, kept for legacy
-
-    std::string  m_Action;
-    std::string  m_ActionData     = "";
-    ItemCategory m_ActionCategory = ItemCategory::GENERAL;
-    std::string  m_FlagRequired;
-    std::string m_FlagToShow;
+    int         m_Id = 0;
+    std::shared_ptr<const NpcRules> m_Rules;
+    bool        m_Active = true;
 
 
     MovementType m_MovementType = MovementType::STILL;
@@ -143,7 +114,6 @@ private:
     bool m_PatrolReverse = false;
 
     std::string m_InteractFlag;
-    std::string m_FlagToHide;
 
     // Helpers
     void LoadDialogue(const std::string& path, std::vector<std::string>& out);

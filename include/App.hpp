@@ -2,7 +2,8 @@
 #define APP_HPP
 
 #include "pch.hpp"
-#include "ActionRegistry.hpp"
+#include "Rules.hpp"
+#include "Triggers.hpp"
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
 #include "InventoryMenu.hpp"
@@ -27,7 +28,7 @@ struct DialogueLine {
     DialogueLine(const char* line) : text(line) {}
 };
 
-// App implements ActionScreen: the screen side of NPC actions (ActionRegistry),
+// App implements ActionScreen: the screen side of effects (Rules),
 // and PlaytestHost: what a play script can see and do (src/AppPlaytest.cpp).
 class App : private ActionScreen, private PlaytestHost {
 public:
@@ -70,9 +71,11 @@ private:
     std::shared_ptr<Player> m_Character;
     // Game state for rules and actions (flags, inventory, modules); wraps m_Character.
     std::unique_ptr<GameContext> m_Game;
-    // NPC actions by name; handlers call back into App
-    // through ActionScreen.
-    ActionRegistry m_Actions;
+    // Conditions, effects and events by name; screen effects call back into
+    // App through ActionScreen.
+    Rules m_Rules;
+    // triggers.json; a module of m_Game (which "once" triggers fired is saved).
+    Triggers* m_Triggers = nullptr;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;
@@ -98,21 +101,23 @@ private:
     void InitUI();
     void PerformQuickSave();
 
-    // ---- NPC actions (src/AppDialogue.cpp) ----
-    // Registers every action and reports npcs.json actions nobody handles.
-    void InitActions();
-    // Runs the action an NPC's dialogue ended with; sets m_CurrentState
-    // (UPDATE unless the action opens something).
-    void RunNpcAction(const ActionCall& call);
+    // ---- Rules, effects and triggers (src/AppDialogue.cpp) ----
+    // Registers the engine's and modules' rules, loads triggers.json, and
+    // gives the map its rules (which loads npcs.json). Logs content errors.
+    void InitRules();
+    // Runs effects (an NPC's "then", a script's "do"); sets m_CurrentState
+    // (UPDATE unless an effect opens something) and shows any `say` lines.
+    void RunEffects(const Effects& effects);
+    // Runs triggers for the events since the last call. Only in the overworld:
+    // events from dialogue and menus wait until they close.
+    void ProcessEvents();
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;
     void Warp(const std::string& mapFile, int x, int y) override;
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
     bool SaveScreenshot(const std::string& pngPath) override;
-    std::string SetFlag(const std::string& name) override;
-    std::string GiveItem(const std::string& name, int count) override;
-    std::string RunAction(const ActionCall& call) override;
+    std::string Do(const nlohmann::json& effects) override;
 
     // State Processing Delegates
     void ProcessDialogueState();

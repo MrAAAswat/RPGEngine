@@ -2,7 +2,6 @@
 // Runs a play script (PlayScript.hpp) against the game: supplies its keys and
 // a fixed frame time through GameInput, and checks and dumps the game's state.
 // The game side is PlaytestHost, so the runner is tested without a window.
-#include "ActionRegistry.hpp"
 #include "GameInput.hpp"
 #include "PlayScript.hpp"
 #include <nlohmann/json.hpp>
@@ -17,10 +16,9 @@ public:
     virtual nlohmann::json Snapshot() const = 0;
     // Writes the frame just drawn as a PNG; false if it couldn't.
     virtual bool SaveScreenshot(const std::string& pngPath) = 0;
-    // Debug commands. Return an error message, or "" when done.
-    virtual std::string SetFlag(const std::string& name) = 0;
-    virtual std::string GiveItem(const std::string& name, int count) = 0;
-    virtual std::string RunAction(const ActionCall& call) = 0;
+    // Runs effects (JSON as in npcs.json "then"). Returns an error message
+    // (bad effects, or not possible now), or "" when done.
+    virtual std::string Do(const nlohmann::json& effects) = 0;
 };
 
 class Playtest : public InputSource {

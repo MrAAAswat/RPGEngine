@@ -2,7 +2,6 @@
 #include "GameInput.hpp"
 #include "Map.hpp"
 #include "Util/Logger.hpp"
-#include "GameFlags.hpp"
 #include "Util/Animation.hpp"
 #include "Util/GameObject.hpp" 
 #include "Util/SFX.hpp"
@@ -53,22 +52,17 @@ void NPC::SetSight(int range, const std::string& facing) {
 // ============================================================
 //  Active state
 // ============================================================
-bool NPC::IsActive() const {
-    if (!m_FlagToShow.empty()) {
-        return GameFlags::Get(m_FlagToShow);
-    }
-    
-    if (!m_FlagToHide.empty()) {
-        return !GameFlags::Get(m_FlagToHide);
-    }
-    return true;
+void NPC::RefreshActive(const Map& map) {
+    m_Active = !m_Rules || map.Holds(m_Rules->visibleIf);
 }
 
 // ============================================================
 //  Update
 // ============================================================
 glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
-        // 1. Locked NPCs do nothing
+    RefreshActive(*map);
+
+    // 1. Locked NPCs do nothing
     if (m_Locked) return glm::vec2(0.0f, 0.0f);
 
     // 2. If the NPC should be hidden (flag set or config), make it invisible and STOP all logic
@@ -93,7 +87,8 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
     }
 
     // Sight check
-    bool hasBeenInteractedWith = !m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag);
+    bool hasBeenInteractedWith =
+        !m_InteractFlag.empty() && map->Game() && map->Game()->Flag(m_InteractFlag);
 
     // Any NPC with sight will approach, unless already triggered or already defeated/interacted with
     if (m_HasSight && !m_Triggered && !hasBeenInteractedWith) {
@@ -169,42 +164,16 @@ void NPC::FaceToward(int playerGridX, int playerGridY) {
     }
 }
 
-std::vector<std::string> NPC::Interact(const Character& player) {
+std::vector<std::string> NPC::Interact(const Character& player, const Rules& rules,
+                                       const GameContext& game) {
     FaceToward(player.GetGridX(), player.GetGridY());
     SetLocked(true);
-
-    // If a required flag is missing, suppress some actions
-    if (!m_FlagRequired.empty() && !GameFlags::Get(m_FlagRequired)) {
-        if (HasAction("WARP")) m_Action.clear();
-    }
-
-    // Return the first matching conditional dialogue (or default)
-    for (const auto& entry : m_ConditionalDialogue) {
-        if (!entry.condition.empty() && GameFlags::Get(entry.condition))
-            return entry.lines;
-    }
-    return m_DefaultDialogue;
+    return m_Rules ? ChooseLines(*m_Rules, rules, game) : std::vector<std::string>{};
 }
 
-// ============================================================
-//  Action API
-// ============================================================
-void NPC::SetAction(const std::string& name,
-                    const std::string& data,
-                    ItemCategory itemCategory) {
-    m_Action         = name;
-    m_ActionData     = data;
-    m_ActionCategory = itemCategory;
-}
-
-ActionCall NPC::GetActionCall() const {
-    ActionCall call;
-    call.name           = m_Action;
-    call.args.data      = m_ActionData;
-    call.args.flag      = m_InteractFlag;
-    call.args.category  = m_ActionCategory;
-    call.args.shopItems = m_ShopItems;
-    return call;
+const Effects& NPC::GetThen() const {
+    static const Effects none;
+    return m_Rules ? m_Rules->then : none;
 }
 
 // ============================================================
@@ -411,8 +380,8 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
         m_State = State::IDLE;
 
         // Raise the flag so they don't stop the player again, and end the approach.
-        if (!m_InteractFlag.empty()) {
-            GameFlags::Set(m_InteractFlag, true);
+        if (!m_InteractFlag.empty() && map->Game()) {
+            map->Game()->SetFlag(m_InteractFlag, true);
         }
         map->EndNPCApproach();
         // ────────────────────────────────────────────────────────────────

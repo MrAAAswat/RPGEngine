@@ -12,10 +12,11 @@
 //   expect PATH VALUE       check the state dump; a failure is counted, the
 //                           script goes on
 //   dump NAME               write NAME.json (state) and NAME.png (the frame)
-//   flag NAME               set a flag
-//   give ITEM [N]           give an item (N times, default 1)
-//   warp MAP X Y            warp the player
-//   action NAME [DATA...]   run a registered NPC action with `data`
+//   do EFFECTS              run effects (JSON, as in npcs.json "then"), e.g.
+//                           do {"add_clue": "torn_letter"}
+//   flag NAME               same as do {"set_flag": NAME}
+//   give ITEM [N]           same as do {"give_item": {"item": ITEM, "count": N}}
+//   warp MAP X Y            same as do {"warp": "MAP X Y"}
 //   quit                    end the run (also at the end of the file)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
@@ -29,17 +30,16 @@
 #include <vector>
 
 struct PlayCommand {
-    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, FLAG, GIVE, WARP, ACTION, QUIT };
+    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, QUIT };
 
     Kind kind = Kind::WAIT;
     int line = 0;                      // 1-based line in the script
     std::string text;                  // the line as written, for messages
-    int count = 0;                     // frames (WAIT, HOLD, WAIT_UNTIL), tiles (WALK), quantity (GIVE)
+    int count = 0;                     // frames (WAIT, HOLD, WAIT_UNTIL), tiles (WALK)
     std::vector<Util::Keycode> keys;   // PRESS, HOLD, WALK (one key)
     std::string path;                  // EXPECT, WAIT_UNTIL
-    nlohmann::json value;              // EXPECT, WAIT_UNTIL
-    std::string name;                  // DUMP, FLAG, GIVE (item), ACTION
-    std::string data;                  // ACTION data; WARP "MAP X Y"
+    nlohmann::json value;              // EXPECT, WAIT_UNTIL; DO: the effects
+    std::string name;                  // DUMP
 };
 
 struct PlayScript {

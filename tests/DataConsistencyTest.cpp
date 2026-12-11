@@ -1,7 +1,10 @@
 // Cross-checks the JSON and map files in Resources/ against each other. Names
 // that don't resolve are skipped with a warning at load, so the game would
 // still run; these tests catch them before that.
-#include "ActionRegistry.hpp"
+#include "Casebook.hpp"
+#include "NpcRules.hpp"
+#include "Rules.hpp"
+#include "Triggers.hpp"
 #include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
 #include <filesystem>
@@ -49,40 +52,29 @@ std::set<std::string> DataConsistencyTest::s_ItemNames;
 
 }  // namespace
 
-TEST_F(DataConsistencyTest, EveryNpcActionIsRegistered) {
+// The game's rules: the engine's and the Casebook's (as App registers them).
+struct GameRules {
     RecordingScreen screen;
-    ActionRegistry registry;
-    RegisterEngineActions(registry, screen);
-    for (const auto& error : CheckNpcActions(s_Npcs, registry)) ADD_FAILURE() << error;
+    Casebook casebook;
+    Rules rules;
+    GameRules() {
+        InitDatabasesOnce();   // items are checked against items.json
+        RegisterEngineRules(rules, screen);
+        RegisterCasebookRules(rules, casebook);
+    }
+};
+
+TEST_F(DataConsistencyTest, NpcRulesAreValid) {
+    GameRules game;
+    for (const auto& error : CheckNpcs(s_Npcs, game.rules)) ADD_FAILURE() << error;
 }
 
-TEST_F(DataConsistencyTest, NpcActionDataIsValid) {
-    for (const auto& npc : s_Npcs["npcs"]) {
-        const std::string action = npc.value("action", "");
-        const std::string data = npc.value("actionData", "");
-        const std::string where = "npcs.json: NPC " + npc.value("id", json()).dump() + ": ";
-        if (action == "WARP") {
-            EXPECT_TRUE(ParseWarp(data).has_value()) << where << "bad WARP target \"" << data << '"';
-        }
-        if (action == "GIVE_ITEM" || action == "CHECK_ITEM") {
-            EXPECT_TRUE(s_ItemNames.count(data))
-                << where << action << " of unknown item \"" << data << '"';
-        }
-        if (npc.contains("itemCategory")) {
-            const std::string category = npc.value("itemCategory", "");
-            EXPECT_TRUE(category == "GENERAL" || category == "KEY_ITEMS")
-                << where << "itemCategory \"" << category << "\" (GENERAL or KEY_ITEMS)";
-        }
-        if (action == "SET_FLAG") {
-            EXPECT_FALSE(npc.value("flagOnInteract", "").empty())
-                << where << "SET_FLAG without flagOnInteract";
-        }
-        if (npc.contains("shopItems")) {
-            for (const auto& item : npc["shopItems"])
-                EXPECT_TRUE(s_ItemNames.count(item.value("itemName", "")))
-                    << where << "sells unknown item " << item.value("itemName", "");
-        }
-    }
+TEST_F(DataConsistencyTest, TriggersAreValid) {
+    GameRules game;
+    Triggers triggers;
+    std::vector<std::string> errors;
+    triggers.Define(LoadJson("data/triggers.json"), game.rules, errors);
+    for (const auto& error : errors) ADD_FAILURE() << error;
 }
 
 TEST_F(DataConsistencyTest, ItemCategoriesAreKnown) {

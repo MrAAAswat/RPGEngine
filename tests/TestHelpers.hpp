@@ -1,6 +1,6 @@
 #pragma once
 // Shared setup for the headless game-logic tests.
-#include "ActionRegistry.hpp"
+#include "Rules.hpp"
 #include "Character.hpp"
 #include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"

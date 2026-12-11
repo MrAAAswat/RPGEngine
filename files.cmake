@@ -19,7 +19,10 @@ set(SRC_FILES
     AppDialogue.cpp
     ResourcePaths.cpp
     GameContext.cpp
-    ActionRegistry.cpp
+    Rules.cpp
+    NpcRules.cpp
+    Triggers.cpp
+    Casebook.cpp
     GameInput.cpp
     PlayScript.cpp
     Playtest.cpp
@@ -49,7 +52,10 @@ set(INCLUDE_FILES
     SettingsMenu.hpp
     ResourcePaths.hpp
     GameContext.hpp
-    ActionRegistry.hpp
+    Rules.hpp
+    NpcRules.hpp
+    Triggers.hpp
+    Casebook.hpp
     GameInput.hpp
     PlayScript.hpp
     Playtest.hpp
@@ -64,6 +70,6 @@ set(TEST_FILES
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
     GameContextTest.cpp
-    ActionRegistryTest.cpp
+    RulesTest.cpp
     PlaytestTest.cpp
 )

@@ -15,6 +15,15 @@
 
 class Character;
 
+// Something that happened in the game, for triggers (triggers.json): a type
+// ("MapEntered", "NpcTalkedTo", ...) and named string fields ({"map": "Study"}).
+// The engine's event types and their fields are registered in Rules.
+struct GameEvent {
+    std::string type;
+    std::map<std::string, std::string> fields;
+    bool operator==(const GameEvent& o) const { return type == o.type && fields == o.fields; }
+};
+
 // State that belongs to one game module, saved in its own section of the
 // save file ("modules": { "<SaveKey>": ... }).
 class GameModule {
@@ -49,6 +58,13 @@ public:
     bool TakeItem(const std::string& item, int amount = 1);
     int Money() const;
 
+    // ---- Events ----
+    // SetFlag (when the value changes) and GiveItem emit events themselves.
+    void Emit(GameEvent event);
+    // The events since the last call, oldest first.
+    std::vector<GameEvent> TakeEvents();
+    bool HasEvents() const { return !m_Events.empty(); }
+
     // ---- Game modules ----
     // Takes ownership; returns the module. A second module with the same
     // SaveKey replaces the first.
@@ -76,5 +92,6 @@ private:
     void AddModuleImpl(std::unique_ptr<GameModule> module);
 
     Character* m_Player;
+    std::vector<GameEvent> m_Events;
     std::vector<std::unique_ptr<GameModule>> m_Modules;
 };

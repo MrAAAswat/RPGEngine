@@ -151,28 +151,26 @@ PlayScript ParsePlayScript(const std::string& text, const std::string& file) {
             if (words.size() != 2) error = "expected: dump NAME";
             else cmd.name = words[1];
         } else if (verb == "FLAG") {
-            cmd.kind = Kind::FLAG;
+            cmd.kind = Kind::DO;
             if (words.size() != 2) error = "expected: flag NAME";
-            else cmd.name = words[1];
+            else cmd.value = {{"set_flag", words[1]}};
         } else if (verb == "GIVE") {
-            cmd.kind = Kind::GIVE;
-            cmd.count = 1;
-            if (words.size() == 3) {
-                const auto n = Number(words[2]);
-                if (!n || *n == 0) error = "expected: give ITEM [COUNT]";
-                else cmd.count = *n;
-            } else if (words.size() != 2) {
-                error = "expected: give ITEM [COUNT]";
-            }
-            if (words.size() >= 2) cmd.name = words[1];
+            cmd.kind = Kind::DO;
+            const auto n = words.size() == 3 ? Number(words[2]) : std::optional<int>(1);
+            if ((words.size() != 2 && words.size() != 3) || !n || *n == 0) error = "expected: give ITEM [COUNT]";
+            else cmd.value = {{"give_item", {{"item", words[1]}, {"count", *n}}}};
         } else if (verb == "WARP") {
-            cmd.kind = Kind::WARP;
+            cmd.kind = Kind::DO;
             if (words.size() != 4 || !Number(words[2]) || !Number(words[3])) error = "expected: warp MAP X Y";
-            else cmd.data = AfterWords(line, 1);
-        } else if (verb == "ACTION") {
-            cmd.kind = Kind::ACTION;
-            if (words.size() < 2) error = "expected: action NAME [DATA...]";
-            else { cmd.name = words[1]; cmd.data = AfterWords(line, 2); }
+            else cmd.value = {{"warp", AfterWords(line, 1)}};
+        } else if (verb == "DO") {
+            cmd.kind = Kind::DO;
+            try {
+                cmd.value = json::parse(AfterWords(line, 1));
+                if (!cmd.value.is_object() && !cmd.value.is_array()) error = "expected: do {effect} or do [effects]";
+            } catch (const json::exception&) {
+                error = "expected: do {effect} or do [effects] (JSON)";
+            }
         } else if (verb == "QUIT") {
             cmd.kind = Kind::QUIT;
         } else {

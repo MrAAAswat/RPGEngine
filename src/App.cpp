@@ -96,13 +96,14 @@ void App::InitSystems() {
     m_Map->SetInteractionCallback([this](const std::shared_ptr<NPC>& npc) {
         m_Character->StopMoving();
         npc->FaceToward(m_Character->GetGridX(), m_Character->GetGridY());
-        const auto lines = npc->Interact(*m_Character);
+        const auto lines = npc->Interact(*m_Character, m_Rules, *m_Game);
+        m_Game->Emit({"NpcTalkedTo", {{"npc", std::to_string(npc->GetId())}}});
         OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), npc);
     });
     m_Map->SetRenderer(m_Renderer); 
     m_Character = std::make_shared<Player>(0.0f, 0.0f);
     m_Game = std::make_unique<GameContext>(*m_Character);
-    InitActions();
+    InitRules();
     m_Map->SetPlayer(m_Character.get());
     m_Renderer->AddChild(m_Character); 
 
@@ -263,6 +264,9 @@ void App::ProcessStartMenuState() {
 }
 
 void App::ProcessOverworldUpdateState() {
+    ProcessEvents();
+    if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
+
     // A. INTERACTION
     if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
         int checkX = m_Character->GetGridX();
@@ -320,12 +324,14 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
         else if (playerDir == Character::Direction::LEFT)  targetNPC->SetDirection(Character::Direction::RIGHT);
         else if (playerDir == Character::Direction::RIGHT) targetNPC->SetDirection(Character::Direction::LEFT);
 
-        const auto lines = targetNPC->Interact(*m_Character);
+        const auto lines = targetNPC->Interact(*m_Character, m_Rules, *m_Game);
+        m_Game->Emit({"NpcTalkedTo", {{"npc", std::to_string(targetNPC->GetId())}}});
         OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), targetNPC);
     }
     else {
         std::string collectedItem = m_Map->CollectItemAt(checkX, checkY, *m_Character);
         if (!collectedItem.empty()) {
+            m_Game->Emit({"ItemObtained", {{"item", collectedItem}, {"count", "1"}}});
             m_Character->StopMoving();
             OpenDialogue({"Obtained 1x " + collectedItem + "!"}, nullptr);
         }

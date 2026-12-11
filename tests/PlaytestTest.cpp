@@ -29,13 +29,14 @@ dump after_talk
 flag met_ta1
 give StudentCard 2
 warp level 16 21
-action GIVE_ITEM Axe_Item
+do {"give_item": "Axe_Item"}
+do [{"say": "a # b"}, {"set_flag": "x"}]
 quit
 )",
                                         "t.play");
     ASSERT_TRUE(script.errors.empty()) << script.errors[0];
     const auto& c = script.commands;
-    ASSERT_EQ(c.size(), 16u);
+    ASSERT_EQ(c.size(), 17u);
 
     EXPECT_EQ(c[0].kind, Kind::WAIT);
     EXPECT_EQ(c[0].count, 30);
@@ -57,17 +58,18 @@ quit
     EXPECT_EQ(c[8].value, 1);
     EXPECT_EQ(c[9].value, "level");
     EXPECT_EQ(c[10].name, "after_talk");
-    EXPECT_EQ(c[11].name, "met_ta1");
-    EXPECT_EQ(c[12].name, "StudentCard");
-    EXPECT_EQ(c[12].count, 2);
-    EXPECT_EQ(c[13].data, "level 16 21");
-    EXPECT_EQ(c[14].name, "GIVE_ITEM");
-    EXPECT_EQ(c[14].data, "Axe_Item");
-    EXPECT_EQ(c[15].kind, Kind::QUIT);
+    for (int i = 11; i <= 15; ++i) EXPECT_EQ(c[i].kind, Kind::DO);
+    EXPECT_EQ(c[11].value, json::parse(R"({"set_flag": "met_ta1"})"));
+    EXPECT_EQ(c[12].value, json::parse(R"({"give_item": {"item": "StudentCard", "count": 2}})"));
+    EXPECT_EQ(c[13].value, json::parse(R"({"warp": "level 16 21"})"));
+    EXPECT_EQ(c[14].value, json::parse(R"({"give_item": "Axe_Item"})"));
+    EXPECT_EQ(c[15].value, json::parse(R"([{"say": "a # b"}, {"set_flag": "x"}])"));
+    EXPECT_EQ(c[16].kind, Kind::QUIT);
 }
 
 TEST(PlayScriptTest, ErrorsNameTheFileAndLine) {
-    const auto script = ParsePlayScript("wait\npress Q9\nwalk North 2\njump\nwarp level x 3\nexpect state\n", "s.play");
+    const auto script =
+        ParsePlayScript("wait\npress Q9\nwalk North 2\njump\nwarp level x 3\nexpect state\ndo set_flag\ndo 3\n", "s.play");
     EXPECT_TRUE(script.commands.empty());
     EXPECT_EQ(script.errors, (std::vector<std::string>{
                                  "s.play:1: expected: wait FRAMES",
@@ -76,6 +78,8 @@ TEST(PlayScriptTest, ErrorsNameTheFileAndLine) {
                                  "s.play:4: unknown command \"jump\"",
                                  "s.play:5: expected: warp MAP X Y",
                                  "s.play:6: expected: expect PATH VALUE",
+                                 "s.play:7: expected: do {effect} or do [effects] (JSON)",
+                                 "s.play:8: expected: do {effect} or do [effects]",
                              }));
 }
 
@@ -115,10 +119,9 @@ public:
     int x = 0, y = 0;
     int stepFrames = 0;
     std::string state = "OVERWORLD";
-    std::map<std::string, bool> flags;
-    std::map<std::string, int> items;
-    std::vector<std::string> actions, screenshots;
-    std::string actionError;
+    std::vector<json> done;
+    std::vector<std::string> screenshots;
+    std::string doError;
 
     void Update(const InputSource& in) {
         if (stepFrames > 0) {
@@ -135,25 +138,15 @@ public:
 
     json Snapshot() const override {
         json j = {{"state", state}, {"map", "test"}, {"x", x}, {"y", y}, {"moving", stepFrames > 0}};
-        j["flags"] = flags;
-        j["items"] = items;
         return j;
     }
     bool SaveScreenshot(const std::string& path) override {
         screenshots.push_back(path);
         return true;
     }
-    std::string SetFlag(const std::string& name) override {
-        flags[name] = true;
-        return "";
-    }
-    std::string GiveItem(const std::string& name, int count) override {
-        items[name] += count;
-        return "";
-    }
-    std::string RunAction(const ActionCall& call) override {
-        actions.push_back(call.name + " " + call.args.data);
-        return actionError;
+    std::string Do(const json& effects) override {
+        done.push_back(effects);
+        return doError;
     }
 };
 
@@ -255,18 +248,19 @@ TEST_F(PlaytestTest, FailedExpectationsAreCountedAndTheScriptGoesOn) {
     EXPECT_EQ(run->Report()[2], "t.play:3: expect state OVERWORLD: OK");
 }
 
-TEST_F(PlaytestTest, DebugCommandsChangeTheGameAndTakeAFrame) {
-    Start("flag met_ta1\ngive StudentCard 2\nwarp level 16 21\naction SHOP\nexpect flags.met_ta1 true\n"
-          "expect items.StudentCard 2");
+TEST_F(PlaytestTest, EffectCommandsGoToTheGameAndTakeAFrameEach) {
+    Start("flag met_ta1\ngive StudentCard 2\nwarp level 16 21\ndo {\"add_clue\": \"x\"}");
     const auto frames = RunAll();
     EXPECT_EQ(frames.size(), 4u);
-    EXPECT_EQ(game.actions, (std::vector<std::string>{"WARP level 16 21", "SHOP "}));
+    ASSERT_EQ(game.done.size(), 4u);
+    EXPECT_EQ(game.done[2], json::parse(R"({"warp": "level 16 21"})"));
+    EXPECT_EQ(game.done[3], json::parse(R"({"add_clue": "x"})"));
     EXPECT_EQ(run->Failures(), 0);
 }
 
-TEST_F(PlaytestTest, AFailedActionStopsTheRun) {
-    game.actionError = "only in the overworld";
-    Start("action WARP nowhere 1 1\nexpect state OVERWORLD");
+TEST_F(PlaytestTest, AFailedEffectStopsTheRun) {
+    game.doError = "only in the overworld";
+    Start("warp nowhere 1 1\nexpect state OVERWORLD");
     RunAll();
     EXPECT_EQ(run->Failures(), 1);
     EXPECT_EQ(run->Report().size(), 1u);

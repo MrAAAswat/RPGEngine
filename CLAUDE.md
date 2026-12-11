@@ -6,14 +6,14 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 3 (branch `phase3/scripted-playtest`, 2026-12-12). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4 (branch `phase4/conditions-effects`, 2026-12-12). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
-- New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `ActionRegistry` handlers do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.
-- New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
+- New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `Rules` conditions and effects do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.
+- New content is data-first: `Resources/data/*.json` (`triggers.json` exists; `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
 
 ---
 
@@ -42,13 +42,13 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, `GameContext` (flags, items, module save sections), every NPC action through the `ActionRegistry` with a recording `ActionScreen`, NPC lifetime, save round-trip, corrupt saves, save versions and migrations (including a Pokémon-era save), exact-case asset names, and **data consistency** (every `npcs.json` action is registered and its data valid, item names resolve, IDs are unique across props/NPCs/items, every map props layer uses known IDs). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, `GameContext` (flags, items, events, module save sections), every condition and effect kind through `Rules` with a recording `ActionScreen` (`RulesTest`, which also covers NPC rules, triggers and the `Casebook`), NPC lifetime, save round-trip, corrupt saves, save versions and migrations (including a Pokémon-era save), exact-case asset names, and **data consistency** (`npcs.json` and `triggers.json` parse with the game's rules, so every kind, event, field and item name resolves, IDs are unique across props/NPCs/items, every map props layer uses known IDs). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 and on Windows (MSYS2 MinGW-w64) for every push and pull request, and checks the `cmake --install` layout on Linux. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. **Play scripts** check the running game: input, screens and their wiring. After a change to UI, maps, input or anything `App` does, run every script in `tests/play/`:
    ```bash
    for s in tests/play/*.play; do ./build/RPGEngine --script "$s"; done   # prints PASSED/FAILED per script
    ```
-   A run opens the window, ignores the real keyboard, and writes `playtest/<script>/`: `report.txt` (every check), and `<name>.json` + `<name>.png` for each `dump` (read the PNGs to see the screen). Exit code 0 = passed, 1 = a check failed or the run stopped, 2 = the script has errors. Commands are documented in `include/PlayScript.hpp` (`wait`, `press`, `hold`, `walk`, `wait_until`, `expect`, `dump`, debug `flag`/`give`/`warp`/`action`, `quit`). Add a script for each new screen or interaction. Feel, timing and sound still need a person; say so in your summary.
+   A run opens the window, ignores the real keyboard, and writes `playtest/<script>/`: `report.txt` (every check), and `<name>.json` + `<name>.png` for each `dump` (read the PNGs to see the screen). Exit code 0 = passed, 1 = a check failed or the run stopped, 2 = the script has errors. Commands are documented in `include/PlayScript.hpp` (`wait`, `press`, `hold`, `walk`, `wait_until`, `expect`, `dump`, `do EFFECTS` and its shorthands `flag`/`give`/`warp`, `quit`). Add a script for each new screen or interaction. Feel, timing and sound still need a person; say so in your summary.
 
 ---
 
@@ -87,15 +87,18 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - Overworld: `HandleOverworldInteraction` (NPCs, props, items on the ground), `HandleOverworldWarping` (doors).
 - **NPC lifetime:** `Map` owns NPCs (`std::vector<std::shared_ptr<NPC>>`) and destroys them when a level loads. NPCs pass themselves on with `shared_from_this()` (`NPC` derives from `std::enable_shared_from_this`, so create them with `make_shared`). Anything that keeps an NPC beyond the current frame holds a `std::weak_ptr<NPC>`: `App::m_ActiveNPC` (open dialogue) and `Map::m_ApproachNPC` (an NPC walking up). Don't store raw `NPC*`.
 - **Line of sight:** an NPC with `sight` in `npcs.json` that sees the player walks up (`Map::StartNPCApproach`) and starts its dialogue; its `flagOnInteract` is set so it doesn't do it again.
-- Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s (text only for now; phase 5 adds choices).
-- **`GameContext`** (`include/GameContext.hpp`, owned by `App` as `m_Game`) — the state rules work on: flags (stored in `GameFlags`), the player's items and money (the `Character`), and **game modules** (`GameModule`: `SaveKey()`, `Save()`, `Load()`, `Reset()`), each saved in its own section of the save's `"modules"` object. Add a module with `AddModule`, find it with `GetModule<T>()`. Map and position are not in it yet (they live in `Map`/`Player`).
-- **NPC actions** are names in an **`ActionRegistry`** (`include/ActionRegistry.hpp`, `App::m_Actions`). When the last dialogue line closes, `ProcessDialogueState` copies the NPC's action out (`NPC::GetActionCall()` → `ActionCall{name, ActionArgs}`), releases `m_ActiveNPC`, and `RunNpcAction` runs the handler on the `GameContext`; dialogue it returns is shown. Handlers that need the screen call **`ActionScreen`** (`OpenShop`, `Warp`), which `App` implements. `RegisterEngineActions` has `SET_FLAG` (sets the NPC's `flagOnInteract`), `GIVE_ITEM` (once only when the NPC has a flag), `CHECK_ITEM`, `SHOP`, `WARP`. `"NONE"`/empty means no action. **A new action** = one `Register("NAME", handler)` call (plus a method on `ActionScreen` only if it needs the screen) and a test with `RecordingScreen`; `CheckNpcActions` reports names in `npcs.json` without a handler (logged at start, fails `DataConsistencyTest`).
+- Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's `then` effects run when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s (text only for now; phase 5 adds choices).
+- **`GameContext`** (`include/GameContext.hpp`, owned by `App` as `m_Game`) — the state rules work on: flags (stored in `GameFlags`), the player's items and money (the `Character`), an **event queue** (`Emit`, `TakeEvents`; `SetFlag` emits `FlagChanged` when the value changes, `GiveItem` emits `ItemObtained`), and **game modules** (`GameModule`: `SaveKey()`, `Save()`, `Load()`, `Reset()`), each saved in its own section of the save's `"modules"` object. Add a module with `AddModule`, find it with `GetModule<T>()`. Map and position are not in it yet (they live in `Map`/`Player`).
+- **Rules** (`include/Rules.hpp`, `App::m_Rules`) — conditions, effects and events by name, written in JSON and parsed once at load: `"if": [{"flag": "x"}, {"has_item": "Key"}]`, `"then": [{"set_flag": "y"}, {"say": "..."}]`. Each kind has a test/apply function and a `Check` that validates its argument; parse errors name the file and field (`npcs.json: NPC 103: then[0]: give_item: unknown item "Lamb"`) and broken parts are left out. Built in: `all`/`any`/`not` and the effect `{"if": [...], "then": [...], "else": [...]}`. `RegisterEngineRules` adds conditions `flag`, `not_flag`, `has_item`; effects `set_flag`, `clear_flag`, `give_item`, `take_item`, `say` (lines shown after the effects run), `warp` (`"MAP X Y"`), `shop`; events `MapEntered{map}`, `NpcTalkedTo{npc}`, `DialogueEnded{npc}`, `ItemObtained{item,count}`, `FlagChanged{flag,value}`. Effects that need the screen call **`ActionScreen`** (`OpenShop`, `Warp`), which `App` implements. **A new kind** = one `AddCondition`/`AddEffect`/`AddEvent` call in the engine's or a module's `Register*Rules`, and a test in `RulesTest`.
+- **NPC rules** (`include/NpcRules.hpp`, parsed by `Map::LoadNPCsFromJSON`): `visibleIf` (conditions; checked every frame), `dialogue` (a list of `{"if": [...], "lines": [...]}`, the first match is said; no `if` = always) and `then` (effects run when the dialogue closes). The pre-phase-4 fields (`action`, `actionData`, `flagToShow`, …) are errors that name their replacement. `flagOnInteract` remains only for line-of-sight NPCs. When the last line closes, `ProcessDialogueState` copies the NPC's `then`, releases `m_ActiveNPC`, emits `DialogueEnded` and calls `RunEffects`.
+- **Triggers** (`include/Triggers.hpp`, a `GameModule`, `Resources/data/triggers.json`): `{"id", "on": EVENT, <field>: value, "if": [...], "then": [...], "once": true}`; fields must belong to the event (`"map": "Study"`). `App::ProcessEvents` runs them at the start of an overworld frame only (events from dialogue and menus wait until they close), for up to 8 rounds of follow-up events; `say` lines are shown in one dialogue. Fired `once` triggers are saved (`modules.triggers.fired`).
+- **`Casebook`** (`include/Casebook.hpp`, a `GameModule`, saved as `modules.casebook.clues`): ordered clue ids without duplicates; `RegisterCasebookRules` adds `has_clue`, `add_clue` and the event `ClueAdded{clue}`. It is the detective game's first piece and is set up in `App::InitRules` until phase 10 moves game setup out of `App`.
 
 ### Input and scripted runs
 
 - **Game code reads the keyboard and frame time only through `GameInput`** (`include/GameInput.hpp`: `IsKeyPressed`, `IsKeyDown`, `IfExit`, `DeltaMs`), never `Util::Input` / `Util::Time` directly; otherwise scripted runs can't drive it.
 - `RPGEngine --script FILE.play [--out DIR]` (`src/main.cpp`): parses the script (`PlayScript`), points `RPGENGINE_USER_DIR` at `<out>/user` (emptied of saves and settings first; the player's saves are never touched), and installs a `Playtest` as the `InputSource`. A scripted run uses a fixed 1/60 s frame time, `srand(1)` and volume 0, so the same script gives the same frames.
-- Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `dialogue`, `money`, `flags`, `items`), `SaveScreenshot()` (`glReadPixels` → PNG), and the debug commands. A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
+- Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `dialogue`, `money`, `flags`, `items`, `modules` = every module's save section), `SaveScreenshot()` (`glReadPixels` → PNG), and `Do(effects)` for the script's `do` command (overworld only; parsed with the game's `Rules`). A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
 - `Playtest` and `PlayScript` have no SDL or GL; `PlaytestTest` runs them against a fake game.
 
 ### Paths
@@ -126,8 +129,9 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 | To add | Edit |
 | --- | --- |
 | An item | `Resources/data/items.json` (`id` unique across props/NPCs/items, `name`, `category` `GENERAL` or `KEY_ITEMS`, `texture`) |
-| An NPC | `npcs.json` (+ a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv`; its `action` must be a registered action name |
-| An NPC action | a handler registered in `RegisterEngineActions` (engine) or a game module's `Register*Actions`; a test in `ActionRegistryTest` |
+| An NPC | `npcs.json` (`dialogue`, `visibleIf`, `then`; + a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv` |
+| Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
+| A condition, effect or event kind | an `AddCondition`/`AddEffect`/`AddEvent` call in `RegisterEngineRules` (engine) or a module's `Register*Rules`; a test in `RulesTest` |
 | A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json` |
 
 Every name used across files (items given by NPCs, items sold) must exist. `DataConsistencyTest` checks this.
@@ -147,7 +151,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase3/scripted-playtest`: 71 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta` and `bag` pass (title → new game → stairs; NPC dialogue, its once-only item and flagged second dialogue; start menu and bag). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4/conditions-effects`: 85 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta` and `bag` pass (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -157,7 +161,8 @@ Verified on Windows (MinGW) on `phase3/scripted-playtest`: 71 tests pass with `c
 | 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | `phase1/foundation` | merged |
 | 2 — Remove the Pokémon game (tag `pokemon-final` = last version with it); items become General/Key Items; save v3 | `phase2/remove-pokemon` | merged |
 | 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` | merged |
-| 4 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | next |
+| 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
+| 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | next |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |
 | 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
@@ -172,10 +177,10 @@ Update this table when a phase starts or merges.
 - The user folder is `%APPDATA%\RPGEngine`; old Pokémon saves are not copied over. `MigrateLegacyUserFiles` still copies saves from the working directory (pre-user-folder builds).
 - The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
-- Leftovers of the old world that still work but mean nothing yet: the PC prop (89, no interaction), NPCs whose action became `NONE` (former healers and shopkeepers), `GameConfig` constants such as `PROP_POKEMONGYM`, `PROP_POKECENTER`. Replace them as the case content arrives.
-- `InventoryMenu.cpp` and `ShopMenu.cpp` load `/UI/itemstorage_bg.PNG`; the file is `itemstorage_bg.png`, so this fails on Linux.
+- Leftovers of the old world that still work but mean nothing yet: the PC prop (89, no interaction), NPCs with no `then` (former healers and shopkeepers), `GameConfig` constants such as `PROP_POKEMONGYM`, `PROP_POKECENTER`. Replace them as the case content arrives.
+- Known defects scheduled for phase 4.5 (see the plan): `Mix_Volume` called when audio failed to open; props layers smaller than ground layers on some maps; `/UI/itemstorage_bg.PNG` in `InventoryMenu.cpp` and `ShopMenu.cpp` (the file is `.png`, so it fails on Linux); saves overwritten in place.
 - The title screen draws a large green panel over slot 1 and an extra player sprite at the left edge (seen in play-script screenshots); not yet checked whether this is old behaviour.
-- One scripted run (of about 30) ended with a segmentation fault after its last dump; not reproduced since. If it recurs, run under `gdb` to see whether it is in shutdown.
+- Scripted runs sometimes end with a segmentation fault after the report is written (about 1 run in 6 on Windows; the exit code is then 139, not 0). It is audio at shutdown: with `SDL_AUDIODRIVER=dummy` it didn't happen in 12 runs, and it never happens under `gdb`. Likely cause: PTSD's static `BGM`/`SFX` asset stores free their `Mix_Music`/`Mix_Chunk` during static destruction, after `Context`'s destructor has already called `Mix_CloseAudio`, `Mix_Quit` and `SDL_Quit`. Closing audio earlier in `main` made every run crash, so the fix is to empty those stores before `Context` is destroyed (phase 4.5).
 
 
 ### Infrastructure

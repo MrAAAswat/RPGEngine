@@ -1,4 +1,5 @@
-# Talking to an NPC whose action gives a key item once (GIVE_ITEM with a flag).
+# Talking to an NPC whose "then" gives a key item once, and a trigger
+# (triggers.json "first_clue") that adds a clue when that dialogue ends.
 wait_until state TITLE max 60
 wait 90
 press Right
@@ -20,6 +21,8 @@ press Z                     # last line: the dialogue closes and the action runs
 expect state OVERWORLD
 expect flags.met_ta1 true
 expect items.StudentCard 1
+wait 1                      # triggers run on the next overworld frame
+expect modules.casebook.clues ["ta_handed_over_card"]
 
 # Second time: the flagged lines, and no second card.
 press Z
@@ -28,3 +31,4 @@ press Z
 press Z
 expect state OVERWORLD
 expect items.StudentCard 1
+expect modules.casebook.clues ["ta_handed_over_card"]

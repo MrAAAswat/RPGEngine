@@ -7,9 +7,6 @@
       "visualOffsetY": 12.0,
       "zIndex": 0.2,
       "dynamicZ": false,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -17,13 +14,14 @@
         "wanderRadius": 3,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Welcome to the Pokemon Center!",
-          "Shall I restore your Pokemon to full health?"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Welcome to the Pokemon Center!",
+            "Shall I restore your Pokemon to full health?"
+          ]
+        }
+      ]
     },
     {
       "id": 102,
@@ -31,9 +29,6 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -41,13 +36,14 @@
         "wanderRadius": 0.0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hi there! Looking to stock up?",
-          "I've got just what you need!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hi there! Looking to stock up?",
+            "I've got just what you need!"
+          ]
+        }
+      ]
     },
     {
       "id": 104,
@@ -55,9 +51,11 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "GIVE_ITEM",
-      "actionData": "StudentCard",
-      "itemCategory": "KEY_ITEMS",
+      "then": [
+        {
+          "give_item": "StudentCard"
+        }
+      ],
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -65,14 +63,15 @@
         "wanderRadius": 3,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey, you look like a new student.",
-          "Here, take your Student Card.",
-          "You'll need it to get around campus!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hey, you look like a new student.",
+            "Here, take your Student Card.",
+            "You'll need it to get around campus!"
+          ]
+        }
+      ]
     },
     {
       "id": 101,
@@ -80,9 +79,23 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "GIVE_ITEM",
-      "actionData": "StudentCard",
-      "itemCategory": "KEY_ITEMS",
+      "then": [
+        {
+          "if": [
+            {
+              "not_flag": "met_ta1"
+            }
+          ],
+          "then": [
+            {
+              "give_item": "StudentCard"
+            },
+            {
+              "set_flag": "met_ta1"
+            }
+          ]
+        }
+      ],
       "flagOnInteract": "met_ta1",
       "movement": {
         "type": "STILL",
@@ -90,22 +103,26 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! You there!",
-          "Think you know your stuff?",
-          "Let's see what you've got"
-        ],
-        "flags": [
-          {
-            "condition": "met_ta1",
-            "lines": [
-              "Not bad last time.",
-              "Keep training and come back stronger!"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "met_ta1"
+            }
+          ],
+          "lines": [
+            "Not bad last time.",
+            "Keep training and come back stronger!"
+          ]
+        },
+        {
+          "lines": [
+            "Hey! You there!",
+            "Think you know your stuff?",
+            "Let's see what you've got"
+          ]
+        }
+      ]
     },
     {
       "id": 103,
@@ -113,9 +130,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "defeated_student2"
+        }
+      ],
       "flagOnInteract": "defeated_student2",
       "movement": {
         "type": "WANDER",
@@ -123,13 +142,14 @@
         "wanderRadius": 2,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "I've been studying battle theory all week.",
-          "Let's see if it pays off!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "I've been studying battle theory all week.",
+            "Let's see if it pays off!"
+          ]
+        }
+      ]
     },
     {
       "id": 106,
@@ -137,9 +157,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "defeated_student1_route1"
+        }
+      ],
       "flagOnInteract": "defeated_student1_route1",
       "movement": {
         "type": "LOOK_AROUND",
@@ -147,13 +169,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Oh! I didn't see you there.",
-          "Since we've met... battle me!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Oh! I didn't see you there.",
+            "Since we've met... battle me!"
+          ]
+        }
+      ]
     },
     {
       "id": 105,
@@ -161,9 +184,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "PATROL",
@@ -180,12 +200,13 @@
           }
         ]
       },
-      "dialogue": {
-        "default": [
-          "Keep moving. Nothing to see here."
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Keep moving. Nothing to see here."
+          ]
+        }
+      ]
     },
     {
       "id": 107,
@@ -193,11 +214,26 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "CHECK_ITEM",
-      "actionData": "StudentCard",
-      "itemCategory": "KEY_ITEMS",
+      "visibleIf": [
+        {
+          "not_flag": "roadblock_cleared"
+        }
+      ],
+      "then": [
+        {
+          "if": [
+            {
+              "has_item": "StudentCard"
+            }
+          ],
+          "then": [
+            {
+              "set_flag": "roadblock_cleared"
+            }
+          ]
+        }
+      ],
       "flagOnInteract": "roadblock_cleared",
-      "flagToHide": "roadblock_cleared",
       "facing": "Right",
       "movement": {
         "type": "STILL",
@@ -206,23 +242,27 @@
         "patrolPoints": [],
         "facing": "Left"
       },
-      "dialogue": {
-        "default": [
-          "It's looking quite bad out here",
-          "Sorry I can't let you leave without proper identification",
-          "Show me your Student Card!"
-        ],
-        "flags": [
-          {
-            "condition": "fight_boss1",
-            "lines": [
-              "Hold it right there.",
-              "This area is restricted to students only.",
-              "Show me your Student Card!"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_boss1"
+            }
+          ],
+          "lines": [
+            "Hold it right there.",
+            "This area is restricted to students only.",
+            "Show me your Student Card!"
+          ]
+        },
+        {
+          "lines": [
+            "It's looking quite bad out here",
+            "Sorry I can't let you leave without proper identification",
+            "Show me your Student Card!"
+          ]
+        }
+      ]
     },
     {
       "id": 108,
@@ -230,9 +270,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.84,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "WANDER",
@@ -240,12 +277,13 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Squirtle."
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Squirtle."
+          ]
+        }
+      ]
     },
     {
       "id": 109,
@@ -253,9 +291,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -263,13 +298,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Oh! I didn't see you there.",
-          "Since we've met... battle me!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Oh! I didn't see you there.",
+            "Since we've met... battle me!"
+          ]
+        }
+      ]
     },
     {
       "id": 110,
@@ -277,9 +313,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 1.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "defeated_brock"
+        }
+      ],
       "flagOnInteract": "defeated_brock",
       "movement": {
         "type": "LOOK_AROUND",
@@ -287,13 +325,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Oh! I didn't see you there.",
-          "Since we've met... battle me!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Oh! I didn't see you there.",
+            "Since we've met... battle me!"
+          ]
+        }
+      ]
     },
     {
       "id": 111,
@@ -301,9 +340,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 1.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "defeated_ta_lab"
+        }
+      ],
       "flagOnInteract": "defeated_ta_lab",
       "facing": "Left",
       "sightRange": 4,
@@ -314,13 +355,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "What have you done this week",
-          "Are you ready to show me your progress"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "What have you done this week",
+            "Are you ready to show me your progress"
+          ]
+        }
+      ]
     },
     {
       "id": 112,
@@ -328,9 +370,6 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -338,13 +377,14 @@
         "wanderRadius": 0.0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hi there! Looking to stock up?",
-          "I've got just what you need!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hi there! Looking to stock up?",
+            "I've got just what you need!"
+          ]
+        }
+      ]
     },
     {
       "id": 113,
@@ -352,10 +392,12 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
+      "then": [
+        {
+          "set_flag": "met_ta1"
+        }
+      ],
       "facing": "Right",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "met_ta1",
       "movement": {
         "type": "STILL",
@@ -363,22 +405,26 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! You there!",
-          "Think you know your stuff?",
-          "Let's see what you've got — TA battle!"
-        ],
-        "flags": [
-          {
-            "condition": "met_ta1",
-            "lines": [
-              "Not bad last time.",
-              "Keep training and come back stronger!"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "met_ta1"
+            }
+          ],
+          "lines": [
+            "Not bad last time.",
+            "Keep training and come back stronger!"
+          ]
+        },
+        {
+          "lines": [
+            "Hey! You there!",
+            "Think you know your stuff?",
+            "Let's see what you've got — TA battle!"
+          ]
+        }
+      ]
     },
     {
       "id": 114,
@@ -386,10 +432,12 @@
       "visualOffsetY": -9.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "WARP",
+      "then": [
+        {
+          "warp": "StartTown 16 6"
+        }
+      ],
       "facing": "Up",
-      "actionData": "StartTown 16 6",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -397,12 +445,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Doesn't look good over here",
-          "Do you want to head back?"
-        ]
-      },
+      "dialogue": [
+        {
+          "lines": [
+            "Doesn't look good over here",
+            "Do you want to head back?"
+          ]
+        }
+      ],
       "flags": [
         {
           "condition": "fight_boss1",
@@ -419,29 +469,44 @@
       "visualOffsetY": -9.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "WARP",
+      "then": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "then": [
+            {
+              "warp": "level 16 21"
+            }
+          ]
+        }
+      ],
       "facing": "Down",
-      "actionData": "level 16 21",
-      "flagRequired": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8
       },
-      "dialogue": {
-        "default": [
-          "You don't have a Pokémon yet!",
-          "Come back when you've chosen one."
-        ],
-        "flags": [
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "Hey! You there!",
-              "Ready to go?"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "Hey! You there!",
+            "Ready to go?"
+          ]
+        },
+        {
+          "lines": [
+            "You don't have a Pokémon yet!",
+            "Come back when you've chosen one."
+          ]
+        }
+      ]
     },
     {
       "id": 116,
@@ -449,8 +514,11 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
+      "then": [
+        {
+          "set_flag": "chosen_starter"
+        }
+      ],
       "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
@@ -458,20 +526,24 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "This is the Grass‑type Pokémon, Bulbasaur!",
-          "Do you want to choose it? (Z = Yes, X = No)"
-        ],
-        "flags": [
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "It's an empty Pokéball."
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "It's an empty Pokéball."
+          ]
+        },
+        {
+          "lines": [
+            "This is the Grass‑type Pokémon, Bulbasaur!",
+            "Do you want to choose it? (Z = Yes, X = No)"
+          ]
+        }
+      ]
     },
     {
       "id": 117,
@@ -479,8 +551,11 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
+      "then": [
+        {
+          "set_flag": "chosen_starter"
+        }
+      ],
       "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
@@ -488,20 +563,24 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "This is the Fire‑type Pokémon, Charmander!",
-          "Do you want to choose it? (Z = Yes, X = No)"
-        ],
-        "flags": [
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "It's an empty Pokéball."
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "It's an empty Pokéball."
+          ]
+        },
+        {
+          "lines": [
+            "This is the Fire‑type Pokémon, Charmander!",
+            "Do you want to choose it? (Z = Yes, X = No)"
+          ]
+        }
+      ]
     },
     {
       "id": 118,
@@ -509,8 +588,11 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
+      "then": [
+        {
+          "set_flag": "chosen_starter"
+        }
+      ],
       "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
@@ -518,20 +600,24 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "This is the Water‑type Pokémon, Squirtle!",
-          "Do you want to choose it? (Z = Yes, X = No)"
-        ],
-        "flags": [
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "It's an empty Pokéball."
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "It's an empty Pokéball."
+          ]
+        },
+        {
+          "lines": [
+            "This is the Water‑type Pokémon, Squirtle!",
+            "Do you want to choose it? (Z = Yes, X = No)"
+          ]
+        }
+      ]
     },
     {
       "id": 119,
@@ -539,9 +625,11 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "received_firstPokeBalls"
+        }
+      ],
       "flagOnInteract": "received_firstPokeBalls",
       "movement": {
         "type": "STILL",
@@ -549,28 +637,36 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Welcome to the world of Pokémon!",
-          "Go ahead, choose one of the three Pokéballs on the table."
-        ],
-        "flags": [
-          {
-            "condition": "received_firstPokeBalls",
-            "lines": [
-              "You'll need more friends if you want to pass the tests ahead",
-              "I'm sure you'll meet many new Pokémon."
-            ]
-          },
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "Ah, what an excellent partner!",
-              "Here, take this Pokédex to record your journey."
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "received_firstPokeBalls"
+            }
+          ],
+          "lines": [
+            "You'll need more friends if you want to pass the tests ahead",
+            "I'm sure you'll meet many new Pokémon."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "Ah, what an excellent partner!",
+            "Here, take this Pokédex to record your journey."
+          ]
+        },
+        {
+          "lines": [
+            "Welcome to the world of Pokémon!",
+            "Go ahead, choose one of the three Pokéballs on the table."
+          ]
+        }
+      ]
     },
     {
       "id": 120,
@@ -579,9 +675,6 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -589,13 +682,14 @@
         "wanderRadius": 0.0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Looking for more powerful Pokeballs?",
-          "If you got the money to pay, I've got just what you need!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Looking for more powerful Pokeballs?",
+            "If you got the money to pay, I've got just what you need!"
+          ]
+        }
+      ]
     },
     {
       "id": 121,
@@ -604,9 +698,6 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -614,14 +705,15 @@
         "wanderRadius": 0.0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "I deal in rare and powerful Pokemon.",
-          "Gengar for 3000, or Charizard for 10000.",
-          "But remember, they won't fit in just any ball!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "I deal in rare and powerful Pokemon.",
+            "Gengar for 3000, or Charizard for 10000.",
+            "But remember, they won't fit in just any ball!"
+          ]
+        }
+      ]
     },
     {
       "id": 122,
@@ -630,9 +722,6 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -640,13 +729,14 @@
         "wanderRadius": 0.0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Heyy, wanna try some exotic potions?",
-          "Nah don't worry, it won't kill you"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Heyy, wanna try some exotic potions?",
+            "Nah don't worry, it won't kill you"
+          ]
+        }
+      ]
     },
     {
       "id": 123,
@@ -654,9 +744,6 @@
       "visualOffsetY": -48.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "STILL",
@@ -664,13 +751,14 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Feeling tired",
-          "Let's rest"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Feeling tired",
+            "Let's rest"
+          ]
+        }
+      ]
     },
     {
       "id": 124,
@@ -678,31 +766,41 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "visibleIf": [
+        {
+          "not_flag": "fight_grunt"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "fight_grunt"
+        }
+      ],
       "flagOnInteract": "fight_grunt",
-      "flagToHide": "fight_grunt",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! You there!",
-          "Stop staring at me!?"
-        ],
-        "flags": [
-          {
-            "condition": "fight_grunt",
-            "lines": [
-              "Hmm you're pretty strong"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_grunt"
+            }
+          ],
+          "lines": [
+            "Hmm you're pretty strong"
+          ]
+        },
+        {
+          "lines": [
+            "Hey! You there!",
+            "Stop staring at me!?"
+          ]
+        }
+      ]
     },
     {
       "id": 125,
@@ -710,9 +808,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "WANDER",
@@ -720,20 +815,24 @@
         "wanderRadius": 2,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey are you new here? Be careful!",
-          "There are some dangerous men who took over the town"
-        ],
-        "flags": [
-          {
-            "condition": "fight_boss1",
-            "lines": [
-              "Thank you for saving our town"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_boss1"
+            }
+          ],
+          "lines": [
+            "Thank you for saving our town"
+          ]
+        },
+        {
+          "lines": [
+            "Hey are you new here? Be careful!",
+            "There are some dangerous men who took over the town"
+          ]
+        }
+      ]
     },
     {
       "id": 126,
@@ -741,9 +840,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
       "movement": {
         "type": "WANDER",
@@ -751,20 +847,24 @@
         "wanderRadius": 2,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey are you new here? Be careful!",
-          "There are some dangerous men who took over the town"
-        ],
-        "flags": [
-          {
-            "condition": "fight_boss1",
-            "lines": [
-              "Thank you for saving our town"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_boss1"
+            }
+          ],
+          "lines": [
+            "Thank you for saving our town"
+          ]
+        },
+        {
+          "lines": [
+            "Hey are you new here? Be careful!",
+            "There are some dangerous men who took over the town"
+          ]
+        }
+      ]
     },
     {
       "id": 127,
@@ -772,11 +872,17 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "visibleIf": [
+        {
+          "not_flag": "fight_grunt2"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "fight_grunt2"
+        }
+      ],
       "flagOnInteract": "fight_grunt2",
-      "flagToHide": "fight_grunt2",
       "sightRange": 4,
       "sightDirection": "Down",
       "movement": {
@@ -785,20 +891,24 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! You there!",
-          "Stop staring at me!?"
-        ],
-        "flags": [
-          {
-            "condition": "fight_grunt",
-            "lines": [
-              "Hey how did you get in here?"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_grunt"
+            }
+          ],
+          "lines": [
+            "Hey how did you get in here?"
+          ]
+        },
+        {
+          "lines": [
+            "Hey! You there!",
+            "Stop staring at me!?"
+          ]
+        }
+      ]
     },
     {
       "id": 128,
@@ -806,11 +916,17 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "visibleIf": [
+        {
+          "not_flag": "fight_boss1"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "fight_boss1"
+        }
+      ],
       "flagOnInteract": "fight_boss1",
-      "flagToHide": "fight_boss1",
       "facing": "Right",
       "sightRange": 4,
       "sightDirection": "Right",
@@ -820,21 +936,25 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "What are you doing here",
-          "You think you can stop us?",
-          "Let's see you try"
-        ],
-        "flags": [
-          {
-            "condition": "fight_boss1",
-            "lines": [
-              "Hmm you're pretty strong"
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "fight_boss1"
+            }
+          ],
+          "lines": [
+            "Hmm you're pretty strong"
+          ]
+        },
+        {
+          "lines": [
+            "What are you doing here",
+            "You think you can stop us?",
+            "Let's see you try"
+          ]
+        }
+      ]
     },
     {
       "id": 129,
@@ -842,9 +962,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "facing": "Down",
       "flagOnInteract": "",
       "movement": {
@@ -853,13 +970,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Leaving Starter Town",
-          "Careful for the road ahead"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Leaving Starter Town",
+            "Careful for the road ahead"
+          ]
+        }
+      ]
     },
     {
       "id": 130,
@@ -867,25 +985,27 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
+      "visibleIf": [
+        {
+          "not_flag": "chosen_starter"
+        }
+      ],
       "facing": "Up",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
-      "flagToHide": "chosen_starter",
       "movement": {
         "type": "STILL",
         "moveInterval": 3.5,
         "wanderRadius": 2,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! you don't have a Pokemon",
-          "The Tall grass is dangerous"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hey! you don't have a Pokemon",
+            "The Tall grass is dangerous"
+          ]
+        }
+      ]
     },
     {
       "id": 131,
@@ -893,11 +1013,17 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "visibleIf": [
+        {
+          "not_flag": "SnorLacking"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "SnorLacking"
+        }
+      ],
       "flagOnInteract": "SnorLacking",
-      "flagToHide": "SnorLacking",
       "facing": "Down",
       "movement": {
         "type": "LOOK_AROUND",
@@ -905,12 +1031,13 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "SnorLax"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "SnorLax"
+          ]
+        }
+      ]
     },
     {
       "id": 132,
@@ -918,25 +1045,27 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
+      "visibleIf": [
+        {
+          "not_flag": "fight_boss1"
+        }
+      ],
       "facing": "Down",
-      "actionData": "",
-      "itemCategory": "GENERAL",
       "flagOnInteract": "",
-      "flagToHide": "fight_boss1",
       "movement": {
         "type": "STILL",
         "moveInterval": 3.5,
         "wanderRadius": 2,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! what are you looking at?",
-          "We control this town, and stay away from that wooden house"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hey! what are you looking at?",
+            "We control this town, and stay away from that wooden house"
+          ]
+        }
+      ]
     },
     {
       "id": 133,
@@ -944,9 +1073,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "fight_GymNPC1"
+        }
+      ],
       "flagOnInteract": "fight_GymNPC1",
       "facing": "Left",
       "sightRange": 4,
@@ -957,13 +1088,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey! Here to challenge our gym leader?",
-          "Fight me first!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hey! Here to challenge our gym leader?",
+            "Fight me first!"
+          ]
+        }
+      ]
     },
     {
       "id": 134,
@@ -971,23 +1103,27 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "NONE",
-      "actionData": "",
+      "visibleIf": [
+        {
+          "not_flag": "event_enterNTUT"
+        }
+      ],
       "flagOnInteract": "event_enterNTUT",
-      "flagToHide": "event_enterNTUT",
       "sightRange": 4,
       "sightDirection": "Right",
       "movement": {
         "type": "STILL"
       },
-      "dialogue": {
-        "default": [
-          "Welcome to NTUT",
-          "You've now enrolled into the CSIE course",
-          "You're first task is to complete the OOP course",
-          "Go to the Tech building and defeat all that stands in your way!"
-        ]
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Welcome to NTUT",
+            "You've now enrolled into the CSIE course",
+            "You're first task is to complete the OOP course",
+            "Go to the Tech building and defeat all that stands in your way!"
+          ]
+        }
+      ]
     },
     {
       "id": 135,
@@ -995,11 +1131,17 @@
       "visualOffsetY": 0.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "visibleIf": [
+        {
+          "not_flag": "event_pikachu"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "event_pikachu"
+        }
+      ],
       "flagOnInteract": "event_pikachu",
-      "flagToHide": "event_pikachu",
       "facing": "Down",
       "movement": {
         "type": "LOOK_AROUND",
@@ -1007,12 +1149,13 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Pika"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Pika"
+          ]
+        }
+      ]
     },
     {
       "id": 136,
@@ -1020,8 +1163,11 @@
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
+      "then": [
+        {
+          "set_flag": "chosen_starter"
+        }
+      ],
       "flagOnInteract": "chosen_starter",
       "movement": {
         "type": "STILL",
@@ -1029,20 +1175,24 @@
         "wanderRadius": 0,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "This is for people who want the easy way out",
-          "Do you want to choose it? (Z = Yes, X = No)"
-        ],
-        "flags": [
-          {
-            "condition": "chosen_starter",
-            "lines": [
-              "It's an empty Pokéball."
-            ]
-          }
-        ]
-      }
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "chosen_starter"
+            }
+          ],
+          "lines": [
+            "It's an empty Pokéball."
+          ]
+        },
+        {
+          "lines": [
+            "This is for people who want the easy way out",
+            "Do you want to choose it? (Z = Yes, X = No)"
+          ]
+        }
+      ]
     },
     {
       "id": 137,
@@ -1050,9 +1200,11 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
-      "actionData": "",
-      "itemCategory": "GENERAL",
+      "then": [
+        {
+          "set_flag": "NTUT_battle_1"
+        }
+      ],
       "flagOnInteract": "NTUT_battle_1",
       "facing": "Right",
       "sightRange": 5,
@@ -1063,13 +1215,14 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": {
-        "default": [
-          "Hey are you new here?",
-          "Fight me first!"
-        ],
-        "flags": []
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Hey are you new here?",
+            "Fight me first!"
+          ]
+        }
+      ]
     },
     {
       "id": 138,
@@ -1077,11 +1230,26 @@
       "visualOffsetY": 0.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "CHECK_ITEM",
-      "actionData": "Axe_Item",
-      "itemCategory": "KEY_ITEMS",
+      "visibleIf": [
+        {
+          "not_flag": "treeblock1_cleared"
+        }
+      ],
+      "then": [
+        {
+          "if": [
+            {
+              "has_item": "Axe_Item"
+            }
+          ],
+          "then": [
+            {
+              "set_flag": "treeblock1_cleared"
+            }
+          ]
+        }
+      ],
       "flagOnInteract": "treeblock1_cleared",
-      "flagToHide": "treeblock1_cleared",
       "facing": "Down",
       "movement": {
         "type": "STILL",
@@ -1090,12 +1258,14 @@
         "patrolPoints": [],
         "facing": "Left"
       },
-      "dialogue": {
-        "default": [
-          "There's a small tree blocking the path",
-          "If we had an axe we could cut it down"
-        ]
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "There's a small tree blocking the path",
+            "If we had an axe we could cut it down"
+          ]
+        }
+      ]
     },
     {
       "id": 139,
@@ -1103,11 +1273,26 @@
       "visualOffsetY": 0.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "CHECK_ITEM",
-      "actionData": "Axe_Item",
-      "itemCategory": "KEY_ITEMS",
+      "visibleIf": [
+        {
+          "not_flag": "treeblock2_cleared"
+        }
+      ],
+      "then": [
+        {
+          "if": [
+            {
+              "has_item": "Axe_Item"
+            }
+          ],
+          "then": [
+            {
+              "set_flag": "treeblock2_cleared"
+            }
+          ]
+        }
+      ],
       "flagOnInteract": "treeblock2_cleared",
-      "flagToHide": "treeblock2_cleared",
       "facing": "Down",
       "movement": {
         "type": "STILL",
@@ -1116,12 +1301,14 @@
         "patrolPoints": [],
         "facing": "Left"
       },
-      "dialogue": {
-        "default": [
-          "There's a small tree blocking the path",
-          "If we had an axe we could cut it down"
-        ]
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "There's a small tree blocking the path",
+            "If we had an axe we could cut it down"
+          ]
+        }
+      ]
     },
     {
       "id": 140,
@@ -1129,20 +1316,29 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "action": "SET_FLAG",
+      "visibleIf": [
+        {
+          "not_flag": "event_NTUT_boss"
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "event_NTUT_boss"
+        }
+      ],
       "facing": "Down",
-      "actionData": "",
       "flagOnInteract": "event_NTUT_boss",
-      "flagToHide": "event_NTUT_boss",
       "movement": {
         "type": "STILL"
       },
-      "dialogue": {
-        "default": [
-          "Here is your final challenge",
-          "Are you ready to pass OOP?"
-        ]
-      }
+      "dialogue": [
+        {
+          "lines": [
+            "Here is your final challenge",
+            "Are you ready to pass OOP?"
+          ]
+        }
+      ]
     }
   ]
 }

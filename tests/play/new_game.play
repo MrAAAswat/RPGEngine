@@ -19,4 +19,20 @@ walk Left 1                 # into the stairs (an invisible door)
 expect map PlayerHouse
 expect x 10
 expect y 1
+
+# triggers.json: entering PlayerHouse the first time says something, once.
+wait_until state DIALOGUE max 5
+expect dialogue "Something smells like breakfast downstairs."
 dump downstairs
+press Z
+expect state OVERWORLD
+expect flags.smelled_breakfast true
+expect modules.triggers.fired ["breakfast_smell"]
+
+walk Right 1                # back up the stairs and down again: no second message
+wait 5
+expect map PlayerHouse2F
+walk Left 1
+wait 5
+expect map PlayerHouse
+expect state OVERWORLD

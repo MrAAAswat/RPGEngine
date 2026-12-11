@@ -9,7 +9,11 @@ std::map<std::string, bool> GameContext::Flags() const {
 
 bool GameContext::Flag(const std::string& name) const { return GameFlags::Get(name); }
 
-void GameContext::SetFlag(const std::string& name, bool value) { GameFlags::Set(name, value); }
+void GameContext::SetFlag(const std::string& name, bool value) {
+    const bool changed = GameFlags::Get(name) != value;   // an unset flag counts as false
+    GameFlags::Set(name, value);
+    if (changed) Emit({"FlagChanged", {{"flag", name}, {"value", value ? "true" : "false"}}});
+}
 
 void GameContext::ClearFlags() { GameFlags::Flags.clear(); }
 
@@ -17,6 +21,15 @@ int GameContext::ItemCount(const std::string& item) const { return m_Player->Get
 
 void GameContext::GiveItem(const std::string& item, ItemCategory category, int amount) {
     m_Player->AddItem(item, category, amount);
+    Emit({"ItemObtained", {{"item", item}, {"count", std::to_string(amount)}}});
+}
+
+void GameContext::Emit(GameEvent event) { m_Events.push_back(std::move(event)); }
+
+std::vector<GameEvent> GameContext::TakeEvents() {
+    std::vector<GameEvent> events;
+    events.swap(m_Events);
+    return events;
 }
 
 bool GameContext::TakeItem(const std::string& item, int amount) {

@@ -17,6 +17,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 2 | Remove the Pokémon game |
 | 3 | Scripted play-testing: play scripts, state dumps and screenshots |
 | 4 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
+| 4.5 | Stabilise: crash and bounds fixes, safe saves, play scripts in CI |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
@@ -71,12 +72,13 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── App*              Top-level state machine; dialogue in AppDialogue.cpp
 │   ├── Map, NPC, Player  Overworld: CSV maps, warps, NPC movement and dialogue
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
-│   ├── ActionRegistry    What NPCs do after talking (give item, shop, warp, …), by name, testable without a window
+│   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
+│   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
 ├── Resources/
-│   ├── data/             JSON game data: items, NPCs, props, tiles, music
+│   ├── data/             JSON game data: items, NPCs, triggers, props, tiles, music
 │   ├── maps/             <Name>_ground.csv + <Name>_props.csv, connections.txt (warps)
 │   └── UI/, npcs/, player/, tiles/, props/, audio/, …   assets
 ├── tests/                googletest suite, runs without a window (target RPGEngineTests)
@@ -86,11 +88,14 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 └── files.cmake           List of source, header and test files (add new files here)
 ```
 
-Maps are two CSV layers: ground tiles, and props/NPCs placed by ID (`props.json`, `npcs.json`). NPC dialogue can depend on story flags:
+Maps are two CSV layers: ground tiles, and props/NPCs placed by ID (`props.json`, `npcs.json`). What NPCs say and do is data, with conditions and effects:
 
 ```json
-"dialogue": { "default": ["..."], "flags": [{ "condition": "met_ta1", "lines": ["..."] }] }
+"dialogue": [{ "if": [{ "flag": "met_ta1" }], "lines": ["..."] }, { "lines": ["..."] }],
+"then": [{ "if": [{ "not_flag": "met_ta1" }], "then": [{ "give_item": "StudentCard" }, { "set_flag": "met_ta1" }] }]
 ```
+
+`triggers.json` runs effects on game events: `{ "id": "...", "on": "MapEntered", "map": "Study", "once": true, "then": [...] }`.
 
 [`CLAUDE.md`](CLAUDE.md) has the full architecture notes and contribution rules.
 

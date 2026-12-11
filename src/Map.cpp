@@ -196,35 +196,58 @@ void Map::LoadItemsFromJSON(const std::string& path) {
 }
 
 void Map::InitTileRegistry()   { LoadTilesFromJSON(DATA_DIR + "tiles.json"); }
-void Map::InitNPCRegistry()    { LoadNPCsFromJSON(DATA_DIR + "npcs.json"); }
+
+std::vector<std::string> Map::SetGame(const Rules& rules, GameContext& game) {
+    m_Rules = &rules;
+    m_Game = &game;
+    return LoadNPCsFromJSON(DATA_DIR + "npcs.json");
+}
+
+bool Map::Holds(const Conditions& conditions) const {
+    if (conditions.empty()) return true;
+    return m_Rules && m_Game && m_Rules->Holds(conditions, *m_Game);
+}
+
+void Map::EmitMapEntered() {
+    if (!m_Game) return;
+    const std::string path = m_CurrentLevelPath;
+    const size_t slash = path.find_last_of("/\\");
+    m_Game->Emit({"MapEntered", {{"map", slash == std::string::npos ? path : path.substr(slash + 1)}}});
+}
 void Map::InitPropRegistry()   { LoadPropsFromJSON(DATA_DIR + "props.json"); }
 void Map::InitItemRegistry()   { LoadItemsFromJSON(DATA_DIR + "items.json"); }
 
 Map::Map() { 
-    InitTileRegistry();
-    InitNPCRegistry();
+    InitTileRegistry();   // NPCs: SetGame
     InitPropRegistry();
     InitItemRegistry();
 }
 
-void Map::LoadNPCsFromJSON(const std::string& path) {
+std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
+    std::vector<std::string> errors;
+    m_NPCRegistry.clear();
     std::ifstream file(path);
     if (!file.is_open()) {
-        LOG_ERROR("NPCRegistry: could not open '{}'", path);
-        return;
+        errors.push_back("npcs.json: cannot open " + path);
+        LOG_ERROR("{}", errors.back());
+        return errors;
     }
 
     json root;
     try { file >> root; }
     catch (const json::parse_error& e) {
-        LOG_ERROR("NPCRegistry: JSON parse error in '{}': {}", path, e.what());
-        return;
+        errors.push_back(std::string("npcs.json: ") + e.what());
+        LOG_ERROR("{}", errors.back());
+        return errors;
     }
 
     if (!root.contains("npcs") || !root["npcs"].is_array()) {
-        LOG_ERROR("NPCRegistry: '{}' is missing a top-level \"npcs\" array", path);
-        return;
+        errors.push_back("npcs.json: missing the top-level \"npcs\" array");
+        LOG_ERROR("{}", errors.back());
+        return errors;
     }
+    static const Rules noRules;   // before SetGame: rules can't be read
+    const Rules& rules = m_Rules ? *m_Rules : noRules;
 
     int loaded = 0;
     for (const auto& entry : root["npcs"]) {
@@ -239,60 +262,14 @@ void Map::LoadNPCsFromJSON(const std::string& path) {
         props.visualOffsetY  = entry.value("visualOffsetY", 0.0f);
         props.zIndex         = entry.value("zIndex",        0.5f);
         props.dynamicZ       = entry.value("dynamicZ",      true);
-        props.action         = NormalizeActionName(entry.value("action", "NONE"));
-        props.actionData     = entry.value("actionData",    "");
-        props.itemCategory   = StringToCategory(entry.value("itemCategory", "GENERAL"));
         props.flagOnInteract = entry.value("flagOnInteract","");
-        props.flagToHide     = entry.value("flagToHide",    "");
-        props.flagToShow    = entry.value("flagToShow",    "");
-        props.flagRequired = entry.value("flagRequired", "");
+        props.rules = std::make_shared<const NpcRules>(
+            ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(id), errors));
         props.visible      = entry.value("visible",       true);
         // ── Sight (NPC spots the player and walks up) ──────────────────────────────
         props.sightRange     = entry.value("sightRange", 0);
         props.sightDirection = entry.value("sightDirection", "Down");
         props.initialFacing = entry.value("facing", "Down");
-        // ── Dialogue ────────────────────────────────────────────────────────
-        if (entry.contains("dialogue") && entry["dialogue"].is_object()) {
-            const auto& d = entry["dialogue"];
-
-            // Default lines — shown when no flag condition is met
-            if (d.contains("default") && d["default"].is_array())
-                for (const auto& line : d["default"])
-                    props.defaultDialogue.push_back(line.get<std::string>());
-
-            // Flag-conditional lines — checked top-to-bottom, first match wins
-            if (d.contains("flags") && d["flags"].is_array()) {
-                for (const auto& flag : d["flags"]) {
-                    if (!flag.contains("condition") || !flag.contains("lines")) {
-                        LOG_WARN("NPCRegistry: NPC id={} dialogue flag entry missing "
-                                 "\"condition\" or \"lines\", skipping", id);
-                        continue;
-                    }
-                    NPCDialogueEntry e;
-                    e.condition = flag["condition"].get<std::string>();
-                    for (const auto& line : flag["lines"])
-                        e.lines.push_back(line.get<std::string>());
-                    props.conditionalDialogue.push_back(std::move(e));
-                }
-            }
-        } else {
-            LOG_WARN("NPCRegistry: NPC id={} has no \"dialogue\" block — "
-                     "will be silent on interaction", id);
-        }
-        // ── Shop Items ────────────────────────────────────────────────────────
-        if (entry.contains("shopItems") && entry["shopItems"].is_array()) {
-            for (const auto& item : entry["shopItems"]) {
-                if (!item.contains("itemName")) {
-                    LOG_WARN("NPCRegistry: NPC id={} shop item missing \"itemName\", skipping", id);
-                    continue;
-                }
-                ShopItem si;
-                si.itemName = item["itemName"].get<std::string>();
-                si.quantity = item.value("quantity", -1);   // -1 = unlimited
-                props.shopItems.push_back(std::move(si));
-            }
-        }
-
         // ── Movement ────────────────────────────────────────────────────────
         if (entry.contains("movement") && entry["movement"].is_object()) {
             const auto& mov = entry["movement"];
@@ -315,7 +292,9 @@ void Map::LoadNPCsFromJSON(const std::string& path) {
         m_NPCRegistry[id] = std::move(props);
         ++loaded;
     }
+    for (const auto& error : errors) LOG_ERROR("{}", error);
     LOG_INFO("NPCRegistry: loaded {} NPCs from '{}'", loaded, path);
+    return errors;
 }
 
 std::vector<std::vector<int>> Map::LoadCSV(const std::string& filepath) {
@@ -445,12 +424,8 @@ void Map::SpawnTilesAndProps() {
                 if (npcProps.sightRange > 0) {
                     npc->SetSight(npcProps.sightRange, npcProps.sightDirection);
                 }
-                // Inline dialogue – data comes straight from the registry
-                npc->SetDialogue(npcProps.defaultDialogue, npcProps.conditionalDialogue);
-
-                npc->SetAction(npcProps.action, npcProps.actionData, npcProps.itemCategory);
-                npc->SetRequiredFlag(npcProps.flagRequired);
-                npc->SetShopItems(npcProps.shopItems);
+                npc->SetId(propID);
+                npc->SetRules(npcProps.rules);
 
                 npc->SetMovementType(npcProps.movementType);
                 npc->SetMoveInterval(npcProps.moveInterval);
@@ -460,16 +435,8 @@ void Map::SpawnTilesAndProps() {
 
                 npc->SetInteractFlag(npcProps.flagOnInteract);
 
-                if (!npcProps.flagToShow.empty()) {
-                    npc->SetFlagToShow(npcProps.flagToShow);
-                    npc->SetVisible(GameFlags::Get(npcProps.flagToShow));
-                } else if (!npcProps.flagToHide.empty()) {
-                    npc->SetFlagToHide(npcProps.flagToHide);
-                    npc->SetVisible(!GameFlags::Get(npcProps.flagToHide));
-                }
-
-                LOG_INFO("Spawning NPC id={} action={} data='{}'",
-                        propID, npcProps.action, npcProps.actionData);
+                npc->RefreshActive(*this);
+                if (!npc->IsActive()) npc->SetVisible(false);
 
                 m_NPCs.push_back(npc);
                 AddToRenderer(npc);
@@ -542,6 +509,7 @@ void Map::LoadGeneratedLevel(const std::string& mapName,
     m_PropData  = std::move(propData);
     if (m_LevelData.empty()) return;
     SpawnTilesAndProps();
+    EmitMapEntered();
 }
 
 void Map::LoadLevel(const std::string& mapName) {
@@ -551,6 +519,7 @@ void Map::LoadLevel(const std::string& mapName) {
     m_PropData  = LoadCSV(mapName + "_props.csv");
     if (m_LevelData.empty()) return;
     SpawnTilesAndProps();
+    EmitMapEntered();
 }
 
 void Map::Update() {

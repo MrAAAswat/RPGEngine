@@ -2,7 +2,6 @@
 // script's debug commands (flag, give, warp, action).
 #include "App.hpp"
 #include "Core/Context.hpp"
-#include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
 #include <SDL_image.h>
 #include <cstring>
@@ -63,6 +62,7 @@ json App::Snapshot() const {
     state["items"] = json::object();
     for (const auto& [name, data] : m_Character->GetInventory())
         if (data.quantity > 0) state["items"][name] = data.quantity;
+    state["modules"] = m_Game->SaveModules();   // e.g. modules.casebook.clues
     return state;
 }
 
@@ -90,26 +90,12 @@ bool App::SaveScreenshot(const std::string& pngPath) {
     return ok;
 }
 
-std::string App::SetFlag(const std::string& name) {
-    m_Game->SetFlag(name);
-    return "";
-}
-
-std::string App::GiveItem(const std::string& name, int count) {
-    if (!ItemDatabase::Has(name)) return "no item \"" + name + "\" in items.json";
-    m_Game->GiveItem(name, ItemDatabase::GetProperties(name).category, count);
-    return "";
-}
-
-std::string App::RunAction(const ActionCall& call) {
-    if (m_CurrentState != State::UPDATE) return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
-    if (!m_Actions.Has(call.name)) return "no action \"" + call.name + "\"";
-    if (call.name == "WARP") {
-        const auto warp = ParseWarp(call.args.data);
-        if (!warp) return "bad warp target \"" + call.args.data + "\" (MAP X Y)";
-        if (!fs::exists(fs::u8path(ResourcePaths::Root() + "/maps/" + warp->mapFile + "_ground.csv")))
-            return "no map \"" + warp->mapFile + "\"";
-    }
-    RunNpcAction(call);
+std::string App::Do(const json& effects) {
+    if (m_CurrentState != State::UPDATE)
+        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    std::vector<std::string> errors;
+    const Effects parsed = m_Rules.ParseEffects(effects, "do", errors);
+    if (!errors.empty()) return errors.front();
+    RunEffects(parsed);
     return "";
 }
