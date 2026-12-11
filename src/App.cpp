@@ -119,6 +119,7 @@ void App::InitSystems() {
     m_Map->SetRenderer(m_Renderer); 
     m_PokemonMenu = std::make_shared<PokemonMenu>(m_Renderer);
     m_Character = std::make_shared<Player>(0.0f, 0.0f);
+    m_Game = std::make_unique<GameContext>(*m_Character);
     m_Map->SetPlayer(m_Character.get());
     m_Renderer->AddChild(m_Character); 
 
@@ -145,7 +146,7 @@ void App::InitSystems() {
 // App.cpp — implementation
 void App::InitGameLoad(int slot) {
     // Start from a clean slate; LoadGame fills these back in from the save.
-    GameFlags::Flags.clear();
+    m_Game->ClearFlags();
 
     m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
 
@@ -179,6 +180,7 @@ void App::InitGameLoad(int slot) {
         m_LastHealMapPath = loadedState.lastHealMapPath;
         m_LastHealX       = loadedState.lastHealX;
         m_LastHealY       = loadedState.lastHealY;
+        m_Game->LoadModules(loadedState.modules);
         m_ActiveSaveSlot  = slot;   // remember which file to overwrite on save
     } else {
         // New Game defaults
@@ -188,6 +190,7 @@ void App::InitGameLoad(int slot) {
         m_Map->WarpTo(3, 5);
         m_LastHealMapPath = "";
         m_LastHealX = m_LastHealY = -1;
+        m_Game->ResetModules();
         m_ActiveSaveSlot = slot; // could be -1 until the player first saves
     }
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
@@ -251,6 +254,7 @@ void App::PerformQuickSave() {
     current.lastHealMapPath = m_LastHealMapPath;
     current.lastHealX       = m_LastHealX;
     current.lastHealY       = m_LastHealY;
+    current.modules         = m_Game->SaveModules();
 
     SaveSystem::SaveGame(current, savePath);   // <-- uses the slot path
 

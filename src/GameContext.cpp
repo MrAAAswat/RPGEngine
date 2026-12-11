@@ -1,0 +1,68 @@
+#include "GameContext.hpp"
+#include "Character.hpp"
+#include "GameFlags.hpp"
+#include "Util/Logger.hpp"
+
+bool GameContext::Flag(const std::string& name) const { return GameFlags::Get(name); }
+
+void GameContext::SetFlag(const std::string& name, bool value) { GameFlags::Set(name, value); }
+
+void GameContext::ClearFlags() { GameFlags::Flags.clear(); }
+
+int GameContext::ItemCount(const std::string& item) const { return m_Player->GetItemCount(item); }
+
+void GameContext::GiveItem(const std::string& item, ItemCategory category, int amount) {
+    m_Player->AddItem(item, category, amount);
+}
+
+bool GameContext::TakeItem(const std::string& item, int amount) {
+    if (amount <= 0) return true;
+    if (m_Player->GetItemCount(item) < amount) return false;
+    return m_Player->RemoveItem(item, amount);
+}
+
+int GameContext::Money() const { return m_Player->GetMoney(); }
+
+void GameContext::AddModuleImpl(std::unique_ptr<GameModule> module) {
+    const std::string key = module->SaveKey();
+    for (auto& existing : m_Modules) {
+        if (existing->SaveKey() == key) {
+            LOG_WARN("GameContext: module '{}' replaced", key);
+            existing = std::move(module);
+            return;
+        }
+    }
+    m_Modules.push_back(std::move(module));
+}
+
+std::map<std::string, nlohmann::json> GameContext::SaveModules() const {
+    std::map<std::string, nlohmann::json> sections;
+    for (const auto& m : m_Modules) sections[m->SaveKey()] = m->Save();
+    return sections;
+}
+
+bool GameContext::LoadModules(const std::map<std::string, nlohmann::json>& sections) {
+    ResetModules();
+    bool ok = true;
+    for (const auto& [key, data] : sections) {
+        GameModule* module = nullptr;
+        for (const auto& m : m_Modules)
+            if (m->SaveKey() == key) module = m.get();
+        if (!module) {
+            LOG_WARN("Save has a '{}' section but no module uses it; ignoring it", key);
+            continue;
+        }
+        try {
+            module->Load(data);
+        } catch (const nlohmann::json::exception& e) {
+            LOG_ERROR("Save section '{}' is invalid ({}); starting it fresh", key, e.what());
+            module->Reset();
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+void GameContext::ResetModules() {
+    for (auto& m : m_Modules) m->Reset();
+}

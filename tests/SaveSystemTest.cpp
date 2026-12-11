@@ -109,3 +109,88 @@ TEST_F(SaveSystemTest, CorruptFilesAreRejectedWithoutSideEffects) {
         EXPECT_TRUE(GameFlags::Flags.empty()) << "flags changed for: " << text;
     }
 }
+
+// ---- Versions and migrations ------------------------------------------------
+
+TEST_F(SaveSystemTest, NewSavesAreWrittenAtTheCurrentVersion) {
+    SaveSystem::GameState state;
+    state.mapPath = ResourcePaths::Root() + "/maps/level";
+    SaveSystem::SaveGame(state, m_Path.string());
+
+    std::ifstream in(m_Path);
+    json j;
+    in >> j;
+    EXPECT_EQ(j.value("version", 0), SaveSystem::SAVE_VERSION);
+    EXPECT_TRUE(j.contains("modules"));
+}
+
+TEST_F(SaveSystemTest, SavesWithoutAVersionLoadAsVersion1) {
+    WriteRaw(R"({ "mapPath": "maps/level", "gridX": 2, "gridY": 3, "money": 50,
+                  "flags": { "got_starter": true } })");
+    SaveSystem::GameState loaded;
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    EXPECT_EQ(loaded.gridX, 2);
+    EXPECT_EQ(loaded.money, 50);
+    EXPECT_TRUE(loaded.modules.empty());
+    EXPECT_TRUE(GameFlags::Get("got_starter"));
+}
+
+TEST_F(SaveSystemTest, Version1SwordDanceIsMigratedToSwordsDance) {
+    // Old saves stored "Sword Dance" both as a plain name and as {name, pp}.
+    WriteRaw(R"({ "mapPath": "maps/level",
+                  "party": [ { "name": "Charmander", "level": 20,
+                               "moves": [ { "name": "Sword Dance", "pp": 5 }, "Scratch" ] } ],
+                  "pcBox": [ { "name": "Charmander", "level": 20, "moves": [ "Sword Dance" ] } ] })");
+    SaveSystem::GameState loaded;
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
+
+    ASSERT_EQ(loaded.party.size(), 1u);
+    EXPECT_EQ(loaded.party[0]->GetMoves(), (std::vector<std::string>{"Swords Dance", "Scratch"}));
+    EXPECT_EQ(loaded.party[0]->GetMovePP(0), 5);
+    ASSERT_EQ(loaded.pcBox.size(), 1u);
+    EXPECT_EQ(loaded.pcBox[0]->GetMoves(), (std::vector<std::string>{"Swords Dance"}));
+}
+
+TEST_F(SaveSystemTest, MigratingAVersion1SaveThenSavingWritesTheCurrentVersion) {
+    WriteRaw(R"({ "mapPath": "maps/level", "party": [ { "name": "Charmander", "level": 20,
+                  "moves": [ "Sword Dance" ] } ] })");
+    SaveSystem::GameState loaded;
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    SaveSystem::SaveGame(loaded, m_Path.string());
+
+    std::ifstream in(m_Path);
+    json j;
+    in >> j;
+    EXPECT_EQ(j.value("version", 0), SaveSystem::SAVE_VERSION);
+    EXPECT_EQ(j["party"][0]["moves"][0]["name"], "Swords Dance");
+}
+
+TEST_F(SaveSystemTest, MigrateSaveReportsTheOriginalVersion) {
+    json v1 = json::object();
+    EXPECT_EQ(SaveSystem::MigrateSave(v1), 1);
+    EXPECT_EQ(v1["version"], SaveSystem::SAVE_VERSION);
+
+    json current = {{"version", SaveSystem::SAVE_VERSION}};
+    EXPECT_EQ(SaveSystem::MigrateSave(current), SaveSystem::SAVE_VERSION);
+}
+
+TEST_F(SaveSystemTest, SavesFromANewerVersionAreRejectedWithoutSideEffects) {
+    WriteRaw(R"({ "version": 999, "money": 5, "flags": { "a": true } })");
+    SaveSystem::GameState loaded;
+    loaded.money = 77;
+    EXPECT_FALSE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    EXPECT_EQ(loaded.money, 77);
+    EXPECT_TRUE(GameFlags::Flags.empty());
+}
+
+TEST_F(SaveSystemTest, ModuleSectionsRoundTrip) {
+    SaveSystem::GameState state;
+    state.mapPath = ResourcePaths::Root() + "/maps/level";
+    state.modules["casebook"] = json::array({"torn_letter", "muddy_boots"});
+    state.modules["counter"] = 3;
+    SaveSystem::SaveGame(state, m_Path.string());
+
+    SaveSystem::GameState loaded;
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, m_Path.string()));
+    EXPECT_EQ(loaded.modules, state.modules);
+}

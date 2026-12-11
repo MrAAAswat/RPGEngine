@@ -38,6 +38,7 @@ set(SRC_FILES
     BattleUIMessages.cpp
     ResourcePaths.cpp
     TypeChart.cpp
+    GameContext.cpp
 
 
 
@@ -81,6 +82,7 @@ set(INCLUDE_FILES
     NpcActions.hpp
     ResourcePaths.hpp
     TypeChart.hpp
+    GameContext.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -97,4 +99,5 @@ set(TEST_FILES
     NpcActionsTest.cpp
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
+    GameContextTest.cpp
 )

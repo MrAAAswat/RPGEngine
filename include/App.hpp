@@ -20,6 +20,7 @@
 #include "Item.hpp"
 #include "NPC.hpp"
 #include "Util/BGM.hpp"
+#include "GameContext.hpp"
 
 
 // One line of overworld dialogue. Most are text; the other kinds run when the
@@ -124,6 +125,8 @@ private:
     State m_CurrentState = State::START;
     bool m_JustFinishedMoving = false;
     std::shared_ptr<Player> m_Character;
+    // Game state for rules and actions (flags, inventory, modules); wraps m_Character.
+    std::unique_ptr<GameContext> m_Game;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;

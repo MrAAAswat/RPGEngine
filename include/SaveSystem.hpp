@@ -7,6 +7,7 @@
 #include "PokemonDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
+#include <map>
 #include <string>
 #include <filesystem>
 #include <vector>
@@ -22,6 +23,13 @@ namespace SaveSystem {
     const std::string SAVE_PATH = "savegame.json";
     constexpr int MAX_SAVE_SLOTS = 3;
     const std::string SAVE_SLOT_PREFIX = "save_slot";
+
+    // Save format version written by SaveGame. A file without "version" is
+    // version 1. Raise this when the format changes and add a step to
+    // MigrateSave that turns the previous version into the new one.
+    //   1  original format
+    //   2  "version" and "modules" fields; "Sword Dance" renamed "Swords Dance"
+    constexpr int SAVE_VERSION = 2;
 
     // Full path of save slot `slot` (0-based) in the per-user folder.
     inline std::string SlotPath(int slot) {
@@ -42,7 +50,44 @@ namespace SaveSystem {
         std::string lastHealMapPath;
         int lastHealX = -1;
         int lastHealY = -1; 
+
+        // Game modules' sections (GameContext::SaveModules / LoadModules).
+        std::map<std::string, json> modules;
     };
+
+    // ------------------------------------------------------------------
+    // Migrations: bring a save's JSON up to SAVE_VERSION, one version at a time
+    // ------------------------------------------------------------------
+    namespace Detail {
+        // 1 -> 2: the move "Sword Dance" was renamed "Swords Dance".
+        inline void MigrateV1ToV2(json& j) {
+            for (const char* list : {"party", "pcBox"}) {
+                if (!j.contains(list) || !j[list].is_array()) continue;
+                for (auto& pkmn : j[list]) {
+                    if (!pkmn.is_object() || !pkmn.contains("moves")) continue;
+                    for (auto& move : pkmn["moves"]) {
+                        if (move.is_string() && move.get<std::string>() == "Sword Dance")
+                            move = "Swords Dance";
+                        else if (move.is_object() && move.value("name", "") == "Sword Dance")
+                            move["name"] = "Swords Dance";
+                    }
+                }
+            }
+        }
+    } // namespace Detail
+
+    // Turns save JSON of any older version into SAVE_VERSION in place and
+    // returns the version it had. Returns -1 (and changes nothing) if the save
+    // is newer than this build understands.
+    inline int MigrateSave(json& j) {
+        const int from = j.value("version", 1);
+        if (from > SAVE_VERSION) return -1;
+        int version = from;
+        if (version == 1) { Detail::MigrateV1ToV2(j); version = 2; }
+        // Next format change: if (version == 2) { Detail::MigrateV2ToV3(j); version = 3; }
+        j["version"] = version;
+        return from;
+    }
 
     inline std::string ToRelativeMapPath(const std::string& fullPath) {
         if (fullPath.empty()) return fullPath;
@@ -148,6 +193,7 @@ namespace SaveSystem {
                          const std::string& path = SAVE_PATH) {
         json j;
 
+        j["version"]   = SAVE_VERSION;
         j["mapPath"]   = ToRelativeMapPath(state.mapPath);
         j["gridX"]     = state.gridX;
         j["gridY"]     = state.gridY;
@@ -180,6 +226,10 @@ namespace SaveSystem {
         for (const auto& p : state.pcBox)
             if (p) j["pcBox"].push_back(PokemonToJson(*p));
 
+        j["modules"] = json::object();
+        for (const auto& [key, data] : state.modules)
+            j["modules"][key] = data;
+
         std::ofstream outFile(path);
         if (outFile.is_open()) {
             outFile << j.dump(4);
@@ -211,6 +261,15 @@ namespace SaveSystem {
                 LOG_ERROR("Save file {} is not a JSON object; ignoring it", path);
                 return false;
             }
+            const int fileVersion = MigrateSave(j);
+            if (fileVersion < 0) {
+                LOG_ERROR("Save file {} is version {}, newer than this game understands ({}); "
+                          "ignoring it", path, j.value("version", 0), SAVE_VERSION);
+                return false;
+            }
+            if (fileVersion < SAVE_VERSION)
+                LOG_INFO("Save file {} upgraded from version {} to {}", path, fileVersion,
+                         SAVE_VERSION);
 
             state.mapPath   = ToAbsoluteMapPath(j.value("mapPath", ""));
             state.gridX     = j.value("gridX", 0);
@@ -249,6 +308,11 @@ namespace SaveSystem {
             if (j.contains("pcBox")) {
                 for (const auto& pkmnJson : j["pcBox"])
                     state.pcBox.push_back(PokemonFromJson(pkmnJson));
+            }
+
+            if (j.contains("modules") && j["modules"].is_object()) {
+                for (auto& [key, value] : j["modules"].items())
+                    state.modules[key] = value;
             }
         } catch (const json::exception& e) {
             LOG_ERROR("Save file {} is corrupt ({}); ignoring it", path, e.what());

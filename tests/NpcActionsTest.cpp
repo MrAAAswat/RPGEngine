@@ -5,15 +5,6 @@
 
 namespace {
 
-// A Character without sprites, for game-rule tests.
-class TestTrainer : public Character {
-public:
-    TestTrainer() : Character(0.0f, 0.0f) {}
-
-protected:
-    void LoadSprites() override {}
-};
-
 std::string Joined(const std::vector<std::string>& lines) {
     std::string out;
     for (const auto& l : lines) out += l + "\n";
@@ -33,7 +24,7 @@ protected:
             itemsLoaded = true;
         }
     }
-    TestTrainer player;
+    TestCharacter player;
 };
 
 // ---- Starters, warps, healing ------------------------------------------------

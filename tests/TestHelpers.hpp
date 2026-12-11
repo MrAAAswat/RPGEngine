@@ -1,5 +1,6 @@
 #pragma once
 // Shared setup for the headless game-logic tests.
+#include "Character.hpp"
 #include "MoveDatabase.hpp"
 #include "Pokemon.hpp"
 #include "PokemonDatabase.hpp"
@@ -29,6 +30,15 @@ inline std::shared_ptr<Pokemon> MakePokemon(const std::string& species, int leve
     for (const auto& m : moves) EXPECT_TRUE(p->LearnMove(m)) << m;
     return p;
 }
+
+// A Character without sprites, for game-rule tests.
+class TestCharacter : public Character {
+public:
+    TestCharacter() : Character(0.0f, 0.0f) {}
+
+protected:
+    void LoadSprites() override {}
+};
 
 class GameDataTest : public ::testing::Test {
 protected:
