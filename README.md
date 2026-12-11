@@ -65,7 +65,8 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 ├── include/, src/        Game code, one .hpp/.cpp pair per class
 │   ├── App*              Top-level state machine; dialogue in AppDialogue.cpp
 │   ├── Map, NPC, Player  Overworld: CSV maps, warps, NPC movement and dialogue
-│   ├── NpcActions        What NPCs do after talking (heal, shop, give item, warp, …), testable without a window
+│   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
+│   ├── ActionRegistry    What NPCs do after talking (give item, shop, warp, …), by name, testable without a window
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── ResourcePaths     Finds Resources/ and the per-user folder at runtime
 │   └── Battle*, Pokemon* The Pokémon game (frozen, removed in phase 8)

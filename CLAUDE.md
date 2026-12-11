@@ -6,13 +6,13 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 Until phase 8, the code still contains the whole Pokémon game, and §3–§4 below still describe it. That code is **frozen, not developed**: keep it compiling and its tests green, but don't build new features on it, and nothing new (phases 1–7) may depend on it. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 0 (branch `phase0/housekeeping`, 2026-12-11). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 1 (branch `phase1/foundation`, 2026-12-11). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
-- New game rules go in plain classes with no SDL/rendering (as `NpcActions` does), so they can be tested headlessly; `App` only draws and reads input.
+- New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `ActionRegistry` handlers do), so they can be tested headlessly; `App` only draws and reads input.
 - New content is data-first: `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 6), checked by `DataConsistencyTest`.
 
 ---
@@ -42,8 +42,8 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, NPC actions (starters, buying Pokémon, warps, healing), stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, exact-case asset names, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
-3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, `GameContext` (flags, items, module save sections), every NPC action through the `ActionRegistry` with a recording `ActionScreen`, starters and buying Pokémon, stat formula, EXP/evolution, save round-trip, corrupt saves, save versions and migrations, a 2,000-battle soak test, exact-case asset names, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types, every `npcs.json` action is registered and its data valid). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`, which also has `TestCharacter` (a player without sprites) and `RecordingScreen` (a fake `ActionScreen`).
+3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 and on Windows (MSYS2 MinGW-w64) for every push and pull request, and checks the `cmake --install` layout on Linux. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
 ---
@@ -72,20 +72,21 @@ Resources/
 
 ## 3. Architecture
 
-**Engine (keep and build on):** App state machine, dialogue, NPCs and `NpcActions`, maps and warps, `GameFlags`, inventory/items, `SaveSystem`, `ResourcePaths`, settings, title/start menus.
-**Pokémon game (frozen until phase 8):** `Pokemon`, `BattleManager`, `BattleUI*`, `BattleAnimator`, `PokeballAnimator`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `PokemonMenu`, `PCMenu`, catching, starters, wild encounters, the Pokémon sale in `NpcActions`. The *Battle* subsection below is reference only.
+**Engine (keep and build on):** App state machine, `GameContext`, `ActionRegistry`, dialogue, NPCs, maps and warps, `GameFlags`, inventory/items, `SaveSystem`, `ResourcePaths`, settings, title/start menus.
+**Pokémon game (frozen until phase 8):** `Pokemon`, `BattleManager`, `BattleUI*`, `BattleAnimator`, `PokeballAnimator`, `TypeChart`, `MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `PokemonMenu`, `PCMenu`, catching, starters, wild encounters, `NpcActions` (the Pokémon game's NPC actions). The *Battle* subsection below is reference only.
 
 ### App (`App.cpp` ~900 lines + `AppDialogue.cpp`) — top-level state machine
 
 `App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `POKEMON_MENU`, `INVENTORY_MENU`, `BATTLE`, `SHOP`, `PC`, `SETTINGS`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
 
 - `App::Start()` copies saves/settings from older versions into the user folder (`ResourcePaths::MigrateLegacyUserFiles`), then initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
-- `App::InitGameLoad(slot)` clears `GameFlags`, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
+- `App::InitGameLoad(slot)` clears the flags, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
 - Overworld: `HandleOverworldInteraction` (NPCs, props such as the PC), `HandleOverworldWarping` (doors), `HandleOverworldEncounters` (wild battles on grass).
 - **NPC lifetime:** `Map` owns NPCs (`std::vector<std::shared_ptr<NPC>>`) and destroys them when a level loads. NPCs pass themselves on with `shared_from_this()` (`NPC` derives from `std::enable_shared_from_this`, so create them with `make_shared`). Anything that keeps an NPC beyond the current frame holds a `std::weak_ptr<NPC>`: `App::m_ActiveNPC` (open dialogue) and `Map::m_ApproachNPC` (a trainer walking up). Don't store raw `NPC*`.
 - Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s: text, or `LearnMove`/`Evolve` steps for field level-ups (Rare Candy).
-- When the last line closes, `ProcessDialogueState` copies the NPC's action into an `NpcActionRequest` (`TakeNpcAction`), releases `m_ActiveNPC`, and `RunNpcAction` calls one `Handle<Action>Action` per NPC `action` value: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`. A new action needs a value in `NPCAction`, a handler, and a case there.
-- The rules behind those actions that don't need the screen (healing, which starters exist, parsing warp data, selling Pokémon) are in `NpcActions` (`include/NpcActions.hpp`) and tested headlessly. The Pokémon for sale and the starters are still hard-coded there.
+- **`GameContext`** (`include/GameContext.hpp`, owned by `App` as `m_Game`) — the state rules work on: flags (stored in `GameFlags`), the player's items and money (the `Character`), and **game modules** (`GameModule`: `SaveKey()`, `Save()`, `Load()`, `Reset()`), each saved in its own section of the save's `"modules"` object. Add a module with `AddModule`, find it with `GetModule<T>()`. Map and position are not in it yet (they live in `Map`/`Player`).
+- **NPC actions** are names in an **`ActionRegistry`** (`include/ActionRegistry.hpp`, `App::m_Actions`). When the last dialogue line closes, `ProcessDialogueState` copies the NPC's action out (`NPC::GetActionCall()` → `ActionCall{name, ActionArgs}`), releases `m_ActiveNPC`, and `RunNpcAction` runs the handler on the `GameContext`; dialogue it returns is shown. Handlers that need the screen call **`ActionScreen`** (`OpenShop`, `Warp`, and for Pokémon `SetRespawnPointHere`, `StartTrainerBattle`, `OfferStarter`), which `App` implements. `RegisterEngineActions` has `GIVE_ITEM`, `CHECK_ITEM`, `SHOP`, `WARP`; `NpcActions::RegisterPokemonActions` has `HEAL`, `BATTLE`, `SELECT_STARTER`, `BUY_POKEMON`. `"NONE"`/empty means no action. **A new action** = one `Register("NAME", handler)` call (plus a method on `ActionScreen` only if it needs the screen) and a test with `RecordingScreen`; `CheckNpcActions` reports names in `npcs.json` without a handler (logged at start, fails `DataConsistencyTest`).
+- `NpcActions` (`include/NpcActions.hpp`) holds the Pokémon rules behind those actions (healing, starters, selling Pokémon); the starters and the Pokémon for sale are hard-coded there.
 
 ### Battle (Pokémon, frozen)
 
@@ -105,8 +106,8 @@ Resources/
 
 - `Pokemon` — stats computed from species base stats and level with the standard formula; moves with PP; status; held item; caught ball.
 - `PokemonDatabase` (`pokemon.json`), `MoveDatabase` (`moves.json`, `STRUGGLE_MOVE`), `TypeChart` (`types.json`), `TrainerDatabase` (`trainers.json`), `ItemDatabase` (`items.json`), `ItemHelper` (item effects) — static singletons loaded at start.
-- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) in the per-user folder (`SaveSystem::SlotPath(n)`). Stores map, position, party, PC box, inventory, money, flags, looted items. `LoadGame` returns `false` for a missing or corrupt file and then changes nothing (the slot starts a new game).
-- Global state: `GameFlags::Flags` (story flags), `LootedItems`, `GameConfig::DoorRouting`.
+- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) in the per-user folder (`SaveSystem::SlotPath(n)`). Stores map, position, party, PC box, inventory, money, flags, looted items and module sections (`modules`). Saves carry `"version"` (`SAVE_VERSION`, now 2; none = 1); `MigrateSave` upgrades older JSON one version at a time before it is read (1 → 2 renames "Sword Dance"). **Changing the format** = raise `SAVE_VERSION`, add a `MigrateVNToVN+1` step and a test. `LoadGame` returns `false` for a missing, corrupt or newer-version file and then changes nothing (the slot starts a new game).
+- Global state (being replaced by `GameContext` as code is touched): `GameFlags::Flags` (story flags), `LootedItems`, `GameConfig::DoorRouting`.
 - `GameSettings` — `settings.json` in the per-user folder (volume).
 
 ### Maps
@@ -126,7 +127,8 @@ Resources/
 | A move | `Resources/data/moves.json` (`type`, `category`, `power`, `accuracy`, `pp`, `animation_key`, optional `effect`/`effectChance`, optional `stats` (`{"ATTACK": -1}`) with `statTarget` (`TARGET`/`SELF`) and `statChance` (default 100), optional `note` for unimplemented mechanics; a status move with no effect says "But nothing happened!") + animation in `battle_anim.json` / `TEST.json` |
 | A type matchup | `Resources/data/types.json` |
 | An item | `Resources/data/items.json`; new effect types need `ItemHelper` |
-| An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.json` |
+| An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.json`; its `action` must be a registered action name |
+| An NPC action | a handler registered in `RegisterEngineActions` (engine) or a game module's `Register*Actions`; a test in `ActionRegistryTest` |
 | A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json`, `encounters.json` if it has grass |
 
 Every name used across files (moves in learnsets, species in encounters/trainers) must exist, or it is skipped with a warning at load. `DataConsistencyTest` checks this.
@@ -147,15 +149,15 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) with `ctest` at `d023334`: 85 tests pass. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, NPC actions, inventory, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging.
+Verified on Windows (MinGW) with `ctest` on `phase1/foundation`: 118 tests pass. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, NPC actions, inventory, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
 | Phase | Branch | Status |
 | --- | --- | --- |
-| 0 — Housekeeping: docs rewritten, `PokemonRIPOFF` → `RPGEngine` | `phase0/housekeeping` | done, awaiting merge |
-| 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | | next |
-| 2 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | not started |
+| 0 — Housekeeping: docs rewritten, `PokemonRIPOFF` → `RPGEngine` | `phase0/housekeeping` | done, not yet merged |
+| 1 — Foundation: `GameContext`, action registry (replaces `NPCAction` enum/switch), save `version` + migrations, Windows CI | `phase1/foundation` (on top of phase 0) | done, not yet merged; Windows CI not yet run |
+| 2 — `Condition` / `Effect` in JSON, `EventBus` + `triggers.json`, minimal `Casebook` | | next |
 | 3 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 4 — Clues, Notebook screen, presenting clues | | not started |
 | 5 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
@@ -174,10 +176,10 @@ Update this table when a phase starts or merges.
 
 ### Inherited, not planned
 
-The Pokémon backlog (unimplemented move mechanics, stone/trade evolutions, missing species sprites, "Sword Dance" saves, the missing `Rival Theme.mp3`) is out of scope; it goes away in phase 8. Fix only what breaks the build or tests.
+The Pokémon backlog (unimplemented move mechanics, stone/trade evolutions, missing species sprites, the missing `Rival Theme.mp3`) is out of scope; it goes away in phase 8. Fix only what breaks the build or tests.
 
 ### Infrastructure
 
-- Windows Release zips are made locally (`cpack`); CI only packages Linux on version tags.
+- Windows Release zips are made locally (`cpack`); CI builds and tests on Windows but only packages Linux on version tags.
 - Decide whether `README.pdf` belongs in git.
 - Splitting `App.cpp` into per-state scenes is still worthwhile; do it as new screens (Notebook, Accusation) are added rather than as a separate rewrite.

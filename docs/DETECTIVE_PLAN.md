@@ -82,7 +82,12 @@ Phases 1–2 change no behaviour the player can see; they must leave all existin
 - `CLAUDE.md` and `README.md` rewritten for RPGEngine; `PokemonRIPOFF` renamed to `RPGEngine`
   (executable, CMake project, user folder, release zip, environment variables, CI).
 
-### Phase 1 — Foundation: context, action registry, save versions
+### Phase 1 — Foundation: context, action registry, save versions ✔
+Done on `phase1/foundation`. Differences from the plan below: map and position stay in
+`Map`/`Player` (nothing needs them in `GameContext` yet; `Warp` goes through `ActionScreen`);
+the first migration (v1 → v2) fixes old "Sword Dance" saves; action names stay the upper-case
+names already in `npcs.json`.
+
 - **`GameContext`** owns the mutable game state that new code needs: flags, inventory, money,
   current map/position, and a slot for game modules' state (`Casebook` later). `App` owns one and
   passes it down. It wraps `GameFlags` at first (same storage) so old code keeps working.
