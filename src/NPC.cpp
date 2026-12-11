@@ -82,10 +82,10 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
 
     // ─── NEW: DEFEATED TRAINER STATE SYNCHRONIZATION ────────────────
     // If this is a battle NPC and their defeat flag is already set in the world state...
-    if (m_ActionType == NPCAction::BATTLE && !m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag)) {
+    if (HasAction("BATTLE") && !m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag)) {
         // EXCLUSION: Only strip the battle action if they DO NOT offer an item reward
         if (GetRewardItemName().empty()) { 
-            m_ActionType = NPCAction::NONE;
+            m_Action.clear();
         }
     }
     // ────────────────────────────────────────────────────────────────
@@ -185,16 +185,12 @@ std::vector<std::string> NPC::Interact(const Character& player) {
 
     // If the interact flag is set, disable battle (one‑time fight)
     if (!m_InteractFlag.empty() && GameFlags::Get(m_InteractFlag)) {
-        if (m_ActionType == NPCAction::BATTLE) {
-            m_ActionType = NPCAction::NONE;
-        }
+        if (HasAction("BATTLE")) m_Action.clear();
     }
 
     // If a required flag is missing, suppress some actions
     if (!m_FlagRequired.empty() && !GameFlags::Get(m_FlagRequired)) {
-        if (m_ActionType == NPCAction::WARP) {
-            m_ActionType = NPCAction::NONE;
-        }
+        if (HasAction("WARP")) m_Action.clear();
     }
 
     // Return the first matching conditional dialogue (or default)
@@ -208,12 +204,29 @@ std::vector<std::string> NPC::Interact(const Character& player) {
 // ============================================================
 //  Action API
 // ============================================================
-void NPC::SetAction(NPCAction type,
+void NPC::SetAction(const std::string& name,
                     const std::string& data,
                     ItemCategory itemCategory) {
-    m_ActionType     = type;
+    m_Action         = name;
     m_ActionData     = data;
     m_ActionCategory = itemCategory;
+}
+
+ActionCall NPC::GetActionCall() const {
+    ActionCall call;
+    call.name           = m_Action;
+    call.args.data      = m_ActionData;
+    call.args.flag      = m_InteractFlag;
+    call.args.category  = m_ActionCategory;
+    call.args.shopItems = m_ShopItems;
+    if (m_Action == "BATTLE") {
+        call.args.party          = m_PokemonParty;
+        call.args.rewardItem     = m_RewardItemName;
+        call.args.rewardQty      = m_RewardQty;
+        call.args.rewardMoney    = m_RewardMoney;
+        call.args.rewardCategory = m_RewardItemCategory;
+    }
+    return call;
 }
 
 // ============================================================
@@ -420,7 +433,7 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
         m_State = State::IDLE;
 
         // ─── CLEANUP CUTSCENE FOR DIALOGUE-ONLY ENTITIES ────────────────
-        if (m_ActionType != NPCAction::BATTLE) {
+        if (!HasAction("BATTLE")) {
             // 1. Permanently raise the flag so they don't ambush the player again
             if (!m_InteractFlag.empty()) {
                 GameFlags::Set(m_InteractFlag, true);

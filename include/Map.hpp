@@ -55,7 +55,7 @@ struct NPCProperties {
     float        visualOffsetY;
     float        zIndex;
     bool         dynamicZ;
-    NPCAction    actionType   = NPCAction::NONE;
+    std::string  action;          // ActionRegistry name; empty for none
     std::string  actionData   = "";
     std::vector<ShopItem> shopItems;
     ItemCategory itemCategory = ItemCategory::GENERAL;
@@ -129,7 +129,6 @@ public:
     }
     void SetPaused(bool paused) { m_Paused = paused; }
     bool IsPaused()       const { return m_Paused; }
-    static NPCAction    StringToAction  (const std::string& s);
     static MovementType StringToMovement(const std::string& s);
     static ItemCategory StringToCategory(const std::string& s);   
     float GetWorldOffsetX() const { return m_WorldOffsetX; }

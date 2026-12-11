@@ -39,6 +39,7 @@ set(SRC_FILES
     ResourcePaths.cpp
     TypeChart.cpp
     GameContext.cpp
+    ActionRegistry.cpp
 
 
 
@@ -83,6 +84,7 @@ set(INCLUDE_FILES
     ResourcePaths.hpp
     TypeChart.hpp
     GameContext.hpp
+    ActionRegistry.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -100,4 +102,5 @@ set(TEST_FILES
     NpcLifetimeTest.cpp
     AssetNamesTest.cpp
     GameContextTest.cpp
+    ActionRegistryTest.cpp
 )

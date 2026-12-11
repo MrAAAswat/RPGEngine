@@ -8,6 +8,8 @@
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
+#include <fstream>
+#include <nlohmann/json.hpp>
 
 // ==========================================
 // DIALOGUE BOX
@@ -183,9 +185,9 @@ void App::ProcessDialogueState() {
         return;
     }
 
-    const NpcActionRequest request = TakeNpcAction(*npc);
+    const ActionCall call = npc->GetActionCall();
     npc->SetLocked(false);
-    RunNpcAction(request);
+    RunNpcAction(call);
 }
 
 void App::ProcessStarterConfirm() {
@@ -211,54 +213,43 @@ void App::ProcessStarterConfirm() {
 // NPC ACTIONS
 // ==========================================
 
-App::NpcActionRequest App::TakeNpcAction(NPC& npc) {
-    NpcActionRequest r;
-    r.action   = npc.GetActionType();
-    r.data     = npc.GetActionData();
-    r.flag     = npc.GetInteractFlag();
-    r.category = npc.GetActionCategory();
-    r.party    = npc.GetParty();
-    if (r.action == NPCAction::BATTLE) {
-        r.rewardItem     = npc.GetRewardItemName();
-        r.rewardQty      = npc.GetRewardQuantity();
-        r.rewardMoney    = npc.GetRewardMoney();
-        r.rewardCategory = npc.GetRewardItemCategory();
+void App::InitActions() {
+    RegisterEngineActions(m_Actions, *this);
+    NpcActions::RegisterPokemonActions(m_Actions, *this);
+
+    // Every action named in npcs.json must have a handler.
+    std::ifstream file(ResourcePath("/data/npcs.json"));
+    try {
+        const auto npcs = nlohmann::json::parse(file);
+        for (const auto& error : CheckNpcActions(npcs, m_Actions)) LOG_ERROR("{}", error);
+    } catch (const nlohmann::json::exception& e) {
+        LOG_ERROR("npcs.json: {}", e.what());
     }
-    if (r.action == NPCAction::SHOP) r.shopItems = npc.GetShopItems();
-    return r;
 }
 
-void App::RunNpcAction(const NpcActionRequest& request) {
+void App::RunNpcAction(const ActionCall& call) {
     m_CurrentState = State::UPDATE;   // handlers that open something change it
-    switch (request.action) {
-        case NPCAction::HEAL:           HandleHealAction(request); break;
-        case NPCAction::SHOP:           HandleShopAction(request); break;
-        case NPCAction::GIVE_ITEM:      HandleGiveItemAction(request); break;
-        case NPCAction::BATTLE:         HandleBattleAction(request); break;
-        case NPCAction::CHECK_ITEM:     HandleCheckItemAction(request); break;
-        case NPCAction::WARP:           HandleWarpAction(request); break;
-        case NPCAction::SELECT_STARTER: HandleSelectStarterAction(request); break;
-        case NPCAction::BUY_POKEMON:    HandleBuyPokemonAction(request); break;
-        case NPCAction::NONE:           break;
+    if (call.name.empty()) return;
+
+    const auto result = m_Actions.Run(call.name, *m_Game, call.args);
+    if (!result) {
+        LOG_ERROR("NPC action \"{}\" is not registered", call.name);
+        return;
     }
+    if (!result->dialogue.empty())
+        OpenDialogue(std::vector<DialogueLine>(result->dialogue.begin(), result->dialogue.end()),
+                     nullptr);
 }
 
-void App::HandleHealAction(const NpcActionRequest& request) {
-    NpcActions::HealParty(*m_Character);
-    // A white-out brings the player back here.
+void App::SetRespawnPointHere() {
     m_LastHealMapPath = m_Map->GetCurrentLevelPath();
     m_LastHealX       = m_Character->GetGridX();
     m_LastHealY       = m_Character->GetGridY();
     m_HasHealLocation = true;
-    if (!request.flag.empty()) GameFlags::Set(request.flag, true);
 }
 
-void App::HandleShopAction(const NpcActionRequest& request) {
-    if (request.shopItems.empty()) {
-        LOG_WARN("SHOP NPC had no shopItems – shop not opened.");
-        return;
-    }
-    m_CurrentShopData.items = request.shopItems;
+void App::OpenShop(const std::vector<ShopItem>& items) {
+    m_CurrentShopData.items = items;
     m_CurrentShopData.shopName = "Shop";
     auto getProps = [](const std::string& name) -> const ItemProperties& {
         return ItemDatabase::GetProperties(name);
@@ -268,67 +259,39 @@ void App::HandleShopAction(const NpcActionRequest& request) {
     m_CurrentState = State::SHOP;
 }
 
-void App::HandleGiveItemAction(const NpcActionRequest& request) {
-    if (!request.data.empty()) {
-        m_Character->AddItem(request.data, request.category, 1);
-        LOG_INFO("Player received: {} (qty: 1)", request.data);
-    }
-    if (!request.flag.empty()) GameFlags::Set(request.flag, true);
-}
-
-void App::HandleBattleAction(const NpcActionRequest& request) {
+void App::StartTrainerBattle(const ActionArgs& args) {
     // Paid out by ProcessBattleState if the player wins.
-    m_PendingRewardItem     = request.rewardItem;
-    m_PendingRewardQty      = request.rewardQty;
-    m_PendingRewardMoney    = request.rewardMoney;
-    m_PendingBattleFlag     = request.flag;
-    m_PendingRewardCategory = request.rewardCategory;
+    m_PendingRewardItem     = args.rewardItem;
+    m_PendingRewardQty      = args.rewardQty;
+    m_PendingRewardMoney    = args.rewardMoney;
+    m_PendingBattleFlag     = args.flag;
+    m_PendingRewardCategory = args.rewardCategory;
 
     m_Character->SetVisible(false);
     m_Map->SetVisible(false);
-    m_BattleUI->StartTrainerBattle(m_Character->GetParty(), request.party, m_PendingBattleFlag);
+    m_BattleUI->StartTrainerBattle(m_Character->GetParty(), args.party, m_PendingBattleFlag);
 
     // Music for this trainer's flag, else the default battle music
-    std::string battleTrack = GetMapBGM(request.flag);
+    std::string battleTrack = GetMapBGM(args.flag);
     if (battleTrack == GetMapBGM("DEFAULT")) battleTrack = GetMapBGM("DEFAULT_BATTLE");
     PlayBGM(battleTrack);
 
     m_CurrentState = State::BATTLE;
 }
 
-void App::HandleCheckItemAction(const NpcActionRequest& request) {
-    if (!request.data.empty() && m_Character->GetItemCount(request.data) > 0) {
-        if (!request.flag.empty()) GameFlags::Set(request.flag, true);
-    }
-}
-
-void App::HandleWarpAction(const NpcActionRequest& request) {
-    if (auto warp = NpcActions::ParseWarp(request.data)) {
-        m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + warp->mapFile);
-        m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
-        m_Character->SetGridPosition(warp->x, warp->y);
-        m_Map->WarpTo(warp->x, warp->y);
-    }
+void App::Warp(const std::string& mapFile, int x, int y) {
+    m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + mapFile);
+    m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
+    m_Character->SetGridPosition(x, y);
+    m_Map->WarpTo(x, y);
     m_Character->StopMoving();
     m_Character->ClearDoorFlag();
 }
 
-void App::HandleSelectStarterAction(const NpcActionRequest& request) {
-    if (request.data.empty() || GameFlags::Get("chosen_starter")) return;
-
-    auto preview = NpcActions::CreateStarter(request.data);
-    if (!preview) {
-        LOG_ERROR("Unknown starter species: {}", request.data);
-        return;
-    }
+void App::OfferStarter(std::shared_ptr<Pokemon> starter) {
     // Show the Pokemon and ask; ProcessStarterConfirm handles the answer.
-    m_StarterToGive = preview;
+    m_StarterToGive = starter;
     m_PendingStarterConfirm = true;
-    m_PokemonMenu->ShowPreview(*preview);
-    OpenDialogue({"Do you want to choose " + preview->GetName() + "? [Z] Yes  [X] No"}, nullptr);
-}
-
-void App::HandleBuyPokemonAction(const NpcActionRequest&) {
-    const auto feedback = NpcActions::BuyPokemon(*m_Character);
-    OpenDialogue(std::vector<DialogueLine>(feedback.begin(), feedback.end()), nullptr);
+    m_PokemonMenu->ShowPreview(*starter);
+    OpenDialogue({"Do you want to choose " + starter->GetName() + "? [Z] Yes  [X] No"}, nullptr);
 }

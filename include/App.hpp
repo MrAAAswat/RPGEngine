@@ -20,6 +20,7 @@
 #include "Item.hpp"
 #include "NPC.hpp"
 #include "Util/BGM.hpp"
+#include "ActionRegistry.hpp"
 #include "GameContext.hpp"
 
 
@@ -56,7 +57,8 @@ struct InteractionResult {
     std::string specialAction;              
 };
 
-class App {
+// App implements ActionScreen: the screen side of NPC actions (ActionRegistry).
+class App : private ActionScreen {
 public:
     enum class State {
         START,
@@ -127,6 +129,9 @@ private:
     std::shared_ptr<Player> m_Character;
     // Game state for rules and actions (flags, inventory, modules); wraps m_Character.
     std::unique_ptr<GameContext> m_Game;
+    // NPC actions by name (engine + Pokémon game); handlers call back into App
+    // through ActionScreen.
+    ActionRegistry m_Actions;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;
@@ -171,31 +176,18 @@ private:
     void InitUI();
     void PerformQuickSave();
 
-    // What an NPC does after its dialogue, copied out of the NPC before
-    // m_ActiveNPC is released.
-    struct NpcActionRequest {
-        NPCAction action = NPCAction::NONE;
-        std::string data;           // item, starter species, warp "<map> <x> <y>", ...
-        std::string flag;           // story flag the action sets
-        ItemCategory category = ItemCategory::GENERAL;
-        std::vector<std::shared_ptr<Pokemon>> party;   // BATTLE
-        std::string rewardItem;                        // BATTLE
-        ItemCategory rewardCategory = ItemCategory::GENERAL;
-        int rewardQty = 0;
-        int rewardMoney = 0;
-        std::vector<ShopItem> shopItems;               // SHOP
-    };
-    static NpcActionRequest TakeNpcAction(NPC& npc);
-    // Runs the action; sets m_CurrentState (UPDATE unless the action opens something).
-    void RunNpcAction(const NpcActionRequest& request);
-    void HandleHealAction(const NpcActionRequest& request);
-    void HandleShopAction(const NpcActionRequest& request);
-    void HandleGiveItemAction(const NpcActionRequest& request);
-    void HandleBattleAction(const NpcActionRequest& request);
-    void HandleCheckItemAction(const NpcActionRequest& request);
-    void HandleWarpAction(const NpcActionRequest& request);
-    void HandleSelectStarterAction(const NpcActionRequest& request);
-    void HandleBuyPokemonAction(const NpcActionRequest& request);
+    // ---- NPC actions (src/AppDialogue.cpp) ----
+    // Registers every action and reports npcs.json actions nobody handles.
+    void InitActions();
+    // Runs the action an NPC's dialogue ended with; sets m_CurrentState
+    // (UPDATE unless the action opens something).
+    void RunNpcAction(const ActionCall& call);
+    // ActionScreen
+    void OpenShop(const std::vector<ShopItem>& items) override;
+    void Warp(const std::string& mapFile, int x, int y) override;
+    void SetRespawnPointHere() override;
+    void StartTrainerBattle(const ActionArgs& args) override;
+    void OfferStarter(std::shared_ptr<Pokemon> starter) override;
     // "Do you want to choose X?" after SELECT_STARTER: Z gives it, X declines.
     void ProcessStarterConfirm();
 

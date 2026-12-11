@@ -1,6 +1,6 @@
 #include "NpcActions.hpp"
 #include "PokemonDatabase.hpp"
-#include <sstream>
+#include "Util/Logger.hpp"
 
 namespace NpcActions {
 
@@ -25,13 +25,6 @@ std::shared_ptr<Pokemon> CreateStarter(const std::string& species) {
         return gengar;
     }
     return nullptr;
-}
-
-std::optional<WarpTarget> ParseWarp(const std::string& data) {
-    std::istringstream iss(data);
-    WarpTarget target;
-    if (iss >> target.mapFile >> target.x >> target.y) return target;
-    return std::nullopt;
 }
 
 int BallRank(const std::string& ballName) {
@@ -96,6 +89,34 @@ std::vector<std::string> BuyPokemon(Character& buyer) {
     if (buyer.ReceivePokemon(pokemon))
         return {"Transaction complete!", "Received " + species + "! It was placed in your party."};
     return {"Transaction complete!", "Your party is full, so " + species + " was sent to the PC."};
+}
+
+void RegisterPokemonActions(ActionRegistry& registry, ActionScreen& screen) {
+    registry.Register("HEAL", [&screen](GameContext& game, const ActionArgs& args) {
+        HealParty(game.Player());
+        screen.SetRespawnPointHere();   // a white-out brings the player back here
+        if (!args.flag.empty()) game.SetFlag(args.flag);
+        return ActionResult{};
+    });
+
+    registry.Register("BATTLE", [&screen](GameContext&, const ActionArgs& args) {
+        screen.StartTrainerBattle(args);   // rewards and `flag` are handled when it is won
+        return ActionResult{};
+    });
+
+    registry.Register("SELECT_STARTER", [&screen](GameContext& game, const ActionArgs& args) {
+        if (args.data.empty() || game.Flag("chosen_starter")) return ActionResult{};
+        auto starter = CreateStarter(args.data);
+        if (!starter)
+            LOG_ERROR("Unknown starter species: {}", args.data);
+        else
+            screen.OfferStarter(starter);   // asks; the answer sets "chosen_starter"
+        return ActionResult{};
+    });
+
+    registry.Register("BUY_POKEMON", [](GameContext& game, const ActionArgs&) {
+        return ActionResult{BuyPokemon(game.Player())};
+    });
 }
 
 }  // namespace NpcActions

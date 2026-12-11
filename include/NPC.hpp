@@ -1,6 +1,7 @@
 #ifndef NPC_HPP
 #define NPC_HPP
 
+#include "ActionRegistry.hpp"
 #include "Character.hpp"
 #include "Player.hpp"          // for Player::SetLocked / StopMoving
 #include "Item.hpp"
@@ -10,14 +11,6 @@
 #include <vector>
 #include <utility>
 #include <memory>              // for std::shared_ptr
-
-// ============================================================
-//  NPCAction — what happens after dialogue closes
-// ============================================================
-enum class NPCAction {
-    NONE, HEAL, SHOP, GIVE_ITEM, BATTLE, CHECK_ITEM,
-    WARP, SELECT_STARTER, BUY_POKEMON
-};
 
 // ============================================================
 //  MovementType — how the NPC behaves between interactions
@@ -57,10 +50,14 @@ public:
     void SetLocked(bool locked) { m_Locked = locked; }
     bool IsLocked() const       { return m_Locked; }
 
-    // Action
-    void SetAction(NPCAction type, const std::string& data = "",
+    // Action after the dialogue closes: a name from the ActionRegistry ("HEAL",
+    // "WARP", ...), empty for none.
+    void SetAction(const std::string& name, const std::string& data = "",
                    ItemCategory itemCategory = ItemCategory::GENERAL);
-    NPCAction    GetActionType()     const { return m_ActionType; }
+    const std::string& GetAction() const { return m_Action; }
+    bool HasAction(const std::string& name) const { return m_Action == name; }
+    // The action and its arguments, copied so they outlive this NPC.
+    ActionCall GetActionCall() const;
     std::string  GetActionData()     const { return m_ActionData; }
     ItemCategory GetActionCategory() const { return m_ActionCategory; }
 
@@ -138,7 +135,7 @@ private:
     std::vector<NPCDialogueEntry> m_ConditionalDialogue;
     std::string                   m_FlagCondition;   // unused, kept for legacy
 
-    NPCAction    m_ActionType     = NPCAction::NONE;
+    std::string  m_Action;
     std::string  m_ActionData     = "";
     ItemCategory m_ActionCategory = ItemCategory::GENERAL;
     std::string  m_FlagRequired;

@@ -1,7 +1,10 @@
 // Cross-checks the JSON files in Resources/ against each other. Names that
 // don't resolve are skipped with a warning at load, so the game would still run;
 // these tests catch them before that.
+#include "ActionRegistry.hpp"
+#include "NpcActions.hpp"
 #include "ResourcePaths.hpp"
+#include "TestHelpers.hpp"
 #include "TypeChart.hpp"
 #include <gtest/gtest.h>
 #include <fstream>
@@ -150,4 +153,32 @@ TEST_F(DataConsistencyTest, TypeChartCoversAll18Types) {
         }
     }
     EXPECT_EQ(rows, 18);
+}
+
+TEST_F(DataConsistencyTest, EveryNpcActionIsRegistered) {
+    RecordingScreen screen;
+    ActionRegistry registry;
+    RegisterEngineActions(registry, screen);
+    NpcActions::RegisterPokemonActions(registry, screen);
+    for (const auto& error : CheckNpcActions(LoadJson("data/npcs.json"), registry))
+        ADD_FAILURE() << error;
+}
+
+TEST_F(DataConsistencyTest, NpcActionDataIsValid) {
+    InitDatabasesOnce();
+    for (const auto& npc : LoadJson("data/npcs.json")["npcs"]) {
+        const std::string action = npc.value("action", "");
+        const std::string data = npc.value("actionData", "");
+        const std::string where = "npcs.json: NPC " + npc.value("id", json()).dump() + ": ";
+        if (action == "WARP") {
+            EXPECT_TRUE(ParseWarp(data).has_value()) << where << "bad WARP target \"" << data << '"';
+        }
+        if (action == "SELECT_STARTER") {
+            EXPECT_NE(NpcActions::CreateStarter(data), nullptr)
+                << where << "\"" << data << "\" is not a starter";
+        }
+        if (action == "GIVE_ITEM" || action == "CHECK_ITEM") {
+            EXPECT_FALSE(data.empty()) << where << action << " without an item";
+        }
+    }
 }

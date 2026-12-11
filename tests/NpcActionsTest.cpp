@@ -52,13 +52,13 @@ TEST_F(NpcActionsTest, OtherSpeciesAreNotStarters) {
 }
 
 TEST_F(NpcActionsTest, ParseWarpReadsMapAndPosition) {
-    auto w = NpcActions::ParseWarp("Lab 4 7");
+    auto w = ParseWarp("Lab 4 7");
     ASSERT_TRUE(w.has_value());
     EXPECT_EQ(w->mapFile, "Lab");
     EXPECT_EQ(w->x, 4);
     EXPECT_EQ(w->y, 7);
-    EXPECT_FALSE(NpcActions::ParseWarp("Lab 4").has_value());
-    EXPECT_FALSE(NpcActions::ParseWarp("").has_value());
+    EXPECT_FALSE(ParseWarp("Lab 4").has_value());
+    EXPECT_FALSE(ParseWarp("").has_value());
 }
 
 TEST_F(NpcActionsTest, HealRestoresHpPpAndStatus) {

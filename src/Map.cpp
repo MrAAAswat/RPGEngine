@@ -51,20 +51,6 @@ ItemCategory Map::StringToCategory(const std::string& s) {
         LOG_WARN("NPCRegistry: unknown itemCategory '{}', defaulting to GENERAL", s);
     return ItemCategory::GENERAL;
 }
-NPCAction Map::StringToAction(const std::string& s) {
-    LOG_INFO("StringToAction: '{}' len={}", s, s.size());
-    if (s == "HEAL")       return NPCAction::HEAL;
-    if (s == "SHOP")       return NPCAction::SHOP;
-    if (s == "GIVE_ITEM")  return NPCAction::GIVE_ITEM;
-    if (s == "BATTLE")     return NPCAction::BATTLE;
-    if (s == "CHECK_ITEM") return NPCAction::CHECK_ITEM;
-    if (s == "WARP")       return NPCAction::WARP;
-    if (s == "SELECT_STARTER") return NPCAction::SELECT_STARTER;
-    if (s == "BUY_POKEMON")    return NPCAction::BUY_POKEMON;
-    if (s != "NONE" && !s.empty())
-        LOG_WARN("NPCRegistry: unknown action '{}', defaulting to NONE", s);
-    return NPCAction::NONE;
-}
 
 static std::vector<std::string> ParseTextureList(const json& entry, const std::string& baseDir) {
     std::vector<std::string> paths;
@@ -255,7 +241,7 @@ void Map::LoadNPCsFromJSON(const std::string& path) {
         props.visualOffsetY  = entry.value("visualOffsetY", 0.0f);
         props.zIndex         = entry.value("zIndex",        0.5f);
         props.dynamicZ       = entry.value("dynamicZ",      true);
-        props.actionType     = StringToAction  (entry.value("action",       "NONE"));
+        props.action         = NormalizeActionName(entry.value("action", "NONE"));
         props.actionData     = entry.value("actionData",    "");
         props.itemCategory   = StringToCategory(entry.value("itemCategory", "GENERAL"));
         props.flagOnInteract = entry.value("flagOnInteract","");
@@ -473,10 +459,10 @@ void Map::SpawnTilesAndProps() {
                 // Inline dialogue – data comes straight from the registry
                 npc->SetDialogue(npcProps.defaultDialogue, npcProps.conditionalDialogue);
 
-                npc->SetAction(npcProps.actionType, npcProps.actionData, npcProps.itemCategory);
+                npc->SetAction(npcProps.action, npcProps.actionData, npcProps.itemCategory);
                 npc->SetRequiredFlag(npcProps.flagRequired);
                 npc->SetShopItems(npcProps.shopItems);
-                if (npcProps.actionType == NPCAction::BATTLE) {
+                if (npcProps.action == "BATTLE") {
                     auto loadedParty = TrainerDatabase::CreateTrainerParty(npcProps.actionData);
                     for (const auto& p : loadedParty) npc->GetParty().push_back(p);
                 }
@@ -498,7 +484,7 @@ void Map::SpawnTilesAndProps() {
                 }
 
                 LOG_INFO("Spawning NPC id={} action={} data='{}'",
-                        propID, (int)npcProps.actionType, npcProps.actionData);
+                        propID, npcProps.action, npcProps.actionData);
 
                 m_NPCs.push_back(npc);
                 AddToRenderer(npc);

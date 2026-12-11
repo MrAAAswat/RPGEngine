@@ -120,6 +120,7 @@ void App::InitSystems() {
     m_PokemonMenu = std::make_shared<PokemonMenu>(m_Renderer);
     m_Character = std::make_shared<Player>(0.0f, 0.0f);
     m_Game = std::make_unique<GameContext>(*m_Character);
+    InitActions();
     m_Map->SetPlayer(m_Character.get());
     m_Renderer->AddChild(m_Character); 
 
