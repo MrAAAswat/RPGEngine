@@ -1,0 +1,24 @@
+# Questioning someone sets a flag; a trigger (triggers.json) turns it into a
+# clue and a note on screen, once.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+flag questioned_librarian       # as NPC 103's "then" does
+wait_until state DIALOGUE max 5
+expect dialogue "Noted: someone is tearing pages out of the old newspapers."
+dump noted
+press Z
+expect state OVERWORLD
+expect modules.casebook.clues ["torn_newspapers"]
+
+# Once only: clearing and setting the flag again adds nothing.
+do {"clear_flag": "questioned_librarian"}
+flag questioned_librarian
+wait 3
+expect state OVERWORLD
+expect modules.casebook.clues ["torn_newspapers"]

@@ -1,4 +1,6 @@
 #include "App.hpp"
+#include "ContentTools.hpp"
+#include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
@@ -20,18 +22,73 @@ namespace {
 
 void Usage() {
     std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden]]\n"
+                 "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
+                 "  --check         check all game content; prints file: where: problem (exit 1 if any)\n"
+                 "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
+                 "  --story-report  where every flag, clue and item is set and read, as Markdown\n"
+                 "  --map-text      print a map as text with a legend of NPCs, items and warps\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
                  "  --hidden  hide the window during the run\n";
 }
 
-void SetUserDir(const fs::path& dir) {
+void SetEnv(const char* name, const std::string& value) {
 #ifdef _WIN32
-    _putenv_s("RPGENGINE_USER_DIR", dir.u8string().c_str());
+    _putenv_s(name, value.c_str());
 #else
-    setenv("RPGENGINE_USER_DIR", dir.u8string().c_str(), 1);
+    setenv(name, value.c_str(), 1);
 #endif
+}
+
+void SetUserDir(const fs::path& dir) { SetEnv("RPGENGINE_USER_DIR", dir.u8string()); }
+
+bool WriteText(const fs::path& path, const std::string& text) {
+    std::ofstream f(path, std::ios::binary);
+    f << text;
+    return static_cast<bool>(f);
+}
+
+// Content tools: no window. Returns the exit code, or -1 if `argv` isn't a tool.
+int RunContentTool(int argc, char** argv) {
+    if (argc < 2) return -1;
+    const std::string tool = argv[1];
+    const std::string arg = argc > 2 ? argv[2] : "";
+    if (tool != "--check" && tool != "--schema" && tool != "--story-report" && tool != "--map-text") return -1;
+    if (argc > 3) { Usage(); return 2; }
+
+    if (tool == "--check") {
+        if (!arg.empty()) SetEnv("RPGENGINE_RESOURCE_DIR", arg);   // before anything reads the root
+        const auto problems = ContentTools::CheckAll();
+        for (const auto& p : problems) std::cout << p << '\n';
+        std::cout << (problems.empty() ? "OK: no problems in " : std::to_string(problems.size()) + " problem(s) in ")
+                  << ResourcePaths::Root() << std::endl;
+        return problems.empty() ? 0 : 1;
+    }
+    ItemDatabase::Load(ResourcePath("/data/items.json"));
+    const ContentTools::GameRuleSet rules;
+    if (tool == "--schema") {
+        if (arg.empty()) { Usage(); return 2; }
+        std::error_code ec;
+        fs::create_directories(fs::u8path(arg), ec);
+        const bool ok = WriteText(fs::u8path(arg) / "npcs.schema.json", ContentTools::NpcsSchema(rules.Get()).dump(2) + "\n") &&
+                        WriteText(fs::u8path(arg) / "triggers.schema.json", ContentTools::TriggersSchema(rules.Get()).dump(2) + "\n");
+        std::cout << (ok ? "wrote npcs.schema.json and triggers.schema.json to " : "could not write to ") << arg << std::endl;
+        return ok ? 0 : 1;
+    }
+    if (tool == "--story-report") {
+        const std::string report = ContentTools::StoryReport(rules.Get());
+        if (arg.empty()) std::cout << report;
+        else if (!WriteText(fs::u8path(arg), report)) { std::cerr << "could not write " << arg << '\n'; return 1; }
+        return 0;
+    }
+    // --map-text
+    if (arg.empty()) { Usage(); return 2; }
+    std::string error;
+    const std::string text = ContentTools::MapText(arg, error);
+    if (!error.empty()) { std::cerr << error << '\n'; return 1; }
+    std::cout << text;
+    return 0;
 }
 
 // Prepares the run's folders; saves and settings go to <out>/user, starting empty.
@@ -64,6 +121,8 @@ void WriteReport(const Playtest& playtest, const fs::path& out, const std::strin
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (const int code = RunContentTool(argc, argv); code >= 0) return code;
+
     std::string scriptPath, outArg;
     bool hidden = false, noGrade = false;
     for (int i = 1; i < argc; ++i) {

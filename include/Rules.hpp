@@ -56,6 +56,15 @@ public:
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
 };
 
+// What a kind is for, for people and tools (JSON Schema, the story report).
+struct KindInfo {
+    enum class Use { NONE, READS, SETS, CLEARS };
+    std::string summary;    // one line, e.g. "true if the flag is set"
+    std::string argument;   // the argument's shape, e.g. "\"flag_name\" or [\"a\", \"b\"]"
+    std::string topic;      // what its argument names: "flag", "clue", "item", or ""
+    Use use = Use::NONE;    // what it does with that
+};
+
 class Rules {
 public:
     using Test = std::function<bool(const GameContext&, const nlohmann::json& arg)>;
@@ -68,6 +77,10 @@ public:
     void AddEffect(const std::string& kind, Apply apply, Check check);
     // An event type triggers can react to, and the fields it carries.
     void AddEvent(const std::string& type, std::vector<std::string> fields);
+    // Documents a condition or effect kind (or an event type).
+    void Describe(const std::string& kind, KindInfo info);
+    // The documentation of a kind, or nullptr.
+    const KindInfo* Info(const std::string& kind) const;
 
     bool HasCondition(const std::string& kind) const;
     bool HasEffect(const std::string& kind) const;
@@ -107,6 +120,7 @@ private:
     std::map<std::string, ConditionKind> m_Conditions;
     std::map<std::string, EffectKind> m_Effects;
     std::map<std::string, std::vector<std::string>> m_Events;
+    std::map<std::string, KindInfo> m_Info;
 };
 
 // Argument checks and readers shared by rule kinds.

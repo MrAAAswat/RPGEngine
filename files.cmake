@@ -26,6 +26,7 @@ set(SRC_FILES
     Casebook.cpp
     ColorGrade.cpp
     ColorGradePass.cpp
+    ContentTools.cpp
     GameInput.cpp
     PlayScript.cpp
     Playtest.cpp
@@ -62,6 +63,7 @@ set(INCLUDE_FILES
     Casebook.hpp
     ColorGrade.hpp
     ColorGradePass.hpp
+    ContentTools.hpp
     GameInput.hpp
     PlayScript.hpp
     Playtest.hpp
@@ -77,6 +79,7 @@ set(TEST_FILES
     AssetNamesTest.cpp
     GameContextTest.cpp
     ColorGradeTest.cpp
+    ContentToolsTest.cpp
     GameSettingsTest.cpp
     MapGridTest.cpp
     RulesTest.cpp

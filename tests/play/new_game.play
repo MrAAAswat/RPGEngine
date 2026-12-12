@@ -22,12 +22,12 @@ expect y 1
 
 # triggers.json: entering PlayerHouse the first time says something, once.
 wait_until state DIALOGUE max 5
-expect dialogue "Something smells like breakfast downstairs."
+expect dialogue "Coffee downstairs. Burnt, as usual."
 dump downstairs
 press Z
 expect state OVERWORLD
-expect flags.smelled_breakfast true
-expect modules.triggers.fired ["breakfast_smell"]
+expect flags.smelled_coffee true
+expect modules.triggers.fired ["burnt_coffee"]
 
 walk Right 1                # back up the stairs and down again: no second message
 wait 5

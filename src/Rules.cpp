@@ -43,6 +43,13 @@ void Rules::AddEffect(const std::string& kind, Apply apply, Check check) {
     m_Effects[kind] = {std::move(apply), std::move(check)};
 }
 
+void Rules::Describe(const std::string& kind, KindInfo info) { m_Info[kind] = std::move(info); }
+
+const KindInfo* Rules::Info(const std::string& kind) const {
+    const auto it = m_Info.find(kind);
+    return it == m_Info.end() ? nullptr : &it->second;
+}
+
 void Rules::AddEvent(const std::string& type, std::vector<std::string> fields) {
     m_Events[type] = std::move(fields);
 }
@@ -367,6 +374,20 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
             }
             return "";
         });
+
+    using Use = KindInfo::Use;
+    const std::string name = "\"name\" or [\"name\", ...]";
+    const std::string item = "\"Item\" or {\"item\": \"Item\", \"count\": N}";
+    rules.Describe("flag", {"true if the flag is set", "\"flag_name\"", "flag", Use::READS});
+    rules.Describe("not_flag", {"true if the flag is not set", "\"flag_name\"", "flag", Use::READS});
+    rules.Describe("has_item", {"true if the player has the item (count, default 1)", item, "item", Use::READS});
+    rules.Describe("set_flag", {"sets one or more flags", name, "flag", Use::SETS});
+    rules.Describe("clear_flag", {"clears one or more flags", name, "flag", Use::CLEARS});
+    rules.Describe("give_item", {"gives the player an item from items.json", item, "item", Use::SETS});
+    rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS});
+    rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE});
+    rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE});
+    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "", Use::NONE});
 
     rules.AddEvent("MapEntered", {"map"});
     rules.AddEvent("NpcTalkedTo", {"npc"});

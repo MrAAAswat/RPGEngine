@@ -1,4 +1,5 @@
 {
+  "$schema": "../schemas/npcs.schema.json",
   "_comment": "NPC id values must match your GameConfig constants (e.g. GameConfig::NPC_NURSE).",
   "npcs": [
     {
@@ -17,8 +18,8 @@
       "dialogue": [
         {
           "lines": [
-            "Welcome to the Pokemon Center!",
-            "Shall I restore your Pokemon to full health?"
+            "Last train left an hour ago.",
+            "You look like you could use some sleep, detective."
           ]
         }
       ]
@@ -39,8 +40,8 @@
       "dialogue": [
         {
           "lines": [
-            "Hi there! Looking to stock up?",
-            "I've got just what you need!"
+            "Papers, coffee, cigarettes.",
+            "I sell everything except answers."
           ]
         }
       ]
@@ -66,9 +67,9 @@
       "dialogue": [
         {
           "lines": [
-            "Hey, you look like a new student.",
+            "You're the new recruit?",
             "Here, take your Student Card.",
-            "You'll need it to get around campus!"
+            "Nobody gets past the checkpoints without one."
           ]
         }
       ]
@@ -112,14 +113,14 @@
           ],
           "lines": [
             "Not bad last time.",
-            "Keep training and come back stronger!"
+            "Keep your eyes open out there."
           ]
         },
         {
           "lines": [
             "Hey! You there!",
-            "Think you know your stuff?",
-            "Let's see what you've got"
+            "New in town? You'll need this.",
+            "Don't lose it. People here notice things."
           ]
         }
       ]
@@ -132,10 +133,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "defeated_student2"
+          "set_flag": "questioned_librarian"
         }
       ],
-      "flagOnInteract": "defeated_student2",
+      "flagOnInteract": "questioned_librarian",
       "movement": {
         "type": "WANDER",
         "moveInterval": 3.5,
@@ -145,8 +146,8 @@
       "dialogue": [
         {
           "lines": [
-            "I've been studying battle theory all week.",
-            "Let's see if it pays off!"
+            "I've been in the library all week.",
+            "Funny thing... someone's been tearing pages out of the old newspapers."
           ]
         }
       ]
@@ -159,10 +160,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "defeated_student1_route1"
+          "set_flag": "questioned_route_student"
         }
       ],
-      "flagOnInteract": "defeated_student1_route1",
+      "flagOnInteract": "questioned_route_student",
       "movement": {
         "type": "LOOK_AROUND",
         "moveInterval": 1.8,
@@ -173,7 +174,8 @@
         {
           "lines": [
             "Oh! I didn't see you there.",
-            "Since we've met... battle me!"
+            "The gang? I don't know anything about the gang.",
+            "...Try the wooden house. You didn't hear it from me."
           ]
         }
       ]
@@ -246,41 +248,20 @@
         {
           "if": [
             {
-              "flag": "fight_boss1"
+              "flag": "confronted_boss"
             }
           ],
           "lines": [
             "Hold it right there.",
-            "This area is restricted to students only.",
+            "This area is for students only.",
             "Show me your Student Card!"
           ]
         },
         {
           "lines": [
-            "It's looking quite bad out here",
-            "Sorry I can't let you leave without proper identification",
+            "It's looking bad out here tonight.",
+            "I can't let you through without identification.",
             "Show me your Student Card!"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 108,
-      "texture": "Squirtle",
-      "visualOffsetY": -8.0,
-      "zIndex": 0.84,
-      "dynamicZ": true,
-      "flagOnInteract": "",
-      "movement": {
-        "type": "WANDER",
-        "moveInterval": 3.5,
-        "wanderRadius": 1,
-        "patrolPoints": []
-      },
-      "dialogue": [
-        {
-          "lines": [
-            "Squirtle."
           ]
         }
       ]
@@ -302,7 +283,7 @@
         {
           "lines": [
             "Oh! I didn't see you there.",
-            "Since we've met... battle me!"
+            "Everyone's been jumpy since the gang moved in."
           ]
         }
       ]
@@ -315,10 +296,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "defeated_brock"
+          "set_flag": "questioned_gym_regular"
         }
       ],
-      "flagOnInteract": "defeated_brock",
+      "flagOnInteract": "questioned_gym_regular",
       "movement": {
         "type": "LOOK_AROUND",
         "moveInterval": 1.8,
@@ -328,8 +309,8 @@
       "dialogue": [
         {
           "lines": [
-            "Oh! I didn't see you there.",
-            "Since we've met... battle me!"
+            "Rough crowd at the gym tonight.",
+            "The big man upstairs doesn't like questions."
           ]
         }
       ]
@@ -342,10 +323,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "defeated_ta_lab"
+          "set_flag": "reported_to_lab_ta"
         }
       ],
-      "flagOnInteract": "defeated_ta_lab",
+      "flagOnInteract": "reported_to_lab_ta",
       "facing": "Left",
       "sightRange": 4,
       "sightDirection": "Left",
@@ -358,8 +339,8 @@
       "dialogue": [
         {
           "lines": [
-            "What have you done this week",
-            "Are you ready to show me your progress"
+            "Where have you been all week?",
+            "Let's see what you've found."
           ]
         }
       ]
@@ -380,8 +361,8 @@
       "dialogue": [
         {
           "lines": [
-            "Hi there! Looking to stock up?",
-            "I've got just what you need!"
+            "The canteen's closed.",
+            "The coffee's still hot, though. Mostly."
           ]
         }
       ]
@@ -414,14 +395,13 @@
           ],
           "lines": [
             "Not bad last time.",
-            "Keep training and come back stronger!"
+            "Keep your eyes open out there."
           ]
         },
         {
           "lines": [
             "Hey! You there!",
-            "Think you know your stuff?",
-            "Let's see what you've got — TA battle!"
+            "Got a minute? I've heard things about this place."
           ]
         }
       ]
@@ -448,14 +428,14 @@
       "dialogue": [
         {
           "lines": [
-            "Doesn't look good over here",
-            "Do you want to head back?"
+            "Doesn't look good over here.",
+            "Want to head back?"
           ]
         }
       ],
       "flags": [
         {
-          "condition": "fight_boss1",
+          "condition": "confronted_boss",
           "lines": [
             "Hey! You there!",
             "Ready to go?"
@@ -473,7 +453,7 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "then": [
@@ -492,18 +472,18 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "Hey! You there!",
-            "Ready to go?"
+            "All set?",
+            "Then let's go."
           ]
         },
         {
           "lines": [
-            "You don't have a Pokémon yet!",
-            "Come back when you've chosen one."
+            "You haven't picked up a case yet.",
+            "The Chief keeps the files on the table in the office."
           ]
         }
       ]
@@ -516,10 +496,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "chosen_starter"
+          "set_flag": "took_case_file"
         }
       ],
-      "flagOnInteract": "chosen_starter",
+      "flagOnInteract": "took_case_file",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -530,17 +510,17 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "It's an empty Pokéball."
+            "An empty folder."
           ]
         },
         {
           "lines": [
-            "This is the Grass‑type Pokémon, Bulbasaur!",
-            "Do you want to choose it? (Z = Yes, X = No)"
+            "Case file: the Riverside burglary.",
+            "You take the folder."
           ]
         }
       ]
@@ -553,10 +533,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "chosen_starter"
+          "set_flag": "took_case_file"
         }
       ],
-      "flagOnInteract": "chosen_starter",
+      "flagOnInteract": "took_case_file",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -567,17 +547,17 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "It's an empty Pokéball."
+            "An empty folder."
           ]
         },
         {
           "lines": [
-            "This is the Fire‑type Pokémon, Charmander!",
-            "Do you want to choose it? (Z = Yes, X = No)"
+            "Case file: the missing ledger.",
+            "You take the folder."
           ]
         }
       ]
@@ -590,10 +570,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "chosen_starter"
+          "set_flag": "took_case_file"
         }
       ],
-      "flagOnInteract": "chosen_starter",
+      "flagOnInteract": "took_case_file",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -604,17 +584,17 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "It's an empty Pokéball."
+            "An empty folder."
           ]
         },
         {
           "lines": [
-            "This is the Water‑type Pokémon, Squirtle!",
-            "Do you want to choose it? (Z = Yes, X = No)"
+            "Case file: the night watchman.",
+            "You take the folder."
           ]
         }
       ]
@@ -627,10 +607,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "received_firstPokeBalls"
+          "set_flag": "received_notebook"
         }
       ],
-      "flagOnInteract": "received_firstPokeBalls",
+      "flagOnInteract": "received_notebook",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -641,29 +621,29 @@
         {
           "if": [
             {
-              "flag": "received_firstPokeBalls"
+              "flag": "received_notebook"
             }
           ],
           "lines": [
-            "You'll need more friends if you want to pass the tests ahead",
-            "I'm sure you'll meet many new Pokémon."
+            "The town won't investigate itself, rookie.",
+            "Talk to people. Write everything down."
           ]
         },
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "Ah, what an excellent partner!",
-            "Here, take this Pokédex to record your journey."
+            "Good choice.",
+            "Here, take this notebook. Every clue goes in it."
           ]
         },
         {
           "lines": [
-            "Welcome to the world of Pokémon!",
-            "Go ahead, choose one of the three Pokéballs on the table."
+            "Welcome to the force, rookie.",
+            "Pick one of the case files on the table."
           ]
         }
       ]
@@ -685,8 +665,8 @@
       "dialogue": [
         {
           "lines": [
-            "Looking for more powerful Pokeballs?",
-            "If you got the money to pay, I've got just what you need!"
+            "Looking for something?",
+            "If you've got the money, I've got the goods."
           ]
         }
       ]
@@ -708,9 +688,8 @@
       "dialogue": [
         {
           "lines": [
-            "I deal in rare and powerful Pokemon.",
-            "Gengar for 3000, or Charizard for 10000.",
-            "But remember, they won't fit in just any ball!"
+            "I deal in information.",
+            "A name costs 3000. An address costs more."
           ]
         }
       ]
@@ -732,8 +711,8 @@
       "dialogue": [
         {
           "lines": [
-            "Heyy, wanna try some exotic potions?",
-            "Nah don't worry, it won't kill you"
+            "Want something from the back?",
+            "Relax. It won't kill you. Probably."
           ]
         }
       ]
@@ -754,8 +733,8 @@
       "dialogue": [
         {
           "lines": [
-            "Feeling tired",
-            "Let's rest"
+            "Feeling tired.",
+            "Let's rest."
           ]
         }
       ]
@@ -768,15 +747,15 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "fight_grunt"
+          "not_flag": "confronted_grunt"
         }
       ],
       "then": [
         {
-          "set_flag": "fight_grunt"
+          "set_flag": "confronted_grunt"
         }
       ],
-      "flagOnInteract": "fight_grunt",
+      "flagOnInteract": "confronted_grunt",
       "movement": {
         "type": "STILL",
         "moveInterval": 1.8,
@@ -787,17 +766,17 @@
         {
           "if": [
             {
-              "flag": "fight_grunt"
+              "flag": "confronted_grunt"
             }
           ],
           "lines": [
-            "Hmm you're pretty strong"
+            "Alright, alright. I'll talk."
           ]
         },
         {
           "lines": [
             "Hey! You there!",
-            "Stop staring at me!?"
+            "What are you staring at?"
           ]
         }
       ]
@@ -819,17 +798,17 @@
         {
           "if": [
             {
-              "flag": "fight_boss1"
+              "flag": "confronted_boss"
             }
           ],
           "lines": [
-            "Thank you for saving our town"
+            "Thank you for saving our town."
           ]
         },
         {
           "lines": [
-            "Hey are you new here? Be careful!",
-            "There are some dangerous men who took over the town"
+            "New here? Be careful.",
+            "Some dangerous men have taken over the town."
           ]
         }
       ]
@@ -851,17 +830,17 @@
         {
           "if": [
             {
-              "flag": "fight_boss1"
+              "flag": "confronted_boss"
             }
           ],
           "lines": [
-            "Thank you for saving our town"
+            "Thank you for saving our town."
           ]
         },
         {
           "lines": [
-            "Hey are you new here? Be careful!",
-            "There are some dangerous men who took over the town"
+            "New here? Be careful.",
+            "Some dangerous men have taken over the town."
           ]
         }
       ]
@@ -874,15 +853,15 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "fight_grunt2"
+          "not_flag": "confronted_grunt2"
         }
       ],
       "then": [
         {
-          "set_flag": "fight_grunt2"
+          "set_flag": "confronted_grunt2"
         }
       ],
-      "flagOnInteract": "fight_grunt2",
+      "flagOnInteract": "confronted_grunt2",
       "sightRange": 4,
       "sightDirection": "Down",
       "movement": {
@@ -895,17 +874,17 @@
         {
           "if": [
             {
-              "flag": "fight_grunt"
+              "flag": "confronted_grunt"
             }
           ],
           "lines": [
-            "Hey how did you get in here?"
+            "Hey, how did you get in here?"
           ]
         },
         {
           "lines": [
             "Hey! You there!",
-            "Stop staring at me!?"
+            "What are you staring at?"
           ]
         }
       ]
@@ -918,15 +897,15 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "fight_boss1"
+          "not_flag": "confronted_boss"
         }
       ],
       "then": [
         {
-          "set_flag": "fight_boss1"
+          "set_flag": "confronted_boss"
         }
       ],
-      "flagOnInteract": "fight_boss1",
+      "flagOnInteract": "confronted_boss",
       "facing": "Right",
       "sightRange": 4,
       "sightDirection": "Right",
@@ -940,18 +919,19 @@
         {
           "if": [
             {
-              "flag": "fight_boss1"
+              "flag": "confronted_boss"
             }
           ],
           "lines": [
-            "Hmm you're pretty strong"
+            "You've got nothing on me.",
+            "...Yet."
           ]
         },
         {
           "lines": [
-            "What are you doing here",
+            "What are you doing here?",
             "You think you can stop us?",
-            "Let's see you try"
+            "Go on. Ask your questions."
           ]
         }
       ]
@@ -973,8 +953,8 @@
       "dialogue": [
         {
           "lines": [
-            "Leaving Starter Town",
-            "Careful for the road ahead"
+            "Leaving Starter Town.",
+            "Careful on the road ahead."
           ]
         }
       ]
@@ -987,7 +967,7 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "chosen_starter"
+          "not_flag": "took_case_file"
         }
       ],
       "facing": "Up",
@@ -1001,40 +981,8 @@
       "dialogue": [
         {
           "lines": [
-            "Hey! you don't have a Pokemon",
-            "The Tall grass is dangerous"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 131,
-      "texture": "SnorLacking",
-      "visualOffsetY": -12.0,
-      "zIndex": 0.8,
-      "dynamicZ": true,
-      "visibleIf": [
-        {
-          "not_flag": "SnorLacking"
-        }
-      ],
-      "then": [
-        {
-          "set_flag": "SnorLacking"
-        }
-      ],
-      "flagOnInteract": "SnorLacking",
-      "facing": "Down",
-      "movement": {
-        "type": "LOOK_AROUND",
-        "moveInterval": 1.8,
-        "wanderRadius": 1,
-        "patrolPoints": []
-      },
-      "dialogue": [
-        {
-          "lines": [
-            "SnorLax"
+            "Hey! You can't go out there without a case.",
+            "Talk to the Chief first."
           ]
         }
       ]
@@ -1047,7 +995,7 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "fight_boss1"
+          "not_flag": "confronted_boss"
         }
       ],
       "facing": "Down",
@@ -1061,8 +1009,8 @@
       "dialogue": [
         {
           "lines": [
-            "Hey! what are you looking at?",
-            "We control this town, and stay away from that wooden house"
+            "What are you looking at?",
+            "We run this town. Stay away from that wooden house."
           ]
         }
       ]
@@ -1075,10 +1023,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "fight_GymNPC1"
+          "set_flag": "questioned_gym_guard"
         }
       ],
-      "flagOnInteract": "fight_GymNPC1",
+      "flagOnInteract": "questioned_gym_guard",
       "facing": "Left",
       "sightRange": 4,
       "sightDirection": "Left",
@@ -1091,8 +1039,8 @@
       "dialogue": [
         {
           "lines": [
-            "Hey! Here to challenge our gym leader?",
-            "Fight me first!"
+            "Here to see the boss of this gym?",
+            "Nobody goes in without answering to me first."
           ]
         }
       ]
@@ -1117,42 +1065,9 @@
       "dialogue": [
         {
           "lines": [
-            "Welcome to NTUT",
-            "You've now enrolled into the CSIE course",
-            "You're first task is to complete the OOP course",
-            "Go to the Tech building and defeat all that stands in your way!"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 135,
-      "texture": "Pikachu",
-      "visualOffsetY": 0.0,
-      "zIndex": 0.8,
-      "dynamicZ": true,
-      "visibleIf": [
-        {
-          "not_flag": "event_pikachu"
-        }
-      ],
-      "then": [
-        {
-          "set_flag": "event_pikachu"
-        }
-      ],
-      "flagOnInteract": "event_pikachu",
-      "facing": "Down",
-      "movement": {
-        "type": "LOOK_AROUND",
-        "moveInterval": 1.8,
-        "wanderRadius": 1,
-        "patrolPoints": []
-      },
-      "dialogue": [
-        {
-          "lines": [
-            "Pika"
+            "Welcome to NTUT.",
+            "Someone has been stealing exam papers from the Tech building.",
+            "Find out who."
           ]
         }
       ]
@@ -1165,10 +1080,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "chosen_starter"
+          "set_flag": "took_case_file"
         }
       ],
-      "flagOnInteract": "chosen_starter",
+      "flagOnInteract": "took_case_file",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -1179,17 +1094,18 @@
         {
           "if": [
             {
-              "flag": "chosen_starter"
+              "flag": "took_case_file"
             }
           ],
           "lines": [
-            "It's an empty Pokéball."
+            "An empty folder."
           ]
         },
         {
           "lines": [
-            "This is for people who want the easy way out",
-            "Do you want to choose it? (Z = Yes, X = No)"
+            "Case file: a lost cat.",
+            "For people who want the easy way out.",
+            "You take the folder anyway."
           ]
         }
       ]
@@ -1202,10 +1118,10 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "NTUT_battle_1"
+          "set_flag": "questioned_night_student"
         }
       ],
-      "flagOnInteract": "NTUT_battle_1",
+      "flagOnInteract": "questioned_night_student",
       "facing": "Right",
       "sightRange": 5,
       "sightDirection": "Right",
@@ -1218,8 +1134,9 @@
       "dialogue": [
         {
           "lines": [
-            "Hey are you new here?",
-            "Fight me first!"
+            "Hey, are you new here?",
+            "The exam papers? I was in the lab all night.",
+            "Ask anyone."
           ]
         }
       ]
@@ -1261,8 +1178,8 @@
       "dialogue": [
         {
           "lines": [
-            "There's a small tree blocking the path",
-            "If we had an axe we could cut it down"
+            "A small tree is blocking the path.",
+            "With an axe you could cut it down."
           ]
         }
       ]
@@ -1304,8 +1221,8 @@
       "dialogue": [
         {
           "lines": [
-            "There's a small tree blocking the path",
-            "If we had an axe we could cut it down"
+            "A small tree is blocking the path.",
+            "With an axe you could cut it down."
           ]
         }
       ]
@@ -1318,24 +1235,25 @@
       "dynamicZ": true,
       "visibleIf": [
         {
-          "not_flag": "event_NTUT_boss"
+          "not_flag": "confronted_professor"
         }
       ],
       "then": [
         {
-          "set_flag": "event_NTUT_boss"
+          "set_flag": "confronted_professor"
         }
       ],
       "facing": "Down",
-      "flagOnInteract": "event_NTUT_boss",
+      "flagOnInteract": "confronted_professor",
       "movement": {
         "type": "STILL"
       },
       "dialogue": [
         {
           "lines": [
-            "Here is your final challenge",
-            "Are you ready to pass OOP?"
+            "So you found me.",
+            "Yes, I took the papers.",
+            "Someone had to find out whether you'd notice."
           ]
         }
       ]

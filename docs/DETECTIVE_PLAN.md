@@ -235,7 +235,15 @@ second case needs them: an automatic solvability search, a four-way evidence mod
 `ScreenManager` rewrite, per-module save migrations.
 
 ### Phase 4.6 — Noir look, replacement art, content tools (in progress)
-Added 2026-12-12. Three parts:
+Added 2026-12-12. Three parts, plus (2026-12-13) **noir content for the test world**: every
+Pokémon, battle and Poké Ball line in `npcs.json` was rewritten as a small noir prologue with the
+same flag structure (gatekeepers, the axe and the tree, once-only gifts, NPCs that leave after a
+flag). Battle flags became `questioned_*` / `confronted_*`, and `triggers.json` turns each into a
+clue. Squirtle, Pikachu and Snorlax were removed.
+
+Done from part 3: `--check`, `--schema` (schemas in `Resources/schemas`, referenced by the data
+files), `--story-report`, `--map-text` and `docs/CONTENT.md`, all in `ContentTools`, tested.
+Still proposed: the in-game developer panel and the Tiled project (phase 8).
 
 **1. The noir look (done on `phase4.6/noir-look`).** A whole-screen colour grade from
 `Resources/data/display.json`: grayscale with an S-curve, lifted blacks, a slight warm tint and

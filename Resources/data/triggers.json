@@ -1,22 +1,143 @@
 {
+  "$schema": "../schemas/triggers.schema.json",
   "triggers": [
     {
-      "id": "breakfast_smell",
+      "id": "burnt_coffee",
       "on": "MapEntered",
       "map": "PlayerHouse",
       "once": true,
       "then": [
-        { "say": "Something smells like breakfast downstairs." },
-        { "set_flag": "smelled_breakfast" }
+        {
+          "say": "Coffee downstairs. Burnt, as usual."
+        },
+        {
+          "set_flag": "smelled_coffee"
+        }
       ]
     },
     {
       "id": "first_clue",
       "on": "DialogueEnded",
       "npc": 101,
-      "if": [{ "flag": "met_ta1" }],
+      "if": [
+        {
+          "flag": "met_ta1"
+        }
+      ],
       "once": true,
-      "then": [{ "add_clue": "ta_handed_over_card" }]
+      "then": [
+        {
+          "add_clue": "ta_handed_over_card"
+        }
+      ]
+    },
+    {
+      "id": "clue_torn_newspapers",
+      "on": "FlagChanged",
+      "flag": "questioned_librarian",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "torn_newspapers"
+        },
+        {
+          "say": "Noted: someone is tearing pages out of the old newspapers."
+        }
+      ]
+    },
+    {
+      "id": "clue_wooden_house",
+      "on": "FlagChanged",
+      "flag": "questioned_route_student",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "tip_wooden_house"
+        },
+        {
+          "say": "Noted: the gang uses the wooden house."
+        }
+      ]
+    },
+    {
+      "id": "clue_gym_boss",
+      "on": "FlagChanged",
+      "flag": "questioned_gym_regular",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "gym_boss_upstairs"
+        },
+        {
+          "say": "Noted: the man upstairs at the gym doesn't like questions."
+        }
+      ]
+    },
+    {
+      "id": "clue_gym_guard",
+      "on": "FlagChanged",
+      "flag": "questioned_gym_guard",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "gym_guard_on_watch"
+        },
+        {
+          "say": "Noted: the gym has a guard. Somebody is hiding something."
+        }
+      ]
+    },
+    {
+      "id": "clue_lab_alibi",
+      "on": "FlagChanged",
+      "flag": "questioned_night_student",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "lab_alibi"
+        },
+        {
+          "say": "Noted: a student says he was in the lab all night."
+        }
+      ]
+    },
+    {
+      "id": "clue_lab_report",
+      "on": "FlagChanged",
+      "flag": "reported_to_lab_ta",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "ta_saw_the_notes"
+        },
+        {
+          "say": "Noted: the lab TA has seen my notes."
+        }
+      ]
+    },
+    {
+      "id": "case_closed_boss",
+      "on": "FlagChanged",
+      "flag": "confronted_boss",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "boss_confronted"
+        },
+        {
+          "say": [
+            "The gang's boss has been confronted.",
+            "The town feels quieter tonight."
+          ]
+        }
+      ]
     }
   ]
 }

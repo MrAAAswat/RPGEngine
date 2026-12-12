@@ -4,16 +4,16 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 **Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–10); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, profiling and a custom editor are deliberately deferred.
 
-The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world. The executable is `RPGEngine`.
+The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.6 (branch `phase4.6/noir-look`, 2026-12-12). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.6 (branch `phase4.6/noir-look`, 2026-12-13). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
 - New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `Rules` conditions and effects do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.
-- New content is data-first: `Resources/data/*.json` (`triggers.json` exists; `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
+- New content is data-first, and **`docs/CONTENT.md` is the how-to** (recipes plus the content tools `--check`, `--story-report`, `--map-text`, `--schema`): `Resources/data/*.json` (`triggers.json` exists; `dialogues.json`, `clues.json`, `case.json` are planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
 
 ---
 
@@ -101,6 +101,10 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `dialogue`, `money`, `flags`, `items`, `modules` = every module's save section), `SaveScreenshot()` (`glReadPixels` → PNG), and `Do(effects)` for the script's `do` command (overworld only; parsed with the game's `Rules`). A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
 - `Playtest` and `PlayScript` have no SDL or GL; `PlaytestTest` runs them against a fake game.
 
+### Content tools (`include/ContentTools.hpp`)
+
+Headless functions behind four commands that `main` runs before any window opens (`RunContentTool`): `--check [DIR]` (all content checks; exit 1 on problems), `--schema DIR` (JSON Schemas from the rules), `--story-report [FILE]` (where each flag/clue/item is set and read; flags read but never set are problems), `--map-text MAP`. `ContentTools::GameRuleSet` registers the same rules as the game with a no-op screen. Rule kinds carry documentation (`Rules::Describe(kind, KindInfo{summary, argument, topic, use})`); the schema and the story report come from it, and `ContentToolsTest` fails if a kind has none or if `Resources/schemas/` is out of date (regenerate with `RPGEngine --schema Resources/schemas`). `npcs.json` and `triggers.json` point at the schemas with `"$schema"`.
+
 ### Colour grade (the noir look)
 
 - `Resources/data/display.json` → `"colorGrade"`: `mode` (`"noir"` or `"none"`), `contrast`, `black`, `white`, `tint` `[r,g,b]`, `vignette`. `ColorGrade` (`include/ColorGrade.hpp`) parses it with errors naming the field and holds the maths (`Gray`), tested headlessly; `ColorGradePass` (GL) copies each finished frame into a texture and redraws it through a grading shader. `main` calls it after `App` draws and before the play-script check, so screenshots show the graded frame. The art files stay in colour; `RPGEngine --no-grade` draws without the grade.
@@ -137,7 +141,7 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 | An item | `Resources/data/items.json` (`id` unique across props/NPCs/items, `name`, `category` `GENERAL` or `KEY_ITEMS`, `texture`) |
 | An NPC | `npcs.json` (`dialogue`, `visibleIf`, `then`; + a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv` |
 | Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
-| A condition, effect or event kind | an `AddCondition`/`AddEffect`/`AddEvent` call in `RegisterEngineRules` (engine) or a module's `Register*Rules`; a test in `RulesTest` |
+| A condition, effect or event kind | an `AddCondition`/`AddEffect`/`AddEvent` call **and a `Describe` call** in `RegisterEngineRules` (engine) or a module's `Register*Rules`; a test in `RulesTest`; then `RPGEngine --schema Resources/schemas` |
 | A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json` |
 
 Every name used across files (items given by NPCs, items sold) must exist. `DataConsistencyTest` checks this.
@@ -157,7 +161,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4.6/noir-look`: 100 tests pass with `ctest`, and the play scripts `new_game`, `talk_to_ta`, `bag` and `map_edges` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.6/noir-look`: 106 tests pass with `ctest`, `RPGEngine --check` reports no problems, and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges` and `clues` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -184,7 +188,7 @@ Update this table when a phase starts or merges.
 - The user folder is `%APPDATA%\RPGEngine`; old Pokémon saves are not copied over. `MigrateLegacyUserFiles` still copies saves from the working directory (pre-user-folder builds).
 - The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
-- Leftovers of the old world that still work but mean nothing yet: the PC prop (89, no interaction), NPCs with no `then` (former healers and shopkeepers), `GameConfig` constants such as `PROP_POKEMONGYM`, `PROP_POKECENTER`. Replace them as the case content arrives.
+- Leftovers of the old world: Pokémon-named sprites and files (`PokeBall`, `Oak`, `PokeMart` map and textures, `PROP_POKEMONGYM`) and the PC prop (89, no interaction). They go with the art replacement (plan, phase 4.6). Dialogue no longer mentions Pokémon or battles; former battle flags became `questioned_*`/`confronted_*` and each gives a clue through `triggers.json`.
 - Volume changes are skipped (logged once) when SDL_mixer has no audio device (`GameSettings::AudioIsOpen`); the game runs silent.
 - The title screen draws a large green panel over slot 1 and an extra player sprite at the left edge (seen in play-script screenshots); not yet checked whether this is old behaviour.
 - Scripted runs sometimes end with a segmentation fault after the report is written (about 1 run in 6 on Windows; the exit code is then 139, not 0). It is audio at shutdown: with `SDL_AUDIODRIVER=dummy` it didn't happen in 12 runs, and it never happens under `gdb`. Likely cause: PTSD's static `BGM`/`SFX` asset stores free their `Mix_Music`/`Mix_Chunk` during static destruction, after `Context`'s destructor has already called `Mix_CloseAudio`, `Mix_Quit` and `SDL_Quit`. Closing audio earlier in `main` made every run crash, so the fix is to empty those stores before `Context` is destroyed (phase 4.5).

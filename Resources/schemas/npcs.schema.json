@@ -1,0 +1,169 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "condition": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "all": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if every condition holds"
+        },
+        "any": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if at least one condition holds"
+        },
+        "flag": {
+          "description": "true if the flag is set. Argument: \"flag_name\""
+        },
+        "has_clue": {
+          "description": "true if the clue is in the casebook. Argument: \"clue_id\""
+        },
+        "has_item": {
+          "description": "true if the player has the item (count, default 1). Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "not": {
+          "$ref": "#/definitions/condition",
+          "description": "true if the condition doesn't hold"
+        },
+        "not_flag": {
+          "description": "true if the flag is not set. Argument: \"flag_name\""
+        }
+      },
+      "type": "object"
+    },
+    "conditions": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/condition"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/condition"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "A condition or a list of them (all must hold)"
+    },
+    "effect": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "add_clue": {
+          "description": "adds a clue to the casebook (once). Argument: \"clue_id\""
+        },
+        "clear_flag": {
+          "description": "clears one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "else": {
+          "$ref": "#/definitions/effects"
+        },
+        "give_item": {
+          "description": "gives the player an item from items.json. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "if": {
+          "$ref": "#/definitions/conditions",
+          "description": "with \"then\" and/or \"else\": runs one of them"
+        },
+        "say": {
+          "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]"
+        },
+        "set_flag": {
+          "description": "sets one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "shop": {
+          "description": "opens a shop. Argument: [{\"itemName\": \"Item\", \"quantity\": N}, ...]"
+        },
+        "take_item": {
+          "description": "takes an item, only if the player has enough. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "then": {
+          "$ref": "#/definitions/effects"
+        },
+        "warp": {
+          "description": "moves the player to a map. Argument: \"MapName X Y\""
+        }
+      },
+      "type": "object"
+    },
+    "effects": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/effect"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/effect"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "An effect or a list of them, run in order"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "npcs": {
+      "items": {
+        "properties": {
+          "dialogue": {
+            "description": "The first entry whose \"if\" holds is said; an entry without \"if\" always matches",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "if": {
+                  "$ref": "#/definitions/conditions"
+                },
+                "lines": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "lines"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "flagOnInteract": {
+            "description": "Set when the NPC walks up to the player (line of sight)",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique across props, NPCs and items; placed in a _props.csv",
+            "type": "integer"
+          },
+          "texture": {
+            "description": "Sprite name in Resources/npcs (<texture>_Down.png)",
+            "type": "string"
+          },
+          "then": {
+            "$ref": "#/definitions/effects",
+            "description": "Run when the dialogue closes"
+          },
+          "visibleIf": {
+            "$ref": "#/definitions/conditions",
+            "description": "Shown only while these hold"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "npcs"
+  ],
+  "title": "npcs.json",
+  "type": "object"
+}

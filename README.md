@@ -75,6 +75,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
+│   ├── ContentTools      --check, --schema, --story-report, --map-text (see docs/CONTENT.md)
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
@@ -84,7 +85,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   └── UI/, npcs/, player/, tiles/, props/, audio/, …   assets
 ├── tests/                googletest suite, runs without a window (target RPGEngineTests)
 │   └── play/             Play scripts for the running game
-├── docs/                 DETECTIVE_PLAN.md: the roadmap
+├── docs/                 DETECTIVE_PLAN.md: the roadmap; CONTENT.md: making NPCs, clues, triggers, maps
 ├── CMakeLists.txt        Build, install and packaging
 └── files.cmake           List of source, header and test files (add new files here)
 ```

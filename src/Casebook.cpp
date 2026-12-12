@@ -35,4 +35,6 @@ void RegisterCasebookRules(Rules& rules, Casebook& casebook) {
         },
         RuleArgs::CheckName);
     rules.AddEvent("ClueAdded", {"clue"});
+    rules.Describe("has_clue", {"true if the clue is in the casebook", "\"clue_id\"", "clue", KindInfo::Use::READS});
+    rules.Describe("add_clue", {"adds a clue to the casebook (once)", "\"clue_id\"", "clue", KindInfo::Use::SETS});
 }
