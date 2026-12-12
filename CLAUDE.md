@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.6 (branch `phase4.6/noir-look`, 2026-12-13). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.6, merged into `main` on 2026-12-13. If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -58,6 +58,7 @@ ctest --test-dir build/tests --output-on-failure
 include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
 tests/              googletest tests (own CMakeLists.txt; target RPGEngineTests)
 tests/play/         Play scripts (*.play) run with RPGEngine --script; output in playtest/ (ignored)
+tools/              Python helpers for content work (art_inventory.py → docs/ART.md, draw_sprites.py → replacement sprites); not built
 files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
 CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD); writes build/compile_commands.json
 .github/workflows/  CI: Linux Debug build + tests
@@ -161,7 +162,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4.6/noir-look`: 106 tests pass with `ctest`, `RPGEngine --check` reports no problems, and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges` and `clues` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `main` after phase 4.6: 106 tests pass with `ctest`, `RPGEngine --check` reports no problems, and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges` and `clues` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -172,8 +173,8 @@ Verified on Windows (MinGW) on `phase4.6/noir-look`: 106 tests pass with `ctest`
 | 2 — Remove the Pokémon game (tag `pokemon-final` = last version with it); items become General/Key Items; save v3 | `phase2/remove-pokemon` | merged |
 | 3 — Scripted play-testing: `GameInput`, play scripts (`--script`), state dumps and screenshots | `phase3/scripted-playtest` | merged |
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
-| 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | in progress |
-| 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | in progress |
+| 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
+| 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |
 | 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
@@ -188,7 +189,7 @@ Update this table when a phase starts or merges.
 - The user folder is `%APPDATA%\RPGEngine`; old Pokémon saves are not copied over. `MigrateLegacyUserFiles` still copies saves from the working directory (pre-user-folder builds).
 - The window title is PTSD's `TITLE` constant ("Practical Tools for Simple Design", `PTSD/include/config.hpp`). Changing it means a PTSD edit or an `SDL_SetWindowTitle` call from game code; do it when the game has a name.
 - A `build/` folder configured elsewhere (the repo used to live in `Desktop\UniHW\RPGEngine`) is rejected by CMake; configure a fresh one.
-- Leftovers of the old world: Pokémon-named sprites and files (`PokeBall`, `Oak`, `PokeMart` map and textures, `PROP_POKEMONGYM`) and the PC prop (89, no interaction). They go with the art replacement (plan, phase 4.6). Dialogue no longer mentions Pokémon or battles; former battle flags became `questioned_*`/`confronted_*` and each gives a clue through `triggers.json`.
+- Leftovers of the old world: Pokémon-named images and files (`PokeMart` map and textures, `PokemonGym`, `PokeCentre`, `NTUT_Ball`, `OakLabFloor`, `PROP_POKEMONGYM`); the Oak, Poké Ball and PC sprites are already replaced (`CaseFile`, `StudentCard`, `FilingCabinet` drawn by `tools/draw_sprites.py`; `Chief` is the officer sprite `Security1` recoloured by the same script, so still old art). The filing cabinet (prop 89) has no interaction. They go with the art replacement: the current look and sizes stay, and each image is replaced by original art of the same name and pixel size (`docs/ART.md`: rules and the list of images in use, Pokémon-specific ones first; `tools/art_inventory.py` regenerates it). Dialogue no longer mentions Pokémon or battles; former battle flags became `questioned_*`/`confronted_*` and each gives a clue through `triggers.json`.
 - Volume changes are skipped (logged once) when SDL_mixer has no audio device (`GameSettings::AudioIsOpen`); the game runs silent.
 - The title screen draws a large green panel over slot 1 and an extra player sprite at the left edge (seen in play-script screenshots); not yet checked whether this is old behaviour.
 - Scripted runs sometimes end with a segmentation fault after the report is written (about 1 run in 6 on Windows; the exit code is then 139, not 0). It is audio at shutdown: with `SDL_AUDIODRIVER=dummy` it didn't happen in 12 runs, and it never happens under `gdb`. Likely cause: PTSD's static `BGM`/`SFX` asset stores free their `Mix_Music`/`Mix_Chunk` during static destruction, after `Context`'s destructor has already called `Mix_CloseAudio`, `Mix_Quit` and `SDL_Quit`. Closing audio earlier in `main` made every run crash, so the fix is to empty those stores before `Context` is destroyed (phase 4.5).

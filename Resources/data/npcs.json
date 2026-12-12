@@ -490,7 +490,7 @@
     },
     {
       "id": 116,
-      "texture": "PokeBall",
+      "texture": "CaseFile",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
@@ -527,7 +527,7 @@
     },
     {
       "id": 117,
-      "texture": "PokeBall",
+      "texture": "CaseFile",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
@@ -564,7 +564,7 @@
     },
     {
       "id": 118,
-      "texture": "PokeBall",
+      "texture": "CaseFile",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
@@ -601,7 +601,7 @@
     },
     {
       "id": 119,
-      "texture": "Oak",
+      "texture": "Chief",
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
@@ -1047,7 +1047,7 @@
     },
     {
       "id": 134,
-      "texture": "Oak",
+      "texture": "Chief",
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
@@ -1074,7 +1074,7 @@
     },
     {
       "id": 136,
-      "texture": "PokeBall",
+      "texture": "CaseFile",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,

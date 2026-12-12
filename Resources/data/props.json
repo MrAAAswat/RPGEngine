@@ -3,7 +3,7 @@
     {
       "id": 89,
       "comment": "PROP_PC",
-      "textures": ["PokemonPC.png"],
+      "textures": ["FilingCabinet.png"],
       "zIndex": 0.85,
       "dynamicZ": true,
       "walkable": false,

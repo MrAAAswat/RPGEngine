@@ -85,7 +85,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   └── UI/, npcs/, player/, tiles/, props/, audio/, …   assets
 ├── tests/                googletest suite, runs without a window (target RPGEngineTests)
 │   └── play/             Play scripts for the running game
-├── docs/                 DETECTIVE_PLAN.md: the roadmap; CONTENT.md: making NPCs, clues, triggers, maps
+├── docs/                 DETECTIVE_PLAN.md: the roadmap; CONTENT.md: making NPCs, clues, triggers, maps; ART.md: replacing the art
 ├── CMakeLists.txt        Build, install and packaging
 └── files.cmake           List of source, header and test files (add new files here)
 ```

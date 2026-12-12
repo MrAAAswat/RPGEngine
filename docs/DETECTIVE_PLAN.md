@@ -192,7 +192,7 @@ A small, data-driven way to say *when* something happens and *what* it does:
 - Tests: parsing, evaluation, unknown kinds/fields reported with file and field, requests
   returned for screen effects, triggers firing once, `Casebook` save/load round-trip.
 
-### Phase 4.5 — Stabilise (in progress)
+### Phase 4.5 — Stabilise (merged)
 On `phase4.5/stabilise`. Done: the audio guard, bounds-checked map reads (`MapGrid`) and the map
 layers padded with `-1` (FirstRoute, StartLab, NTUT, level, HallWay12, inside, side1), the
 `.PNG` paths with a test that checks asset paths in `src/`, atomic saves and corrupt-save copies,
@@ -234,7 +234,7 @@ adds a small sample game in `games/sample/` to prove the engine stands alone. De
 second case needs them: an automatic solvability search, a four-way evidence model, a
 `ScreenManager` rewrite, per-module save migrations.
 
-### Phase 4.6 — Noir look, replacement art, content tools (in progress)
+### Phase 4.6 — Noir look, replacement art, content tools (merged; art replacement continues)
 Added 2026-12-12. Three parts, plus (2026-12-13) **noir content for the test world**: every
 Pokémon, battle and Poké Ball line in `npcs.json` was rewritten as a small noir prologue with the
 same flag structure (gatekeepers, the axe and the tree, once-only gifts, NPCs that leave after a
@@ -252,21 +252,14 @@ so nothing about proportions or balance changes, and the grade is a data setting
 "none"` or `--no-grade` turns it off). Tried and rejected: baking grayscale copies of the art
 (same result, twice the files) and a 4-tone palette (chairs and dark props turn to blobs).
 
-**2. Replacement art (to decide).** Black and white doesn't change where the art comes from:
-the sprites are still FireRed-style. Candidates found so far, to check before choosing:
-- *Kenney 1-Bit Pack*: CC0, 16×16 tiles, more than a thousand tiles, characters, objects and
-  items, already black-and-white. Fits the noir look and can live in a public repo. Its
-  characters are 16×16, smaller than the current 16×24, so people would look shorter unless
-  they are redrawn or padded.
-- *LimeZu Modern Interiors / Exteriors*: modern 16×16 tiles with 16×32 characters, closest in
-  look to a city detective story. Paid for commercial use and **not redistributable**, so it
-  could not be committed to this public repository; it would need a private asset download.
-- Other CC0 16×16 modern/city packs on OpenGameArt and itch.io (e.g. Ritpop's *Modern Houses*);
-  sizes and character heights unchecked.
-- Commissioned or self-drawn 16×24 characters on top of a CC0 tileset: keeps the current
-  proportions exactly.
-Whatever is chosen: record each asset's source and licence in `Resources/CREDITS.md`, keep
-the 16 px grid and 4× scale, and replace one map first to check the balance.
+**2. Replacement art (decided 2026-12-13): keep the current look and sizes.** Kenney *RPG
+Urban* and *1-Bit* (both CC0) were tried in the engine with StartTown redrawn at the same pixel
+sizes; the current art under the grade was preferred, because the game's dimensions are set
+around it (16×24 characters, existing prop sizes). The art still has to become original (it is
+Pokémon-derived, some of it outright Pokémon), so it is replaced **file for file at the same
+size**, Pokémon-specific images first. `docs/ART.md` has the rules and the list of the 278
+images in use with their sizes and maps (`tools/art_inventory.py` regenerates it). Who draws
+it (self-drawn or commissioned) is open; LimeZu was dropped (not redistributable).
 
 **3. Content tools for people and AI agents (proposed, in this order).** All of them reuse the
 checks the tests already run, and print plain text so an agent can read them:

@@ -2,7 +2,7 @@
   "items": [
     {
       "id": 254,
-      "texture": "PokeBall.png",
+      "texture": "StudentCard.png",
       "shopTexture": "000.png",
       "name": "StudentCard",
       "category": "KEY_ITEMS",
