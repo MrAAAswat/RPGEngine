@@ -15,4 +15,18 @@ MapLayer LoadCsv(const std::string& path);
 int CellAt(const MapLayer& layer, int x, int y, int outside);
 // "" if every row has the same length, else which row differs.
 std::string CheckRectangular(const MapLayer& layer);
+
+// A cell LoadCsvChecked couldn't read. line is 1-based (0: the file itself
+// couldn't be opened); col is the 1-based character column; x the field index.
+struct CsvProblem {
+    int line = 0, col = 0, x = 0;
+    std::string text;   // the cell as written, or why the file couldn't be read
+};
+// Like LoadCsv, but a cell that isn't a whole number becomes -1 (no tile, no
+// prop) and is reported, and blank lines at the end of the file are not rows.
+MapLayer LoadCsvChecked(const std::string& path, std::vector<CsvProblem>& problems);
+// The 1-based column of field x's first non-space character on line y + 1, or 0 if there is none.
+int CellColumn(const std::string& path, int x, int y);
+// The same for one line of text.
+int CellColumnInLine(const std::string& line, int x);
 }  // namespace MapGrid

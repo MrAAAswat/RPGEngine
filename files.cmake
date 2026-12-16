@@ -36,6 +36,7 @@ set(SRC_FILES
     MapCatalog.cpp
     MapLayout.cpp
     DepthOrder.cpp
+    MapPreview.cpp
 )
 
 set(INCLUDE_FILES
@@ -77,6 +78,7 @@ set(INCLUDE_FILES
     MapCatalog.hpp
     MapLayout.hpp
     DepthOrder.hpp
+    MapPreview.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -99,4 +101,5 @@ set(TEST_FILES
     MapCatalogTest.cpp
     MapLayoutTest.cpp
     DepthOrderTest.cpp
+    MapPreviewTest.cpp
 )

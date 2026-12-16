@@ -38,3 +38,39 @@ TEST(MapGridTest, RectangularCheck) {
     EXPECT_EQ(MapGrid::CheckRectangular({}), "");
     EXPECT_EQ(MapGrid::CheckRectangular({{1, 2}, {3}}), "row 1 has 1 cells, row 0 has 2");
 }
+
+TEST(MapGridTest, CellColumnWithCrlfAndPadding) {
+    const std::string path = WriteTemp("columns.csv", " -1, 562,  7\r\n-1,-1\r\n");
+    EXPECT_EQ(MapGrid::CellColumn(path, 0, 0), 2);
+    EXPECT_EQ(MapGrid::CellColumn(path, 1, 0), 6);
+    EXPECT_EQ(MapGrid::CellColumn(path, 2, 0), 12);
+    EXPECT_EQ(MapGrid::CellColumn(path, 1, 1), 4);
+}
+
+TEST(MapGridTest, CellColumnRaggedAndPastRow) {
+    const std::string path = WriteTemp("ragged.csv", "1,2,3\n4\n");
+    EXPECT_EQ(MapGrid::CellColumn(path, 1, 1), 0);   // short row
+    EXPECT_EQ(MapGrid::CellColumn(path, 0, 5), 0);   // no such line
+    EXPECT_EQ(MapGrid::CellColumn(path, -1, 0), 0);
+    EXPECT_EQ(MapGrid::CellColumn(testing::TempDir() + "missing.csv", 0, 0), 0);
+}
+
+TEST(MapGridTest, LoadCsvCheckedReportsLineAndCol) {
+    std::vector<MapGrid::CsvProblem> problems;
+    const auto layer = MapGrid::LoadCsvChecked(WriteTemp("checked.csv", " 1, 2,\r\n3, 5a,4\r\n\r\n\r\n"), problems);
+    ASSERT_EQ(layer.size(), 2u);   // blank lines at the end are not rows
+    EXPECT_EQ(layer[0], (std::vector<int>{1, 2}));
+    EXPECT_EQ(layer[1], (std::vector<int>{3, -1, 4}));   // not a number: -1 (no prop, no tile)
+    ASSERT_EQ(problems.size(), 1u);
+    EXPECT_EQ(problems[0].line, 2);
+    EXPECT_EQ(problems[0].col, 4);
+    EXPECT_EQ(problems[0].x, 1);
+    EXPECT_EQ(problems[0].text, "5a");
+}
+
+TEST(MapGridTest, LoadCsvCheckedMissingFile) {
+    std::vector<MapGrid::CsvProblem> problems;
+    EXPECT_TRUE(MapGrid::LoadCsvChecked(testing::TempDir() + "missing.csv", problems).empty());
+    ASSERT_EQ(problems.size(), 1u);
+    EXPECT_EQ(problems[0].line, 0);   // the file itself
+}

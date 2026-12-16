@@ -20,6 +20,42 @@ using json = nlohmann::json;
 
 namespace ContentTools {
 
+std::vector<std::string> MapNames(const std::string& root) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(root + "/maps"), ec)) {
+        const std::string file = entry.path().filename().u8string();
+        const std::string suffix = "_ground.csv";
+        if (file.size() > suffix.size() && file.compare(file.size() - suffix.size(), suffix.size(), suffix) == 0)
+            names.push_back(file.substr(0, file.size() - suffix.size()));
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+std::vector<std::string> MapNames() { return MapNames(ResourcePaths::Root()); }
+
+std::vector<Warp> ReadWarps(const std::string& root, std::vector<std::string>* errors) {
+    std::vector<Warp> warps;
+    std::ifstream file(fs::u8path(root + "/maps/connections.txt"));
+    std::string line;
+    for (int n = 1; std::getline(file, line); ++n) {
+        if (const auto c = line.find("//"); c != std::string::npos) line.erase(c);
+        std::istringstream in(line);
+        Warp w{n, "", 0, 0, "", 0, 0};
+        std::string arrow;
+        if (!(in >> w.from)) continue;   // blank line
+        if (!(in >> w.fx >> w.fy >> arrow >> w.to >> w.tx >> w.ty) || arrow != "->") {
+            if (errors) errors->push_back("connections.txt:" + std::to_string(n) + ": expected \"src x y -> dst x y\"");
+            continue;
+        }
+        warps.push_back(w);
+    }
+    return warps;
+}
+
+std::vector<Warp> ReadWarps(std::vector<std::string>* errors) { return ReadWarps(ResourcePaths::Root(), errors); }
+
 namespace {
 
 // A data file as JSON; a problem goes to `errors` and gives null.
@@ -42,50 +78,8 @@ json List(const json& file, const char* key) {
     return file.is_object() && file.contains(key) && file[key].is_array() ? file[key] : json::array();
 }
 
-// Map names: every <Name>_ground.csv in Resources/maps, sorted.
-std::vector<std::string> MapNames() {
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(fs::u8path(ResourcePath("/maps")), ec)) {
-        const std::string file = entry.path().filename().u8string();
-        const std::string suffix = "_ground.csv";
-        if (file.size() > suffix.size() && file.compare(file.size() - suffix.size(), suffix.size(), suffix) == 0)
-            names.push_back(file.substr(0, file.size() - suffix.size()));
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
-
 MapLayer Layer(const std::string& map, const char* which) {
     return MapGrid::LoadCsv(ResourcePath("/maps/" + map + "_" + which + ".csv"));
-}
-
-struct Warp {
-    int line;
-    std::string from;
-    int fx, fy;
-    std::string to;
-    int tx, ty;
-};
-
-// connections.txt: "src x y -> dst x y"; "//" starts a comment.
-std::vector<Warp> ReadWarps(std::vector<std::string>* errors) {
-    std::vector<Warp> warps;
-    std::ifstream file(fs::u8path(ResourcePath("/maps/connections.txt")));
-    std::string line;
-    for (int n = 1; std::getline(file, line); ++n) {
-        if (const auto c = line.find("//"); c != std::string::npos) line.erase(c);
-        std::istringstream in(line);
-        Warp w{n, "", 0, 0, "", 0, 0};
-        std::string arrow;
-        if (!(in >> w.from)) continue;   // blank line
-        if (!(in >> w.fx >> w.fy >> arrow >> w.to >> w.tx >> w.ty) || arrow != "->") {
-            if (errors) errors->push_back("connections.txt:" + std::to_string(n) + ": expected \"src x y -> dst x y\"");
-            continue;
-        }
-        warps.push_back(w);
-    }
-    return warps;
 }
 
 std::string NpcLabel(const json& npc) {

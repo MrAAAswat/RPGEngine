@@ -1,5 +1,7 @@
 #include "MapGrid.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -49,6 +51,85 @@ std::string CheckRectangular(const MapLayer& layer) {
             return "row " + std::to_string(y) + " has " + std::to_string(layer[y].size()) + " cells, row 0 has " +
                    std::to_string(layer[0].size());
     return "";
+}
+
+namespace {
+
+void StripCr(std::string& line) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+}
+
+// A whole number, allowing spaces around it; false for anything else ("5a", "").
+bool ParseCell(const std::string& cell, int& value) {
+    size_t a = 0, b = cell.size();
+    while (a < b && std::isspace(static_cast<unsigned char>(cell[a]))) ++a;
+    while (b > a && std::isspace(static_cast<unsigned char>(cell[b - 1]))) --b;
+    if (a == b) return false;
+    try {
+        size_t used = 0;
+        value = std::stoi(cell.substr(a, b - a), &used);
+        return used == b - a;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+}  // namespace
+
+MapLayer LoadCsvChecked(const std::string& path, std::vector<CsvProblem>& problems) {
+    MapLayer data;
+    std::ifstream file(path, std::ios::binary);
+    if (!file.is_open()) {
+        problems.push_back({0, 0, 0, "can't open " + path});
+        return data;
+    }
+    std::string line;
+    for (int n = 1; std::getline(file, line); ++n) {
+        StripCr(line);
+        std::vector<int> row;
+        std::stringstream ss(line);
+        std::string cell;
+        for (int x = 0; std::getline(ss, cell, ','); ++x) {
+            int value = -1;
+            if (!ParseCell(cell, value)) {
+                size_t a = 0, b = cell.size();
+                while (a < b && std::isspace(static_cast<unsigned char>(cell[a]))) ++a;
+                while (b > a && std::isspace(static_cast<unsigned char>(cell[b - 1]))) --b;
+                problems.push_back({n, std::max(CellColumnInLine(line, x), 1), x, cell.substr(a, b - a)});
+                value = -1;
+            }
+            row.push_back(value);
+        }
+        data.push_back(row);
+    }
+    while (!data.empty() && data.back().empty()) data.pop_back();   // blank lines at the end
+    return data;
+}
+
+int CellColumnInLine(const std::string& text, int x) {
+    if (x < 0) return 0;
+    std::string line = text;
+    StripCr(line);
+    size_t start = 0;
+    for (int field = 0; field < x; ++field) {
+        const size_t comma = line.find(',', start);
+        if (comma == std::string::npos) return 0;
+        start = comma + 1;
+    }
+    size_t end = line.find(',', start);
+    if (end == std::string::npos) end = line.size();
+    for (size_t i = start; i < end; ++i)
+        if (!std::isspace(static_cast<unsigned char>(line[i]))) return static_cast<int>(i) + 1;
+    return 0;
+}
+
+int CellColumn(const std::string& path, int x, int y) {
+    if (y < 0) return 0;
+    std::ifstream file(path, std::ios::binary);
+    std::string line;
+    for (int n = 0; std::getline(file, line); ++n)
+        if (n == y) return CellColumnInLine(line, x);
+    return 0;
 }
 
 }  // namespace MapGrid

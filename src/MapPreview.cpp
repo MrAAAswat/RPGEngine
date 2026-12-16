@@ -1,0 +1,305 @@
+#include "MapPreview.hpp"
+
+#include "GameConfig.hpp"
+#include "MapGrid.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+std::string Diagnostic::Format(const std::string& cwd) const {
+    std::string path = file;
+    std::replace(path.begin(), path.end(), '\\', '/');
+    std::string base = cwd;
+    std::replace(base.begin(), base.end(), '\\', '/');
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    if (!base.empty() && path.size() > base.size() + 1 && path.compare(0, base.size(), base) == 0 &&
+        path[base.size()] == '/')
+        path = path.substr(base.size() + 1);
+    std::ostringstream out;
+    out << path << ':' << line << ':' << col << ": " << (error ? "error" : "warning") << ": " << text;
+    return out.str();
+}
+
+namespace MapPreview {
+namespace {
+
+struct Layer {
+    std::string path;
+    MapLayer cells;
+    std::vector<std::string> lines;   // the file's lines, for columns
+};
+
+Layer ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
+    Layer layer;
+    layer.path = path;
+    layer.cells = MapGrid::LoadCsvChecked(path, problems);
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    for (std::string line; std::getline(in, line);) layer.lines.push_back(line);
+    return layer;
+}
+
+// Width of a layer: its longest row.
+int Width(const MapLayer& layer) {
+    size_t w = 0;
+    for (const auto& row : layer) w = std::max(w, row.size());
+    return static_cast<int>(w);
+}
+
+const char* Noun(EntryKind kind) {
+    switch (kind) {
+        case EntryKind::TILE: return "tile";
+        case EntryKind::NPC: return "NPC";
+        case EntryKind::ITEM: return "item";
+        default: return "prop";
+    }
+}
+
+const char* DataFile(EntryKind kind) {
+    switch (kind) {
+        case EntryKind::TILE: return "tiles.json";
+        case EntryKind::NPC: return "npcs.json";
+        case EntryKind::ITEM: return "items.json";
+        default: return "props.json";
+    }
+}
+
+const char* ImageField(EntryKind kind) { return kind == EntryKind::PROP ? "textures[0]" : "texture"; }
+
+class Builder {
+public:
+    Builder(const std::string& map, const MapCatalog& catalog, ImageSource& images)
+        : m_Catalog(catalog), m_Images(images) {
+        m_Scene.map = map;
+    }
+
+    Scene Run(const std::vector<ContentTools::Warp>& warps) {
+        const std::string dir = m_Catalog.root + "/maps/" + m_Scene.map;
+        std::vector<MapGrid::CsvProblem> groundProblems, propsProblems;
+        m_Ground = ReadLayer(dir + "_ground.csv", groundProblems);
+        m_Props = ReadLayer(dir + "_props.csv", propsProblems);
+        Report(m_Ground, groundProblems);
+        Report(m_Props, propsProblems);
+
+        m_Scene.w = std::max(Width(m_Ground.cells), Width(m_Props.cells));
+        m_Scene.h = static_cast<int>(std::max(m_Ground.cells.size(), m_Props.cells.size()));
+        CheckShapes();
+
+        for (int y = 0; y < static_cast<int>(m_Ground.cells.size()); ++y)
+            for (int x = 0; x < static_cast<int>(m_Ground.cells[y].size()); ++x) AddGround(x, y);
+        for (int y = 0; y < static_cast<int>(m_Props.cells.size()); ++y)
+            for (int x = 0; x < static_cast<int>(m_Props.cells[y].size()); ++x) AddProp(x, y);
+        for (int y = 0; y < m_Scene.h; ++y)
+            for (int x = 0; x < m_Scene.w; ++x)
+                if (m_Catalog.StaticSolid(Ground(x, y), Prop(x, y))) m_Scene.markers.push_back({Marker::SOLID, x, y, ""});
+
+        CheckWarps(warps);
+        for (auto& sprite : m_Scene.sprites) sprite.order = &sprite - m_Scene.sprites.data();
+        for (const auto& w : DepthOrder::CheckPairs(m_Scene.sprites)) {
+            const Sprite& a = m_Scene.sprites[w.a];
+            AtCell(a.kind == EntryKind::TILE ? m_Ground : m_Props, a.x, a.y, false, w.text);
+        }
+        return std::move(m_Scene);
+    }
+
+private:
+    int Ground(int x, int y) const { return MapGrid::CellAt(m_Ground.cells, x, y, -1); }
+    int Prop(int x, int y) const { return MapGrid::CellAt(m_Props.cells, x, y, -1); }
+
+    std::string Where(int x, int y) const {
+        return m_Scene.map + " (x " + std::to_string(x) + ", y " + std::to_string(y) + ") = line " +
+               std::to_string(y + 1) + ", field " + std::to_string(x + 1);
+    }
+
+    void AtCell(const Layer& layer, int x, int y, bool error, const std::string& text) {
+        int col = 0;
+        if (y >= 0 && y < static_cast<int>(layer.lines.size())) col = MapGrid::CellColumnInLine(layer.lines[y], x);
+        m_Scene.diagnostics.push_back({layer.path, y + 1, std::max(col, 1), error, text});
+    }
+
+    void AtEntry(const CatalogEntry& e, bool error, const std::string& text) {
+        m_Scene.diagnostics.push_back({e.file, e.line, e.col, error, text});
+    }
+
+    void Report(const Layer& layer, const std::vector<MapGrid::CsvProblem>& problems) {
+        for (const auto& p : problems) {
+            if (p.line == 0) {
+                m_Scene.diagnostics.push_back({layer.path, 1, 1, true, p.text});
+                continue;
+            }
+            const int y = p.line - 1;
+            m_Scene.diagnostics.push_back(
+                {layer.path, p.line, p.col, true, "not a number: \"" + p.text + "\" at " + Where(p.x, y)});
+        }
+    }
+
+    void CheckShapes() {
+        const MapLayer& g = m_Ground.cells;
+        const MapLayer& p = m_Props.cells;
+        if (g.empty() || p.empty()) return;   // a missing file is already reported
+        const std::string ragged = !MapGrid::CheckRectangular(g).empty()   ? "ground: " + MapGrid::CheckRectangular(g)
+                                   : !MapGrid::CheckRectangular(p).empty() ? "props: " + MapGrid::CheckRectangular(p)
+                                                                           : "";
+        if (!ragged.empty()) {
+            m_Scene.diagnostics.push_back({m_Props.path, 1, 1, true, "layers aren't rectangles: " + ragged});
+            return;
+        }
+        if (g.size() != p.size() || g[0].size() != p[0].size())
+            m_Scene.diagnostics.push_back({m_Props.path, 1, 1, true,
+                                           "layers differ: ground is " + std::to_string(g[0].size()) + "x" +
+                                               std::to_string(g.size()) + ", props is " + std::to_string(p[0].size()) +
+                                               "x" + std::to_string(p.size())});
+    }
+
+    // The image's size, reporting it once if it can't be loaded or drawn by the game.
+    std::pair<int, int> ImageSize(const std::string& path, const CatalogEntry& e) {
+        const LoadedImage& img = m_Images.Load(path);
+        if (!img.problem.empty() && m_ReportedImages.insert(path).second) {
+            std::ostringstream text;
+            text << img.problem << "; used by " << DataFile(e.kind) << ' ' << Noun(e.kind) << ' ' << e.id << ' '
+                 << ImageField(e.kind);
+            m_Scene.diagnostics.push_back({path, 1, 1, true, text.str()});
+        }
+        if (!img.ok) return {16, 16};
+        return {img.rgba.w, img.rgba.h};
+    }
+
+    void AddSprite(const CatalogEntry& e, int x, int y, const std::string& image, bool dynamicZ) {
+        const auto [w, h] = ImageSize(image, e);
+        Sprite s;
+        s.id = e.id;
+        s.kind = e.kind;
+        s.x = x;
+        s.y = y;
+        s.rect = MapLayout::Place(e, x, y, w, h);
+        s.baseZ = e.baseZ;
+        s.dynamicZ = dynamicZ;
+        s.imageH = static_cast<float>(h);
+        m_Scene.sprites.push_back(s);
+        m_Scene.spriteImage.push_back(image);
+    }
+
+    void Unknown(const Layer& layer, int id, int x, int y) {
+        AtCell(layer, x, y, true, "unknown id " + std::to_string(id) + " at " + Where(x, y));
+        m_Scene.markers.push_back({Marker::UNKNOWN_ID, x, y, std::to_string(id)});
+    }
+
+    void AddGround(int x, int y) {
+        const int id = Ground(x, y);
+        if (id == -1) return;   // no tile here
+        const CatalogEntry* e = m_Catalog.Find(id, true);
+        if (!e) return Unknown(m_Ground, id, x, y);
+        if (!e->images.empty()) AddSprite(*e, x, y, e->images[0], false);
+    }
+
+    void AddProp(int x, int y) {
+        const int id = Prop(x, y);
+        if (id <= 0) return;   // Map.cpp skips these
+        const CatalogEntry* e = m_Catalog.Find(id, false);
+        if (!e) return Unknown(m_Props, id, x, y);
+        ++m_Scene.idCounts[id];
+        switch (e->kind) {
+            case EntryKind::NPC: return AddNpc(*e, x, y);
+            case EntryKind::ITEM:
+                if (!e->images.empty()) AddSprite(*e, x, y, e->images[0], false);
+                return;
+            default: break;
+        }
+        if (e->images.empty()) {
+            if (id == GameConfig::PROP_INVISIBLE_DOOR) m_Scene.markers.push_back({Marker::DOOR, x, y, ""});
+            else if (!e->walkable) m_Scene.markers.push_back({Marker::WALL, x, y, ""});
+            else m_Scene.markers.push_back({Marker::OTHER_INVISIBLE, x, y, std::to_string(id)});
+            return;
+        }
+        // The moving car keeps a fixed z (Vehicle.cpp:14); other props follow props.json.
+        const bool dynamicZ = id == GameConfig::PROP_CAR_MOVE ? false : e->dynamicZ;
+        AddSprite(*e, x, y, e->images[0], dynamicZ);
+        CheckCulling(*e, m_Scene.sprites.back());
+    }
+
+    void AddNpc(const CatalogEntry& e, int x, int y) {
+        if (!e.npcVisible) {
+            m_Scene.markers.push_back({Marker::NPC_HIDDEN, x, y, std::to_string(e.id)});
+            return;   // NPC::LoadSprites loads nothing for these
+        }
+        if (!e.visibleIf.is_null()) m_Scene.markers.push_back({Marker::NPC_COND, x, y, ""});
+        if (e.sightRange > 0)
+            m_Scene.markers.push_back({Marker::SIGHT, x, y, e.sightDirection + " " + std::to_string(e.sightRange)});
+        const std::string base = e.images.empty() ? "" : e.images[0];
+        const std::string sprite =
+            MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return m_Images.Load(p).ok; });
+        const std::string texture = fs::u8path(base).filename().u8string();
+        if (sprite.empty()) {
+            AtEntry(e, true, "NPC " + std::to_string(e.id) + ": no sprite for texture \"" + texture +
+                                 "\" and no Grant sprite either");
+            return;
+        }
+        if (sprite.compare(0, base.size() + 1, base + "_") != 0 && m_ReportedNpcs.insert(e.id).second)
+            AtEntry(e, true, "NPC " + std::to_string(e.id) + ": no sprite for texture \"" + texture +
+                                 "\" (the game draws Grant)");
+        AddSprite(e, x, y, sprite, e.dynamicZ);
+    }
+
+    // Props and vehicles are culled by their centre (Map.cpp:532), so a sprite
+    // reaching further than the margin pops in at the screen edge.
+    void CheckCulling(const CatalogEntry& e, const Sprite& s) {
+        const float reach = std::max(s.rect.w, s.rect.h) / 2;
+        if (reach <= MapLayout::CULL_MARGIN_PROPS || !m_ReportedTall.insert(e.id).second) return;
+        const std::string image = fs::u8path(e.images[0]).filename().u8string();
+        AtCell(m_Props, s.x, s.y, false,
+               "prop " + std::to_string(e.id) + " (" + image + "): " + std::to_string(static_cast<int>(reach)) +
+                   " world units from its centre to its edge, more than the " +
+                   std::to_string(static_cast<int>(MapLayout::CULL_MARGIN_PROPS)) +
+                   " the game keeps drawn off-screen; it pops in at the screen edge");
+    }
+
+    void CheckWarps(const std::vector<ContentTools::Warp>& warps) {
+        auto name = [](const ContentTools::Warp& w) {
+            return "warp " + w.from + " (x " + std::to_string(w.fx) + ", y " + std::to_string(w.fy) + ") -> " + w.to +
+                   " (x " + std::to_string(w.tx) + ", y " + std::to_string(w.ty) + ")";
+        };
+        for (const auto& w : warps) {
+            if (w.from == m_Scene.map) {
+                m_Scene.markers.push_back(
+                    {Marker::WARP_FROM, w.fx, w.fy, w.to + " " + std::to_string(w.tx) + "," + std::to_string(w.ty)});
+                // The player stands on the source cell and bumps into a 990 next to it (Player.cpp:111).
+                if (m_Catalog.StaticSolid(Ground(w.fx, w.fy), Prop(w.fx, w.fy)))
+                    AtCell(m_Props, w.fx, w.fy, false, name(w) + ": source cell is not walkable");
+                bool door = false;
+                for (auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
+                    door |= Prop(w.fx + dx, w.fy + dy) == GameConfig::PROP_INVISIBLE_DOOR;
+                if (!door) AtCell(m_Props, w.fx, w.fy, false, name(w) + ": no door (990) next to it, so it can never trigger");
+            }
+            // Out of a generated map the game sends the player back where they came in
+            // (App::HandleOverworldWarping), so that landing in connections.txt is never used.
+            if (w.to == m_Scene.map && w.from.rfind("GENERATED_", 0) != 0) {
+                m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, ""});
+                // Landing on a door (990) is how warps into buildings work: the player steps off it.
+                if (Prop(w.tx, w.ty) != GameConfig::PROP_INVISIBLE_DOOR &&
+                    m_Catalog.StaticSolid(Ground(w.tx, w.ty), Prop(w.tx, w.ty)))
+                    AtCell(m_Props, w.tx, w.ty, false, name(w) + ": landing cell is not walkable");
+            }
+        }
+    }
+
+    const MapCatalog& m_Catalog;
+    ImageSource& m_Images;
+    Scene m_Scene;
+    Layer m_Ground, m_Props;
+    std::set<std::string> m_ReportedImages;
+    std::set<int> m_ReportedNpcs, m_ReportedTall;
+};
+
+}  // namespace
+
+Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
+            const std::vector<ContentTools::Warp>& warps) {
+    return Builder(mapName, catalog, images).Run(warps);
+}
+
+}  // namespace MapPreview

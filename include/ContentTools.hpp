@@ -29,6 +29,23 @@ private:
     Rules m_Rules;
 };
 
+// ---- Maps and warps, shared by the checks and the map preview ----
+
+// One line of maps/connections.txt: "from fx fy -> to tx ty".
+struct Warp {
+    int line;
+    std::string from;
+    int fx, fy;
+    std::string to;
+    int tx, ty;
+};
+// Map names: every <Name>_ground.csv in <root>/maps, sorted.
+std::vector<std::string> MapNames(const std::string& root);
+std::vector<std::string> MapNames();   // in ResourcePaths::Root()
+// connections.txt; malformed lines go to `errors` when it isn't null.
+std::vector<Warp> ReadWarps(const std::string& root, std::vector<std::string>* errors);
+std::vector<Warp> ReadWarps(std::vector<std::string>* errors);   // in ResourcePaths::Root()
+
 // ---- --check: every problem as "file: where: problem" ----
 
 std::vector<std::string> CheckNpcs(const Rules& rules);       // npcs.json
