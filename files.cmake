@@ -32,6 +32,7 @@ set(SRC_FILES
     Playtest.cpp
     AppPlaytest.cpp
     Raster.cpp
+    PngIO.cpp
 )
 
 set(INCLUDE_FILES
@@ -69,6 +70,7 @@ set(INCLUDE_FILES
     PlayScript.hpp
     Playtest.hpp
     Raster.hpp
+    PngIO.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -87,4 +89,5 @@ set(TEST_FILES
     RulesTest.cpp
     PlaytestTest.cpp
     RasterTest.cpp
+    PngIOTest.cpp
 )

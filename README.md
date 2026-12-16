@@ -19,6 +19,8 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 4 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
 | 4.5 | Stabilise: crash and bounds fixes, safe saves, play scripts in CI |
 | 4.6 | Noir look (a black-and-white colour grade), replacement art, content tools |
+| 4.7 | Map preview: maps drawn to PNG from VS Code, an id palette, a map viewer window |
+| 4.8 | Map parity: the preview checked against the running game |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
