@@ -1,0 +1,59 @@
+#pragma once
+// The map-facing fields of tiles.json, props.json, npcs.json and items.json,
+// read once and without a window: what each id looks like, where the game
+// draws it, its draw depth and whether it blocks. The map preview uses it;
+// placement and z rules here mirror Map.cpp, Item.cpp and NPC.cpp.
+#include <functional>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+enum class EntryKind { TILE, PROP, NPC, ITEM };
+
+struct CatalogEntry {
+    EntryKind kind = EntryKind::PROP;
+    int id = 0;
+    std::string label;                // prop comment, NPC's first line, item name; else the texture
+    std::vector<std::string> images;  // absolute paths; for an NPC, the base path without "_Down.png"
+    float drawScale = 4.0f;           // GameConfig::SCALE; items 3
+    float offsetX = 0, offsetY = 0;   // world units: props offset*SCALE/3, NPCs visualOffsetY*SCALE/3, tiles yOffset
+    float baseZ = 0;
+    bool dynamicZ = false;
+    bool walkable = true;
+    bool npcVisible = true;           // npcs.json "visible"
+    nlohmann::json visibleIf;         // raw; null if none (the caller parses it with its Rules)
+    std::string facing = "Down";
+    std::string sightDirection;
+    int sightRange = 0;
+    std::string file;                 // the JSON file and where its "id" is
+    int line = 1, col = 1;
+};
+
+class MapCatalog {
+public:
+    // Reads <resourceRoot>/data/*.json. Problems go to `errors` naming file and
+    // field ("props.json: prop 7: offsetX: must be a number"); a bad field
+    // keeps its default and the entry stays.
+    static MapCatalog Load(const std::string& resourceRoot, std::vector<std::string>& errors);
+
+    // groundLayer: a tile id; otherwise a props-layer id (NPC, prop or item). nullptr if unknown.
+    const CatalogEntry* Find(int id, bool groundLayer) const;
+    const std::vector<CatalogEntry>& Entries() const { return m_Entries; }
+
+    // The image the game shows for an NPC facing `facing`: "<base>_<Dir>.png",
+    // with NPC::LoadSprites' borrowing between directions and its Grant
+    // fallback; "" if even Grant is missing. `exists` is asked about full paths.
+    static std::string NpcSprite(const std::string& base, const std::string& facing,
+                                 const std::function<bool(const std::string&)>& exists);
+
+    // Map::IsWalkable steps 1-3, inverted: a missing or solid tile, a solid prop
+    // or an item makes the cell solid. NPCs, vehicles and the player are not static.
+    bool StaticSolid(int groundId, int propId) const;
+
+    std::string root;   // the resource root, with "/" and no trailing slash
+
+private:
+    std::vector<CatalogEntry> m_Entries;
+    std::map<int, size_t> m_Tiles, m_PropsLayer;
+};

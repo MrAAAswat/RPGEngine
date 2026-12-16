@@ -1,0 +1,271 @@
+#include "MapCatalog.hpp"
+
+#include "GameConfig.hpp"
+
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace fs = std::filesystem;
+using json = nlohmann::json;
+
+namespace {
+
+struct Location {
+    int line = 1, col = 1;
+};
+
+// Where each id is written: the first `"id": N` for every N, found by scanning
+// the text (a whole number only, so 56 is never found inside 562).
+std::map<int, Location> IdLocations(const std::string& text) {
+    std::map<int, Location> out;
+    int line = 1;
+    size_t lineStart = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            ++line;
+            lineStart = i + 1;
+            continue;
+        }
+        if (text.compare(i, 4, "\"id\"") != 0) continue;
+        size_t j = i + 4;
+        while (j < text.size() && std::isspace(static_cast<unsigned char>(text[j]))) ++j;
+        if (j >= text.size() || text[j] != ':') continue;
+        ++j;
+        while (j < text.size() && std::isspace(static_cast<unsigned char>(text[j]))) ++j;
+        size_t k = j;
+        if (k < text.size() && text[k] == '-') ++k;
+        while (k < text.size() && std::isdigit(static_cast<unsigned char>(text[k]))) ++k;
+        if (k == j || (k < text.size() && text[k] == '.')) continue;
+        const int id = std::stoi(text.substr(j, k - j));
+        out.emplace(id, Location{line, static_cast<int>(i - lineStart) + 1});
+    }
+    return out;
+}
+
+// Reads one data file; problems name the file.
+bool ReadFile(const std::string& path, const std::string& name, const char* key, json& list, std::string& text,
+              std::vector<std::string>& errors) {
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    if (!in) {
+        errors.push_back(name + ": can't open " + path);
+        return false;
+    }
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    text = buffer.str();
+    json root;
+    try {
+        root = json::parse(text);
+    } catch (const json::parse_error& e) {
+        errors.push_back(name + ": " + e.what());
+        return false;
+    }
+    if (!root.is_object() || !root.contains(key) || !root[key].is_array()) {
+        errors.push_back(name + ": missing the top-level \"" + key + "\" array");
+        return false;
+    }
+    list = root[key];
+    return true;
+}
+
+// Typed field readers: a field of the wrong type is an error and keeps `fallback`.
+class Fields {
+public:
+    Fields(const json& entry, std::string where, std::vector<std::string>& errors)
+        : m_Entry(entry), m_Where(std::move(where)), m_Errors(errors) {}
+
+    float Number(const char* key, float fallback) const {
+        if (!m_Entry.contains(key)) return fallback;
+        if (m_Entry[key].is_number()) return m_Entry[key].get<float>();
+        Error(key, "must be a number");
+        return fallback;
+    }
+    int Whole(const char* key, int fallback) const {
+        if (!m_Entry.contains(key)) return fallback;
+        if (m_Entry[key].is_number_integer()) return m_Entry[key].get<int>();
+        Error(key, "must be a whole number");
+        return fallback;
+    }
+    bool Bool(const char* key, bool fallback) const {
+        if (!m_Entry.contains(key)) return fallback;
+        if (m_Entry[key].is_boolean()) return m_Entry[key].get<bool>();
+        Error(key, "must be true or false");
+        return fallback;
+    }
+    std::string Text(const char* key, const std::string& fallback) const {
+        if (!m_Entry.contains(key)) return fallback;
+        if (m_Entry[key].is_string()) return m_Entry[key].get<std::string>();
+        Error(key, "must be text");
+        return fallback;
+    }
+    void Error(const char* key, const std::string& problem) const {
+        m_Errors.push_back(m_Where + ": " + key + ": " + problem);
+    }
+
+private:
+    const json& m_Entry;
+    std::string m_Where;
+    std::vector<std::string>& m_Errors;
+};
+
+// props.json "textures": a name, a list of names or {"type": "sequence", "prefix", "count"} (as Map.cpp).
+std::vector<std::string> TextureList(const json& entry, const std::string& dir, const Fields& fields) {
+    std::vector<std::string> paths;
+    if (!entry.contains("textures")) return paths;
+    const json& tex = entry["textures"];
+    if (tex.is_string()) {
+        paths.push_back(dir + tex.get<std::string>());
+    } else if (tex.is_array()) {
+        for (const auto& t : tex) {
+            if (t.is_string()) paths.push_back(dir + t.get<std::string>());
+            else fields.Error("textures", "every entry must be text");
+        }
+    } else if (tex.is_object() && tex.value("type", "") == "sequence" && tex.contains("prefix") &&
+               tex["prefix"].is_string() && tex.contains("count") && tex["count"].is_number_integer()) {
+        const std::string prefix = tex["prefix"];
+        for (int i = 1; i <= tex["count"].get<int>(); ++i) paths.push_back(dir + prefix + std::to_string(i) + ".png");
+    } else {
+        fields.Error("textures", "must be a name, a list of names or {\"type\": \"sequence\", \"prefix\", \"count\"}");
+    }
+    return paths;
+}
+
+}  // namespace
+
+MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::string>& errors) {
+    MapCatalog catalog;
+    catalog.root = fs::u8path(resourceRoot).generic_u8string();
+    while (catalog.root.size() > 1 && catalog.root.back() == '/') catalog.root.pop_back();
+    const std::string& root = catalog.root;
+    const float toWorld = GameConfig::SCALE / 3.0f;   // offsets are written in thirds of a source pixel
+
+    auto add = [&](CatalogEntry e, std::map<int, size_t>& index) {
+        index[e.id] = catalog.m_Entries.size();
+        catalog.m_Entries.push_back(std::move(e));
+    };
+
+    struct Source {
+        const char* file;
+        const char* key;
+        const char* noun;
+    };
+    for (const Source src : {Source{"tiles.json", "tiles", "tile"}, Source{"props.json", "props", "prop"},
+                             Source{"npcs.json", "npcs", "NPC"}, Source{"items.json", "items", "item"}}) {
+        const std::string path = root + "/data/" + src.file;
+        json list;
+        std::string text;
+        if (!ReadFile(path, src.file, src.key, list, text, errors)) continue;
+        const auto where = IdLocations(text);
+
+        for (size_t i = 0; i < list.size(); ++i) {
+            const json& entry = list[i];
+            if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer()) {
+                errors.push_back(std::string(src.file) + ": entry " + std::to_string(i) + ": id: must be a whole number");
+                continue;
+            }
+            CatalogEntry e;
+            e.id = entry["id"].get<int>();
+            e.file = path;
+            if (auto it = where.find(e.id); it != where.end()) {
+                e.line = it->second.line;
+                e.col = it->second.col;
+            }
+            const Fields f(entry, std::string(src.file) + ": " + src.noun + " " + std::to_string(e.id), errors);
+            const std::string key = src.key;
+
+            if (key == "tiles") {
+                e.kind = EntryKind::TILE;
+                const std::string tex = f.Text("texture", "");
+                if (e.id == GameConfig::TILE_WATER_SOLID) e.images = {root + "/tiles/Water1.png"};   // animated in Map.cpp
+                else if (!tex.empty() && tex != "null") e.images = {root + "/tiles/" + tex};
+                e.label = tex;
+                e.drawScale = GameConfig::SCALE;
+                e.offsetY = f.Number("yOffset", 0.0f);
+                e.baseZ = f.Number("zIndex", 0.0f);
+                e.walkable = f.Bool("walkable", true);
+                add(std::move(e), catalog.m_Tiles);
+            } else if (key == "props") {
+                e.kind = EntryKind::PROP;
+                e.images = TextureList(entry, root + "/props/", f);
+                e.label = f.Text("comment", "");
+                if (e.label.empty() && !e.images.empty()) e.label = fs::u8path(e.images[0]).filename().u8string();
+                e.drawScale = GameConfig::SCALE;
+                e.offsetX = f.Number("offsetX", 0.0f) * toWorld;
+                e.offsetY = f.Number("offsetY", 0.0f) * toWorld;
+                e.baseZ = f.Number("zIndex", 0.0f);
+                e.dynamicZ = f.Bool("dynamicZ", true);   // Map.cpp:148
+                e.walkable = f.Bool("walkable", true);
+                add(std::move(e), catalog.m_PropsLayer);
+            } else if (key == "npcs") {
+                e.kind = EntryKind::NPC;
+                const std::string tex = f.Text("texture", "");
+                e.images = {root + "/npcs/" + tex};
+                e.label = tex;
+                if (entry.contains("dialogue") && entry["dialogue"].is_array() && !entry["dialogue"].empty()) {
+                    const json& first = entry["dialogue"][0];
+                    if (first.is_object() && first.contains("lines") && first["lines"].is_array() &&
+                        !first["lines"].empty() && first["lines"][0].is_string())
+                        e.label = first["lines"][0].get<std::string>();
+                }
+                e.drawScale = GameConfig::SCALE;
+                e.offsetY = f.Number("visualOffsetY", 0.0f) * toWorld;
+                e.baseZ = f.Number("zIndex", 0.5f);       // Map.cpp:264-265
+                e.dynamicZ = f.Bool("dynamicZ", true);
+                e.walkable = false;
+                e.npcVisible = f.Bool("visible", true);
+                if (entry.contains("visibleIf")) e.visibleIf = entry["visibleIf"];
+                e.facing = f.Text("facing", "Down");
+                e.sightDirection = f.Text("sightDirection", "Down");
+                e.sightRange = f.Whole("sightRange", 0);
+                add(std::move(e), catalog.m_PropsLayer);
+            } else {
+                e.kind = EntryKind::ITEM;
+                const std::string tex = f.Text("texture", "");
+                if (!tex.empty()) e.images = {root + "/props/" + tex};   // Map.cpp:186: items on a map come from props/
+                e.label = f.Text("name", tex);
+                e.drawScale = 3.0f;                                        // Item.cpp:12-16
+                e.baseZ = 0.1f;
+                e.walkable = false;                                        // Map::IsWalkable step 3
+                add(std::move(e), catalog.m_PropsLayer);
+            }
+        }
+    }
+    return catalog;
+}
+
+const CatalogEntry* MapCatalog::Find(int id, bool groundLayer) const {
+    const auto& index = groundLayer ? m_Tiles : m_PropsLayer;
+    const auto it = index.find(id);
+    return it == index.end() ? nullptr : &m_Entries[it->second];
+}
+
+std::string MapCatalog::NpcSprite(const std::string& base, const std::string& facing,
+                                  const std::function<bool(const std::string&)>& exists) {
+    auto has = [&](const std::string& b, const char* dir) { return exists(b + "_" + dir + ".png"); };
+    auto pick = [&](const std::string& b) -> std::string {
+        const bool down = has(b, "Down"), up = has(b, "Up"), left = has(b, "Left"), right = has(b, "Right");
+        // The animation each direction ends up with (NPC.cpp's cascade).
+        std::string d = down ? "Down" : up ? "Up" : left ? "Left" : right ? "Right" : "";
+        if (d.empty()) return "";
+        std::string u = up ? "Up" : d;
+        std::string l = left ? "Left" : right ? "Right" : d;
+        std::string r = right ? "Right" : left ? "Left" : d;
+        const std::string& chosen = facing == "Up" ? u : facing == "Left" ? l : facing == "Right" ? r : d;
+        return b + "_" + chosen + ".png";
+    };
+    if (std::string sprite = pick(base); !sprite.empty()) return sprite;
+    const size_t slash = base.find_last_of("/\\");
+    const std::string grant = (slash == std::string::npos ? "" : base.substr(0, slash + 1)) + "Grant";
+    return has(grant, "Down") ? grant + "_Down.png" : "";
+}
+
+bool MapCatalog::StaticSolid(int groundId, int propId) const {
+    const CatalogEntry* tile = Find(groundId, true);
+    if (!tile || !tile->walkable) return true;
+    const CatalogEntry* prop = Find(propId, false);
+    if (!prop) return false;
+    if (prop->kind == EntryKind::ITEM) return true;
+    return prop->kind == EntryKind::PROP && !prop->walkable;
+}

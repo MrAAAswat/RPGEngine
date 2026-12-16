@@ -33,6 +33,7 @@ set(SRC_FILES
     AppPlaytest.cpp
     Raster.cpp
     PngIO.cpp
+    MapCatalog.cpp
 )
 
 set(INCLUDE_FILES
@@ -71,6 +72,7 @@ set(INCLUDE_FILES
     Playtest.hpp
     Raster.hpp
     PngIO.hpp
+    MapCatalog.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -90,4 +92,5 @@ set(TEST_FILES
     PlaytestTest.cpp
     RasterTest.cpp
     PngIOTest.cpp
+    MapCatalogTest.cpp
 )

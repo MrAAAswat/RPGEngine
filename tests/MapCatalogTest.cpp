@@ -1,0 +1,251 @@
+// MapCatalog: the map-facing fields of tiles/props/npcs/items.json, read
+// without a window, on the real Resources/ and on small fixture folders.
+#include "MapCatalog.hpp"
+#include "GameConfig.hpp"
+#include "ResourcePaths.hpp"
+
+#include <gtest/gtest.h>
+#include <filesystem>
+#include <fstream>
+#include <set>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// A Resources folder in the temp directory with the four data files.
+class FixtureRoot {
+public:
+    explicit FixtureRoot(const std::string& name) : m_Dir(fs::temp_directory_path() / ("rpgengine_catalog_" + name)) {
+        fs::remove_all(m_Dir);
+        fs::create_directories(m_Dir / "data");
+        Write("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png", "walkable": true}]})");
+        Write("props.json", R"({"props": []})");
+        Write("npcs.json", R"({"npcs": []})");
+        Write("items.json", R"({"items": []})");
+    }
+    ~FixtureRoot() {
+        std::error_code ec;
+        fs::remove_all(m_Dir, ec);
+    }
+    void Write(const std::string& file, const std::string& text) const {
+        std::ofstream(m_Dir / "data" / file, std::ios::binary) << text;
+    }
+    std::string Root() const { return m_Dir.generic_u8string(); }
+
+private:
+    fs::path m_Dir;
+};
+
+MapCatalog Load(const FixtureRoot& root, std::vector<std::string>& errors) {
+    return MapCatalog::Load(root.Root(), errors);
+}
+
+std::string Join(const std::vector<std::string>& v) {
+    std::string out;
+    for (const auto& s : v) out += s + "\n";
+    return out;
+}
+
+}  // namespace
+
+TEST(MapCatalogTest, RealResourcesLoadWithoutErrors) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    EXPECT_TRUE(errors.empty()) << Join(errors);
+    EXPECT_GT(catalog.Entries().size(), 100u);
+    ASSERT_NE(catalog.Find(562, false), nullptr);
+    EXPECT_EQ(catalog.Find(562, false)->kind, EntryKind::PROP);
+    ASSERT_NE(catalog.Find(0, true), nullptr);
+    EXPECT_EQ(catalog.Find(0, true)->kind, EntryKind::TILE);
+    EXPECT_EQ(catalog.Find(0, false), nullptr);   // 0 is a tile id, not a prop
+}
+
+TEST(MapCatalogTest, InvisiblePropsHaveNoImages) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    for (int id : {GameConfig::PROP_INVISIBLE_WALL, GameConfig::PROP_INVISIBLE_DOOR, 24}) {
+        const CatalogEntry* e = catalog.Find(id, false);
+        ASSERT_NE(e, nullptr) << id;
+        EXPECT_TRUE(e->images.empty()) << id;
+        EXPECT_FALSE(e->walkable) << id;
+    }
+}
+
+TEST(MapCatalogTest, WaterTileUsesWater1) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    const CatalogEntry* water = catalog.Find(GameConfig::TILE_WATER_SOLID, true);
+    ASSERT_NE(water, nullptr);
+    ASSERT_EQ(water->images.size(), 1u);
+    EXPECT_EQ(water->images[0], catalog.root + "/tiles/Water1.png");
+}
+
+TEST(MapCatalogTest, ItemsAreScale3FromProps) {
+    FixtureRoot root("items");
+    root.Write("items.json", R"({"items": [{"id": 300, "name": "Student Card", "texture": "StudentCard.png", "zIndex": 0.5}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_TRUE(errors.empty()) << Join(errors);
+    const CatalogEntry* item = catalog.Find(300, false);
+    ASSERT_NE(item, nullptr);
+    EXPECT_EQ(item->kind, EntryKind::ITEM);
+    EXPECT_EQ(item->label, "Student Card");
+    EXPECT_FLOAT_EQ(item->drawScale, 3.0f);
+    EXPECT_FLOAT_EQ(item->baseZ, 0.1f);   // Item.cpp draws items at 0.1, whatever items.json says
+    EXPECT_FALSE(item->dynamicZ);
+    EXPECT_FALSE(item->walkable);         // Map::IsWalkable step 3
+    ASSERT_EQ(item->images.size(), 1u);
+    EXPECT_EQ(item->images[0], root.Root() + "/props/StudentCard.png");
+}
+
+TEST(MapCatalogTest, PropOffsetIsWorldUnits) {
+    FixtureRoot root("propoffset");
+    root.Write("props.json", R"({"props": [{"id": 7, "comment": "DOORMAT", "textures": ["Mat.png"],
+        "offsetX": -12.0, "offsetY": 24.0, "zIndex": 0.4, "dynamicZ": false, "walkable": true}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_TRUE(errors.empty()) << Join(errors);
+    const CatalogEntry* prop = catalog.Find(7, false);
+    ASSERT_NE(prop, nullptr);
+    EXPECT_FLOAT_EQ(prop->offsetX, -16.0f);   // offset * SCALE / 3 (Map.cpp)
+    EXPECT_FLOAT_EQ(prop->offsetY, 32.0f);
+    EXPECT_FLOAT_EQ(prop->drawScale, GameConfig::SCALE);
+    EXPECT_FLOAT_EQ(prop->baseZ, 0.4f);
+    EXPECT_FALSE(prop->dynamicZ);
+    EXPECT_TRUE(prop->walkable);
+    EXPECT_EQ(prop->label, "DOORMAT");
+    ASSERT_EQ(prop->images.size(), 1u);
+    EXPECT_EQ(prop->images[0], root.Root() + "/props/Mat.png");
+}
+
+TEST(MapCatalogTest, PropDefaultsMatchTheGame) {
+    FixtureRoot root("propdefaults");
+    root.Write("props.json", R"({"props": [{"id": 8, "textures": "Box.png"}]})");
+    std::vector<std::string> errors;
+    const CatalogEntry* prop = Load(root, errors).Find(8, false);
+    ASSERT_NE(prop, nullptr);
+    EXPECT_TRUE(prop->dynamicZ);   // Map.cpp:148
+    EXPECT_TRUE(prop->walkable);
+    EXPECT_FLOAT_EQ(prop->baseZ, 0.0f);
+    EXPECT_EQ(prop->label, "Box.png");   // no comment: the texture names it
+}
+
+TEST(MapCatalogTest, NpcOffsetIsWorldUnits) {
+    FixtureRoot root("npc");
+    root.Write("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "visualOffsetY": 24.0, "facing": "Left",
+        "sightRange": 3, "sightDirection": "Right", "visibleIf": [{"flag": "x"}],
+        "dialogue": [{"lines": ["Sit down.", "Second line."]}]}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_TRUE(errors.empty()) << Join(errors);
+    const CatalogEntry* npc = catalog.Find(103, false);
+    ASSERT_NE(npc, nullptr);
+    EXPECT_EQ(npc->kind, EntryKind::NPC);
+    EXPECT_FLOAT_EQ(npc->offsetX, 0.0f);
+    EXPECT_FLOAT_EQ(npc->offsetY, 32.0f);
+    EXPECT_FLOAT_EQ(npc->baseZ, 0.5f);   // Map.cpp:264-265 defaults
+    EXPECT_TRUE(npc->dynamicZ);
+    EXPECT_FALSE(npc->walkable);
+    EXPECT_TRUE(npc->npcVisible);
+    EXPECT_EQ(npc->facing, "Left");
+    EXPECT_EQ(npc->sightRange, 3);
+    EXPECT_EQ(npc->sightDirection, "Right");
+    EXPECT_TRUE(npc->visibleIf.is_array());
+    EXPECT_EQ(npc->label, "Sit down.");
+    ASSERT_EQ(npc->images.size(), 1u);
+    EXPECT_EQ(npc->images[0], root.Root() + "/npcs/Chief");   // the base; NpcSprite picks the file
+}
+
+TEST(MapCatalogTest, BadFieldTypeNamesFileAndField) {
+    FixtureRoot root("badfield");
+    root.Write("props.json", R"({"props": [{"id": 7, "textures": ["Mat.png"], "offsetX": "x"}]})");
+    root.Write("tiles.json", R"({"tiles": [{"id": 3, "texture": "T.png", "walkable": "yes"}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    const std::set<std::string> got(errors.begin(), errors.end());
+    EXPECT_TRUE(got.count("props.json: prop 7: offsetX: must be a number")) << Join(errors);
+    EXPECT_TRUE(got.count("tiles.json: tile 3: walkable: must be true or false")) << Join(errors);
+    ASSERT_NE(catalog.Find(7, false), nullptr);   // the entry stays, with the field's default
+    EXPECT_FLOAT_EQ(catalog.Find(7, false)->offsetX, 0.0f);
+}
+
+TEST(MapCatalogTest, MissingAndBrokenFilesAreErrors) {
+    FixtureRoot root("broken");
+    root.Write("props.json", "{ not json");
+    fs::remove(fs::u8path(root.Root()) / "data" / "items.json");
+    std::vector<std::string> errors;
+    Load(root, errors);
+    bool parse = false, missing = false;
+    for (const auto& e : errors) {
+        parse |= e.rfind("props.json: ", 0) == 0;
+        missing |= e.rfind("items.json: can't open ", 0) == 0;
+    }
+    EXPECT_TRUE(parse) << Join(errors);
+    EXPECT_TRUE(missing) << Join(errors);
+}
+
+TEST(MapCatalogTest, SequenceTexturesExpand) {
+    FixtureRoot root("sequence");
+    root.Write("props.json", R"({"props": [{"id": 9, "textures": {"type": "sequence", "prefix": "Fire", "count": 3}}]})");
+    std::vector<std::string> errors;
+    const CatalogEntry* prop = Load(root, errors).Find(9, false);
+    ASSERT_NE(prop, nullptr);
+    ASSERT_EQ(prop->images.size(), 3u);
+    EXPECT_EQ(prop->images[0], root.Root() + "/props/Fire1.png");
+    EXPECT_EQ(prop->images[2], root.Root() + "/props/Fire3.png");
+}
+
+TEST(MapCatalogTest, IdLocationDoesNotMatchInsideLongerId) {
+    FixtureRoot root("idlocation");
+    root.Write("props.json", "{\n  \"props\": [\n    {\"id\": 562, \"textures\": \"A.png\"},\n"
+                             "    {\"id\": 56, \"textures\": \"B.png\"}\n  ]\n}\n");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    ASSERT_NE(catalog.Find(56, false), nullptr);
+    ASSERT_NE(catalog.Find(562, false), nullptr);
+    EXPECT_EQ(catalog.Find(562, false)->line, 3);
+    EXPECT_EQ(catalog.Find(56, false)->line, 4);
+    EXPECT_EQ(catalog.Find(56, false)->col, 6);   // where "id" starts
+    EXPECT_EQ(catalog.Find(56, false)->file, root.Root() + "/data/props.json");
+}
+
+TEST(MapCatalogTest, NpcSpriteCascade) {
+    // Mirrors NPC::LoadSprites (NPC.cpp:305-335): missing directions borrow
+    // from the others, and with no sprite at all the game draws Grant.
+    auto only = [](std::set<std::string> files) {
+        return [files](const std::string& path) { return files.count(path) > 0; };
+    };
+    const std::string b = "/r/npcs/Chief";
+    const std::string g = "/r/npcs/Grant";
+    auto all = only({b + "_Down.png", b + "_Up.png", b + "_Left.png", b + "_Right.png"});
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Left", all), b + "_Left.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Down", only({b + "_Up.png"})), b + "_Up.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Right", only({b + "_Left.png", b + "_Down.png"})), b + "_Left.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Left", only({b + "_Right.png", b + "_Down.png"})), b + "_Right.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Up", only({b + "_Down.png"})), b + "_Down.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Down", only({b + "_Left.png"})), b + "_Left.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Down", only({b + "_Right.png"})), b + "_Right.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Left", only({g + "_Down.png"})), g + "_Down.png");
+    EXPECT_EQ(MapCatalog::NpcSprite(b, "Down", only({})), "");
+}
+
+TEST(MapCatalogTest, StaticSolidTruthTable) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    const int grass = GameConfig::TILE_GRASS, water = GameConfig::TILE_WATER_SOLID;
+    EXPECT_FALSE(catalog.StaticSolid(grass, -1));
+    EXPECT_FALSE(catalog.StaticSolid(grass, 0));
+    EXPECT_TRUE(catalog.StaticSolid(water, -1));
+    EXPECT_TRUE(catalog.StaticSolid(-1, -1));        // outside the map
+    EXPECT_TRUE(catalog.StaticSolid(12345, -1));     // a tile id the game doesn't know
+    EXPECT_TRUE(catalog.StaticSolid(grass, GameConfig::PROP_INVISIBLE_WALL));
+    EXPECT_FALSE(catalog.StaticSolid(grass, 76));    // stairs: a walkable prop
+    EXPECT_FALSE(catalog.StaticSolid(grass, 103));   // NPCs aren't static (IsWalkable step 4)
+
+    int anItem = -1;
+    for (const auto& e : catalog.Entries())
+        if (e.kind == EntryKind::ITEM) anItem = e.id;
+    ASSERT_NE(anItem, -1);
+    EXPECT_TRUE(catalog.StaticSolid(grass, anItem));   // an item lying there blocks
+}
