@@ -123,7 +123,8 @@ TEST(MapCatalogTest, PropDefaultsMatchTheGame) {
     FixtureRoot root("propdefaults");
     root.Write("props.json", R"({"props": [{"id": 8, "textures": "Box.png"}]})");
     std::vector<std::string> errors;
-    const CatalogEntry* prop = Load(root, errors).Find(8, false);
+    const MapCatalog catalog = Load(root, errors);
+    const CatalogEntry* prop = catalog.Find(8, false);
     ASSERT_NE(prop, nullptr);
     EXPECT_TRUE(prop->dynamicZ);   // Map.cpp:148
     EXPECT_TRUE(prop->walkable);
@@ -189,7 +190,8 @@ TEST(MapCatalogTest, SequenceTexturesExpand) {
     FixtureRoot root("sequence");
     root.Write("props.json", R"({"props": [{"id": 9, "textures": {"type": "sequence", "prefix": "Fire", "count": 3}}]})");
     std::vector<std::string> errors;
-    const CatalogEntry* prop = Load(root, errors).Find(9, false);
+    const MapCatalog catalog = Load(root, errors);
+    const CatalogEntry* prop = catalog.Find(9, false);
     ASSERT_NE(prop, nullptr);
     ASSERT_EQ(prop->images.size(), 3u);
     EXPECT_EQ(prop->images[0], root.Root() + "/props/Fire1.png");
