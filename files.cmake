@@ -34,6 +34,8 @@ set(SRC_FILES
     Raster.cpp
     PngIO.cpp
     MapCatalog.cpp
+    MapLayout.cpp
+    DepthOrder.cpp
 )
 
 set(INCLUDE_FILES
@@ -73,6 +75,8 @@ set(INCLUDE_FILES
     Raster.hpp
     PngIO.hpp
     MapCatalog.hpp
+    MapLayout.hpp
+    DepthOrder.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -93,4 +97,6 @@ set(TEST_FILES
     RasterTest.cpp
     PngIOTest.cpp
     MapCatalogTest.cpp
+    MapLayoutTest.cpp
+    DepthOrderTest.cpp
 )
