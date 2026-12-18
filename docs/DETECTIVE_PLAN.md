@@ -281,13 +281,13 @@ checks the tests already run, and print plain text so an agent can read them:
 - `docs/CONTENT.md`: recipes for a new NPC, clue, trigger and map, written for people and
   agents alike.
 
-### Phase 4.7 — Map preview (built and reviewed; not merged)
+### Phase 4.7 — Map preview (merged)
 On `phase4.7/map-preview`. See a map without starting the game: `--map-image` and `--map-palette`
 draw maps and ids as PNGs with the game's placement rules, from VS Code tasks, and `--map-view`
 opens a window that redraws when the files change. Design:
 `docs/superpowers/specs/2026-12-14-map-editing-design.md` (the owner's decisions are in its §11);
 measurements and decisions made on the way: `docs/superpowers/plans/2026-12-14-map-preview-notes.md`.
-`phase4.7/map-tools` improves it after two people built maps with it: every warp problem shown where
+It was improved after two people built maps with it: every warp problem shown where
 it is written, the cells a big prop covers, what the game's screen shows, and warnings.
 
 The owner is considering dropping the runtime noir grade later and drawing the art in that style

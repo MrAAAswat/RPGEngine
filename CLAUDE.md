@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.7 (phase 4.6 was merged into `main` on 2026-12-13). If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.7, merged into `main` on 2026-12-19. If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -174,7 +174,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4.7/map-tools`: 270 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `main` after phase 4.7: 270 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -187,7 +187,7 @@ Verified on Windows (MinGW) on `phase4.7/map-tools`: 270 tests pass with `ctest`
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
-| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview`, then `phase4.7/map-tools` (fixes after two people used it: warp checks, footprints, warnings) | built, not merged |
+| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview`, then `phase4.7/map-tools` (fixes after two people used it: warp checks, footprints, warnings) | merged |
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | | not started |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |

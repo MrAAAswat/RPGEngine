@@ -19,7 +19,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 4 | Conditions, effects and event triggers in JSON; a clue list (`Casebook`) |
 | 4.5 | Stabilise: crash and bounds fixes, safe saves, play scripts in CI |
 | 4.6 | Noir look (a black-and-white colour grade), replacement art, content tools |
-| 4.7 | Map preview: maps drawn to PNG from VS Code, an id palette, a map viewer window |
+| 4.7 | Map preview: a live map viewer opened from VS Code, maps drawn to PNG, an id palette, map checks |
 | 4.8 | Map parity: the preview checked against the running game |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
@@ -27,6 +27,8 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 8 | Maps made in the Tiled editor |
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
+
+Phases 0 to 4.7 are done; 4.8 is next.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -67,6 +69,31 @@ cd build-release && cpack      # optional: RPGEngine-<version>-<OS>.zip
 
 Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\RPGEngine` on Windows, `~/.local/share/RPGEngine` on Linux. Set `RPGENGINE_USER_DIR` to use another folder, and `RPGENGINE_RESOURCE_DIR` to load `Resources/` from elsewhere. Saves from PokemonLikeEngine (`%APPDATA%\PokemonRIPOFF`) aren't carried over.
 
+## Making maps
+
+Maps are CSV files edited in VS Code, and you can see them without starting the game:
+
+![The map viewer showing the exam office: a table is selected, with the cells it covers outlined](ScreenShots/map-viewer.png)
+
+1. Build the game, open this folder in VS Code and install the extensions it recommends.
+2. Open a map, such as `Resources/maps/ExamOffice_props.csv`, and click **Map viewer** in the status bar (or *Terminal → Run Task… → `map: open viewer`*).
+3. Edit the CSV and save: the window redraws in about a second.
+
+- **Point at a cell** to see what is there and everything a big prop covers; green cells can still be walked on. Click to keep the outline while you type.
+- **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
+- **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
+
+The same tools on the command line:
+
+```sh
+./build/RPGEngine --map-view ExamOffice    # the viewer window
+./build/RPGEngine --map-image ExamOffice   # mapview/ExamOffice.png (or: all)
+./build/RPGEngine --map-palette            # mapview/palette.png: every id at its real size, and the free ids
+./build/RPGEngine --check                  # checks all maps, dialogue, items and triggers
+```
+
+[`docs/CONTENT.md`](docs/CONTENT.md) has the recipes: a new room, doors between maps, invisible walls, things to examine, NPCs and clues.
+
 ## Project layout
 
 ```text
@@ -78,6 +105,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
+│   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
