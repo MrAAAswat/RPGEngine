@@ -37,6 +37,7 @@ set(SRC_FILES
     MapLayout.cpp
     DepthOrder.cpp
     MapPreview.cpp
+    MapChecks.cpp
     MapRender.cpp
     CommandLine.cpp
     MapCommands.cpp
@@ -84,6 +85,7 @@ set(INCLUDE_FILES
     MapLayout.hpp
     DepthOrder.hpp
     MapPreview.hpp
+    MapChecks.hpp
     CommandLine.hpp
     MapViewerModel.hpp
     MapViewer.hpp

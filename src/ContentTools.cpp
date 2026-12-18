@@ -3,6 +3,7 @@
 #include "ColorGrade.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
+#include "MapChecks.hpp"
 #include "MapGrid.hpp"
 #include "MapPreview.hpp"
 #include "NpcRules.hpp"
@@ -48,7 +49,10 @@ std::vector<Warp> ReadWarps(const std::string& root, std::vector<std::string>* e
         Warp w{n, "", 0, 0, "", 0, 0};
         std::string arrow;
         if (!(in >> w.from)) continue;   // blank line
-        if (!(in >> w.fx >> w.fy >> arrow >> w.to >> w.tx >> w.ty) || arrow != "->") {
+        w.fromCol = static_cast<int>(line.find(w.from)) + 1;
+        in >> w.fx >> w.fy >> arrow >> std::ws;
+        if (in) w.toCol = static_cast<int>(in.tellg()) + 1;
+        if (!(in >> w.to >> w.tx >> w.ty) || arrow != "->") {
             if (errors) errors->push_back("connections.txt:" + std::to_string(n) + ": expected \"src x y -> dst x y\"");
             continue;
         }
@@ -152,47 +156,19 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     return errors;
 }
 
-std::vector<std::string> CheckWarps() {
-    std::vector<std::string> errors;
-    const auto names = MapNames();
-    auto check = [&](const Warp& w, const std::string& map, int x, int y) {
-        const std::string where = "connections.txt:" + std::to_string(w.line) + ": ";
-        if (map.rfind("GENERATED_", 0) == 0) return;   // made by MapGenerator at runtime
-        if (!std::binary_search(names.begin(), names.end(), map)) {
-            errors.push_back(where + "no map \"" + map + "\"");
-            return;
-        }
-        // Doorways may be empty (-1) cells, such as the mat row below a room;
-        // only a point outside the map's rectangle is wrong.
-        constexpr int outside = -1000000;
-        if (MapGrid::CellAt(Layer(map, "ground"), x, y, outside) == outside)
-            errors.push_back(where + "(" + std::to_string(x) + ", " + std::to_string(y) + ") is outside " + map);
-    };
-    for (const auto& w : ReadWarps(&errors)) {
-        check(w, w.from, w.fx, w.fy);
-        check(w, w.to, w.tx, w.ty);
-    }
-    return errors;
-}
-
 std::vector<std::string> CheckDisplay() {
     std::vector<std::string> errors;
     ColorGrade::Load(ResourcePath("/data/display.json"), errors);
     return errors;
 }
 
-std::vector<std::string> CheckWarpCells(const MapCatalog& catalog) {
+std::vector<std::string> CheckWarps(const MapCatalog& catalog) {
     std::vector<std::string> errors;
-    const auto warps = ReadWarps(catalog.root, nullptr);
-    for (const auto& map : MapNames(catalog.root)) {
-        if (map.rfind("GENERATED_", 0) == 0) continue;
-        std::vector<MapGrid::CsvProblem> ignored;   // CheckMaps reports these
-        const std::string path = catalog.root + "/maps/" + map;
-        const MapLayer ground = MapGrid::LoadCsvChecked(path + "_ground.csv", ignored);
-        const MapLayer props = MapGrid::LoadCsvChecked(path + "_props.csv", ignored);
-        for (const auto& p : MapPreview::WarpProblems(map, ground, props, catalog, warps))
-            errors.push_back(map + "_props.csv: " + p.text);
-    }
+    const auto warps = ReadWarps(catalog.root, &errors);
+    MapChecks::MapSet maps(catalog);
+    for (const auto& w : warps)
+        for (const auto& e : MapChecks::WarpErrors(w, maps))
+            errors.push_back("connections.txt:" + std::to_string(w.line) + ": " + e.text);
     return errors;
 }
 
@@ -201,11 +177,11 @@ std::vector<std::string> CheckAll() {
     GameRuleSet rules;
     std::vector<std::string> all;
     for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckItems(), CheckIds(),
-                      CheckWarps(), CheckDisplay()})
+                      CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
     PngIO images;
-    for (auto part : {CheckMaps(catalog), CheckWarpCells(catalog), CheckImages(catalog, images)})
+    for (auto part : {CheckMaps(catalog), CheckWarps(catalog), CheckImages(catalog, images)})
         all.insert(all.end(), part.begin(), part.end());
     return all;
 }
@@ -456,6 +432,8 @@ std::string MapText(const std::string& mapName, std::string& error) {
     const auto names = MapNames();
     if (!std::binary_search(names.begin(), names.end(), mapName)) {
         error = "no map \"" + mapName + "\" in " + ResourcePath("/maps");
+        if (const std::string closest = ClosestName(mapName, names); !closest.empty())
+            error += "; did you mean \"" + closest + "\"?";
         return "";
     }
     const MapLayer ground = Layer(mapName, "ground"), props = Layer(mapName, "props");

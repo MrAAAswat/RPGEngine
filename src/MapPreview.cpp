@@ -1,6 +1,7 @@
 #include "MapPreview.hpp"
 
 #include "GameConfig.hpp"
+#include "MapChecks.hpp"
 #include "MapGrid.hpp"
 
 #include <algorithm>
@@ -95,11 +96,18 @@ const char* DataFile(EntryKind kind) {
     }
 }
 
-const char* ImageField(EntryKind kind) { return kind == EntryKind::PROP ? "textures[0]" : "texture"; }
+// "a ground tile (HouseFloor.png)", "an item (Card)"
+std::string WhatItIs(const CatalogEntry& e) {
+    const bool named = e.kind == EntryKind::ITEM || e.images.empty();
+    const std::string name = named ? e.label : fs::u8path(e.images[0]).filename().u8string();
+    const char* what = e.kind == EntryKind::TILE   ? "a ground tile ("
+                       : e.kind == EntryKind::NPC  ? "an NPC ("
+                       : e.kind == EntryKind::ITEM ? "an item ("
+                                                   : "a prop (";
+    return what + name + ")";
+}
 
-// Out of a generated map the game sends the player back where they came in
-// (App::HandleOverworldWarping), so that landing in connections.txt is never used.
-bool LandingUnused(const ContentTools::Warp& w) { return w.from.rfind("GENERATED_", 0) == 0; }
+const char* ImageField(EntryKind kind) { return kind == EntryKind::PROP ? "textures[0]" : "texture"; }
 
 class Builder {
 public:
@@ -243,14 +251,24 @@ private:
     }
 
     void CheckWarps(const std::vector<ContentTools::Warp>& warps) {
+        MapChecks::MapSet maps(m_Catalog);
         for (const auto& w : warps) {
-            if (w.from == m_Scene.map)
-                m_Scene.markers.push_back(
-                    {Marker::WARP_FROM, w.fx, w.fy, w.to + " " + std::to_string(w.tx) + "," + std::to_string(w.ty)});
-            if (w.to == m_Scene.map && !LandingUnused(w)) m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, ""});
+            const bool from = w.from == m_Scene.map, to = w.to == m_Scene.map;
+            // A misspelling of this map's name is this map's problem too.
+            auto meant = [&](const std::string& name) {
+                return !maps.Exists(name) && ContentTools::ClosestName(name, maps.Names()) == m_Scene.map;
+            };
+            if (!from && !to && !meant(w.from) && !meant(w.to)) continue;
+            for (const auto& name : {w.from, w.to})
+                if (name != m_Scene.map && !MapChecks::IsGenerated(name)) m_Scene.neighbours.insert(name);
+            const auto errors = MapChecks::WarpErrors(w, maps);
+            for (const auto& e : errors) m_Scene.diagnostics.push_back(MapChecks::AtWarp(e, w, m_Scene.map, maps));
+            const std::string source = w.from + " " + std::to_string(w.fx) + "," + std::to_string(w.fy);
+            const std::string landing = w.to + " " + std::to_string(w.tx) + "," + std::to_string(w.ty);
+            if (from) m_Scene.markers.push_back({Marker::WARP_FROM, w.fx, w.fy, landing, !errors.empty()});
+            if (to && !MapChecks::LandingUnused(w))
+                m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, source, !errors.empty()});
         }
-        for (const auto& p : WarpProblems(m_Scene.map, m_Ground.cells, m_Props.cells, m_Catalog, warps))
-            AtCell(m_Props, p.x, p.y, true, p.text);
     }
 
     const MapCatalog& m_Catalog;
@@ -291,46 +309,45 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
         out.problems.push_back(odd);
         rectangles = false;
     }
-    if (rectangles && (g.size() != p.size() || g[0].size() != p[0].size()))
-        out.problems.push_back({out.props.path, 1, 1, true,
-                                "layers differ: ground is " + std::to_string(g[0].size()) + "x" + std::to_string(g.size()) +
-                                    ", props is " + std::to_string(p[0].size()) + "x" + std::to_string(p.size())});
+    // A blank line inside a layer is reported above; it also makes the counts differ.
+    auto blankRow = [](const MapLayer& layer) {
+        return std::any_of(layer.begin(), layer.end(), [](const auto& row) { return row.empty(); });
+    };
+    if (!g.empty() && !p.empty() && g.size() != p.size() && !blankRow(g) && !blankRow(p)) {
+        const bool groundShort = g.size() < p.size();
+        const size_t has = std::min(g.size(), p.size()), other = std::max(g.size(), p.size());
+        out.problems.push_back({(groundShort ? out.ground : out.props).path, static_cast<int>(has), 1, true,
+                                (other - has == 1 ? std::string("1 row is") : std::to_string(other - has) + " rows are") +
+                                    " missing: this layer has " + std::to_string(has) + (has == 1 ? " row" : " rows") +
+                                    ", the " + (groundShort ? "props" : "ground") + " layer has " + std::to_string(other),
+                                0, static_cast<int>(has) - 1});
+    }
+    if (rectangles && g[0].size() != p[0].size()) {
+        const bool groundShort = g[0].size() < p[0].size();
+        const size_t has = std::min(g[0].size(), p[0].size()), other = std::max(g[0].size(), p[0].size());
+        out.problems.push_back({(groundShort ? out.ground : out.props).path, 1, 1, true,
+                                (other - has == 1 ? std::string("1 cell is") : std::to_string(other - has) + " cells are") +
+                                    " missing in every row: this layer's rows have " + std::to_string(has) +
+                                    (has == 1 ? " cell" : " cells") + ", the " + (groundShort ? "props" : "ground") +
+                                    " layer's have " + std::to_string(other)});
+    }
+    out.sound = out.readable && rectangles && g.size() == p.size() && g[0].size() == p[0].size();
 
     auto unknown = [&](const LayerFile& layer, bool ground) {
         for (int y = 0; y < static_cast<int>(layer.cells.size()); ++y)
             for (int x = 0; x < static_cast<int>(layer.cells[y].size()); ++x) {
                 const int id = layer.cells[y][x];
                 if ((ground ? id == -1 : id <= 0) || catalog.Find(id, ground)) continue;   // nothing here, or known
-                out.problems.push_back(
-                    CellDiagnostic(layer, x, y, true, "unknown id " + std::to_string(id) + " at " + Where(map, x, y)));
+                std::string text = "unknown id " + std::to_string(id) + " at ";
+                if (const CatalogEntry* other = catalog.Find(id, !ground))
+                    text = std::to_string(id) + " is " + WhatItIs(*other) + "; this is the " + (ground ? "ground" : "props") +
+                           " layer. At ";
+                out.problems.push_back(CellDiagnostic(layer, x, y, true, text + Where(map, x, y)));
             }
     };
     unknown(out.ground, true);
     unknown(out.props, false);
     return out;
-}
-
-std::vector<CellProblem> WarpProblems(const std::string& map, const MapLayer& ground, const MapLayer& props,
-                                      const MapCatalog& catalog, const std::vector<ContentTools::Warp>& warps) {
-    std::vector<CellProblem> problems;
-    auto prop = [&](int x, int y) { return MapGrid::CellAt(props, x, y, -1); };
-    auto solid = [&](int x, int y) { return catalog.StaticSolid(MapGrid::CellAt(ground, x, y, -1), prop(x, y)); };
-    for (const auto& w : warps) {
-        const std::string name = "warp " + w.from + " (x " + std::to_string(w.fx) + ", y " + std::to_string(w.fy) +
-                                 ") -> " + w.to + " (x " + std::to_string(w.tx) + ", y " + std::to_string(w.ty) + "): ";
-        if (w.from == map) {
-            // The player stands on the source cell and bumps into a 990 next to it (Player.cpp:111).
-            if (solid(w.fx, w.fy)) problems.push_back({w.fx, w.fy, name + "source cell is not walkable"});
-            bool door = false;
-            for (auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
-                door |= prop(w.fx + dx, w.fy + dy) == GameConfig::PROP_INVISIBLE_DOOR;
-            if (!door) problems.push_back({w.fx, w.fy, name + "no door (990) next to it, so it can never trigger"});
-        }
-        // Landing on a door (990) is how warps into buildings work: the player steps off it.
-        if (w.to == map && !LandingUnused(w) && prop(w.tx, w.ty) != GameConfig::PROP_INVISIBLE_DOOR && solid(w.tx, w.ty))
-            problems.push_back({w.tx, w.ty, name + "landing cell is not walkable"});
-    }
-    return problems;
 }
 
 // Props and vehicles are culled by their centre (Map.cpp:532), so a sprite

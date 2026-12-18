@@ -37,6 +37,13 @@ bool HasMarker(const Scene& s, Marker::Kind kind, int x, int y) {
                        [&](const Marker& m) { return m.kind == kind && m.x == x && m.y == y; });
 }
 
+std::vector<Diagnostic> Errors(const Scene& s) {
+    std::vector<Diagnostic> out;
+    for (const auto& d : s.diagnostics)
+        if (d.error) out.push_back(d);
+    return out;
+}
+
 std::string Join(const std::vector<std::string>& v) {
     std::string out;
     for (const auto& s : v) out += s + "\n";
@@ -105,7 +112,10 @@ TEST(MapPreviewTest, LayerSizeMismatchIsAnErrorAndStillDraws) {
     const Scene s = f.Build("L");
     const auto errors = Texts(s, true);
     ASSERT_EQ(errors.size(), 1u) << Join(errors);
-    EXPECT_EQ(errors[0], "layers differ: ground is 4x3, props is 4x2");
+    EXPECT_EQ(errors[0], "1 row is missing: this layer has 2 rows, the ground layer has 3");
+    const auto& d = *std::find_if(s.diagnostics.begin(), s.diagnostics.end(), [](const Diagnostic& d) { return d.error; });
+    EXPECT_EQ(d.file, f.PropsCsv("L"));
+    EXPECT_EQ(d.line, 2);   // its last row
     EXPECT_NE(FindSprite(s, 7), nullptr);
     EXPECT_EQ(s.h, 3);
 }
@@ -182,13 +192,14 @@ TEST(MapPreviewTest, WarpChecks) {
     auto has = [&](const std::string& text) {
         return std::find(warnings.begin(), warnings.end(), text) != warnings.end();
     };
-    EXPECT_TRUE(has("warp T (x 0, y 0) -> X (x 1, y 1): no door (990) next to it, so it can never trigger")) << Join(warnings);
-    EXPECT_TRUE(has("warp T (x 3, y 2) -> X (x 1, y 1): source cell is not walkable")) << Join(warnings);
-    EXPECT_TRUE(has("warp X (x 0, y 0) -> T (x 3, y 2): landing cell is not walkable")) << Join(warnings);
+    EXPECT_TRUE(has("T 0 0 -> X 1 1: T 0 0 has no door (990) next to it, so the warp can never trigger")) << Join(warnings);
+    EXPECT_TRUE(has("T 3 2 -> X 1 1: T 3 2 is not walkable (prop 999 WALL), so the warp can never trigger")) << Join(warnings);
+    EXPECT_TRUE(has("X 2 0 -> T 3 2: it lands on a cell that is not walkable (prop 999 WALL)")) << Join(warnings);
     for (const auto& w : warnings) {
-        EXPECT_EQ(w.find("T (x 2, y 0)"), std::string::npos) << w;   // the good warp
-        EXPECT_EQ(w.find("T (x 2, y 1)"), std::string::npos) << w;   // the good landing
+        EXPECT_EQ(w.find("T 2 0"), std::string::npos) << w;   // the good warp
+        EXPECT_EQ(w.find("T 2 1"), std::string::npos) << w;   // the good landing
     }
+    EXPECT_EQ(warnings.size(), 4u) << Join(warnings);   // these three and the unknown id: one per cause
     EXPECT_TRUE(HasMarker(s, Marker::WARP_FROM, 2, 0));
     EXPECT_TRUE(HasMarker(s, Marker::WARP_TO, 2, 1));
 }
@@ -239,18 +250,16 @@ TEST(MapPreviewTest, LandingOnADoorIsFine) {
     // Warps into a building land the player on its door cell (990), and they
     // step off into the room: Resources/maps/PokeMart_props.csv line 10.
     Fixture f;
-    std::ofstream(fs::u8path(f.Root()) / "maps" / "connections.txt", std::ios::binary) << "X 0 0 -> T 3 0\n";
-    const Scene s = f.Build("T");
-    for (const auto& w : Texts(s, true)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
+    f.Connections("X 0 0 -> T 3 0\n");
+    for (const auto& w : Texts(f.Build("T"), true)) EXPECT_EQ(w.find("->"), std::string::npos) << w;
 }
 
 TEST(MapPreviewTest, WarpsOutOfGeneratedMapsAreNotChecked) {
     // The game sends the player back to where they entered a generated map
     // (App::HandleOverworldWarping), so connections.txt's landing isn't used.
     Fixture f;
-    std::ofstream(fs::u8path(f.Root()) / "maps" / "connections.txt", std::ios::binary) << "GENERATED_CAVE 4 2 -> T 3 2\n";
-    const Scene s = f.Build("T");
-    for (const auto& w : Texts(s, true)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
+    f.Connections("GENERATED_CAVE 4 2 -> T 3 2\n");
+    for (const auto& w : Texts(f.Build("T"), true)) EXPECT_EQ(w.find("->"), std::string::npos) << w;
 }
 
 TEST(MapPreviewTest, AShortOrBlankRowIsReportedInItsOwnFileAndLine) {
@@ -292,4 +301,97 @@ TEST(MapPreviewTest, ACorruptNpcImageIsAnErrorNotAnotherSprite) {
     const auto errors = Texts(s, true);
     ASSERT_EQ(errors.size(), 1u) << Join(errors);
     EXPECT_EQ(errors[0], "can't load " + down + "; used by npcs.json NPC 105 texture");
+}
+
+TEST(MapPreviewTest, AWarpToAMapThatDoesntExistIsReportedWhereItIsWritten) {
+    Fixture f;
+    f.Map("Office", "0,0\n", "-1,990\n");
+    f.Map("StartTown", "0,0\n", "-1,990\n");
+    f.Connections("// doors\n  Office 0 0 -> StartTwon 1 0\n");
+    const Scene s = f.Build("Office");
+    const auto errors = Errors(s);
+    ASSERT_EQ(errors.size(), 1u) << Join(Texts(s, true));
+    EXPECT_EQ(errors[0].text, "Office 0 0 -> StartTwon 1 0: there is no map \"StartTwon\"; did you mean \"StartTown\"?");
+    EXPECT_EQ(errors[0].file, f.Root() + "/maps/connections.txt");
+    EXPECT_EQ(errors[0].line, 2);
+    EXPECT_EQ(errors[0].col, 17);   // at the name to fix
+    EXPECT_EQ(errors[0].x, 0);      // the viewer goes to the warp's cell
+    EXPECT_EQ(errors[0].y, 0);
+}
+
+TEST(MapPreviewTest, AWarpOutsideItsMapIsOneProblemOnBothMaps) {
+    Fixture f;
+    f.Map("Office", "0,0\n", "-1,990\n");
+    f.Connections("Office 0 0 -> X 99 99\nX 0 0 -> Office 1 0\n");
+    const std::string text = "Office 0 0 -> X 99 99: 99 99 is outside X, which is 3x2 cells (x 0-2, y 0-1)";
+    EXPECT_EQ(Texts(f.Build("Office"), true), std::vector<std::string>{text});
+    const Scene x = f.Build("X");
+    ASSERT_EQ(Texts(x, true), std::vector<std::string>{text});
+    EXPECT_EQ(Errors(x)[0].x, 2);   // the nearest cell X has
+    EXPECT_EQ(Errors(x)[0].y, 1);
+
+    f.Connections("Office 0 7 -> X 0 1\nX 0 0 -> Office 1 0\n");   // not also "not walkable" and "no door"
+    EXPECT_EQ(Texts(f.Build("Office"), true),
+              std::vector<std::string>{"Office 0 7 -> X 0 1: 0 7 is outside Office, which is 2x1 cells (x 0-1, y 0-0)"});
+}
+
+TEST(MapPreviewTest, AWarpThatStartsOnTheDoorSaysWhereToStand) {
+    Fixture f;
+    f.Connections("X 1 0 -> T 2 1\n");
+    EXPECT_EQ(Texts(f.Build("X"), true),
+              std::vector<std::string>{"X 1 0 -> T 2 1: X 1 0 is the door (990) itself; use the walkable cell in front of it, "
+                                       "where the player stands: 0 0, 2 0 or 1 1"});
+}
+
+TEST(MapPreviewTest, BrokenWarpsAreMarkedBad) {
+    Fixture f;
+    const Scene s = f.Build("T");
+    auto bad = [&](Marker::Kind kind, int x, int y) {
+        for (const auto& m : s.markers)
+            if (m.kind == kind && m.x == x && m.y == y) return m.bad;
+        ADD_FAILURE() << "no marker at " << x << "," << y;
+        return false;
+    };
+    EXPECT_TRUE(bad(Marker::WARP_FROM, 0, 0));
+    EXPECT_FALSE(bad(Marker::WARP_FROM, 2, 0));
+    EXPECT_TRUE(bad(Marker::WARP_FROM, 3, 2));
+    EXPECT_FALSE(bad(Marker::WARP_TO, 2, 1));
+    EXPECT_TRUE(bad(Marker::WARP_TO, 3, 2));
+}
+
+TEST(MapPreviewTest, MissingRowsDontCauseWarpErrors) {
+    Fixture f;
+    f.Map("Office", "0,0\n0,0\n0,0\n", "-1,-1\n");
+    f.Connections("Office 0 1 -> X 0 1\nX 0 0 -> Office 0 2\n");
+    const std::vector<std::string> one = {"2 rows are missing: this layer has 1 row, the ground layer has 3"};
+    EXPECT_EQ(Texts(f.Build("Office"), true), one);
+    EXPECT_TRUE(Texts(f.Build("X"), true).empty());
+}
+
+TEST(MapPreviewTest, MissingColumnsAreCounted) {
+    Fixture f;
+    f.Map("C", "0\n0\n", "-1,-1,-1\n-1,-1,-1\n");
+    const Scene s = f.Build("C");
+    ASSERT_EQ(Texts(s, true), std::vector<std::string>{"2 cells are missing in every row: this layer's rows have 1 cell, the props layer's have 3"});
+    EXPECT_EQ(Errors(s)[0].file, f.Root() + "/maps/C_ground.csv");
+}
+
+TEST(MapPreviewTest, AnIdOfTheOtherLayerSaysSo) {
+    Fixture f;
+    f.Data("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png"}, {"id": 19, "texture": "HouseFloor.png"}]})");
+    f.Map("O", "0,300,7\n", "-1,-1,19\n");
+    EXPECT_EQ(Texts(f.Build("O"), true),
+              (std::vector<std::string>{
+                  "300 is an item (Card); this is the ground layer. At O (x 1, y 0) = line 1, field 2",
+                  "7 is a prop (Box.png); this is the ground layer. At O (x 2, y 0) = line 1, field 3",
+                  "19 is a ground tile (HouseFloor.png); this is the props layer. At O (x 2, y 0) = line 1, field 3"}));
+}
+
+TEST(MapPreviewTest, AWarpThatMisspellsThisMapIsShownHere) {
+    Fixture f;
+    f.Map("Office", "0,0\n", "-1,990\n");
+    f.Connections("X 0 0 -> Offise 0 0\n");
+    const std::vector<std::string> one = {"X 0 0 -> Offise 0 0: there is no map \"Offise\"; did you mean \"Office\"?"};
+    EXPECT_EQ(Texts(f.Build("Office"), true), one);
+    EXPECT_EQ(Texts(f.Build("X"), true), one);
 }

@@ -44,6 +44,7 @@ struct Warp {
     int fx, fy;
     std::string to;
     int tx, ty;
+    int fromCol = 1, toCol = 1;   // where each map's name is in the line
 };
 // Map names: every <Name>_ground.csv in <root>/maps, sorted.
 std::vector<std::string> MapNames(const std::string& root);
@@ -60,10 +61,9 @@ std::vector<std::string> CheckItems();                        // items.json cate
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids.
 std::vector<std::string> CheckMaps(const MapCatalog& catalog);
-std::vector<std::string> CheckWarps();    // connections.txt: maps exist, points inside their rectangle
 std::vector<std::string> CheckDisplay();  // display.json
-// Warps that can't work: an unwalkable start or landing, or no door next to the start.
-std::vector<std::string> CheckWarpCells(const MapCatalog& catalog);
+// connections.txt: malformed lines, then every warp that can't work (MapChecks.hpp).
+std::vector<std::string> CheckWarps(const MapCatalog& catalog);
 // Images the game can't load or draw, and NPCs without a sprite.
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
 // All of the above (loads items.json first).
@@ -81,6 +81,10 @@ Diagnostic Locate(const std::string& message, const std::string& folder);
 // The map a target names: a map name, either layer's CSV or a preview PNG, in
 // any folder (with / or \\). "" if it isn't one of `mapNames`.
 std::string MapTargetName(const std::string& target, const std::vector<std::string>& mapNames);
+// The name in `names` that `name` is probably a typo of; "" if none is close.
+std::string ClosestName(const std::string& name, const std::vector<std::string>& names);
+// What to say about a target that isn't a map.
+std::string NotAMap(const std::string& target, const std::vector<std::string>& mapNames);
 // Draw a map (or "all"), or the id palette, into PNGs. Problems and a summary
 // line go to `out`. Return the exit code: 0 fine, 1 errors found (the picture
 // is still written), 2 wrong arguments. `root`: "" = ResourcePaths::Root().

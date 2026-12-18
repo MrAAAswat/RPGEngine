@@ -8,6 +8,7 @@
 #include "ResourcePaths.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <ostream>
@@ -180,14 +181,60 @@ std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& i
     return warnings;
 }
 
-std::string MapTargetName(const std::string& target, const std::vector<std::string>& mapNames) {
+namespace {
+// The map name a target would stand for, whether or not there is such a map.
+std::string TargetBaseName(const std::string& target) {
     std::string name = target.substr(target.find_last_of("/\\") + 1);   // npos + 1 = 0
     for (const std::string suffix : {"_ground.csv", "_props.csv", ".png"}) {
         if (name.size() <= suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) continue;
         name.resize(name.size() - suffix.size());
         break;
     }
+    return name;
+}
+}  // namespace
+
+std::string MapTargetName(const std::string& target, const std::vector<std::string>& mapNames) {
+    const std::string name = TargetBaseName(target);
     return std::find(mapNames.begin(), mapNames.end(), name) == mapNames.end() ? "" : name;
+}
+
+std::string NotAMap(const std::string& target, const std::vector<std::string>& mapNames) {
+    const std::string name = TargetBaseName(target);
+    if (const std::string closest = ClosestName(name, mapNames); !closest.empty())
+        return "there is no map \"" + name + "\"; did you mean \"" + closest + "\"?";
+    return "\"" + target + "\" is not a map; open a Resources/maps/<Name>_ground.csv or _props.csv";
+}
+
+std::string ClosestName(const std::string& name, const std::vector<std::string>& names) {
+    auto lower = [](std::string s) {
+        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+    // Letters to add, drop or change (Levenshtein).
+    auto distance = [](const std::string& a, const std::string& b) {
+        std::vector<size_t> row(b.size() + 1);
+        for (size_t j = 0; j <= b.size(); ++j) row[j] = j;
+        for (size_t i = 1; i <= a.size(); ++i) {
+            size_t diagonal = row[0];
+            row[0] = i;
+            for (size_t j = 1; j <= b.size(); ++j) {
+                const size_t change = diagonal + (a[i - 1] != b[j - 1]);
+                diagonal = row[j];
+                row[j] = std::min({row[j] + 1, row[j - 1] + 1, change});
+            }
+        }
+        return row[b.size()];
+    };
+    std::string closest;
+    size_t best = std::max<size_t>(name.size() / 3, 1) + 1;   // a third of the letters may be wrong
+    for (const auto& candidate : names) {
+        const size_t d = distance(lower(name), lower(candidate));
+        if (d >= best || d >= name.size()) continue;
+        best = d;
+        closest = candidate;
+    }
+    return closest;
 }
 
 int MapImageCommand(const ParsedArgs& args, std::ostream& out, const std::string& root) {
@@ -198,8 +245,9 @@ int MapImageCommand(const ParsedArgs& args, std::ostream& out, const std::string
     if (all) maps = names;
     else if (const std::string name = MapTargetName(target, names); !name.empty()) maps = {name};
     else {
-        out << "map-image: \"" << target << "\" is not a map; open a Resources/maps/<Name>_ground.csv or _props.csv\n"
-            << "(to build the game, use: cmake --build build -j4)\n";
+        out << "map-image: " << NotAMap(target, names) << '\n';
+        // VS Code's build shortcut can run this task on a source file.
+        if (ClosestName(TargetBaseName(target), names).empty()) out << "(to build the game, use: cmake --build build -j4)\n";
         return 2;
     }
 

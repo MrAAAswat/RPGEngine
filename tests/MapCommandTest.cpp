@@ -48,6 +48,27 @@ TEST_F(MapCommandTest, NonMapTargetExits2WithCmakeHint) {
               "(to build the game, use: cmake --build build -j4)\n");
 }
 
+TEST_F(MapCommandTest, AMisspelledMapGetsTheClosestName) {
+    f.Map("Office", "0,0\n", "-1,7\n");
+    EXPECT_EQ(Image("Offise", {}, f.Root()), 2);
+    EXPECT_EQ(text.str(), "map-image: there is no map \"Offise\"; did you mean \"Office\"?\n");
+    EXPECT_EQ(Image("maps/office_props.csv", {}, f.Root()), 2);
+    EXPECT_EQ(text.str(), "map-image: there is no map \"office\"; did you mean \"Office\"?\n");
+}
+
+TEST_F(MapCommandTest, ClosestNameOnlyWhenItIsClose) {
+    EXPECT_EQ(ContentTools::ClosestName("StartTwon", {"StartLab", "StartTown"}), "StartTown");
+    EXPECT_EQ(ContentTools::ClosestName("ntut", NAMES), "NTUT");
+    for (const char* far : {"", "X", "App.cpp", "palette", "wo"}) EXPECT_EQ(ContentTools::ClosestName(far, NAMES), "") << far;
+}
+
+TEST_F(MapCommandTest, WarpProblemsPointAtConnections) {
+    f.Map("E", "0,0\n", "-1,990\n");
+    f.Connections("E 0 0 -> Nowhere 1 1\n");
+    EXPECT_EQ(Image("E", {{"--out", (out / "E.png").generic_u8string()}}, f.Root()), 1);
+    EXPECT_TRUE(Has("/maps/connections.txt:1:10: error: E 0 0 -> Nowhere 1 1: there is no map \"Nowhere\"\n")) << text.str();
+}
+
 TEST_F(MapCommandTest, ExitCode1OnErrorsButPngWritten) {
     const std::string png = (out / "T.png").generic_u8string();
     EXPECT_EQ(Image("T", {{"--out", png}}, f.Root()), 1);
@@ -85,7 +106,7 @@ TEST_F(MapCommandTest, AllSkipsGenerated) {
     std::vector<std::string> files;
     for (const auto& e : fs::directory_iterator(out)) files.push_back(e.path().filename().u8string());
     std::sort(files.begin(), files.end());
-    EXPECT_EQ(files, (std::vector<std::string>{"E.png", "T.png", "palette.png"}));
+    EXPECT_EQ(files, (std::vector<std::string>{"E.png", "T.png", "X.png", "palette.png"}));
 }
 
 TEST_F(MapCommandTest, PaletteIsRefreshedWhenAnImageChanges) {

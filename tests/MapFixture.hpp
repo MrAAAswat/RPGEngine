@@ -46,6 +46,7 @@ private:
 //   props:  -1,    7, -1, 990
 //           -1, 5620, -1,  -1      5620 is unknown
 //          103,   -1,300, 999      NPC 103 (visibleIf), item 300, a wall
+// and a 3x2 map "X" on the other side of its warps, with a door at (1,0).
 class Fixture {
 public:
     Fixture() : m_Dir(std::filesystem::temp_directory_path() /
@@ -65,13 +66,14 @@ public:
             {"id": 105, "texture": "Foo"}]})");
         Data("items.json", R"({"items": [{"id": 300, "name": "Card", "texture": "Card.png"}]})");
         Map("T", "0,0,0,0\n0,0,0,0\n0,0,0,0\n", " -1,   7, -1, 990\n -1,5620, -1,  -1\n103,  -1,300, 999\n");
-        std::ofstream(m_Dir / "maps" / "connections.txt", std::ios::binary)
-            << "// warps\n"
+        Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n-1,-1,-1\n");
+        Connections(
+               "// warps\n"
                "T 0 0 -> X 1 1\n"     // walkable, but no door next to it
                "T 2 0 -> X 1 1\n"     // fine: door at (3,0)
                "T 3 2 -> X 1 1\n"     // on the wall: not walkable, no door
                "X 0 0 -> T 2 1\n"     // lands on grass: fine
-               "X 0 0 -> T 3 2\n";    // lands on the wall
+               "X 2 0 -> T 3 2\n");   // lands on the wall
         const std::string r = Root();
         images.sizes = {{r + "/tiles/Grass1.png", {16, 16}}, {r + "/props/Box.png", {16, 16}},
                         {r + "/props/Tower.png", {16, 200}}, {r + "/props/Card.png", {16, 16}},
@@ -87,6 +89,9 @@ public:
     void Map(const std::string& name, const std::string& ground, const std::string& props) const {
         std::ofstream(m_Dir / "maps" / (name + "_ground.csv"), std::ios::binary) << ground;
         std::ofstream(m_Dir / "maps" / (name + "_props.csv"), std::ios::binary) << props;
+    }
+    void Connections(const std::string& text) const {
+        std::ofstream(m_Dir / "maps" / "connections.txt", std::ios::binary) << text;
     }
     std::string Root() const { return m_Dir.generic_u8string(); }
     std::string PropsCsv(const std::string& map) const { return Root() + "/maps/" + map + "_props.csv"; }

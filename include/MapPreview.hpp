@@ -43,6 +43,7 @@ struct Marker {
     } kind;
     int x = 0, y = 0;
     std::string text;
+    bool bad = false;     // a warp end with a problem
 };
 
 struct Scene {
@@ -55,6 +56,7 @@ struct Scene {
     std::vector<Marker> markers;
     std::vector<Diagnostic> diagnostics;
     std::map<int, int> idCounts;           // props-layer id -> how many times it is placed
+    std::set<std::string> neighbours;      // the maps its warps join it to (they may not exist)
 };
 
 struct RenderOptions {
@@ -75,6 +77,7 @@ struct MapLayers {
     LayerFile ground, props;
     std::vector<Diagnostic> problems;   // bad cells, rows of different lengths, unknown ids
     bool readable = true;               // both files were read and every cell is a number
+    bool sound = true;                  // readable, and both are the same rectangle (unknown ids are allowed)
 };
 // Reads and checks a map's two layers. The preview, the viewer and --check all
 // use this, so they report the same problems.
@@ -85,13 +88,6 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog);
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
             const std::vector<ContentTools::Warp>& warps);
 
-// What the warps check of a map: `x, y` is the cell to look at.
-struct CellProblem {
-    int x, y;
-    std::string text;
-};
-std::vector<CellProblem> WarpProblems(const std::string& map, const MapLayer& ground, const MapLayer& props,
-                                      const MapCatalog& catalog, const std::vector<ContentTools::Warp>& warps);
 // "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 

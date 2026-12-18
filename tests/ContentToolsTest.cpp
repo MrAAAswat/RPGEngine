@@ -48,11 +48,20 @@ TEST_F(ContentToolsTest, CheckImagesNamesTheField) {
 TEST_F(ContentToolsTest, WarpCellsAreChecked) {
     Fixture f;
     std::vector<std::string> errors;
-    const auto found = ContentTools::CheckWarpCells(MapCatalog::Load(f.Root(), errors));
-    auto has = [&](const std::string& s) { return std::find(found.begin(), found.end(), s) != found.end(); };
-    EXPECT_TRUE(has("T_props.csv: warp T (x 0, y 0) -> X (x 1, y 1): no door (990) next to it, so it can never trigger"));
-    EXPECT_TRUE(has("T_props.csv: warp X (x 0, y 0) -> T (x 3, y 2): landing cell is not walkable"));
-    EXPECT_EQ(found.size(), 4u);
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    EXPECT_EQ(ContentTools::CheckWarps(catalog),
+              (std::vector<std::string>{
+                  "connections.txt:2: T 0 0 -> X 1 1: T 0 0 has no door (990) next to it, so the warp can never trigger",
+                  "connections.txt:4: T 3 2 -> X 1 1: T 3 2 is not walkable (prop 999 WALL), so the warp can never trigger",
+                  "connections.txt:6: X 2 0 -> T 3 2: it lands on a cell that is not walkable (prop 999 WALL)"}));
+    // The same words as the preview, and typos in both names of a line.
+    f.Connections("T 2 0 -> X 99 9\nnonsense\nOffise 1 1 -> Nowhere 2 2\n");
+    EXPECT_EQ(ContentTools::CheckWarps(catalog),
+              (std::vector<std::string>{
+                  "connections.txt:2: expected \"src x y -> dst x y\"",
+                  "connections.txt:1: T 2 0 -> X 99 9: 99 9 is outside X, which is 3x2 cells (x 0-2, y 0-1)",
+                  "connections.txt:3: Offise 1 1 -> Nowhere 2 2: there is no map \"Offise\"",
+                  "connections.txt:3: Offise 1 1 -> Nowhere 2 2: there is no map \"Nowhere\""}));
 }
 
 TEST_F(ContentToolsTest, EveryRuleKindIsDocumented) {

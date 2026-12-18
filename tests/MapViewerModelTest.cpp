@@ -231,7 +231,7 @@ TEST_F(MapViewerModelTest, AMapMadeWhileTheViewerIsOpenCanBeOpened) {
     MapViewerModel m = Model();
     f.Map("GENERATED_X", "0\n", "-1\n");
     f.Map("Office", "0,0\n", "-1,7\n");
-    EXPECT_EQ(m.Maps(), (std::vector<std::string>{"E", "Office", "T", "W"}));
+    EXPECT_EQ(m.Maps(), (std::vector<std::string>{"E", "Office", "T", "W", "X"}));
     EXPECT_TRUE(m.Open("Office"));
     EXPECT_EQ(m.CurrentScene().map, "Office");
 }
@@ -242,4 +242,18 @@ TEST_F(MapViewerModelTest, OpeningAMapThatIsntThereKeepsTheCurrentOne) {
     EXPECT_EQ(m.CurrentScene().map, "E");
     EXPECT_GT(m.Picture().w, 0);
     EXPECT_EQ(m.statusLine, "there is no map \"Nowhere\"");
+}
+
+TEST_F(MapViewerModelTest, TheMapAtTheOtherEndOfAWarpIsADependency) {
+    f.Map("D", "0,0\n", "-1,990\n");
+    f.Connections("D 0 0 -> N 0 0\n");
+    MapViewerModel m = Model("D");
+    EXPECT_NE(Texts(m).find("there is no map \"N\""), std::string::npos) << Texts(m);
+    f.Map("N", "0,0\n", "-1,990\n");   // made while the viewer is open
+    EXPECT_TRUE(m.Poll());
+    EXPECT_EQ(Texts(m).find("N"), std::string::npos) << Texts(m);
+    f.Map("N", "0,0\n", "999,990\n");
+    Touch("maps/N_props.csv");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_NE(Texts(m).find("lands on a cell that is not walkable"), std::string::npos) << Texts(m);
 }

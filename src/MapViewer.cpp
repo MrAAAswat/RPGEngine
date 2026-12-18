@@ -290,9 +290,11 @@ void MapViewer::CentreOn(int x, int y) {
 }
 
 int RunMapViewer(const std::string& target, const std::string& screenshot) {
-    const std::string map = ContentTools::MapTargetName(target, ContentTools::MapNames());
+    const auto names = ContentTools::MapNames();
+    const std::string map = ContentTools::MapTargetName(target, names);
     if (map.empty() || map.rfind("GENERATED_", 0) == 0) {
-        std::cerr << "map-view: \"" << target << "\" is not a map; open a Resources/maps/<Name>_ground.csv or _props.csv"
+        std::cerr << "map-view: "
+                  << (map.empty() ? ContentTools::NotAMap(target, names) : map + " is made by MapGenerator when you enter it")
                   << std::endl;
         return 2;
     }
