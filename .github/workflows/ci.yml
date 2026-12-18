@@ -87,6 +87,9 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view NTUT --screenshot mapview/viewer-window.png
 
+      - name: Map editor
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view ExamOffice --prop 308 --at 11,3 --screenshot mapview/editor-window.png
+
       - name: Upload map previews
         if: always()
         uses: actions/upload-artifact@v4

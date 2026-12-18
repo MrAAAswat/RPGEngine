@@ -78,7 +78,7 @@ MapEdit Place(const Scene& s, const MapCatalog& catalog, int id, int x, int y) {
     if (!e || e->kind != EntryKind::PROP) return {{}, std::to_string(id) + " isn't a prop"};
     const int there = IdAt(s, x, y);
     if (!IsEmpty(s, x, y) && !(there == WALL && !e->walkable))
-        return {{}, At(x, y) + " holds " + Name(catalog, there) + ". Delete it first."};
+        return {{}, At(x, y) + " holds " + Name(catalog, there) + " (delete it first)"};
     if (!e->walkable && HasWarp(s, x, y))
         return {{}, "a warp uses " + At(x, y) + ", and " + Name(catalog, id) + " would block it"};
     return {{{x, y, id}}, "placed " + Name(catalog, id) + " at " + At(x, y)};

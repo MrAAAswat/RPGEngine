@@ -14,6 +14,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
 | `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
+| `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` shows that prop in hand at the `--at` cell. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
@@ -174,6 +175,26 @@ asks, trust the folder (tasks don't run otherwise) and install the recommended e
 
 It runs a copy of the game (`build/viewer/`), so you can rebuild the game while it is open. Close
 and reopen it to use the new build.
+
+**Placing props with the mouse.** Tick **EDIT** in the viewer. Every click is saved in the map's
+`_props.csv` at once; there is no Save button. Left click uses the tool, middle or right drag moves
+the map, the wheel zooms.
+
+1. **Place:** search the list on the left, click a prop, click cells. The prop stays in hand, so ten
+   trees are ten clicks; Esc puts it away. It is drawn where the game will draw it, and the green cells
+   are the ones it covers but the player could still walk on. It goes only on an empty cell (a solid prop
+   may replace a `999`), and a solid one never on a warp.
+2. **Walls:** drag over empty cells to write `999`. Start on a wall to remove walls.
+3. **Select:** click a prop, NPC or item; click again for the one behind it. **Delete** (or the Delete
+   key) removes it, with the walls that only it needed (orange) if the box is ticked. **Wall green**
+   blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which
+   the player walks behind.
+4. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
+   first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
+
+Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
+saved. If the file was changed outside since the viewer read it, your click is not applied and the map
+is read again. New NPCs and items, warps and ground tiles are still typed by hand.
 
 **The picture file**, when you would rather stay inside VS Code:
 

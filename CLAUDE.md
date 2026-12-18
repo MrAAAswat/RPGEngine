@@ -2,7 +2,7 @@
 
 A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). Most game content is data-driven from `Resources/`.
 
-**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–10); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, profiling and a custom editor are deliberately deferred.
+**Where this repo is going:** RPGEngine is a copy of PokemonLikeEngine (same history up to `d023334`), being turned into a **detective game**: explore, question people, collect clues, accuse the culprit. No battles. The roadmap is **`docs/DETECTIVE_PLAN.md`** (phases 0–10); read it before starting any feature work. Its *Direction* section is binding: a **game-driven engine** — build only what the detective case needs, but as reusable engine pieces (engine code never names detective or Pokémon concepts; new code takes a `GameContext&`, not globals; content errors name file and field). ECS, chunking, culling, fixed timestep, and profiling are deliberately deferred; a small map editor is phase 4.9.
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
@@ -117,6 +117,15 @@ Draws maps as the game does, without a window. None of it has GL; only `PngIO` u
 - `src/MapCommands.cpp` has the two commands; their options are parsed by `CommandLine`. `.vscode/tasks.json` runs them; CI draws every map and uploads `mapview-linux`.
 - `--map-view MAP` (`MapViewer`, a window with its own event loop and ImGui; not a game screen, so no `GameInput`) shows the same picture live. Its logic is `MapViewerModel`, tested headlessly: which files it depends on, keeping the last good picture while a file is broken, hover text and footprints, and one window at a time (`mapview/viewer.lock`, `viewer.request`). `--screenshot FILE` draws it hidden, saves a PNG and quits: use it to check changes to the window (`--at X,Y` shows what pointing at that cell shows, `--camera X,Y` also the game's screen). The VS Code button runs a copy of the exe (`tools/viewer_copy.cmake`).
 
+### Map editor (phase 4.9)
+
+The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpowers/specs/2026-12-19-map-editor-design.md`.
+
+- `MapEditor` has the rules, as pure functions from a `Scene` to a `MapEdit` (cells to change and a message; no cells = refused). New tools go there first, with tests in `MapEditorTest`.
+- `MapDocument` is a CSV's exact text: it changes single fields, writes at once through `SafeFile::Replace` (never over a file that changed outside), and keeps the undo steps. Don't write map CSVs any other way.
+- `MapViewerModel::Do/Undo/Redo` join them to the picture. Editing is off (`WhyNotEditable`) while a half-typed file keeps the old picture up, and the CSV is copied to `mapview/backup/` before its first change.
+- `MapEditPanel` is only ImGui: tools, list, selection. `--prop ID --at X,Y --screenshot FILE` draws it with a prop in hand.
+
 ### Colour grade (the noir look)
 
 - `Resources/data/display.json` → `"colorGrade"`: `mode` (`"noir"` or `"none"`), `contrast`, `black`, `white`, `tint` `[r,g,b]`, `vignette`. `ColorGrade` (`include/ColorGrade.hpp`) parses it with errors naming the field and holds the maths (`Gray`), tested headlessly; `ColorGradePass` (GL) copies each finished frame into a texture and redraws it through a grading shader. `main` calls it after `App` draws and before the play-script check, so screenshots show the graded frame. The art files stay in colour; `RPGEngine --no-grade` draws without the grade.
@@ -174,7 +183,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `main` after phase 4.7: 270 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.9/map-editor`: 302 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -188,6 +197,7 @@ Verified on Windows (MinGW) on `main` after phase 4.7: 270 tests pass with `ctes
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
 | 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview`, then `phase4.7/map-tools` (fixes after two people used it: warp checks, footprints, warnings) | merged |
+| 4.9 — Map editor: A, place props and walls in the viewer; B, a form for new props (before 4.8) | `phase4.9/map-editor` | A built, to be tried by a person before it merges; B not started |
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | | not started |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |

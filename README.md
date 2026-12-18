@@ -21,6 +21,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 4.6 | Noir look (a black-and-white colour grade), replacement art, content tools |
 | 4.7 | Map preview: a live map viewer opened from VS Code, maps drawn to PNG, an id palette, map checks |
 | 4.8 | Map parity: the preview checked against the running game |
+| 4.9 | Map editor: place props and walls with the mouse in the map viewer; then a form for new props |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
@@ -28,7 +29,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
 
-Phases 0 to 4.7 are done; 4.8 is next.
+Phases 0 to 4.7 are done; 4.9 is being built, before 4.8.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -81,12 +82,14 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 
 - **Point at a cell** to see what is there and everything a big prop covers; green cells can still be walked on. Click to keep the outline while you type.
 - **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
+- **EDIT** lets you pick a prop from a list and click to place it, drag invisible walls, delete and undo. Every click is saved in the CSV.
 - **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
 
 The same tools on the command line:
 
 ```sh
 ./build/RPGEngine --map-view ExamOffice    # the viewer window
+./build/RPGEngine --map-view ExamOffice --edit   # ready to place props
 ./build/RPGEngine --map-image ExamOffice   # mapview/ExamOffice.png (or: all)
 ./build/RPGEngine --map-palette            # mapview/palette.png: every id at its real size, and the free ids
 ./build/RPGEngine --check                  # checks all maps, dialogue, items and triggers
@@ -106,6 +109,7 @@ The same tools on the command line:
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks
+│   ├── MapEditor, MapDocument, MapEditPanel   Placing props and walls in that window, saved in the CSV
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime

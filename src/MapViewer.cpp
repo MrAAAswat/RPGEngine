@@ -410,7 +410,9 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
                            ImVec2(mid.x + half.x, mid.y + half.y), ImVec2(0, 0), ImVec2(1, 1),
                            refused ? IM_COL32(255, 90, 80, 150) : IM_COL32(255, 255, 255, 215));
         }
-        DrawFootprint(originX, originY, m_Model.IfPlaced(e->id, x, y));
+        Footprint covers = m_Model.IfPlaced(e->id, x, y);
+        if (refused) covers.walkable.clear();   // green would look like a yes
+        DrawFootprint(originX, originY, covers);
         if (refused) ImGui::SetTooltip("%s", edit.message.c_str());
     }
     if (onMap) draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);

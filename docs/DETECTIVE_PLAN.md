@@ -63,7 +63,8 @@ Rules that follow from this:
 
 From the review, **deliberately deferred** until a measured need (the first case is 3 small
 maps with a handful of NPCs): ECS, map chunking, camera culling, spatial indexes, a fixed
-timestep, profiling, hot reload, a custom editor. A seeded `RandomService` replaces `rand()` when
+timestep, profiling, hot reload. (A custom editor was on this list; the owner asked for a small one on 2026-12-19,
+phase 4.9.) A seeded `RandomService` replaces `rand()` when
 the detective game first needs randomness. Asset caching
 already exists (`ResourceManager::GetImageStore()`).
 
@@ -292,6 +293,12 @@ it is written, the cells a big prop covers, what the game's screen shows, and wa
 
 The owner is considering dropping the runtime noir grade later and drawing the art in that style
 instead. The preview follows `display.json`, so it needs no change then.
+
+### Phase 4.9 — Map editor (before 4.8)
+In the map viewer, in two steps: **A**, choose a prop, place it, delete it, paint walls, undo, every
+action saved at once; **B**, a form that registers a new prop. Design and the owner's decisions:
+`docs/superpowers/specs/2026-12-19-map-editor-design.md`. After B, no more map tools until the first
+real room needs them; after that room, decide between this and Tiled (phase 8).
 
 ### Phase 4.8 — Map parity
 A play-script check that compares the preview's positions, sizes, depth and walkability with the
