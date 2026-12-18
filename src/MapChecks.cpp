@@ -142,7 +142,13 @@ void FindWarpEffects(const json& j, std::map<std::string, std::vector<glm::ivec2
     for (const auto& child : j) FindWarpEffects(child, out);
 }
 
-bool LeadsBack(const std::string& from, const std::string& to, const std::vector<Warp>& warps) {
+// The map a name means: itself, or the map it is a typo of.
+std::string Meant(const std::string& name, const MapSet& maps) {
+    return maps.Exists(name) ? name : ContentTools::ClosestName(name, maps.Names());
+}
+
+// Misspelled names count as the map they mean: they have an error of their own.
+bool LeadsBack(const std::string& from, const std::string& to, const std::vector<Warp>& warps, const MapSet& maps) {
     std::set<std::string> seen = {from};
     std::vector<std::string> open = {from};
     while (!open.empty()) {
@@ -150,7 +156,7 @@ bool LeadsBack(const std::string& from, const std::string& to, const std::vector
         open.pop_back();
         if (here == to) return true;
         for (const auto& w : warps)
-            if (w.from == here && seen.insert(w.to).second) open.push_back(w.to);
+            if (Meant(w.from, maps) == here && seen.insert(Meant(w.to, maps)).second) open.push_back(Meant(w.to, maps));
     }
     return false;
 }
@@ -193,7 +199,7 @@ private:
                 warn("never used, because line " + std::to_string(later->line) + " starts from the same cell and replaces it");
                 continue;
             }
-            if (IsGenerated(w.to) || !WarpErrors(w, m_Maps).empty() || LeadsBack(w.to, w.from, m_Warps)) continue;
+            if (IsGenerated(w.to) || !WarpErrors(w, m_Maps).empty() || LeadsBack(w.to, w.from, m_Warps, m_Maps)) continue;
             if (!oneWay.insert(w.from + " " + w.to).second) continue;
             warn("there is no way back: no warps lead from " + w.to + " to " + w.from);
             m_NoWayOut |= w.to == m_Map;
@@ -218,8 +224,7 @@ private:
         if (m_NoWayOut) return;   // a door is waiting for the missing warp
         std::set<std::pair<int, int>> used;
         for (const auto& w : m_Warps) {
-            const bool meant = !m_Maps.Exists(w.from) && ContentTools::ClosestName(w.from, m_Maps.Names()) == m_Map;
-            if (w.from != m_Map && !meant) continue;
+            if (Meant(w.from, m_Maps) != m_Map) continue;
             if (!WarpErrors(w, m_Maps).empty()) return;   // fixing that warp may well use the door
             for (const auto& [dx, dy] : NEIGHBOURS) used.insert({w.fx + dx, w.fy + dy});
         }

@@ -59,6 +59,11 @@ TEST_F(MapChecksTest, NoWayBack) {
     f.Map("T", "0,0,0,0\n0,0,0,0\n", "-1,-1,-1,990\n-1,-1,-1,-1\n");
     f.Connections("X 0 0 -> T 2 1\nT 2 0 -> M 1 0\nM 1 0 -> X 1 1\n");   // the long way round is a way back
     EXPECT_EQ(Warnings("X"), Texts{});
+    // A misspelled name is an error of its own line, not also a missing way back for the other one.
+    f.Map("Office", "0,0\n", "990,-1\n");
+    f.Connections("X 0 0 -> Offise 1 0\nOffice 1 0 -> X 1 1\n");
+    EXPECT_EQ(Warnings("X"), Texts{});
+    EXPECT_EQ(Warnings("Office"), Texts{});
     // Generated maps always lead back, and a broken warp has its own error.
     f.Connections("X 0 0 -> GENERATED_CAVE 1 1\nX 2 0 -> Nowhere 1 1\n");
     EXPECT_EQ(Warnings("X"), Texts{});
