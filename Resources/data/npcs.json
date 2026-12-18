@@ -1257,6 +1257,176 @@
           ]
         }
       ]
+    },
+    {
+      "id": 141,
+      "texture": "Security1",
+      "visualOffsetY": -8.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Left",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "questioned_office_guard"
+            }
+          ],
+          "lines": [
+            "Locked at ten. Locked at six.",
+            "Look around. Put things back where you found them."
+          ]
+        },
+        {
+          "lines": [
+            "Exam office. Mind the mess, it's evidence.",
+            "I locked that door at ten. It was still locked at six.",
+            "Nobody forced it. I checked twice."
+          ]
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "questioned_office_guard"
+        }
+      ]
+    },
+    {
+      "id": 142,
+      "texture": "Student3",
+      "visualOffsetY": -8.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Right",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_clue": "unbroken_seal"
+            }
+          ],
+          "lines": [
+            "The seal isn't broken?",
+            "Then it was empty when somebody sealed it.",
+            "I'd like to sit down now."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "questioned_exam_clerk"
+            }
+          ],
+          "lines": [
+            "Start with the table.",
+            "Whoever did this certainly did."
+          ]
+        },
+        {
+          "lines": [
+            "I file the exams. I don't read them.",
+            "They went through every drawer in the room.",
+            "Only the finals are gone. They were on the table, sealed."
+          ]
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "questioned_exam_clerk"
+        }
+      ]
+    },
+    {
+      "id": 143,
+      "texture": "CaseFile",
+      "visualOffsetY": -16.0,
+      "zIndex": 0.9,
+      "dynamicZ": true,
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "examined_exam_folder"
+            }
+          ],
+          "lines": [
+            "Still sealed. Still empty."
+          ]
+        },
+        {
+          "lines": [
+            "A folder marked FINALS. Wax seal, not a crack in it.",
+            "You hold it up to the light.",
+            "There's nothing inside."
+          ]
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "examined_exam_folder"
+        }
+      ]
+    },
+    {
+      "id": 144,
+      "texture": "CaseFile",
+      "visualOffsetY": -16.0,
+      "zIndex": 0.9,
+      "dynamicZ": true,
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "found_answered_paper"
+            }
+          ],
+          "lines": [
+            "The dust here is a week old, except where the cabinet stood."
+          ]
+        },
+        {
+          "lines": [
+            "Somebody dragged a cabinet aside to get back here.",
+            "Behind it: one exam paper, every answer filled in.",
+            "The exam is on Monday."
+          ]
+        }
+      ],
+      "then": [
+        {
+          "set_flag": "found_answered_paper"
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "texture": "CaseFile",
+      "visualOffsetY": -16.0,
+      "zIndex": 0.9,
+      "dynamicZ": true,
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "Attendance sheets, all over the floor.",
+            "Nobody steals attendance."
+          ]
+        }
+      ]
     }
   ]
 }

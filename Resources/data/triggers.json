@@ -138,6 +138,62 @@
           ]
         }
       ]
+    },
+    {
+      "id": "first_visit_exam_office",
+      "on": "MapEntered",
+      "map": "ExamOffice",
+      "once": true,
+      "then": [
+        {
+          "say": "Somebody searched this room. Or wanted it to look searched."
+        }
+      ]
+    },
+    {
+      "id": "clue_office_locked",
+      "on": "FlagChanged",
+      "flag": "questioned_office_guard",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "office_door_locked"
+        },
+        {
+          "say": "Noted: the exam office was locked all night."
+        }
+      ]
+    },
+    {
+      "id": "clue_unbroken_seal",
+      "on": "FlagChanged",
+      "flag": "examined_exam_folder",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "unbroken_seal"
+        },
+        {
+          "say": "Noted: the finals are gone, and the seal is whole."
+        }
+      ]
+    },
+    {
+      "id": "clue_answered_paper",
+      "on": "FlagChanged",
+      "flag": "found_answered_paper",
+      "value": true,
+      "once": true,
+      "then": [
+        {
+          "add_clue": "answered_paper"
+        },
+        {
+          "say": "Noted: somebody had the answers before the exam."
+        }
+      ]
     }
   ]
 }

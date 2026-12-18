@@ -76,7 +76,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `player/run8.png` | 16×24 | all |  |
 | `player/run9.png` | 16×24 | all |  |
 
-### NPCs (100)
+### NPCs (104)
 
 | File | Size (px) | Used on | Note |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `npcs/Brock_Left.png` | 16×24 | NTUT | NPC 109 |
 | `npcs/Brock_Right.png` | 16×24 | NTUT | NPC 109 |
 | `npcs/Brock_Up.png` | 16×24 | NTUT | NPC 109 |
-| `npcs/CaseFile_Down.png` | 16×16 | StartLab | NPC 116, NPC 117, NPC 118, NPC 136 |
+| `npcs/CaseFile_Down.png` | 16×16 | ExamOffice, StartLab | NPC 116, NPC 117, NPC 118, NPC 136, NPC 143, NPC 144, NPC 145 |
 | `npcs/Chief_Down.png` | 16×24 | NTUT, StartLab | NPC 119, NPC 134 |
 | `npcs/Chief_Down2.png` | 16×24 | NTUT, StartLab | NPC 119, NPC 134 |
 | `npcs/Chief_Down3.png` | 16×24 | NTUT, StartLab | NPC 119, NPC 134 |
@@ -138,18 +138,18 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `npcs/Sailor_Left.png` | 16×24 | StartTown, level | NPC 114, NPC 115 |
 | `npcs/Sailor_Right.png` | 16×24 | StartTown, level | NPC 114, NPC 115 |
 | `npcs/Sailor_Up.png` | 16×24 | StartTown, level | NPC 114, NPC 115 |
-| `npcs/Security1_Down.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Down2.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Down3.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Left.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Left2.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Left3.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Right.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Right2.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Right3.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Up.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Up2.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
-| `npcs/Security1_Up3.png` | 16×24 | NTUT, level | NPC 105, NPC 107 |
+| `npcs/Security1_Down.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Down2.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Down3.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Left.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Left2.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Left3.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Right.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Right2.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Right3.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Up.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Up2.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
+| `npcs/Security1_Up3.png` | 16×24 | ExamOffice, NTUT, level | NPC 105, NPC 107, NPC 141 |
 | `npcs/ShopKeeper_Down.png` | 16×24 | NTUT, PokeMart | NPC 102, NPC 104, NPC 112 |
 | `npcs/ShopKeeper_Left.png` | 16×24 | NTUT, PokeMart | NPC 102, NPC 104, NPC 112 |
 | `npcs/ShopKeeper_Right.png` | 16×24 | NTUT, PokeMart | NPC 102, NPC 104, NPC 112 |
@@ -171,6 +171,10 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `npcs/Student2_Up.png` | 16×24 | NTUT, maze | NPC 103, NPC 133 |
 | `npcs/Student2_Up2.png` | 16×24 | NTUT, maze | NPC 103, NPC 133 |
 | `npcs/Student2_Up3.png` | 16×24 | NTUT, maze | NPC 103, NPC 133 |
+| `npcs/Student3_Down.png` | 16×24 | ExamOffice | NPC 142 |
+| `npcs/Student3_Left.png` | 16×24 | ExamOffice | NPC 142 |
+| `npcs/Student3_Right.png` | 16×24 | ExamOffice | NPC 142 |
+| `npcs/Student3_Up.png` | 16×24 | ExamOffice | NPC 142 |
 | `npcs/TA0_Down.png` | 16×24 | Class12F, ElevatorD, TechBuilding, maze | NPC 101, NPC 113 |
 | `npcs/TA0_Left.png` | 16×24 | Class12F, ElevatorD, TechBuilding, maze | NPC 101, NPC 113 |
 | `npcs/TA0_Right.png` | 16×24 | Class12F, ElevatorD, TechBuilding, maze | NPC 101, NPC 113 |
@@ -197,7 +201,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `tiles/Grass1.png` | 16×16 | FirstRoute, GENERATED_CAVE, NTUT, StartTown, exampleMap, level, maze, side1 |  |
 | `tiles/Gravel.png` | 16×16 | TechBuilding |  |
 | `tiles/GreyBrick.png` | 16×16 | NTUT |  |
-| `tiles/HouseFloor.png` | 16×16 | PlayerHouse, PlayerHouse2F |  |
+| `tiles/HouseFloor.png` | 16×16 | ExamOffice, PlayerHouse, PlayerHouse2F |  |
 | `tiles/OakLabFloor.png` **(Pokémon-specific: replace first)** | 16×16 | StartLab |  |
 | `tiles/PCFloorTile.png` | 16×16 | church, inside |  |
 | `tiles/PCWall1.png` | 16×32 | inside |  |
@@ -236,13 +240,13 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `props/Checkpoint5.png` | 80×76 | FirstRoute |  |
 | `props/Church.png` | 110×166 | level | PROP_CHURCH |
 | `props/city_build.png` | 80×79 | — | CITY_BUILD1 |
-| `props/ClassComputer.png` | 16×27 | Class12F |  |
-| `props/ClassTable.png` | 64×28 | Class12F |  |
+| `props/ClassComputer.png` | 16×27 | Class12F, ExamOffice |  |
+| `props/ClassTable.png` | 64×28 | Class12F, ExamOffice |  |
 | `props/ClassWall.png` | 32×30 | Class12F |  |
 | `props/column.png` | 132×150 | NTUT |  |
-| `props/Computer.png` | 16×22 | Class12F |  |
-| `props/ComputerChairBack.png` | 20×24 | Class12F |  |
-| `props/ComputerChairFront.png` | 20×20 | Class12F |  |
+| `props/Computer.png` | 16×22 | Class12F, ExamOffice |  |
+| `props/ComputerChairBack.png` | 20×24 | Class12F, ExamOffice |  |
+| `props/ComputerChairFront.png` | 20×20 | Class12F, ExamOffice |  |
 | `props/crosswalk.png` | 16×16 | NTUT |  |
 | `props/crosswalk1.png` | 16×16 | NTUT |  |
 | `props/deck_1.png` | 16×16 | level | WOODEN_DECK |
@@ -254,7 +258,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `props/ElevatorWall1.png` | 80×40 | ElevatorD, ElevatorU | PROP_ELEVATOR_WALL |
 | `props/ElevatorWall2.png` | 80×40 | ElevatorD, ElevatorU | PROP_ELEVATOR_WALL |
 | `props/ElevatorWall3.png` | 80×40 | ElevatorD, ElevatorU | PROP_ELEVATOR_WALL |
-| `props/FilingCabinet.png` | 16×32 | inside | PROP_PC |
+| `props/FilingCabinet.png` | 16×32 | ExamOffice, inside | PROP_PC |
 | `props/Flower1.png` | 16×16 | NTUT | PROP_FLOWER |
 | `props/Flower2.png` | 16×16 | NTUT | PROP_FLOWER |
 | `props/Flower3.png` | 16×16 | NTUT | PROP_FLOWER |
@@ -268,7 +272,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `props/GateTopEnd.png` | 16×16 | NTUT, TechBuilding | PROP_GATE_TOP |
 | `props/GateTopEnd2.png` | 16×16 | NTUT, TechBuilding | PROP_GATE_TOP2 |
 | `props/HallWayDoor.png` | 64×24 | HallWay12 | PROP_HALLWAY_DOOR |
-| `props/HallWayWall.png` | 64×24 | HallWay12 | PROP_HALLWAY_WALL |
+| `props/HallWayWall.png` | 64×24 | ExamOffice, HallWay12 | PROP_HALLWAY_WALL |
 | `props/HouseStairCase.png` | 32×39 | PlayerHouse, woodB1 |  |
 | `props/HouseStairCaseDown.png` | 32×38 | PlayerHouse2F, wood |  |
 | `props/InDoorWall.png` | 16×27 | PlayerHouse, PlayerHouse2F, wood |  |
@@ -282,7 +286,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `props/introsky3.png` | 16×64 | HallWay12 | PROP_INTRO |
 | `props/introsky4.png` | 16×64 | HallWay12 | PROP_INTRO |
 | `props/introsky5.png` | 16×64 | HallWay12 | PROP_INTRO |
-| `props/LabTable.png` | 48×26 | StartLab |  |
+| `props/LabTable.png` | 48×26 | ExamOffice, StartLab |  |
 | `props/LampPost.png` | 16×39 | NTUT | PROP_LAMP_POST |
 | `props/market1.png` | 50×50 | — |  |
 | `props/market2.png` | 50×50 | woodB1 |  |
@@ -301,7 +305,7 @@ moustache, so it is still old art and has to be redrawn along with `Security1`.
 | `props/ntutbuild11.png` | 179×144 | NTUT |  |
 | `props/PalmTree.png` | 44×57 | NTUT, side1 | PROP_PALM_TREE |
 | `props/ParkTable.png` | 48×41 | NTUT, TechBuilding | WOODEN_TABLE |
-| `props/PC_doormat.png` | 28×12 | PlayerHouse, PokeMart, StartLab, inside, maze, wood | PROP_DOORMAT |
+| `props/PC_doormat.png` | 28×12 | ExamOffice, PlayerHouse, PokeMart, StartLab, inside, maze, wood | PROP_DOORMAT |
 | `props/PCDesk1.png` | 112×64 | inside | PROP_PC_DESK |
 | `props/PCWall2.png` | 16×64 | inside | PROP_PC_WALL_LEFT |
 | `props/PCWall3.png` | 16×64 | inside | PROP_PC_WALL_RIGHT |

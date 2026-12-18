@@ -1,0 +1,156 @@
+# The exam office (ExamOffice): in through the hallway door, the guard, the
+# empty folder on the table, the clerk (before and after it), the paper behind
+# the dragged cabinet, and out by the same door. Three clues, each once.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+warp HallWay12 1 3
+walk Right 8
+walk Up 2
+expect x 9
+expect y 1
+dump hallway_door
+press Up                    # the second door in the hallway
+wait_until map ExamOffice max 60
+expect x 8
+expect y 8
+wait_until state DIALOGUE max 10
+expect dialogue "Somebody searched this room. Or wanted it to look searched."
+dump enter
+press Z
+expect state OVERWORLD
+
+# The guard by the door
+walk Up 1
+press Right
+expect x 8
+press Z
+expect dialogue "Exam office. Mind the mess, it's evidence."
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 10
+expect dialogue "Noted: the exam office was locked all night."
+expect modules.casebook.clues ["office_door_locked"]
+press Z
+press Z
+expect dialogue "Locked at ten. Locked at six."
+press Z
+dump guard
+press Z
+expect state OVERWORLD
+
+# Straight up the aisle; the clerk stands left of the table
+walk Up 2
+dump aisle                  # the table comes into view
+walk Up 3
+expect y 2
+walk Left 1
+press Left
+expect x 7
+press Z
+expect dialogue "I file the exams. I don't read them."
+press Z
+press Z
+dump clerk
+press Z
+expect state OVERWORLD
+expect flags.questioned_exam_clerk true
+press Z
+expect dialogue "Start with the table."
+press Z
+press Z
+expect state OVERWORLD
+
+# The folder on the table
+walk Right 1
+press Up
+expect y 2
+press Z
+expect dialogue "A folder marked FINALS. Wax seal, not a crack in it."
+dump folder
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 10
+expect dialogue "Noted: the finals are gone, and the seal is whole."
+press Z
+press Z
+expect dialogue "Still sealed. Still empty."
+press Z
+
+# The clerk again, now that the seal is known
+walk Left 1
+press Left
+press Z
+expect dialogue "The seal isn't broken?"
+press Z
+press Z
+press Z
+expect state OVERWORLD
+
+# Loose folders are solid and have something to say
+walk Right 3
+expect x 10
+press Right
+expect x 10
+press Z
+expect dialogue "Attendance sheets, all over the floor."
+press Z
+press Z
+expect state OVERWORLD
+
+# Around the dragged cabinet, to what was behind it
+walk Up 1
+walk Right 4
+walk Up 1
+expect x 14
+expect y 0
+press Left
+expect x 14
+press Z
+expect dialogue "Somebody dragged a cabinet aside to get back here."
+dump behind_cabinet
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 10
+expect dialogue "Noted: somebody had the answers before the exam."
+press Z
+expect modules.casebook.clues ["office_door_locked", "unbroken_seal", "answered_paper"]
+press Z
+expect dialogue "The dust here is a week old, except where the cabinet stood."
+dump dust
+press Z
+expect state OVERWORLD
+
+# And out
+walk Down 1
+walk Left 4
+walk Down 1
+walk Left 2
+dump room_north
+walk Down 3
+dump room_middle
+walk Down 3
+expect y 8
+dump room_south
+press Down
+wait_until map HallWay12 max 60
+expect x 9
+expect y 1
+walk Down 1
+expect y 2
+dump hallway_after
+
+# The room's remark is said once
+walk Up 1
+press Up
+wait_until map ExamOffice max 60
+wait 5
+expect state OVERWORLD

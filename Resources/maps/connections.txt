@@ -15,6 +15,8 @@ ElevatorU   1    1       ->  HallWay12     1   3
 HallWay12     1   3 -> ElevatorD   1    1
 HallWay12     5   1 -> Class12F   1    9
 Class12F   1    8 -> HallWay12     5   0 
+HallWay12     9   1 -> ExamOffice   8   8
+ExamOffice   8   8 -> HallWay12     9   1
 ElevatorD   1    1  -> TechBuilding    1   3 
 NTUT     29    30  ->  side1  2  9
 side1    2  9          ->  NTUT 29   30
