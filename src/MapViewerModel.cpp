@@ -42,12 +42,25 @@ bool IsWholeJson(const std::string& path) {
 MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
     : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)) {}
 
-void MapViewerModel::Open(const std::string& map) {
+std::vector<std::string> MapViewerModel::Maps() const {
+    std::vector<std::string> maps;
+    for (const auto& name : ContentTools::MapNames(m_Root))
+        if (name.rfind("GENERATED_", 0) != 0) maps.push_back(name);
+    return maps;
+}
+
+bool MapViewerModel::Open(const std::string& map) {
+    const auto maps = Maps();   // read again: the map may be new
+    if (std::find(maps.begin(), maps.end(), map) == maps.end()) {
+        statusLine = "there is no map \"" + map + "\"";
+        return false;
+    }
     m_Map = map;
     m_Scene = Scene{};   // another map's picture must not stay up as "the last good one"
     m_Picture = Rgba{};
     Rebuild();
     statusLine = "opened " + map;
+    return true;
 }
 
 std::vector<std::string> MapViewerModel::Dependencies() const {

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@ public:
     std::map<std::string, std::pair<int, int>> sizes;
     std::map<std::string, uint32_t> colors;        // the fill; gray if not given
     std::map<std::string, std::string> problems;   // loads, but the game can't draw it
+    std::set<std::string> corrupt;                 // the file is there, but isn't an image
     const LoadedImage& Load(const std::string& path) override {
         LoadedImage& img = m_Cache[path];
         img = LoadedImage{};
@@ -30,6 +32,7 @@ public:
             if (auto p = problems.find(path); p != problems.end()) img.problem = p->second;
         } else {
             img.problem = "can't load " + path;
+            img.missing = corrupt.count(path) == 0;
         }
         return img;
     }

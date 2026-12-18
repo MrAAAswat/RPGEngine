@@ -58,7 +58,8 @@ std::vector<std::string> CheckNpcs(const Rules& rules);       // npcs.json
 std::vector<std::string> CheckTriggers(const Rules& rules);   // triggers.json
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
-std::vector<std::string> CheckMaps();     // layer sizes, known ids in props layers
+// Each map's layers: every cell a number, the same rectangle, known ids.
+std::vector<std::string> CheckMaps(const MapCatalog& catalog);
 std::vector<std::string> CheckWarps();    // connections.txt: maps exist, points inside their rectangle
 std::vector<std::string> CheckDisplay();  // display.json
 // Warps that can't work: an unwalkable start or landing, or no door next to the start.

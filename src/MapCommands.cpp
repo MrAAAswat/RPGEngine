@@ -31,7 +31,7 @@ struct ImageProblem {
 
 std::vector<ImageProblem> FindImageProblems(const MapCatalog& catalog, ImageSource& images) {
     std::vector<ImageProblem> found;
-    auto exists = [](const LoadedImage& img) { return img.ok; };
+    auto exists = [](const LoadedImage& img) { return !img.missing; };   // as NPC::FileExists: a corrupt file exists
     for (const auto& e : catalog.Entries()) {
         const std::string noun = e.kind == EntryKind::TILE  ? "tile"
                                  : e.kind == EntryKind::NPC ? "NPC"
@@ -48,7 +48,7 @@ std::vector<ImageProblem> FindImageProblems(const MapCatalog& catalog, ImageSour
                 any = true;
                 for (const char* frame : {".png", "2.png", "3.png"}) {
                     const LoadedImage& img = images.Load(base + frame);
-                    if (img.ok && !img.problem.empty())
+                    if (exists(img) && !img.problem.empty())
                         found.push_back({&e, where + "texture \"" + FileName(base + frame) + "\": " + img.problem});
                 }
             }

@@ -89,16 +89,19 @@ MapLayer LoadCsvChecked(const std::string& path, std::vector<CsvProblem>& proble
         std::vector<int> row;
         std::stringstream ss(line);
         std::string cell;
+        size_t start = 0;   // where the field begins in the line
         for (int x = 0; std::getline(ss, cell, ','); ++x) {
             int value = -1;
             if (!ParseCell(cell, value)) {
                 size_t a = 0, b = cell.size();
                 while (a < b && std::isspace(static_cast<unsigned char>(cell[a]))) ++a;
                 while (b > a && std::isspace(static_cast<unsigned char>(cell[b - 1]))) --b;
-                problems.push_back({n, std::max(CellColumnInLine(line, x), 1), x, cell.substr(a, b - a)});
+                // An empty cell is reported where it starts.
+                problems.push_back({n, static_cast<int>(start + (a < b ? a : 0)) + 1, x, cell.substr(a, b - a)});
                 value = -1;
             }
             row.push_back(value);
+            start += cell.size() + 1;
         }
         data.push_back(row);
     }

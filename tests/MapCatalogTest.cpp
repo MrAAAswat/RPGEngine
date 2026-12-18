@@ -6,6 +6,7 @@
 #include "ResourcePaths.hpp"
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -273,4 +274,23 @@ TEST(MapCatalogTest, TheMovingCarIsACharacterWithAFixedZ) {
     EXPECT_FALSE(catalog.Find(204, false)->dynamicZ);
     EXPECT_FLOAT_EQ(catalog.Find(7, false)->offsetY, 4.0f);
     EXPECT_TRUE(catalog.Find(7, false)->dynamicZ);
+}
+
+TEST(MapCatalogTest, OddValuesAreErrorsNotCrashes) {
+    FixtureRoot root("odd");
+    root.Write("props.json", R"({"props": [
+        {"id": 99999999999, "textures": ["A.png"]},
+        {"id": 7, "textures": {"type": 5, "prefix": "Fire", "count": 3}},
+        {"id": 8, "textures": {"type": "sequence", "prefix": "Fire", "count": 2000000000}},
+        {"id": 9, "textures": ["B.png"]}]})");
+    root.Write("tiles.json", R"({"tiles": [{"id": 1, "yOffset": 1e999}]})");   // valid to write, too big to read
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    const std::set<std::string> got(errors.begin(), errors.end());
+    EXPECT_TRUE(got.count("props.json: entry 0: id: 99999999999 is too big")) << Join(errors);
+    EXPECT_TRUE(got.count("props.json: prop 7: textures: must be a name, a list of names or "
+                          "{\"type\": \"sequence\", \"prefix\", \"count\"}")) << Join(errors);
+    EXPECT_TRUE(got.count("props.json: prop 8: textures: count must be from 1 to 1000")) << Join(errors);
+    EXPECT_TRUE(std::any_of(errors.begin(), errors.end(), [](const auto& e) { return e.rfind("tiles.json: ", 0) == 0; }));
+    EXPECT_NE(catalog.Find(9, false), nullptr);   // the rest is read
 }

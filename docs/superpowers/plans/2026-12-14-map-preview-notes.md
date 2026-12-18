@@ -74,3 +74,20 @@ pitch is 63.9 px, so OpenGL and the preview round differently; §3.1 says this i
   launch, rebuilding the game while it is open, closing; and, with mouse events fed in through SDL,
   hover, clicking a problem, zoom and dragging. **A person should check** how zooming and dragging
   feel, and the status-bar button in VS Code.
+
+## Final review (2026-12-18)
+
+A fresh reviewer found no critical problems and five important ones, all fixed test-first: a map made
+while the viewer is open can be opened; odd but valid JSON values are errors instead of crashes; empty
+cells and short rows are reported in their own file, line and column; `--check` and `--map-image` read
+the CSVs with the same code; a corrupt NPC image is an error. Left for later:
+
+- `--map-image`'s exit code can include palette problems, but only when the palette is redrawn.
+- A syntax error in `props.json` also lists every prop on the map as an unknown id.
+- JSON problems without a known entry point to line 1.
+- A broken `display.json` redraws the viewer without the grade instead of keeping the last picture.
+- `sightDirection` must be written `Left`, not `left`, for the preview to draw it the right way.
+- A minimised viewer isn't restored by the button; asking for the map already shown resets the zoom.
+- A huge offset typo makes a huge picture (slow, no error).
+- Two viewers started at the same instant can both open.
+- `DepthOrderTest` compares two copies of the rule, so it doesn't notice a change in the game (phase 4.8).

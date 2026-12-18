@@ -15,7 +15,11 @@ public:
     // mapviewDir: where viewer.lock and viewer.request go.
     MapViewerModel(std::string resourceRoot, std::string mapviewDir);
 
-    void Open(const std::string& map);
+    // The maps on disk now, without the ones MapGenerator makes.
+    std::vector<std::string> Maps() const;
+    // Shows `map`. If there is no such map, keeps the current one, says so in
+    // statusLine and returns false.
+    bool Open(const std::string& map);
     // Redraws if a file the picture depends on changed; true if one did. If a
     // file is broken (perhaps half-written), the last good picture stays and
     // Problems() says why.

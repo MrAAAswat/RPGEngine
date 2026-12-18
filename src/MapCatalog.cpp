@@ -4,8 +4,10 @@
 #include "MapLayout.hpp"
 
 #include <cctype>
+#include <charconv>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -39,7 +41,8 @@ std::map<int, Location> IdLocations(const std::string& text) {
         if (k < text.size() && text[k] == '-') ++k;
         while (k < text.size() && std::isdigit(static_cast<unsigned char>(text[k]))) ++k;
         if (k == j || (k < text.size() && text[k] == '.')) continue;
-        const int id = std::stoi(text.substr(j, k - j));
+        int id = 0;
+        if (std::from_chars(text.data() + j, text.data() + k, id).ec != std::errc()) continue;   // too big for an id
         out.emplace(id, Location{line, static_cast<int>(i - lineStart) + 1});
     }
     return out;
@@ -59,7 +62,7 @@ bool ReadFile(const std::string& path, const std::string& name, const char* key,
     json root;
     try {
         root = json::parse(text);
-    } catch (const json::parse_error& e) {
+    } catch (const json::exception& e) {   // also numbers too big to read
         errors.push_back(name + ": " + e.what());
         return false;
     }
@@ -123,10 +126,12 @@ std::vector<std::string> TextureList(const json& entry, const std::string& dir, 
             if (t.is_string()) paths.push_back(dir + t.get<std::string>());
             else fields.Error("textures", "every entry must be text");
         }
-    } else if (tex.is_object() && tex.value("type", "") == "sequence" && tex.contains("prefix") &&
+    } else if (tex.is_object() && tex.contains("type") && tex["type"] == "sequence" && tex.contains("prefix") &&
                tex["prefix"].is_string() && tex.contains("count") && tex["count"].is_number_integer()) {
         const std::string prefix = tex["prefix"];
-        for (int i = 1; i <= tex["count"].get<int>(); ++i) paths.push_back(dir + prefix + std::to_string(i) + ".png");
+        const double count = tex["count"].get<double>();
+        if (count < 1 || count > 1000) fields.Error("textures", "count must be from 1 to 1000");
+        else for (int i = 1; i <= static_cast<int>(count); ++i) paths.push_back(dir + prefix + std::to_string(i) + ".png");
     } else {
         fields.Error("textures", "must be a name, a list of names or {\"type\": \"sequence\", \"prefix\", \"count\"}");
     }
@@ -164,6 +169,12 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
             const json& entry = list[i];
             if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer()) {
                 errors.push_back(std::string(src.file) + ": entry " + std::to_string(i) + ": id: must be a whole number");
+                continue;
+            }
+            if (const double id = entry["id"].get<double>();
+                id < std::numeric_limits<int>::min() || id > std::numeric_limits<int>::max()) {
+                errors.push_back(std::string(src.file) + ": entry " + std::to_string(i) + ": id: " + entry["id"].dump() +
+                                 " is too big");
                 continue;
             }
             CatalogEntry e;

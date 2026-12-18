@@ -117,3 +117,29 @@ TEST_F(ContentToolsTest, MapTextShowsNpcsAndWarps) {
     ContentTools::MapText("Nowhere", error);
     EXPECT_NE(error.find("no map \"Nowhere\""), std::string::npos);
 }
+
+TEST_F(ContentToolsTest, CheckMapsAgreesWithTheMapPreview) {
+    Fixture f;
+    f.Map("A", "0,0\n0,0\n", "-1,5a\n-1,-1\n\n\n");   // a typo; blank lines at the end are fine
+    f.Map("B", "0,77\n0,0\n", "-1,-1\n\n-1,-1\n");     // an unknown tile; a blank line inside
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    const auto found = ContentTools::CheckMaps(catalog);
+    const std::vector<std::string> expected = {
+        "A_props.csv:1: not a number: \"5a\" at A (x 1, y 0) = line 1, field 2",
+        "B_props.csv:2: this row has 0 cells, the others have 2",
+        "B_ground.csv:1: unknown id 77 at B (x 1, y 0) = line 1, field 2",
+        "T_props.csv:2: unknown id 5620 at T (x 1, y 1) = line 2, field 2"};
+    EXPECT_EQ(found, expected);
+}
+
+TEST_F(ContentToolsTest, CheckImagesReportsCorruptNpcImages) {
+    Fixture f;
+    const std::string npcs = f.Root() + "/npcs/";
+    f.images.corrupt = {npcs + "Foo_Down.png", npcs + "Chief_Down2.png"};
+    std::vector<std::string> errors;
+    const auto found = ContentTools::CheckImages(MapCatalog::Load(f.Root(), errors), f.images);
+    EXPECT_EQ(found, (std::vector<std::string>{
+                         "npcs.json: NPC 103: texture \"Chief_Down2.png\": can't load " + npcs + "Chief_Down2.png",
+                         "npcs.json: NPC 105: texture \"Foo_Down.png\": can't load " + npcs + "Foo_Down.png"}));
+}

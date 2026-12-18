@@ -45,6 +45,7 @@ const LoadedImage& PngIO::Load(const std::string& absPath) {
     Cached& slot = m_Cache[absPath];
     slot.mtime = ec ? fs::file_time_type::min() : mtime;
     slot.image = LoadFile(absPath);
+    slot.image.missing = !fs::exists(fs::u8path(absPath), ec);
     return slot.image;
 }
 

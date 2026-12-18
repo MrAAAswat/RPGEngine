@@ -29,19 +29,45 @@ std::string Diagnostic::Format(const std::string& cwd) const {
 namespace MapPreview {
 namespace {
 
-struct Layer {
-    std::string path;
-    MapLayer cells;
-    std::vector<std::string> lines;   // the file's lines, for columns
-};
-
-Layer ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
-    Layer layer;
+LayerFile ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
+    LayerFile layer;
     layer.path = path;
     layer.cells = MapGrid::LoadCsvChecked(path, problems);
     std::ifstream in(fs::u8path(path), std::ios::binary);
     for (std::string line; std::getline(in, line);) layer.lines.push_back(line);
     return layer;
+}
+
+Diagnostic CellDiagnostic(const LayerFile& layer, int x, int y, bool error, const std::string& text) {
+    int col = 0;
+    if (y >= 0 && y < static_cast<int>(layer.lines.size())) col = MapGrid::CellColumnInLine(layer.lines[y], x);
+    return {layer.path, y + 1, std::max(col, 1), error, text, x, y};
+}
+
+std::string Where(const std::string& map, int x, int y) {
+    return map + " (x " + std::to_string(x) + ", y " + std::to_string(y) + ") = line " + std::to_string(y + 1) +
+           ", field " + std::to_string(x + 1);
+}
+
+// The first row whose length isn't the usual one; false if there is none.
+bool OddRow(const LayerFile& layer, Diagnostic& out) {
+    std::map<size_t, int> lengths;
+    for (const auto& row : layer.cells) ++lengths[row.size()];
+    if (lengths.size() < 2) return false;
+    size_t usual = 0;
+    int most = 0;
+    for (const auto& [length, rows] : lengths)
+        if (rows >= most) {
+            usual = length;
+            most = rows;
+        }
+    int y = 0;
+    while (layer.cells[y].size() == usual) ++y;
+    const size_t n = layer.cells[y].size();
+    out = {layer.path, y + 1, 1, true,
+           "this row has " + std::to_string(n) + (n == 1 ? " cell" : " cells") + ", the others have " + std::to_string(usual),
+           0, y};
+    return true;
 }
 
 // Width of a layer: its longest row.
@@ -83,19 +109,16 @@ public:
     }
 
     Scene Run(const std::vector<ContentTools::Warp>& warps) {
-        const std::string dir = m_Catalog.root + "/maps/" + m_Scene.map;
-        std::vector<MapGrid::CsvProblem> groundProblems, propsProblems;
-        m_Ground = ReadLayer(dir + "_ground.csv", groundProblems);
-        m_Props = ReadLayer(dir + "_props.csv", propsProblems);
-        Report(m_Ground, groundProblems);
-        Report(m_Props, propsProblems);
-        m_Scene.readable = groundProblems.empty() && propsProblems.empty();
+        MapLayers layers = ReadLayers(m_Scene.map, m_Catalog);
+        m_Ground = std::move(layers.ground);
+        m_Props = std::move(layers.props);
+        m_Scene.diagnostics = std::move(layers.problems);
+        m_Scene.readable = layers.readable;
         m_Scene.ground = m_Ground.cells;
         m_Scene.props = m_Props.cells;
 
         m_Scene.w = std::max(Width(m_Ground.cells), Width(m_Props.cells));
         m_Scene.h = static_cast<int>(std::max(m_Ground.cells.size(), m_Props.cells.size()));
-        CheckShapes();
 
         for (int y = 0; y < static_cast<int>(m_Ground.cells.size()); ++y)
             for (int x = 0; x < static_cast<int>(m_Ground.cells[y].size()); ++x) AddGround(x, y);
@@ -118,49 +141,12 @@ private:
     int Ground(int x, int y) const { return MapGrid::CellAt(m_Ground.cells, x, y, -1); }
     int Prop(int x, int y) const { return MapGrid::CellAt(m_Props.cells, x, y, -1); }
 
-    std::string Where(int x, int y) const {
-        return m_Scene.map + " (x " + std::to_string(x) + ", y " + std::to_string(y) + ") = line " +
-               std::to_string(y + 1) + ", field " + std::to_string(x + 1);
-    }
-
-    void AtCell(const Layer& layer, int x, int y, bool error, const std::string& text) {
-        int col = 0;
-        if (y >= 0 && y < static_cast<int>(layer.lines.size())) col = MapGrid::CellColumnInLine(layer.lines[y], x);
-        m_Scene.diagnostics.push_back({layer.path, y + 1, std::max(col, 1), error, text, x, y});
+    void AtCell(const LayerFile& layer, int x, int y, bool error, const std::string& text) {
+        m_Scene.diagnostics.push_back(CellDiagnostic(layer, x, y, error, text));
     }
 
     void AtEntry(const CatalogEntry& e, bool error, const std::string& text) {
         m_Scene.diagnostics.push_back({e.file, e.line, e.col, error, text});
-    }
-
-    void Report(const Layer& layer, const std::vector<MapGrid::CsvProblem>& problems) {
-        for (const auto& p : problems) {
-            if (p.line == 0) {
-                m_Scene.diagnostics.push_back({layer.path, 1, 1, true, p.text});
-                continue;
-            }
-            const int y = p.line - 1;
-            m_Scene.diagnostics.push_back(
-                {layer.path, p.line, p.col, true, "not a number: \"" + p.text + "\" at " + Where(p.x, y), p.x, y});
-        }
-    }
-
-    void CheckShapes() {
-        const MapLayer& g = m_Ground.cells;
-        const MapLayer& p = m_Props.cells;
-        if (g.empty() || p.empty()) return;   // a missing file is already reported
-        const std::string ragged = !MapGrid::CheckRectangular(g).empty()   ? "ground: " + MapGrid::CheckRectangular(g)
-                                   : !MapGrid::CheckRectangular(p).empty() ? "props: " + MapGrid::CheckRectangular(p)
-                                                                           : "";
-        if (!ragged.empty()) {
-            m_Scene.diagnostics.push_back({m_Props.path, 1, 1, true, "layers aren't rectangles: " + ragged});
-            return;
-        }
-        if (g.size() != p.size() || g[0].size() != p[0].size())
-            m_Scene.diagnostics.push_back({m_Props.path, 1, 1, true,
-                                           "layers differ: ground is " + std::to_string(g[0].size()) + "x" +
-                                               std::to_string(g.size()) + ", props is " + std::to_string(p[0].size()) +
-                                               "x" + std::to_string(p.size())});
     }
 
     // The image's size, reporting it once if it can't be loaded or drawn by the game.
@@ -191,8 +177,7 @@ private:
         m_Scene.spriteImage.push_back(image);
     }
 
-    void Unknown(const Layer& layer, int id, int x, int y) {
-        AtCell(layer, x, y, true, "unknown id " + std::to_string(id) + " at " + Where(x, y));
+    void Unknown(int id, int x, int y) {   // ReadLayers reported it
         m_Scene.markers.push_back({Marker::UNKNOWN_ID, x, y, std::to_string(id)});
     }
 
@@ -200,7 +185,7 @@ private:
         const int id = Ground(x, y);
         if (id == -1) return;   // no tile here
         const CatalogEntry* e = m_Catalog.Find(id, true);
-        if (!e) return Unknown(m_Ground, id, x, y);
+        if (!e) return Unknown(id, x, y);
         if (!e->images.empty()) AddSprite(*e, x, y, e->images[0], false);
     }
 
@@ -208,7 +193,7 @@ private:
         const int id = Prop(x, y);
         if (id <= 0) return;   // Map.cpp skips these
         const CatalogEntry* e = m_Catalog.Find(id, false);
-        if (!e) return Unknown(m_Props, id, x, y);
+        if (!e) return Unknown(id, x, y);
         ++m_Scene.idCounts[id];
         switch (e->kind) {
             case EntryKind::NPC: return AddNpc(*e, x, y);
@@ -237,7 +222,7 @@ private:
             m_Scene.markers.push_back({Marker::SIGHT, x, y, e.sightDirection + " " + std::to_string(e.sightRange)});
         const std::string base = e.images.empty() ? "" : e.images[0];
         const std::string sprite =
-            MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return m_Images.Load(p).ok; });
+            MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return !m_Images.Load(p).missing; });
         const std::string texture = fs::u8path(base).filename().u8string();
         if (sprite.empty()) {
             AtEntry(e, true, "NPC " + std::to_string(e.id) + ": no sprite for texture \"" + texture +
@@ -271,13 +256,59 @@ private:
     const MapCatalog& m_Catalog;
     ImageSource& m_Images;
     Scene m_Scene;
-    Layer m_Ground, m_Props;
+    LayerFile m_Ground, m_Props;
     std::set<std::string> m_ReportedImages;
     std::map<std::string, std::pair<int, int>> m_Sizes;
     std::set<int> m_ReportedNpcs, m_ReportedTall;
 };
 
 }  // namespace
+
+MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
+    MapLayers out;
+    auto read = [&](const char* suffix) {
+        std::vector<MapGrid::CsvProblem> problems;
+        LayerFile layer = ReadLayer(catalog.root + "/maps/" + map + suffix, problems);
+        if (problems.empty() && layer.cells.empty()) problems.push_back({0, 0, 0, "the file is empty"});
+        for (const auto& p : problems) {
+            if (p.line == 0) out.problems.push_back({layer.path, 1, 1, true, p.text});
+            else
+                out.problems.push_back({layer.path, p.line, p.col, true,
+                                        "not a number: \"" + p.text + "\" at " + Where(map, p.x, p.line - 1), p.x, p.line - 1});
+        }
+        out.readable = out.readable && problems.empty();
+        return layer;
+    };
+    out.ground = read("_ground.csv");
+    out.props = read("_props.csv");
+
+    const MapLayer& g = out.ground.cells;
+    const MapLayer& p = out.props.cells;
+    bool rectangles = !g.empty() && !p.empty();
+    for (const LayerFile* layer : {&out.ground, &out.props}) {
+        Diagnostic odd;
+        if (!OddRow(*layer, odd)) continue;
+        out.problems.push_back(odd);
+        rectangles = false;
+    }
+    if (rectangles && (g.size() != p.size() || g[0].size() != p[0].size()))
+        out.problems.push_back({out.props.path, 1, 1, true,
+                                "layers differ: ground is " + std::to_string(g[0].size()) + "x" + std::to_string(g.size()) +
+                                    ", props is " + std::to_string(p[0].size()) + "x" + std::to_string(p.size())});
+
+    auto unknown = [&](const LayerFile& layer, bool ground) {
+        for (int y = 0; y < static_cast<int>(layer.cells.size()); ++y)
+            for (int x = 0; x < static_cast<int>(layer.cells[y].size()); ++x) {
+                const int id = layer.cells[y][x];
+                if ((ground ? id == -1 : id <= 0) || catalog.Find(id, ground)) continue;   // nothing here, or known
+                out.problems.push_back(
+                    CellDiagnostic(layer, x, y, true, "unknown id " + std::to_string(id) + " at " + Where(map, x, y)));
+            }
+    };
+    unknown(out.ground, true);
+    unknown(out.props, false);
+    return out;
+}
 
 std::vector<CellProblem> WarpProblems(const std::string& map, const MapLayer& ground, const MapLayer& props,
                                       const MapCatalog& catalog, const std::vector<ContentTools::Warp>& warps) {

@@ -15,6 +15,7 @@ struct LoadedImage {
     uint32_t sdlFormat = 0;  // the format SDL_image gave, which is what the game sees
     std::string problem;     // "" = fine; why it can't be loaded or drawn by the game
     bool ok = false;         // the pixels loaded (a problem image can still be ok)
+    bool missing = false;    // there is no such file (a corrupt one isn't missing)
 };
 
 class ImageSource {

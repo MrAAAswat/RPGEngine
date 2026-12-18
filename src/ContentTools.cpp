@@ -144,31 +144,11 @@ std::vector<std::string> CheckIds() {
     return errors;
 }
 
-std::vector<std::string> CheckMaps() {
+std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     std::vector<std::string> errors;
-    std::set<int> known;
-    const std::pair<const char*, const char*> files[] = {
-        {"data/props.json", "props"}, {"data/npcs.json", "npcs"}, {"data/items.json", "items"}};
-    for (const auto& [file, key] : files)
-        for (const auto& entry : List(LoadJson(file, nullptr), key))
-            if (entry.contains("id") && entry["id"].is_number_integer()) known.insert(entry["id"].get<int>());
-
-    for (const auto& name : MapNames()) {
-        const MapLayer ground = Layer(name, "ground"), props = Layer(name, "props");
-        if (ground.empty()) errors.push_back(name + "_ground.csv: empty");
-        if (const auto e = MapGrid::CheckRectangular(ground); !e.empty()) errors.push_back(name + "_ground.csv: " + e);
-        if (const auto e = MapGrid::CheckRectangular(props); !e.empty()) errors.push_back(name + "_props.csv: " + e);
-        if (!ground.empty() && !props.empty() &&
-            (props.size() != ground.size() || props[0].size() != ground[0].size()))
-            errors.push_back(name + ": the layers differ in size (ground " + std::to_string(ground[0].size()) + "x" +
-                             std::to_string(ground.size()) + ", props " + std::to_string(props[0].size()) + "x" +
-                             std::to_string(props.size()) + "); pad with -1");
-        for (size_t y = 0; y < props.size(); ++y)
-            for (size_t x = 0; x < props[y].size(); ++x)
-                if (props[y][x] > 0 && !known.count(props[y][x]))
-                    errors.push_back(name + "_props.csv: (" + std::to_string(x) + ", " + std::to_string(y) +
-                                     "): unknown id " + std::to_string(props[y][x]));
-    }
+    for (const auto& map : MapNames(catalog.root))
+        for (const auto& d : MapPreview::ReadLayers(map, catalog).problems)
+            errors.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
     return errors;
 }
 
@@ -206,7 +186,7 @@ std::vector<std::string> CheckWarpCells(const MapCatalog& catalog) {
     const auto warps = ReadWarps(catalog.root, nullptr);
     for (const auto& map : MapNames(catalog.root)) {
         if (map.rfind("GENERATED_", 0) == 0) continue;
-        std::vector<MapGrid::CsvProblem> ignored;   // --map-image reports these
+        std::vector<MapGrid::CsvProblem> ignored;   // CheckMaps reports these
         const std::string path = catalog.root + "/maps/" + map;
         const MapLayer ground = MapGrid::LoadCsvChecked(path + "_ground.csv", ignored);
         const MapLayer props = MapGrid::LoadCsvChecked(path + "_props.csv", ignored);
@@ -220,12 +200,12 @@ std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckItems(), CheckIds(), CheckMaps(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckItems(), CheckIds(),
                       CheckWarps(), CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
     PngIO images;
-    for (auto part : {CheckWarpCells(catalog), CheckImages(catalog, images)})
+    for (auto part : {CheckMaps(catalog), CheckWarpCells(catalog), CheckImages(catalog, images)})
         all.insert(all.end(), part.begin(), part.end());
     return all;
 }

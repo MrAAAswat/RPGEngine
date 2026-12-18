@@ -108,8 +108,10 @@ TEST_F(DataConsistencyTest, MapLayersAreTheSameRectangle) {
         ++maps;
         const std::string name = file.substr(0, file.size() - 11);
         const std::string dir = ResourcePaths::Root() + "/maps/";
-        const MapLayer ground = MapGrid::LoadCsv(dir + name + "_ground.csv");
-        const MapLayer props = MapGrid::LoadCsv(dir + name + "_props.csv");
+        std::vector<MapGrid::CsvProblem> problems;   // cells that aren't numbers
+        const MapLayer ground = MapGrid::LoadCsvChecked(dir + name + "_ground.csv", problems);
+        const MapLayer props = MapGrid::LoadCsvChecked(dir + name + "_props.csv", problems);
+        EXPECT_TRUE(problems.empty()) << name << ": " << problems.size() << " cells aren't numbers";
         EXPECT_FALSE(ground.empty()) << name << "_ground.csv is empty";
         if (const auto e = MapGrid::CheckRectangular(ground); !e.empty()) ADD_FAILURE() << name << "_ground.csv: " << e;
         if (const auto e = MapGrid::CheckRectangular(props); !e.empty()) ADD_FAILURE() << name << "_props.csv: " << e;

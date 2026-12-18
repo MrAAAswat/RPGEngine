@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -123,4 +124,14 @@ TEST(PngIOTest, NewestMtimeIgnoresMissingFiles) {
     ASSERT_TRUE(PngIO::SavePng(Sample(), b, error));
     fs::last_write_time(b, fs::last_write_time(a) + std::chrono::seconds(5));
     EXPECT_EQ(PngIO::NewestMtime({a, b, TempPng("missing.png")}), fs::last_write_time(b));
+}
+
+TEST(PngIOTest, ACorruptFileIsNotMissing) {
+    const std::string path = testing::TempDir() + "corrupt.png";
+    std::ofstream(path, std::ios::binary) << "not an image";
+    PngIO images;
+    EXPECT_FALSE(images.Load(path).ok);
+    EXPECT_FALSE(images.Load(path).missing);
+    EXPECT_FALSE(images.Load(testing::TempDir() + "nosuch.png").ok);
+    EXPECT_TRUE(images.Load(testing::TempDir() + "nosuch.png").missing);
 }

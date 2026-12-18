@@ -252,3 +252,44 @@ TEST(MapPreviewTest, WarpsOutOfGeneratedMapsAreNotChecked) {
     const Scene s = f.Build("T");
     for (const auto& w : Texts(s, true)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
 }
+
+TEST(MapPreviewTest, AShortOrBlankRowIsReportedInItsOwnFileAndLine) {
+    Fixture f;
+    const std::string good = "-1,-1,-1\n-1,-1,-1\n-1,-1,-1\n";
+    struct Case {
+        std::string ground, props, file, text;
+        int line;
+    };
+    const Case cases[] = {
+        {"0,0,0\n\n0,0,0\n", good, "R_ground.csv", "this row has 0 cells, the others have 3", 2},
+        {"0\n0,0,0\n0,0,0\n", good, "R_ground.csv", "this row has 1 cell, the others have 3", 1},   // the first row is the odd one
+        {"0,0,0\n0,0,0\n0,0,0\n", "-1,-1,-1\n-1,-1,-1\n-1,-1\n", "R_props.csv", "this row has 2 cells, the others have 3", 3},
+    };
+    for (const auto& c : cases) {
+        f.Map("R", c.ground, c.props);
+        const Scene s = f.Build("R");
+        std::vector<Diagnostic> errors;
+        for (const auto& d : s.diagnostics)
+            if (d.error) errors.push_back(d);
+        ASSERT_EQ(errors.size(), 1u) << Join(Texts(s, true));
+        EXPECT_EQ(errors[0].file, f.Root() + "/maps/" + c.file);
+        EXPECT_EQ(errors[0].line, c.line);
+        EXPECT_EQ(errors[0].text, c.text);
+        EXPECT_EQ(errors[0].y, c.line - 1);   // the viewer can go to it
+    }
+}
+
+TEST(MapPreviewTest, ACorruptNpcImageIsAnErrorNotAnotherSprite) {
+    Fixture f;
+    const std::string down = f.Root() + "/npcs/Foo_Down.png";
+    f.images.corrupt = {down};
+    f.images.sizes[f.Root() + "/npcs/Foo_Up.png"] = {16, 24};
+    f.Map("C", "0,0\n", "105,-1\n");
+    const Scene s = f.Build("C");
+    const Sprite* npc = FindSprite(s, 105);
+    ASSERT_NE(npc, nullptr);
+    EXPECT_EQ(s.spriteImage[npc - s.sprites.data()], down);   // what the game loads, so it is drawn magenta
+    const auto errors = Texts(s, true);
+    ASSERT_EQ(errors.size(), 1u) << Join(errors);
+    EXPECT_EQ(errors[0], "can't load " + down + "; used by npcs.json NPC 105 texture");
+}

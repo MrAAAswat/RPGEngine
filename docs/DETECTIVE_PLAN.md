@@ -281,7 +281,7 @@ checks the tests already run, and print plain text so an agent can read them:
 - `docs/CONTENT.md`: recipes for a new NPC, clue, trigger and map, written for people and
   agents alike.
 
-### Phase 4.7 — Map preview (built; in review)
+### Phase 4.7 — Map preview (built and reviewed; not merged)
 On `phase4.7/map-preview`. See a map without starting the game: `--map-image` and `--map-palette`
 draw maps and ids as PNGs with the game's placement rules, from VS Code tasks, and `--map-view`
 opens a window that redraws when the files change. Design:

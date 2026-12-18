@@ -135,7 +135,7 @@ bool DrawsNothing(const CatalogEntry& e) { return e.images.empty() || (e.kind ==
 std::string EntryImage(const CatalogEntry& e, ImageSource& images) {
     if (DrawsNothing(e)) return "";
     if (e.kind != EntryKind::NPC) return e.images[0];
-    return MapCatalog::NpcSprite(e.images[0], e.facing, [&](const std::string& p) { return images.Load(p).ok; });
+    return MapCatalog::NpcSprite(e.images[0], e.facing, [&](const std::string& p) { return !images.Load(p).missing; });
 }
 
 // ---- The map ----

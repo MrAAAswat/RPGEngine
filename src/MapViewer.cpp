@@ -43,8 +43,6 @@ int MapViewer::Run(const std::string& map, const std::string& screenshot) {
     const bool hidden = !screenshot.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
-    for (const auto& name : ContentTools::MapNames())
-        if (name.rfind("GENERATED_", 0) != 0) m_Maps.push_back(name);
 
     if (!hidden && !m_Model.ClaimLock(MapViewerModel::CurrentProcessId(), MapViewerModel::ViewerProcessAlive)) {
         m_Model.WriteRequest(map);
@@ -127,11 +125,10 @@ int MapViewer::Run(const std::string& map, const std::string& screenshot) {
 }
 
 void MapViewer::Show(const std::string& map) {
-    if (std::find(m_Maps.begin(), m_Maps.end(), map) == m_Maps.end()) return;
+    if (!m_Model.Open(map)) return;   // the status line says why
     m_Map = map;
     m_Fit = true;
     m_MarkedX = m_MarkedY = -1;
-    m_Model.Open(map);
     Upload();
     SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), ("Map viewer: " + map).c_str());
 }
@@ -171,6 +168,7 @@ void MapViewer::DrawToolbar() {
     ImGui::SetNextItemWidth(180);
     std::string chosen;
     if (ImGui::BeginCombo("##map", m_Map.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::IsWindowAppearing()) m_Maps = m_Model.Maps();   // maps may have been added
         for (const auto& name : m_Maps)
             if (ImGui::Selectable(name.c_str(), name == m_Map)) chosen = name;
         ImGui::EndCombo();

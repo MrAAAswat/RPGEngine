@@ -74,3 +74,14 @@ TEST(MapGridTest, LoadCsvCheckedMissingFile) {
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_EQ(problems[0].line, 0);   // the file itself
 }
+
+TEST(MapGridTest, AnEmptyCellIsReportedWhereItIs) {
+    std::vector<MapGrid::CsvProblem> problems;
+    MapGrid::LoadCsvChecked(WriteTemp("emptycell.csv", "1,2,3\r\n-1,, -1\r\n4,  ,5\r\n"), problems);
+    ASSERT_EQ(problems.size(), 2u);
+    EXPECT_EQ(problems[0].line, 2);
+    EXPECT_EQ(problems[0].col, 4);   // just after the first comma
+    EXPECT_EQ(problems[0].x, 1);
+    EXPECT_EQ(problems[1].line, 3);
+    EXPECT_EQ(problems[1].col, 3);
+}

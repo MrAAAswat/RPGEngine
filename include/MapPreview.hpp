@@ -65,6 +65,21 @@ struct RenderOptions {
 };
 
 namespace MapPreview {
+// One CSV layer: its cells, and its lines (to find a cell's column).
+struct LayerFile {
+    std::string path;
+    MapLayer cells;
+    std::vector<std::string> lines;
+};
+struct MapLayers {
+    LayerFile ground, props;
+    std::vector<Diagnostic> problems;   // bad cells, rows of different lengths, unknown ids
+    bool readable = true;               // both files were read and every cell is a number
+};
+// Reads and checks a map's two layers. The preview, the viewer and --check all
+// use this, so they report the same problems.
+MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog);
+
 // Reads <catalog.root>/maps/<mapName>_{ground,props}.csv. Never throws: a
 // missing file or a bad cell is a diagnostic and the rest is still built.
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,

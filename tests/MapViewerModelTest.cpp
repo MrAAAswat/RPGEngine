@@ -226,3 +226,20 @@ TEST_F(MapViewerModelTest, OnlyOurProgramsCountAsAnOpenViewer) {
     EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(-1));
     EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(999999999));
 }
+
+TEST_F(MapViewerModelTest, AMapMadeWhileTheViewerIsOpenCanBeOpened) {
+    MapViewerModel m = Model();
+    f.Map("GENERATED_X", "0\n", "-1\n");
+    f.Map("Office", "0,0\n", "-1,7\n");
+    EXPECT_EQ(m.Maps(), (std::vector<std::string>{"E", "Office", "T", "W"}));
+    EXPECT_TRUE(m.Open("Office"));
+    EXPECT_EQ(m.CurrentScene().map, "Office");
+}
+
+TEST_F(MapViewerModelTest, OpeningAMapThatIsntThereKeepsTheCurrentOne) {
+    MapViewerModel m = Model();
+    EXPECT_FALSE(m.Open("Nowhere"));
+    EXPECT_EQ(m.CurrentScene().map, "E");
+    EXPECT_GT(m.Picture().w, 0);
+    EXPECT_EQ(m.statusLine, "there is no map \"Nowhere\"");
+}
