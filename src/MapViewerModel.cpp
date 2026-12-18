@@ -37,6 +37,26 @@ bool IsWholeJson(const std::string& path) {
     return in && nlohmann::json::accept(in);
 }
 
+// "y 1: x 2-3, 5; y 2: x 3" for cells sorted row by row; long lists are cut.
+std::string CellRanges(const std::vector<glm::ivec2>& cells) {
+    constexpr int MAX_ROWS = 6;
+    std::ostringstream out;
+    int rows = 0;
+    for (size_t i = 0, end; i < cells.size(); i = end + 1) {
+        const bool newRow = i == 0 || cells[i].y != cells[i - 1].y;
+        if (newRow && rows++ == MAX_ROWS) {
+            out << "; and " << cells.size() - i << " more";
+            break;
+        }
+        for (end = i; end + 1 < cells.size() && cells[end + 1] == cells[end] + glm::ivec2(1, 0);) ++end;
+        if (newRow) out << (i == 0 ? "" : "; ") << "y " << cells[i].y << ": x ";
+        else out << ", ";
+        out << cells[i].x;
+        if (end > i) out << '-' << cells[end].x;
+    }
+    return out.str();
+}
+
 }  // namespace
 
 MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
@@ -153,25 +173,36 @@ glm::ivec2 MapViewerModel::CellAtPixel(float px, float py) const {
     return {static_cast<int>(std::floor((px - origin.x) / pitch)), static_cast<int>(std::floor((py - origin.y) / pitch))};
 }
 
-std::string MapViewerModel::HoverText(int x, int y) const {
-    if (x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return "";
+Footprint MapViewerModel::FootprintAt(int x, int y) const {
+    const Sprite* best = nullptr;
+    for (size_t i : MapPreview::ArtAt(m_Scene, x, y)) {
+        const Sprite& s = m_Scene.sprites[i];
+        if (s.kind == EntryKind::PROP && (!best || (s.x == x && s.y == y))) best = &s;
+    }
+    return best ? MapPreview::FootprintOf(m_Scene, best - m_Scene.sprites.data()) : Footprint{};
+}
+
+// The ground and the id in a cell.
+std::string MapViewerModel::CellText(int x, int y) const {
     std::ostringstream out;
-    out << "x " << x << ", y " << y;
     const int ground = MapGrid::CellAt(m_Scene.ground, x, y, -1), id = MapGrid::CellAt(m_Scene.props, x, y, -1);
-    if (ground >= 0) {
-        const CatalogEntry* e = m_Catalog.Find(ground, true);
-        out << " | ground " << ground << ' ' << (e ? e->label : "unknown id");
+    if (const CatalogEntry* e = m_Catalog.Find(ground, true)) {
+        out << " | ground " << ground << ' ' << e->label << (e->walkable ? "" : ", not walkable");
+    } else if (ground == -1) {
+        out << " | no ground tile, not walkable";
+    } else {
+        out << " | ground " << ground << " unknown id";
     }
     if (id <= 0) return out.str();
     const CatalogEntry* e = m_Catalog.Find(id, false);
     if (!e) {
         out << " | " << id << " unknown id";
-        return out.str();
-    }
-    if (e->kind == EntryKind::NPC) {
+    } else if (e->kind == EntryKind::NPC) {
         out << " | NPC " << id << ' ' << e->label;
         if (!e->npcVisible) out << ", never drawn (\"visible\": false)";
-        else if (!e->visibleIf.is_null()) out << ", only when its visibleIf holds";
+        if (e->moves) out << ", walks around";
+        if (e->sightRange > 0) out << ", walks up to a player it sees";
+        out << ", blocks the player" << (e->visibleIf.is_null() ? "" : " only when its visibleIf holds");
     } else if (e->kind == EntryKind::ITEM) {
         out << " | item " << id << ' ' << e->label;
     } else {
@@ -185,6 +216,38 @@ std::string MapViewerModel::HoverText(int x, int y) const {
         }
         out << (e->walkable ? ", walkable" : ", solid");
     }
+    return out.str();
+}
+
+std::string MapViewerModel::HoverText(int x, int y) const {
+    if (x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return "";
+    std::ostringstream out;
+    out << "x " << x << ", y " << y << CellText(x, y);
+
+    const bool door = MapGrid::CellAt(m_Scene.props, x, y, -1) == GameConfig::PROP_INVISIBLE_DOOR;
+    for (const auto& m : m_Scene.markers) {
+        const bool here = m.x == x && m.y == y;
+        const char* broken = m.bad ? " (broken: see Problems)" : "";
+        if (m.kind == Marker::WARP_FROM && here) out << "\na warp to " << m.text << " starts here" << broken;
+        if (m.kind == Marker::WARP_TO && here) out << "\nthe warp from " << m.text << " lands here" << broken;
+        if (m.kind == Marker::WARP_FROM && door && std::abs(m.x - x) + std::abs(m.y - y) == 1)
+            out << "\nthe door of the warp at " << m.x << ',' << m.y << " to " << m.text;
+    }
+
+    const bool walkable = !m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x];
+    for (size_t i : MapPreview::ArtAt(m_Scene, x, y)) {
+        const Sprite& s = m_Scene.sprites[i];
+        if (s.x == x && s.y == y) continue;   // named in the first line
+        out << "\npart of " << s.id << ' ' << m_Catalog.Find(s.id, false)->label << " placed at " << s.x << ',' << s.y;
+        if (s.kind == EntryKind::PROP && walkable) out << "; this cell is walkable";
+    }
+    const Footprint art = FootprintAt(x, y);
+    if (art.cells.size() > 1) {
+        out << '\n' << art.id << " covers " << art.cells.size() << " cells, ";
+        if (art.walkable.empty()) out << "none of them walkable";
+        else out << art.walkable.size() << " of them walkable: " << CellRanges(art.walkable);
+    }
+    if (showCamera) out << "\nwith the player here, the screen shows " << MapPreview::CameraCells(m_Scene, x, y);
     return out.str();
 }
 

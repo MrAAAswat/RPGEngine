@@ -32,12 +32,17 @@ public:
     const std::vector<Diagnostic>& Problems() const { return m_Problems; }
     // The map's two CSVs, the data files, and every image on the map; sorted.
     std::vector<std::string> Dependencies() const;
-    // "x 23, y 42 | ground 4 Concrete.png | prop 562 NTUT BUILDING7, 12x8 cells, solid"; "" outside the map.
+    // "x 23, y 42 | ground 4 Concrete.png | prop 562 NTUT BUILDING7, 12x8 cells, solid", then a line for each
+    // warp here, each prop whose art reaches here, and the cells its art covers; "" outside the map.
     std::string HoverText(int x, int y) const;
+    // The footprint to outline for a cell: of the prop placed there, else of the front one whose art
+    // covers it. id 0 if there is none.
+    Footprint FootprintAt(int x, int y) const;
     // The cell at a pixel of Picture(); may be outside the map.
     glm::ivec2 CellAtPixel(float px, float py) const;
 
     RenderOptions options;
+    bool showCamera = false;  // hovering also says what the game's screen shows from there
     std::string statusLine;   // "redrawn 0.12 s after NTUT_props.csv changed"
 
     // ---- One window ----
@@ -57,6 +62,7 @@ private:
     using FileTimes = std::map<std::string, std::filesystem::file_time_type>;
     FileTimes ReadTimes(const std::vector<std::string>& files) const;
     void Rebuild();
+    std::string CellText(int x, int y) const;
 
     std::string m_Root, m_Dir, m_Map;
     MapCatalog m_Catalog;

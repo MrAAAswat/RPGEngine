@@ -140,6 +140,14 @@ std::vector<std::string> TextureList(const json& entry, const std::string& dir, 
 
 }  // namespace
 
+std::string NpcOpeningLine(const json& npc) {
+    if (!npc.is_object() || !npc.contains("dialogue") || !npc["dialogue"].is_array() || npc["dialogue"].empty()) return "";
+    const json& last = npc["dialogue"].back();
+    if (!last.is_object() || !last.contains("lines") || !last["lines"].is_array() || last["lines"].empty()) return "";
+    const json& line = last["lines"][0];
+    return line.is_string() ? line.get<std::string>() : "";
+}
+
 MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::string>& errors) {
     MapCatalog catalog;
     catalog.root = fs::u8path(resourceRoot).generic_u8string();
@@ -218,12 +226,12 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.kind = EntryKind::NPC;
                 const std::string tex = f.Text("texture", "");
                 e.images = {root + "/npcs/" + tex};
-                e.label = tex;
-                if (entry.contains("dialogue") && entry["dialogue"].is_array() && !entry["dialogue"].empty()) {
-                    const json& first = entry["dialogue"][0];
-                    if (first.is_object() && first.contains("lines") && first["lines"].is_array() &&
-                        !first["lines"].empty() && first["lines"][0].is_string())
-                        e.label = first["lines"][0].get<std::string>();
+                e.label = NpcOpeningLine(entry);
+                e.talks = !e.label.empty();
+                if (!e.talks) e.label = tex;
+                if (entry.contains("movement") && entry["movement"].is_object()) {
+                    const json type = entry["movement"].value("type", json());
+                    e.moves = type == "WANDER" || type == "PATROL";   // Map::StringToMovement
                 }
                 e.drawScale = GameConfig::SCALE;
                 e.offsetY = f.Number("visualOffsetY", 0.0f) * toWorld + MapLayout::CHARACTER_LIFT;
@@ -275,6 +283,11 @@ std::string MapCatalog::NpcSprite(const std::string& base, const std::string& fa
     const size_t slash = base.find_last_of("/\\");
     const std::string grant = (slash == std::string::npos ? "" : base.substr(0, slash + 1)) + "Grant";
     return has(grant, "Down") ? grant + "_Down.png" : "";
+}
+
+bool MapCatalog::AlwaysBlocks(const CatalogEntry& e) {
+    // One with line of sight leaves its cell to walk up to the player.
+    return e.kind == EntryKind::NPC && e.visibleIf.is_null() && !e.moves && e.sightRange <= 0;
 }
 
 bool MapCatalog::StaticSolid(int groundId, int propId) const {

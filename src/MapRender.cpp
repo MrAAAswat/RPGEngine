@@ -15,6 +15,7 @@ constexpr uint32_t OUTSIDE = 0xFF303030, NO_TILE = 0xFF000000, UNDRAWABLE = 0xFF
 constexpr uint32_t GRID = 0x59000000, GRID_FIFTH = 0x99000000, BORDER = 0xFFC0C0C0;
 constexpr uint32_t SOLID_TINT = 0x40FF0000, WALL_RED = 0xFFFF0000, DOOR_BLUE = 0xFF3080FF, OTHER_GRAY = 0xFFB0B0B0;
 constexpr uint32_t ANCHOR_YELLOW = 0xFFFFD800, WARP_GREEN = 0xFF40FF80, NPC_CYAN = 0xFF40E0FF, SIGHT = 0x40FFFF40;
+constexpr uint32_t NPC_TINT = 0x5040E0FF, WARP_RED = 0xFFFF5040;
 constexpr uint32_t WHITE = 0xFFFFFFFF, SHADE = 0xB0000000, PALETTE_CELL = 0xFF585858;
 constexpr int GUTTER = 12;   // for the coordinates, times the scale
 
@@ -39,6 +40,51 @@ struct Canvas {
     int ox = 0, oy = 0, w = 1, h = 1;
 };
 
+int TextWidth(const std::string& s, int scale) { return s.empty() ? 0 : static_cast<int>(s.size()) * 4 * scale - scale; }
+
+bool Overlap(const PixelRect& a, const PixelRect& b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// Cell (x, y) in pixels from the top-left corner of cell (0, 0).
+PixelRect CellRect(int x, int y, int scale) {
+    const float pitch = Pitch(scale);
+    const int left = Round(x * pitch), top = Round(y * pitch);
+    return {left, top, Round((x + 1) * pitch) - left, Round((y + 1) * pitch) - top};
+}
+
+// The warps' labels, from the top-left corner of cell (0, 0): each beside its
+// cell, or as near as there is room without covering a warp, a door, an NPC or another label.
+std::vector<WarpLabel> PlaceLabels(const Scene& s, const RenderOptions& o) {
+    std::vector<WarpLabel> labels;
+    if (o.plain || !o.warps) return labels;
+    const int scale = Scale(o), height = 7 * scale, width = Round(s.w * Pitch(scale));
+    std::vector<PixelRect> taken;
+    for (const auto& m : s.markers)
+        if (m.kind == Marker::WARP_FROM || m.kind == Marker::WARP_TO || m.kind == Marker::DOOR || m.kind == Marker::NPC_STANDS ||
+            m.kind == Marker::NPC_SOMETIMES)
+            taken.push_back(CellRect(m.x, m.y, scale));
+    for (const auto& m : s.markers) {
+        if (m.kind != Marker::WARP_FROM) continue;
+        WarpLabel label{"> " + m.text, m.bad, m.x, m.y, {}};
+        const PixelRect cell = CellRect(m.x, m.y, scale);
+        const int w = TextWidth(label.text, scale) + 2 * scale;
+        auto fits = [&](int x, int y) {
+            if (y < 0) return false;
+            label.rect = {std::max(std::min(x, width - w), 0), y, w, height};
+            return std::none_of(taken.begin(), taken.end(), [&](const PixelRect& t) { return Overlap(t, label.rect); });
+        };
+        const int lefts[] = {cell.x + (cell.w - w) / 2, cell.x, cell.x + cell.w - w};
+        bool placed = false;
+        for (int step = 0; !placed; ++step)   // ends: there is always room below the map
+            for (const int y : {cell.y - (height + scale) * (step + 1), cell.y + cell.h + scale + (height + scale) * step})
+                for (const int x : lefts) placed = placed || fits(x, y);
+        taken.push_back({label.rect.x - 1, label.rect.y - 1, label.rect.w + 2, label.rect.h + 2});
+        labels.push_back(label);
+    }
+    return labels;
+}
+
 Canvas MeasureMap(const Scene& s, const RenderOptions& o) {
     const int scale = Scale(o), gutter = o.plain ? 0 : GUTTER * scale;
     int left = -gutter, top = -gutter, right = Round(s.w * Pitch(scale)), bottom = Round(s.h * Pitch(scale));
@@ -48,6 +94,10 @@ Canvas MeasureMap(const Scene& s, const RenderOptions& o) {
         top = std::min(top, r.y);
         right = std::max(right, r.x + r.w);
         bottom = std::max(bottom, r.y + r.h);
+    }
+    for (const auto& label : PlaceLabels(s, o)) {
+        right = std::max(right, label.rect.x + label.rect.w);
+        bottom = std::max(bottom, label.rect.y + label.rect.h);
     }
     return {-left, -top, std::max(right - left, 1), std::max(bottom - top, 1)};
 }
@@ -94,8 +144,6 @@ private:
     std::unordered_map<std::string, Rgba> m_Art;   // w = 0: the game can't draw it
     std::vector<PixelRect> m_Undrawable;
 };
-
-int TextWidth(const std::string& s, int scale) { return s.empty() ? 0 : static_cast<int>(s.size()) * 4 * scale - scale; }
 
 // Text on a dark plate, so it can be read over any art.
 void Tag(Rgba& img, int x, int y, const std::string& s, uint32_t colour, int scale) {
@@ -167,15 +215,16 @@ void DrawGrid(Rgba& img, const Scene& s, const Canvas& c, int scale) {
 
 void DrawMarkers(Rgba& img, const Scene& s, const Canvas& c, const RenderOptions& o) {
     const int scale = Scale(o);
-    const float pitch = Pitch(scale);
     auto cell = [&](int x, int y) {
-        const int left = Round(x * pitch), top = Round(y * pitch);
-        return PixelRect{c.ox + left, c.oy + top, Round((x + 1) * pitch) - left, Round((y + 1) * pitch) - top};
+        const PixelRect r = CellRect(x, y, scale);
+        return PixelRect{c.ox + r.x, c.oy + r.y, r.w, r.h};
     };
     // Tints first, so they never cover a mark.
     for (const auto& m : s.markers) {
         const PixelRect r = cell(m.x, m.y);
         if (m.kind == Marker::SOLID && o.walls) Raster::Fill(img, r.x, r.y, r.w, r.h, SOLID_TINT);
+        if ((m.kind == Marker::NPC_STANDS || m.kind == Marker::NPC_SOMETIMES) && o.walls)
+            Raster::Fill(img, r.x, r.y, r.w, r.h, NPC_TINT);
         if (m.kind == Marker::SIGHT) {
             std::istringstream text(m.text);   // "<direction> <range>"
             std::string direction;
@@ -199,6 +248,13 @@ void DrawMarkers(Rgba& img, const Scene& s, const Canvas& c, const RenderOptions
             case Marker::OTHER_INVISIBLE:
                 if (o.walls) DrawInvisible(img, r, m.kind, m.text, scale);
                 break;
+            case Marker::NPC_STANDS:
+                if (o.walls) Raster::Outline(img, r.x, r.y, r.w, r.h, NPC_CYAN);
+                break;
+            case Marker::NPC_SOMETIMES:
+                if (o.walls) Raster::DashedOutline(img, r.x, r.y, r.w, r.h, NPC_CYAN);
+                break;
+            case Marker::NPC_MOVES: Tag(img, r.x + 2 * scale, r.y + scale, "M", NPC_CYAN, scale); break;
             case Marker::NPC_HIDDEN:
                 Raster::DashedOutline(img, r.x, r.y, r.w, r.h, NPC_CYAN);
                 Tag(img, r.x + 2 * scale, r.y + 5 * scale, m.text, NPC_CYAN, scale);
@@ -213,11 +269,32 @@ void DrawMarkers(Rgba& img, const Scene& s, const Canvas& c, const RenderOptions
         }
     }
     if (!o.warps) return;
-    for (const auto& m : s.markers) {
-        const PixelRect r = cell(m.x, m.y);
-        if (m.kind == Marker::WARP_TO) Raster::Ring(img, r.x + r.w / 2, r.y + r.h / 2, 5 * scale, WARP_GREEN);
-        if (m.kind == Marker::WARP_FROM) Tag(img, r.x + 2 * scale, r.y + 5 * scale, "> " + m.text, WARP_GREEN, scale);
+    for (const bool bad : {false, true})   // red over green where both are in a cell
+        for (const auto& m : s.markers) {
+            if (m.bad != bad) continue;
+            const PixelRect r = cell(m.x, m.y);
+            const uint32_t colour = bad ? WARP_RED : WARP_GREEN;
+            if (m.kind == Marker::WARP_TO) Raster::Ring(img, r.x + r.w / 2, r.y + r.h / 2, 5 * scale, colour);
+            if (m.kind == Marker::WARP_FROM) Raster::Outline(img, r.x, r.y, r.w, r.h, colour);
+        }
+    const auto labels = PlaceLabels(s, o);
+    for (const auto& label : labels) {   // a line to the cell, if the label isn't right beside it
+        const PixelRect r{c.ox + label.rect.x, c.oy + label.rect.y, label.rect.w, label.rect.h}, from = cell(label.x, label.y);
+        const bool below = r.y > from.y;
+        if ((below ? r.y - (from.y + from.h) : from.y - (r.y + r.h)) <= 2 * scale) continue;
+        const int x = from.x + from.w / 2, to = std::clamp(x, r.x, r.x + r.w - 1);
+        Raster::Line(img, x, below ? from.y + from.h : from.y - 1, to, below ? r.y - 1 : r.y + r.h, label.bad ? WARP_RED : WARP_GREEN);
     }
+    for (const auto& label : labels)
+        Tag(img, c.ox + label.rect.x + scale, c.oy + label.rect.y + scale, label.text, label.bad ? WARP_RED : WARP_GREEN, scale);
+}
+
+// What the window shows, kept inside the map's part of the image so the line can always be seen.
+void DrawCamera(Rgba& img, const PixelRect& view, const Canvas& c, int scale) {
+    const int left = std::max(view.x, 0), top = std::max(view.y, 0);
+    const int right = std::min(view.x + view.w, c.w), bottom = std::min(view.y + view.h, c.h);
+    for (int i = 0; i <= scale; ++i)
+        Raster::Outline(img, left + i, top + i, right - left - 2 * i, bottom - top - 2 * i, i < scale ? WHITE : 0xFF000000);
 }
 
 // ---- The legend ----
@@ -360,6 +437,35 @@ glm::ivec2 CellToPixel(const Scene& s, const RenderOptions& o, int x, int y) {
     return {c.ox + Round(x * pitch), c.oy + Round(y * pitch)};
 }
 
+PixelRect CameraView(const Scene& s, const RenderOptions& o, int x, int y) {
+    const glm::vec2 centre = MapLayout::CellCentre(x, y);
+    PixelRect r = ToPixels({centre.x, centre.y, static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT)}, Scale(o));
+    const Canvas c = MeasureMap(s, o);
+    r.x += c.ox;
+    r.y += c.oy;
+    return r;
+}
+
+std::string CameraCells(const Scene& s, int x, int y) {
+    auto range = [](int at, unsigned int window, int cells) {
+        // How far from the player's cell a cell is still wholly on the screen.
+        const float half = static_cast<float>(window) / 2 - GameConfig::EFFECTIVE_TILE_SIZE / 2;
+        const int reach = static_cast<int>(half / GameConfig::EFFECTIVE_TILE_SIZE);
+        return std::to_string(std::max(at - reach, 0)) + "-" + std::to_string(std::min(at + reach, cells - 1));
+    };
+    return "x " + range(x, WINDOW_WIDTH, s.w) + ", y " + range(y, WINDOW_HEIGHT, s.h);
+}
+
+std::vector<WarpLabel> WarpLabels(const Scene& s, const RenderOptions& o) {
+    auto labels = PlaceLabels(s, o);
+    const Canvas c = MeasureMap(s, o);
+    for (auto& label : labels) {
+        label.rect.x += c.ox;
+        label.rect.y += c.oy;
+    }
+    return labels;
+}
+
 std::vector<LegendRow> LegendRows(const Scene& s, const MapCatalog& c) {
     std::map<int, int> tiles;
     for (const auto& sprite : s.sprites)
@@ -381,15 +487,16 @@ Rgba Render(const Scene& s, const MapCatalog& c, ImageSource& images, const Colo
     Rgba img = Rgba::Blank(std::max(canvas.w, legend.width), canvas.h + legend.height, OUTSIDE);
     Raster::Fill(img, canvas.ox, canvas.oy, Round(s.w * Pitch(scale)), Round(s.h * Pitch(scale)), NO_TILE);
     ArtLayer art(img.w, canvas.h, images);
-    for (size_t i : DepthOrder::MapOrder(s.sprites)) {
+    for (size_t i : s.order) {
         PixelRect r = ToPixels(s.sprites[i].rect, scale);
         r.x += canvas.ox;
         r.y += canvas.oy;
         art.Draw(s.spriteImage[i], r);
     }
     art.Finish(img, g, o);
+    if (!o.plain) DrawMarkers(img, s, canvas, o);
+    if (o.camera.x >= 0) DrawCamera(img, CameraView(s, o, o.camera.x, o.camera.y), canvas, scale);
     if (o.plain) return img;
-    DrawMarkers(img, s, canvas, o);
     if (!rows.empty()) DrawLegend(img, rows, legend, canvas.h, images, g, o);
     return img;
 }

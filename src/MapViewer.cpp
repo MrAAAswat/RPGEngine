@@ -39,8 +39,8 @@ bool SaveBackBuffer(const std::string& path) {
 
 }  // namespace
 
-int MapViewer::Run(const std::string& map, const std::string& screenshot) {
-    const bool hidden = !screenshot.empty();
+int MapViewer::Run(const std::string& map, const Shot& shot) {
+    const bool hidden = !shot.file.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
 
@@ -72,6 +72,9 @@ int MapViewer::Run(const std::string& map, const std::string& screenshot) {
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &m_MaxTexture);
     glGenTextures(1, &m_Texture);
     Show(map);
+    m_PinnedX = shot.x;
+    m_PinnedY = shot.y;
+    m_Model.showCamera = shot.camera;
 
     Uint32 lastPoll = SDL_GetTicks();
     int code = 0;
@@ -114,7 +117,7 @@ int MapViewer::Run(const std::string& map, const std::string& screenshot) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (hidden && frame == 3) {
-            code = SaveBackBuffer(screenshot) ? 0 : 1;
+            code = SaveBackBuffer(shot.file) ? 0 : 1;
             break;
         }
         SDL_GL_SwapWindow(window);
@@ -128,7 +131,7 @@ void MapViewer::Show(const std::string& map) {
     if (!m_Model.Open(map)) return;   // the status line says why
     m_Map = map;
     m_Fit = true;
-    m_MarkedX = m_MarkedY = -1;
+    m_MarkedX = m_MarkedY = m_PinnedX = m_PinnedY = -1;
     Upload();
     SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), ("Map viewer: " + map).c_str());
 }
@@ -193,6 +196,9 @@ void MapViewer::DrawToolbar() {
     toggle("warps", m_Model.options.warps);
     toggle("legend", m_Model.options.legend);
     toggle("noir grade", m_Model.options.grade);
+    ImGui::SameLine();
+    ImGui::Checkbox("screen", &m_Model.showCamera);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Outline what the game's screen shows with the player in the cell you point at");
     if (!changed) return;
     m_Model.Redraw();
     Upload();
@@ -224,7 +230,10 @@ void MapViewer::DrawMap(float width, float height) {
         m_PanX = mx - (mx - m_PanX) * m_Zoom / before;
         m_PanY = my - (my - m_PanY) * m_Zoom / before;
     }
-    if (ImGui::IsItemActive() && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
+    if (ImGui::IsItemActivated()) m_Dragged = false;
+    for (int button = 0; button < 3; ++button) m_Dragged |= ImGui::IsItemActive() && ImGui::IsMouseDragging(button);
+    const bool clicked = ImGui::IsItemDeactivated() && !m_Dragged && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    if (ImGui::IsItemActive() && m_Dragged && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
         m_Fit = false;
         m_PanX += io.MouseDelta.x;
         m_PanY += io.MouseDelta.y;
@@ -255,14 +264,63 @@ void MapViewer::DrawMap(float width, float height) {
         draw->AddRect(a, ImVec2(a.x + cell * m_Zoom, a.y + cell * m_Zoom), colour, 0, 0, 2.0f);
     };
     if (m_MarkedX >= 0) outline(m_MarkedX, m_MarkedY, IM_COL32(255, 80, 60, 255));
-    if (hovered && !ImGui::IsItemActive()) {
-        const auto c = m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom);
-        if (const std::string text = m_Model.HoverText(c.x, c.y); !text.empty()) {
-            outline(c.x, c.y, IM_COL32(255, 216, 0, 255));
-            ImGui::SetTooltip("%s", text.c_str());
-        }
+    const auto mouse = m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom);
+    const bool panning = ImGui::IsItemActive() && m_Dragged;
+    const std::string hoverText = hovered && !panning ? m_Model.HoverText(mouse.x, mouse.y) : "";
+    if (clicked) {   // pins the cell; the same cell again, or outside the map, lets go
+        const bool letGo = hoverText.empty() || (mouse.x == m_PinnedX && mouse.y == m_PinnedY);
+        m_PinnedX = letGo ? -1 : mouse.x;
+        m_PinnedY = letGo ? -1 : mouse.y;
+    }
+    const std::string pinnedText = m_Model.HoverText(m_PinnedX, m_PinnedY);
+    if (!pinnedText.empty()) outline(m_PinnedX, m_PinnedY, IM_COL32(255, 216, 0, 160));
+    if (!hoverText.empty()) {
+        DrawPointer(origin.x, origin.y, mouse.x, mouse.y);
+        ImGui::SetTooltip("%s", hoverText.c_str());
+    } else if (!pinnedText.empty()) {
+        DrawPointer(origin.x, origin.y, m_PinnedX, m_PinnedY);
+        const float wrap = std::max(width - 24.0f, 100.0f);
+        const ImVec2 size = ImGui::CalcTextSize(pinnedText.c_str(), nullptr, false, wrap);
+        const ImVec2 at(corner.x + 8, end.y - size.y - 12);
+        draw->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4), IM_COL32(0, 0, 0, 215));
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, IM_COL32_WHITE, pinnedText.c_str(), nullptr, wrap);
     }
     draw->PopClipRect();
+}
+
+void MapViewer::DrawPointer(float originX, float originY, int x, int y) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    // The pixel of cell (0, 0); asking for every cell would measure the whole map each time.
+    const auto zero = MapPreview::CellToPixel(m_Model.CurrentScene(), m_Model.options, 0, 0);
+    const float pitch = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale);
+    auto corner = [&](int cx, int cy) {
+        return ImVec2(originX + (static_cast<float>(zero.x) + static_cast<float>(cx) * pitch) * m_Zoom,
+                      originY + (static_cast<float>(zero.y) + static_cast<float>(cy) * pitch) * m_Zoom);
+    };
+    const Footprint art = m_Model.FootprintAt(x, y);
+    auto covered = [&](int cx, int cy) {
+        return std::find(art.cells.begin(), art.cells.end(), glm::ivec2(cx, cy)) != art.cells.end();
+    };
+    for (const auto& c : art.walkable) draw->AddRectFilled(corner(c.x, c.y), corner(c.x + 1, c.y + 1), IM_COL32(60, 255, 130, 90));
+    for (const auto& [thickness, colour] : {std::pair{5.0f, IM_COL32(0, 0, 0, 200)}, std::pair{2.5f, IM_COL32(255, 150, 0, 255)}})
+        for (const auto& c : art.cells) {
+            const ImVec2 a = corner(c.x, c.y), b = corner(c.x + 1, c.y + 1);
+            if (!covered(c.x, c.y - 1)) draw->AddLine(a, ImVec2(b.x, a.y), colour, thickness);
+            if (!covered(c.x, c.y + 1)) draw->AddLine(ImVec2(a.x, b.y), b, colour, thickness);
+            if (!covered(c.x - 1, c.y)) draw->AddLine(a, ImVec2(a.x, b.y), colour, thickness);
+            if (!covered(c.x + 1, c.y)) draw->AddLine(ImVec2(b.x, a.y), b, colour, thickness);
+        }
+    if (art.id != 0) {   // the cell its id is typed into
+        const ImVec2 a = corner(art.placed.x, art.placed.y), b = corner(art.placed.x + 1, art.placed.y + 1);
+        draw->AddCircleFilled(ImVec2((a.x + b.x) / 2, (a.y + b.y) / 2), std::max((b.x - a.x) / 6, 2.5f), IM_COL32(255, 150, 0, 255));
+    }
+    draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
+    if (!m_Model.showCamera) return;
+    const auto view = MapPreview::CameraView(m_Model.CurrentScene(), m_Model.options, x, y);
+    const ImVec2 a(originX + static_cast<float>(view.x) * m_Zoom, originY + static_cast<float>(view.y) * m_Zoom);
+    const ImVec2 b(a.x + static_cast<float>(view.w) * m_Zoom, a.y + static_cast<float>(view.h) * m_Zoom);
+    draw->AddRect(a, b, IM_COL32(0, 0, 0, 255), 0, 0, 5.0f);
+    draw->AddRect(a, b, IM_COL32_WHITE, 0, 0, 2.5f);
 }
 
 void MapViewer::DrawProblems(float height) {
@@ -289,7 +347,7 @@ void MapViewer::CentreOn(int x, int y) {
     m_MarkedY = m_CentreY = y;
 }
 
-int RunMapViewer(const std::string& target, const std::string& screenshot) {
+int RunMapViewer(const std::string& target, const MapViewer::Shot& shot) {
     const auto names = ContentTools::MapNames();
     const std::string map = ContentTools::MapTargetName(target, names);
     if (map.empty() || map.rfind("GENERATED_", 0) == 0) {
@@ -298,5 +356,5 @@ int RunMapViewer(const std::string& target, const std::string& screenshot) {
                   << std::endl;
         return 2;
     }
-    return MapViewer().Run(map, screenshot);
+    return MapViewer().Run(map, shot);
 }

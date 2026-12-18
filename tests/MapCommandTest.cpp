@@ -78,6 +78,13 @@ TEST_F(MapCommandTest, ExitCode1OnErrorsButPngWritten) {
     EXPECT_TRUE(Has(" ms)\n"));
 }
 
+TEST_F(MapCommandTest, CameraSaysWhatTheScreenShows) {
+    f.Map("E", "0,0\n", "-1,7\n");
+    const std::string png = (out / "E.png").generic_u8string();
+    EXPECT_EQ(Image("E", {{"--out", png}, {"--camera", "1,0"}}, f.Root()), 0) << text.str();
+    EXPECT_TRUE(Has("map-image: with the player at 1,0, the screen shows x 0-1, y 0-0\n")) << text.str();
+}
+
 TEST_F(MapCommandTest, CleanMapExits0) {
     f.Map("E", "0,0\n", "-1,7\n");
     const std::string png = (out / "E.png").generic_u8string();

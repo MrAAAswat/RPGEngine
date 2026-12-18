@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct ToolSpec {
@@ -19,5 +20,8 @@ struct ParsedArgs {
     std::string error;                          // "--map-image: --scale needs a number 1..8"
 };
 
-// `args` without the program's name. "--scale" must be a whole number 1..8.
+// `args` without the program's name. "--scale" must be a whole number 1..8;
+// "--camera" and "--at" must be a cell, "X,Y".
 ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vector<ToolSpec>& specs);
+// "12,7" as (12, 7). Only for values ParseCommandLine accepted.
+std::pair<int, int> ParseCell(const std::string& text);

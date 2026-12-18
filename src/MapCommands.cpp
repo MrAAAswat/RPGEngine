@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <ostream>
 #include <set>
+#include <tuple>
 
 namespace fs = std::filesystem;
 
@@ -145,6 +146,8 @@ RenderOptions Options(const ParsedArgs& args, int defaultScale) {
     o.scale = scale == args.flags.end() ? defaultScale : std::stoi(scale->second);
     o.plain = args.flags.count("--plain") > 0;
     o.grade = args.flags.count("--no-grade") == 0;
+    if (const auto cell = args.flags.find("--camera"); cell != args.flags.end())
+        std::tie(o.camera.x, o.camera.y) = ParseCell(cell->second);
     return o;
 }
 
@@ -275,6 +278,9 @@ int MapImageCommand(const ParsedArgs& args, std::ostream& out, const std::string
         out << "map-image: " << map << ' ' << scene.w << 'x' << scene.h << " -> " << path << " (" << img.w << 'x' << img.h
             << ", " << Plural(errors, "error") << ", " << Plural(scene.diagnostics.size() - errors, "warning") << ", "
             << ms.count() << " ms)\n";
+        if (options.camera.x >= 0)
+            out << "map-image: with the player at " << options.camera.x << ',' << options.camera.y << ", the screen shows "
+                << MapPreview::CameraCells(scene, options.camera.x, options.camera.y) << '\n';
     }
     if (all || !custom) session.RefreshPalette(folder + "/palette.png");
     out.flush();

@@ -5,7 +5,7 @@
 
 namespace {
 const std::vector<ToolSpec> SPECS = {
-    {"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale"}},
+    {"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
     {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
 };
 ParsedArgs Parse(const std::vector<std::string>& args) { return ParseCommandLine(args, SPECS); }
@@ -42,4 +42,11 @@ TEST(CommandLineTest, ScaleIsOneToEight) {
     for (const char* bad : {"0", "9", "-1", "x", "2x", "1.5", "", "99999999999999"})
         EXPECT_EQ(Parse({"--map-image", "NTUT", "--scale", bad}).error, "--map-image: --scale needs a number 1..8") << bad;
     EXPECT_EQ(Parse({"--map-image", "NTUT", "--scale", "8"}).error, "");
+}
+
+TEST(CommandLineTest, CellsAreTwoNumbers) {
+    EXPECT_EQ(Parse({"--map-image", "NTUT", "--camera", "12,7"}).flags.at("--camera"), "12,7");
+    EXPECT_EQ(ParseCell("12,7"), (std::pair{12, 7}));
+    for (const char* bad : {"12", "12,", ",7", "a,b", "1,2,3", "-1,2", "", "1 2", "99999,1"})
+        EXPECT_EQ(Parse({"--map-image", "NTUT", "--camera", bad}).error, "--map-image: --camera needs a cell, such as 12,7") << bad;
 }

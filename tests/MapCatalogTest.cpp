@@ -294,3 +294,15 @@ TEST(MapCatalogTest, OddValuesAreErrorsNotCrashes) {
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(), [](const auto& e) { return e.rfind("tiles.json: ", 0) == 0; }));
     EXPECT_NE(catalog.Find(9, false), nullptr);   // the rest is read
 }
+
+TEST(MapCatalogTest, AnNpcsLabelIsItsOpeningLine) {
+    // The first entry that holds is said, so the opening line is the last one.
+    const auto npc = nlohmann::json::parse(R"({"id": 1, "texture": "Chief", "dialogue": [
+        {"if": [{"flag": "done"}], "lines": ["Case closed."]}, {"lines": ["Who are you?", "Never mind."]}]})");
+    EXPECT_EQ(NpcOpeningLine(npc), "Who are you?");
+    for (const char* none : {R"({"id": 1})", R"({"dialogue": []})", R"({"dialogue": [3]})", R"({"dialogue": [{"lines": [4]}]})"})
+        EXPECT_EQ(NpcOpeningLine(nlohmann::json::parse(none)), "") << none;
+    std::vector<std::string> errors;
+    const MapCatalog real = MapCatalog::Load(ResourcePaths::Root(), errors);
+    EXPECT_EQ(real.Find(141, false)->label, "Exam office. Mind the mess, it's evidence.");
+}

@@ -14,7 +14,7 @@ enum class EntryKind { TILE, PROP, NPC, ITEM };
 struct CatalogEntry {
     EntryKind kind = EntryKind::PROP;
     int id = 0;
-    std::string label;                // prop comment, NPC's first line, item name; else the texture
+    std::string label;                // prop comment, NPC's opening line, item name; else the texture
     std::vector<std::string> images;  // absolute paths; for an NPC, the base path without "_Down.png"
     float drawScale = 4.0f;           // GameConfig::SCALE; items 3
     float offsetX = 0, offsetY = 0;   // world units: props offset*SCALE/3, NPCs visualOffsetY*SCALE/3 + 24, tiles yOffset
@@ -26,9 +26,15 @@ struct CatalogEntry {
     std::string facing = "Down";
     std::string sightDirection;
     int sightRange = 0;
+    bool moves = false;               // an NPC that wanders or patrols
+    bool talks = false;               // an NPC with something to say
     std::string file;                 // the JSON file and where its "id" is
     int line = 1, col = 1;
 };
+
+// What an npcs.json entry says the first time it is talked to: the first line of
+// its last dialogue entry (the earlier ones wait for flags). "" if it has none.
+std::string NpcOpeningLine(const nlohmann::json& npc);
 
 class MapCatalog {
 public:
@@ -50,6 +56,8 @@ public:
     // Map::IsWalkable steps 1-3, inverted: a missing or solid tile, a solid prop
     // or an item makes the cell solid. NPCs, vehicles and the player are not static.
     bool StaticSolid(int groundId, int propId) const;
+    // An NPC that is always there and stays on its cell, so its cell is as good as solid.
+    static bool AlwaysBlocks(const CatalogEntry& e);
 
     std::string root;   // the resource root, with "/" and no trailing slash
 

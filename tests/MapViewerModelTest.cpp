@@ -138,7 +138,7 @@ TEST_F(MapViewerModelTest, OpeningABrokenMapStillDrawsIt) {
 TEST_F(MapViewerModelTest, HoverTextForPropNpcItemEmptyAndOutside) {
     const MapViewerModel m = Model();
     EXPECT_EQ(m.HoverText(1, 0), "x 1, y 0 | ground 0 Grass1.png | prop 7 BOX, 1x1 cells, solid");
-    EXPECT_EQ(m.HoverText(0, 1), "x 0, y 1 | ground 0 Grass1.png | NPC 103 Chief, only when its visibleIf holds");
+    EXPECT_EQ(m.HoverText(0, 1), "x 0, y 1 | ground 0 Grass1.png | NPC 103 Chief, blocks the player only when its visibleIf holds");
     EXPECT_EQ(m.HoverText(1, 1), "x 1, y 1 | ground 0 Grass1.png | item 300 Card");
     EXPECT_EQ(m.HoverText(2, 1), "x 2, y 1 | ground 0 Grass1.png");
     EXPECT_EQ(m.HoverText(3, 0), "");
@@ -147,6 +147,12 @@ TEST_F(MapViewerModelTest, HoverTextForPropNpcItemEmptyAndOutside) {
     const MapViewerModel u = Model("U");
     EXPECT_EQ(u.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png | prop 999 WALL, invisible, solid");
     EXPECT_EQ(u.HoverText(1, 0), "x 1, y 0 | ground 44 unknown id | 5620 unknown id");
+    f.Data("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png"}, {"id": 1, "texture": "Grass1.png", "walkable": false},
+                                       {"id": 3, "texture": "Pond.png", "walkable": false}]})");
+    f.Map("U", "3,-1\n", "-1,-1\n");
+    const MapViewerModel g = Model("U");
+    EXPECT_EQ(g.HoverText(0, 0), "x 0, y 0 | ground 3 Pond.png, not walkable");
+    EXPECT_EQ(g.HoverText(1, 0), "x 1, y 0 | no ground tile, not walkable");
 }
 
 TEST_F(MapViewerModelTest, CellAtPixelIsTheInverseOfCellToPixel) {
@@ -256,4 +262,101 @@ TEST_F(MapViewerModelTest, TheMapAtTheOtherEndOfAWarpIsADependency) {
     Touch("maps/N_props.csv");
     EXPECT_TRUE(m.Poll());
     EXPECT_NE(Texts(m).find("lands on a cell that is not walkable"), std::string::npos) << Texts(m);
+}
+
+// A 3x2-cell table whose top-left cell is transparent, placed at 2,2 and drawn half a cell up.
+class FootprintTest : public MapViewerModelTest {
+protected:
+    void SetUp() override {
+        MapViewerModelTest::SetUp();
+        f.Data("props.json", R"({"props": [
+            {"id": 9, "textures": ["Table.png"], "offsetY": 24.0, "walkable": false},
+            {"id": 990, "comment": "DOOR", "walkable": false},
+            {"id": 999, "comment": "WALL", "walkable": false}]})");
+        Rgba table = Rgba::Blank(48, 32, 0xFF604020);
+        Raster::Fill(table, 0, 0, 48, 32, 0xFF604020);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) table.px[y * 48 + x] = 0;
+        std::string error;
+        EXPECT_TRUE(PngIO::SavePng(table, f.Root() + "/props/Table.png", error)) << error;
+        f.Map("F", "0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n",
+              "-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1\n-1,999,9,-1,-1\n-1,-1,-1,-1,-1\n");
+    }
+    using Cells = std::vector<glm::ivec2>;
+};
+
+TEST_F(FootprintTest, EveryCoveredCellNamesTheProp) {
+    const MapViewerModel m = Model("F");
+    const std::string cells = "\n9 covers 5 cells, 3 of them walkable: y 1: x 2-3; y 2: x 3";
+    EXPECT_EQ(m.HoverText(2, 2), "x 2, y 2 | ground 0 Grass1.png | prop 9 Table.png, 3x2 cells, solid" + cells);
+    EXPECT_EQ(m.HoverText(3, 1), "x 3, y 1 | ground 0 Grass1.png\npart of 9 Table.png placed at 2,2; this cell is walkable" + cells);
+    EXPECT_EQ(m.HoverText(1, 2), "x 1, y 2 | ground 0 Grass1.png | prop 999 WALL, invisible, solid\n"
+                                 "part of 9 Table.png placed at 2,2" + cells);
+    EXPECT_EQ(m.HoverText(1, 1), "x 1, y 1 | ground 0 Grass1.png");   // inside the image, but nothing is drawn there
+}
+
+TEST_F(FootprintTest, TheWholeFootprintIsOutlinedFromAnyCell) {
+    const MapViewerModel m = Model("F");
+    for (const auto& c : Cells{{2, 2}, {3, 1}, {1, 2}}) {
+        const Footprint p = m.FootprintAt(c.x, c.y);
+        EXPECT_EQ(p.id, 9);
+        EXPECT_EQ(p.placed, glm::ivec2(2, 2));
+        EXPECT_EQ(p.cells, (Cells{{2, 1}, {3, 1}, {1, 2}, {2, 2}, {3, 2}}));
+        EXPECT_EQ(p.walkable, (Cells{{2, 1}, {3, 1}, {3, 2}}));
+    }
+    EXPECT_EQ(m.FootprintAt(1, 1).id, 0);
+    EXPECT_EQ(m.FootprintAt(0, 0).id, 0);
+    EXPECT_EQ(m.FootprintAt(-1, 9).id, 0);
+}
+
+TEST_F(FootprintTest, ARimOfOnePixelIsNotCovering) {
+    std::string error;
+    ASSERT_TRUE(PngIO::SavePng(Rgba::Blank(18, 48, 0xFF604020), f.Root() + "/props/Table.png", error)) << error;
+    const MapViewerModel m = Model("F");   // one pixel over on either side, half a cell up
+    EXPECT_EQ(m.FootprintAt(2, 2).cells, (Cells{{2, 0}, {2, 1}, {2, 2}, {2, 3}}));
+}
+
+TEST_F(FootprintTest, WallsChangeWhatIsWalkable) {
+    MapViewerModel m = Model("F");
+    f.Map("F", "0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n",
+          "-1,-1,-1,-1,-1\n-1,-1,999,999,-1\n-1,999,9,999,-1\n-1,-1,-1,-1,-1\n");
+    Touch("maps/F_props.csv");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_NE(m.HoverText(2, 2).find("\n9 covers 5 cells, none of them walkable"), std::string::npos)
+        << m.HoverText(2, 2);
+}
+
+TEST_F(FootprintTest, AnNpcThatAlwaysStandsThereBlocksItsCell) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"flag": "x"}]}, {"id": 106, "texture": "Chief"},
+        {"id": 107, "texture": "Chief", "movement": {"type": "WANDER"}}]})");
+    f.Map("F", "0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n",
+          "-1,-1,-1,-1,-1\n-1,-1,106,103,-1\n-1,999,9,107,-1\n-1,-1,-1,-1,-1\n");
+    const MapViewerModel m = Model("F");
+    EXPECT_EQ(m.FootprintAt(2, 2).walkable, (Cells{{3, 1}, {3, 2}}));
+    EXPECT_NE(m.HoverText(2, 1).find("NPC 106 Chief, blocks the player"), std::string::npos) << m.HoverText(2, 1);
+    EXPECT_NE(m.HoverText(3, 2).find("NPC 107 Chief, walks around, blocks the player"), std::string::npos) << m.HoverText(3, 2);
+    EXPECT_EQ(m.FootprintAt(2, 1).id, 9);   // the table, not the NPC on it
+}
+
+TEST_F(MapViewerModelTest, HoverMentionsWarpsAndLandings) {
+    const MapViewerModel m = Model("T");
+    EXPECT_EQ(m.HoverText(2, 0), "x 2, y 0 | ground 0 Grass1.png\na warp to X 1,1 starts here");
+    EXPECT_EQ(m.HoverText(2, 1), "x 2, y 1 | ground 0 Grass1.png\nthe warp from X 0,0 lands here");
+    EXPECT_EQ(m.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png\na warp to X 1,1 starts here (broken: see Problems)");
+    EXPECT_EQ(m.HoverText(3, 0), "x 3, y 0 | ground 0 Grass1.png | prop 990 DOOR, invisible, solid\n"
+                                 "the door of the warp at 2,0 to X 1,1");
+}
+
+TEST_F(MapViewerModelTest, HoverSaysWhatTheScreenShows) {
+    std::string row, rows;
+    for (int x = 0; x < 40; ++x) row += x ? ",-1" : "-1";
+    for (int y = 0; y < 30; ++y) rows += row + "\n";
+    f.Map("Big", rows, rows);
+    MapViewerModel m = Model("Big");
+    EXPECT_EQ(m.HoverText(20, 15).find("screen"), std::string::npos);
+    m.showCamera = true;
+    EXPECT_EQ(m.HoverText(20, 15), "x 20, y 15 | no ground tile, not walkable\n"
+                                   "with the player here, the screen shows x 11-29, y 10-20");
+    EXPECT_NE(m.HoverText(2, 29).find("shows x 0-11, y 24-29"), std::string::npos);   // no cells outside the map
 }

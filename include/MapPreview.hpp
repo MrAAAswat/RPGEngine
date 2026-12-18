@@ -34,7 +34,10 @@ struct Marker {
         DOOR,             // the invisible door (990)
         OTHER_INVISIBLE,  // any other prop without an image; text = its id
         WARP_FROM,        // a warp starts here; text = "MAP X,Y" it goes to
-        WARP_TO,          // a warp lands here
+        WARP_TO,          // a warp lands here; text = "MAP X,Y" it comes from
+        NPC_STANDS,       // an NPC that is always there and stays on its cell; text = its id
+        NPC_SOMETIMES,    // an NPC that can be away from its cell: hidden, walking around or walking up; text = its id
+        NPC_MOVES,        // an NPC that wanders or patrols
         NPC_COND,         // an NPC shown only when its visibleIf holds
         NPC_HIDDEN,       // an NPC with "visible": false (not drawn)
         SIGHT,            // an NPC's line of sight; text = "<direction> <range>"
@@ -56,6 +59,9 @@ struct Scene {
     std::vector<Marker> markers;
     std::vector<Diagnostic> diagnostics;
     std::map<int, int> idCounts;           // props-layer id -> how many times it is placed
+    std::map<int, std::vector<glm::ivec2>> covers;   // props-layer id -> the cells its visible art covers, from the cell it is in
+    std::vector<size_t> order;             // sprites, back to front
+    std::vector<char> blocked;             // w * h: 1 where the player can't go (solid, or an NPC that always stands there)
     std::set<std::string> neighbours;      // the maps its warps join it to (they may not exist)
 };
 
@@ -64,6 +70,15 @@ struct RenderOptions {
     bool plain = false;   // art only: no overlays, no gutter, no legend
     bool grade = true;    // draw the art through display.json's colour grade
     bool grid = true, walls = true, warps = true, legend = true;
+    glm::ivec2 camera{-1, -1};   // outline what the screen shows with the player at this cell; -1 = don't
+};
+
+// The cells a prop's art covers (judged by its visible pixels), and which of
+// them the player can walk on.
+struct Footprint {
+    int id = 0;   // 0: none
+    glm::ivec2 placed{-1, -1};
+    std::vector<glm::ivec2> cells, walkable;   // inside the map, row by row
 };
 
 namespace MapPreview {
@@ -91,6 +106,10 @@ Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& 
 // "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 
+// The sprites of the props layer that are in cell (x, y) or whose art covers it, front first (indexes into s.sprites).
+std::vector<size_t> ArtAt(const Scene& s, int x, int y);
+Footprint FootprintOf(const Scene& s, size_t sprite);
+
 // ---- Drawing ----
 
 // The map with the game's placement and draw order, then the overlays:
@@ -100,6 +119,25 @@ Rgba Render(const Scene& s, const MapCatalog& c, ImageSource& images, const Colo
 // The top-left pixel of cell (x, y) in the image Render makes with the same options.
 glm::ivec2 CellToPixel(const Scene& s, const RenderOptions& o, int x, int y);
 
+struct PixelRect {
+    int x = 0, y = 0, w = 0, h = 0;
+};
+// What the game's window shows when the player stands in cell (x, y), in the
+// pixels of the image Render makes; it may reach outside it. The camera always
+// has the player in the middle, also at the edge of a map (Map::WarpTo).
+PixelRect CameraView(const Scene& s, const RenderOptions& o, int x, int y);
+// "x 0-15, y 3-9": the cells of the map that are then wholly on the screen.
+std::string CameraCells(const Scene& s, int x, int y);
+
+// The label of a warp that starts on the map, placed clear of the other labels, the warps and the doors.
+struct WarpLabel {
+    std::string text;   // "> MAP X,Y"
+    bool bad = false;
+    int x = 0, y = 0;   // the warp's cell
+    PixelRect rect;     // in the image Render makes
+};
+std::vector<WarpLabel> WarpLabels(const Scene& s, const RenderOptions& o);
+
 struct LegendRow {
     const CatalogEntry* entry;
     int count;
@@ -107,9 +145,6 @@ struct LegendRow {
 // The ids the map uses: ground tiles, then the props layer, each by id.
 std::vector<LegendRow> LegendRows(const Scene& s, const MapCatalog& c);
 
-struct PixelRect {
-    int x = 0, y = 0, w = 0, h = 0;
-};
 struct PaletteBox {
     const CatalogEntry* entry;
     PixelRect box;               // the cells the sprite covers

@@ -109,6 +109,31 @@ std::string WhatItIs(const CatalogEntry& e) {
 
 const char* ImageField(EntryKind kind) { return kind == EntryKind::PROP ? "textures[0]" : "texture"; }
 
+// The cells where a sprite placed in cell (0, 0) with this rectangle has
+// visible pixels. A rim of one pixel row or column (under a tenth of the cell)
+// doesn't count: many props reach that far over, and nobody needs a wall for it.
+std::vector<glm::ivec2> CoveredCells(const LoadedImage& img, const WorldRect& rect) {
+    constexpr float RIM = GameConfig::EFFECTIVE_TILE_SIZE * GameConfig::EFFECTIVE_TILE_SIZE / 10;
+    const Rgba box = Rgba::Blank(16, 16, 0xFFFF00FF);   // what a broken image is drawn as
+    const Rgba& art = img.ok ? img.rgba : box;
+    if (art.w <= 0 || art.h <= 0) return {};
+    const glm::vec2 origin = MapLayout::CellCentre(0, 0);
+    const float pitch = GameConfig::EFFECTIVE_TILE_SIZE, pixelW = rect.w / art.w, pixelH = rect.h / art.h;
+    std::vector<int> column(art.w);
+    for (int x = 0; x < art.w; ++x)
+        column[x] = static_cast<int>(std::floor((rect.cx - rect.w / 2 + (x + 0.5f) * pixelW - origin.x) / pitch + 0.5f));
+    std::map<std::pair<int, int>, int> pixels;   // by (y, x), so row by row
+    for (int y = 0; y < art.h; ++y) {
+        const int row = static_cast<int>(std::floor((origin.y - (rect.cy + rect.h / 2 - (y + 0.5f) * pixelH)) / pitch + 0.5f));
+        for (int x = 0; x < art.w; ++x)
+            if ((art.px[static_cast<size_t>(y) * art.w + x] >> 24) >= 32) ++pixels[{row, column[x]}];
+    }
+    std::vector<glm::ivec2> cells;
+    for (const auto& [cell, count] : pixels)
+        if (static_cast<float>(count) * pixelW * pixelH >= RIM) cells.push_back({cell.second, cell.first});
+    return cells;
+}
+
 class Builder {
 public:
     Builder(const std::string& map, const MapCatalog& catalog, ImageSource& images)
@@ -138,6 +163,8 @@ public:
 
         CheckWarps(warps);
         for (auto& sprite : m_Scene.sprites) sprite.order = &sprite - m_Scene.sprites.data();
+        m_Scene.order = DepthOrder::MapOrder(m_Scene.sprites);
+        FindBlocked();
         for (const auto& w : DepthOrder::CheckPairs(m_Scene.sprites)) {
             const Sprite& a = m_Scene.sprites[w.a];
             AtCell(a.kind == EntryKind::TILE ? m_Ground : m_Props, a.x, a.y, false, w.text);
@@ -170,6 +197,16 @@ private:
         return m_Sizes[path] = img.ok ? std::pair{img.rgba.w, img.rgba.h} : std::pair{16, 16};
     }
 
+    void FindBlocked() {
+        m_Scene.blocked.assign(static_cast<size_t>(m_Scene.w) * m_Scene.h, 0);
+        for (int y = 0; y < m_Scene.h; ++y)
+            for (int x = 0; x < m_Scene.w; ++x) {
+                const CatalogEntry* e = m_Catalog.Find(Prop(x, y), false);
+                m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x] =
+                    m_Catalog.StaticSolid(Ground(x, y), Prop(x, y)) || (e && MapCatalog::AlwaysBlocks(*e));
+            }
+    }
+
     void AddSprite(const CatalogEntry& e, int x, int y, const std::string& image, bool dynamicZ) {
         const auto [w, h] = ImageSize(image, e);
         Sprite s;
@@ -181,6 +218,8 @@ private:
         s.baseZ = e.baseZ;
         s.dynamicZ = dynamicZ;
         s.imageH = static_cast<float>(h);
+        if (e.kind != EntryKind::TILE && !m_Scene.covers.count(e.id))
+            m_Scene.covers[e.id] = CoveredCells(m_Images.Load(image), MapLayout::Place(e, 0, 0, w, h));
         m_Scene.sprites.push_back(s);
         m_Scene.spriteImage.push_back(image);
     }
@@ -221,6 +260,10 @@ private:
     }
 
     void AddNpc(const CatalogEntry& e, int x, int y) {
+        // "visible": false only hides it: it still blocks and can be talked to (NPC::IsActive).
+        m_Scene.markers.push_back(
+            {MapCatalog::AlwaysBlocks(e) ? Marker::NPC_STANDS : Marker::NPC_SOMETIMES, x, y, std::to_string(e.id)});
+        if (e.moves) m_Scene.markers.push_back({Marker::NPC_MOVES, x, y, ""});
         if (!e.npcVisible) {
             m_Scene.markers.push_back({Marker::NPC_HIDDEN, x, y, std::to_string(e.id)});
             return;   // NPC::LoadSprites loads nothing for these
@@ -348,6 +391,33 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
     unknown(out.ground, true);
     unknown(out.props, false);
     return out;
+}
+
+std::vector<size_t> ArtAt(const Scene& s, int x, int y) {
+    std::vector<size_t> found;
+    for (auto it = s.order.rbegin(); it != s.order.rend(); ++it) {
+        const Sprite& sprite = s.sprites[*it];
+        if (sprite.kind == EntryKind::TILE) continue;
+        const auto& cells = s.covers.at(sprite.id);
+        if ((sprite.x == x && sprite.y == y) ||
+            std::find(cells.begin(), cells.end(), glm::ivec2(x - sprite.x, y - sprite.y)) != cells.end())
+            found.push_back(*it);
+    }
+    return found;
+}
+
+Footprint FootprintOf(const Scene& s, size_t index) {
+    const Sprite& sprite = s.sprites[index];
+    Footprint f;
+    f.id = sprite.id;
+    f.placed = {sprite.x, sprite.y};
+    for (const auto& c : s.covers.at(sprite.id)) {
+        const glm::ivec2 cell = f.placed + c;
+        if (cell.x < 0 || cell.y < 0 || cell.x >= s.w || cell.y >= s.h) continue;
+        f.cells.push_back(cell);
+        if (!s.blocked[static_cast<size_t>(cell.y) * s.w + cell.x]) f.walkable.push_back(cell);
+    }
+    return f;
 }
 
 // Props and vehicles are culled by their centre (Map.cpp:532), so a sprite

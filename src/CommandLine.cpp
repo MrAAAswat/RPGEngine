@@ -2,6 +2,20 @@
 
 #include <algorithm>
 
+namespace {
+bool IsCell(const std::string& text) {   // up to 4 digits, a comma, up to 4 digits
+    const size_t comma = text.find(',');
+    if (comma == std::string::npos) return false;
+    for (const std::string& n : {text.substr(0, comma), text.substr(comma + 1)})
+        if (n.empty() || n.size() > 4 || n.find_first_not_of("0123456789") != std::string::npos) return false;
+    return true;
+}
+}  // namespace
+
+std::pair<int, int> ParseCell(const std::string& text) {
+    return {std::stoi(text), std::stoi(text.substr(text.find(',') + 1))};
+}
+
 ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vector<ToolSpec>& specs) {
     ParsedArgs out;
     if (args.empty()) return out;
@@ -21,6 +35,8 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
             const std::string value = given ? args[++i] : "";
             if (arg == "--scale") {
                 if (value.size() != 1 || value[0] < '1' || value[0] > '8') return fail("--scale needs a number 1..8");
+            } else if (arg == "--camera" || arg == "--at") {
+                if (!IsCell(value)) return fail(arg + " needs a cell, such as 12,7");
             } else if (value.empty()) {
                 return fail(arg + " needs a value");
             }

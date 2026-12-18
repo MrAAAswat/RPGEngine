@@ -267,3 +267,103 @@ TEST_F(MapRenderTest, PaletteMarksHiddenNpcs) {
         EXPECT_GT(cyan, 10);   // not all under the anchor's outline
     }
 }
+
+TEST_F(MapRenderTest, CameraViewIsTheGamesWindow) {
+    std::string row, rows;
+    for (int x = 0; x < 40; ++x) row += x ? ",0" : "0";
+    for (int y = 0; y < 30; ++y) rows += row + "\n";
+    f.Map("Big", rows, rows);
+    const Scene s = f.Build("Big");
+    for (int scale : {1, 4}) {
+        const RenderOptions o = Plain(scale);
+        const auto v = MapPreview::CameraView(s, o, 20, 15);
+        EXPECT_EQ(v.w, 320 * scale);   // 1280x720 at 4 screen pixels per art pixel
+        EXPECT_EQ(v.h, 180 * scale);
+        const auto cell = MapPreview::CellToPixel(s, o, 20, 15);   // the player's cell is in the middle
+        EXPECT_NEAR(v.x + v.w / 2, cell.x + 8 * scale, 1);
+        EXPECT_NEAR(v.y + v.h / 2, cell.y + 8 * scale, 1);
+    }
+    RenderOptions o = NoLegend();
+    const Rgba without = Draw(s, o);
+    o.camera = {20, 15};
+    const Rgba with = Draw(s, o);
+    const auto v = MapPreview::CameraView(s, o, 20, 15);
+    EXPECT_NE(with.At(v.x, v.y + 50), without.At(v.x, v.y + 50));
+    o.camera = {0, 0};   // the corner is outside the map: the line follows the picture's edge
+    EXPECT_NE(Draw(s, o).At(0, 50), without.At(0, 50));
+}
+
+TEST_F(MapRenderTest, WarpLabelsDontCoverEachOtherOrTheWarps) {
+    // Six doors side by side, each a warp both ways.
+    f.Map("D", "0,0,0,0,0,0\n0,0,0,0,0,0\n0,0,0,0,0,0\n", "990,990,990,990,990,990\n-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1\n");
+    std::string warps;
+    for (int x = 0; x < 6; ++x) {
+        const std::string d = "D " + std::to_string(x) + " 1", e = "X 1 1";
+        warps += d + " -> " + e + "\n" + e + " -> " + d + "\n";
+    }
+    f.Connections(warps);
+    const Scene s = f.Build("D");
+    for (int scale : {1, 3}) {
+        const RenderOptions o = NoLegend(scale);
+        const auto labels = MapPreview::WarpLabels(s, o);
+        ASSERT_EQ(labels.size(), 6u);
+        const Rgba img = Draw(s, o);
+        auto overlap = [](const MapPreview::PixelRect& a, const MapPreview::PixelRect& b) {
+            return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        };
+        for (size_t i = 0; i < labels.size(); ++i) {
+            EXPECT_EQ(labels[i].text, "> X 1,1");
+            const auto& r = labels[i].rect;
+            EXPECT_TRUE(r.x >= 0 && r.y >= 0 && r.x + r.w <= img.w && r.y + r.h <= img.h);
+            for (size_t j = 0; j < i; ++j) EXPECT_FALSE(overlap(r, labels[j].rect)) << i << " and " << j;
+            for (int x = 0; x < 6; ++x) {
+                const auto p = MapPreview::CellToPixel(s, o, x, 1);
+                EXPECT_FALSE(overlap(r, {p.x + 1, p.y + 1, 14 * scale, 14 * scale})) << i << " covers the warp at " << x;
+            }
+        }
+    }
+}
+
+TEST_F(MapRenderTest, BrokenWarpsHaveRedLabels) {
+    const Scene s = f.Build("T");
+    const RenderOptions o = NoLegend();
+    const Rgba img = Draw(s, o);
+    int red = 0, good = 0;
+    for (const auto& l : MapPreview::WarpLabels(s, o)) {
+        int reds = 0, greens = 0;
+        for (int y = 0; y < l.rect.h; ++y)
+            for (int x = 0; x < l.rect.w; ++x) {
+                const uint32_t c = img.At(l.rect.x + x, l.rect.y + y);
+                reds += c == 0xFFFF5040u;
+                greens += c == 0xFF40FF80u;
+            }
+        EXPECT_GT(l.bad ? reds : greens, 10);
+        EXPECT_EQ(l.bad ? greens : reds, 0);
+        (l.bad ? red : good)++;
+    }
+    EXPECT_EQ(red, 2);
+    EXPECT_EQ(good, 1);
+}
+
+TEST_F(MapRenderTest, NpcCellsAreMarkedAsBlocking) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"flag": "x"}]}, {"id": 104, "texture": "Chief", "visible": false},
+        {"id": 106, "texture": "Chief"}, {"id": 107, "texture": "Chief", "movement": {"type": "PATROL"}}]})");
+    f.Map("N", "0,0,0,0,0\n", "103,104,106,107,-1\n");
+    const Scene s = f.Build("N");
+    RenderOptions o = NoLegend();
+    o.grid = false;
+    const Rgba img = Draw(s, o);
+    RenderOptions off = o;
+    off.walls = false;
+    const Rgba bare = Draw(s, off);
+    auto outline = [&](int x) {   // cyan pixels on the cell's left edge
+        int n = 0;
+        for (int dy = 0; dy < 16; ++dy) n += Cell(img, s, o, x, 0, 0, dy) == 0xFF40E0FFu;
+        return n;
+    };
+    for (int x = 0; x < 4; ++x) EXPECT_NE(Cell(img, s, o, x, 0, 8, 14), Cell(bare, s, o, x, 0, 8, 14)) << x;   // tinted
+    EXPECT_EQ(Cell(img, s, o, 4, 0, 8, 14), Cell(bare, s, o, 4, 0, 8, 14));
+    for (int x : {1, 2}) EXPECT_EQ(outline(x), 16) << x;   // always there, also when it isn't drawn: a whole line
+    for (int x : {0, 3}) EXPECT_TRUE(outline(x) > 4 && outline(x) < 14) << x << ": " << outline(x);   // dashed
+}

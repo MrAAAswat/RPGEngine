@@ -471,12 +471,7 @@ std::string MapText(const std::string& mapName, std::string& error) {
             } else if (npcs.count(prop)) {
                 c = 'N';
                 const json& n = npcs[prop];
-                std::string first;
-                if (n.contains("dialogue") && n["dialogue"].is_array() && !n["dialogue"].empty()) {
-                    const json lines = n["dialogue"].back().value("lines", json::array());
-                    if (!lines.empty() && lines[0].is_string()) first = lines[0].get<std::string>();
-                }
-                legend << "  N (" << x << ", " << y << ") " << NpcLabel(n) << ": \"" << first << "\"\n";
+                legend << "  N (" << x << ", " << y << ") " << NpcLabel(n) << ": \"" << NpcOpeningLine(n) << "\"\n";
             } else if (items.count(prop)) {
                 c = 'i';
                 legend << "  i (" << x << ", " << y << ") item " << items[prop] << "\n";
