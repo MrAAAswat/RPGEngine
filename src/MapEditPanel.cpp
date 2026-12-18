@@ -119,6 +119,10 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         ImGui::Spacing();
         ImGui::Checkbox("fill the area", &m_Fill);
         ImGui::TextWrapped("A click then changes every joined cell that has the same tile.");
+        ImGui::Spacing();
+        ImGui::TextColored(DIM, "The map is %d x %d cells.", scene.w, scene.h);
+        ImGui::TextWrapped(model.NamedBy().empty() ? "Paint outside it to make it bigger."
+                                                   : "Paint past its right or bottom edge to make it bigger.");
         if (under.x >= 0 && under.y >= 0 && under.x < scene.w && under.y < scene.h) {
             ImGui::Spacing();
             ImGui::TextColored(DIM, "ground at %d,%d:", under.x, under.y);
@@ -215,7 +219,7 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
                 HoldTile(MapGrid::CellAt(scene.ground, cell.x, cell.y, MapEditor::NO_TILE));
         } else if (m_Tile == NOTHING) {
             model.statusLine = "choose a tile in the list first";
-        } else if (m_Fill) {
+        } else if (m_Fill && cell.x >= 0 && cell.y >= 0 && cell.x < scene.w && cell.y < scene.h) {
             return model.Do(MapEditor::PaintGround(scene, model.Catalog(), m_Tile, MapEditor::SameGround(scene, cell.x, cell.y)));
         } else {
             m_Stroke = {cell};
@@ -242,7 +246,7 @@ void MapEditPanel::Drag(glm::ivec2 cell) {
 bool MapEditPanel::Release(MapViewerModel& model) {
     if (m_Stroke.empty()) return false;
     const MapEdit edit = m_Tool == Tool::GROUND
-                             ? MapEditor::PaintGround(model.CurrentScene(), model.Catalog(), m_Tile, m_Stroke)
+                             ? MapEditor::PaintGround(model.CurrentScene(), model.Catalog(), m_Tile, m_Stroke, model.NamedBy())
                              : MapEditor::PaintWalls(model.CurrentScene(), m_Stroke);
     m_Stroke.clear();
     return model.Do(edit);
@@ -260,6 +264,11 @@ void MapEditPanel::Hold(int prop) {
 void MapEditPanel::HoldTile(int tile) {
     m_Tile = tile;
     m_Tool = Tool::GROUND;
+}
+
+void MapEditPanel::Shift(glm::ivec2 by) {
+    for (glm::ivec2* cell : {&m_Selected, &m_Clicked})
+        if (cell->x >= 0) *cell += by;
 }
 
 void MapEditPanel::NewMap() {

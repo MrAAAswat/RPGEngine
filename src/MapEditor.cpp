@@ -1,6 +1,7 @@
 #include "MapEditor.hpp"
 
 #include "GameConfig.hpp"
+#include "NewMap.hpp"
 #include "MapGrid.hpp"
 
 #include <algorithm>
@@ -81,7 +82,24 @@ std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::str
     return Matching(catalog, EntryKind::TILE, search);
 }
 
-MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std::vector<glm::ivec2>& stroke) {
+namespace {
+std::string WhyNotBigger(const Scene& s, const Margins& grow, const std::string& named) {
+    const int w = s.w + grow.left + grow.right, h = s.h + grow.top + grow.bottom;
+    if (w > NewMaps::MAX_SIDE || h > NewMaps::MAX_SIDE)
+        return "a map can be at most " + std::to_string(NewMaps::MAX_SIDE) + " cells wide and high";
+    for (const MapLayer* layer : {&s.ground, &s.props}) {
+        bool same = static_cast<int>(layer->size()) == s.h;
+        for (const auto& row : *layer) same &= static_cast<int>(row.size()) == s.w;
+        if (!same) return "the map can't grow until all rows of both files have the same length (see Problems)";
+    }
+    if ((grow.left > 0 || grow.top > 0) && !named.empty())
+        return "the map can only grow to the right and the bottom: at the left or the top every cell would get new numbers, and these use them: " + named;
+    return "";
+}
+}  // namespace
+
+MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std::vector<glm::ivec2>& stroke,
+                    const std::string& named) {
     MapEdit edit;
     edit.ground = true;
     const CatalogEntry* e = id == NO_TILE ? nullptr : catalog.Find(id, true);
@@ -89,16 +107,31 @@ MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std
         edit.message = std::to_string(id) + " isn't a ground tile";
         return edit;
     }
+    glm::ivec2 low(0, 0), high(s.w - 1, s.h - 1);
+    for (const auto& c : stroke) {
+        if (!e) break;   // only a tile makes the map bigger
+        low = {std::min(low.x, c.x), std::min(low.y, c.y)};
+        high = {std::max(high.x, c.x), std::max(high.y, c.y)};
+    }
+    const Margins grow{-low.x, -low.y, high.x - s.w + 1, high.y - s.h + 1};
+    if (grow.Any()) {
+        edit.message = WhyNotBigger(s, grow, named);
+        if (!edit.message.empty()) return edit;
+        edit.grow = grow;
+    }
     std::set<std::pair<int, int>> seen;
     std::vector<glm::ivec2> open;
     for (const auto& c : stroke) {
-        if (!OnMap(s, c.x, c.y) || !seen.insert({c.x, c.y}).second || MapGrid::CellAt(s.ground, c.x, c.y, NO_TILE) == id) continue;
+        if ((!e && !OnMap(s, c.x, c.y)) || !seen.insert({c.x, c.y}).second || (OnMap(s, c.x, c.y) && MapGrid::CellAt(s.ground, c.x, c.y, NO_TILE) == id)) continue;
         if ((!e || !e->walkable) && HasWarp(s, c.x, c.y)) open.push_back(c);
-        else edit.cells.push_back({c.x, c.y, id});
+        else edit.cells.push_back({c.x + grow.left, c.y + grow.top, id});
     }
     const std::string tile = e ? std::to_string(id) + " " + e->label : "no tile";
     if (!edit.cells.empty()) edit.message = "ground: " + Count(edit.cells.size(), "cell") + " to " + tile + LeftOpen(open);
-    else edit.message = open.empty() ? "the ground there is already " + tile : "nothing painted" + LeftOpen(open);
+    if (grow.Any())
+        edit.message += "; the map is now " + std::to_string(s.w + grow.left + grow.right) + " x " + std::to_string(s.h + grow.top + grow.bottom);
+    if (!edit.cells.empty()) return edit;
+    edit.message = open.empty() ? "the ground there is already " + tile : "nothing painted" + LeftOpen(open);
     return edit;
 }
 

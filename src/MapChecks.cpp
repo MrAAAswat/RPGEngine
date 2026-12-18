@@ -313,6 +313,29 @@ const std::map<std::string, std::string>& MapSet::Music() {
     return m_Music;
 }
 
+std::string NamesOfCells(const std::string& map, const MapLayer& props, const std::vector<Warp>& warps, MapSet& maps) {
+    std::vector<std::string> names;
+    auto count = [&](size_t n, const std::string& thing, const std::string& where) {
+        if (n > 0) names.push_back(std::to_string(n) + " " + thing + (n == 1 ? "" : "s") + where);
+    };
+    count(static_cast<size_t>(std::count_if(warps.begin(), warps.end(), [&](const Warp& w) { return w.from == map || w.to == map; })),
+          "warp", " in connections.txt");
+    count(maps.EffectLandings(map).size(), "warp effect", " in npcs.json or triggers.json");
+    std::set<int> placed;
+    for (const auto& row : props) placed.insert(row.begin(), row.end());
+    const json data = ReadJson(maps.Catalog().root + "/data/npcs.json");
+    if (data.is_object() && data.contains("npcs") && data["npcs"].is_array())
+        for (const auto& npc : data["npcs"]) {
+            if (!npc.is_object() || !npc.contains("id") || !npc["id"].is_number_integer() || !placed.count(npc["id"].get<int>())) continue;
+            const json points = npc.value("movement", json::object());
+            if (points.is_object() && points.contains("patrolPoints") && !points["patrolPoints"].empty())
+                names.push_back("the patrol points of NPC " + std::to_string(npc["id"].get<int>()));
+        }
+    std::string text;
+    for (const auto& name : names) text += (text.empty() ? "" : ", ") + name;
+    return text;
+}
+
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     if (!maps.Exists(map) || IsGenerated(map)) return {};
     return MapWarnings(map, warps, maps).Run();

@@ -173,7 +173,7 @@ TEST_F(GroundTest, TheListHasTheTiles) {
 
 TEST_F(GroundTest, AStrokeChangesTheTilesUnderIt) {
     // Also under a prop, and where there was no tile.
-    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {{2, 2}, {6, 2}, {6, 2}, {7, 2}});
+    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {{2, 2}, {6, 2}, {6, 2}});
     EXPECT_TRUE(edit.ground);
     EXPECT_EQ(edit.cells, (Changes{{2, 2, 2}, {6, 2, 2}}));
     Says(edit, "2 cells");
@@ -200,4 +200,47 @@ TEST_F(GroundTest, AnAreaIsTheSameTileSideBySide) {
     EXPECT_EQ(MapEditor::SameGround(scene, 1, 0).size(), 9u);    // the grass left of the water
     EXPECT_EQ(MapEditor::SameGround(scene, 6, 3), (Cells{{6, 2}, {6, 3}}));   // no tile, row by row
     EXPECT_TRUE(MapEditor::SameGround(scene, 7, 0).empty());
+}
+
+// ---- Growing the map (7 x 5) with the ground brush ----
+
+namespace {
+std::vector<int> Grown(const MapEdit& e) { return {e.grow.left, e.grow.top, e.grow.right, e.grow.bottom}; }
+}  // namespace
+
+TEST_F(GroundTest, ATileBeyondTheRightOrBottomMakesTheMapBigger) {
+    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {{6, 4}, {7, 4}, {8, 6}}, "warps");
+    EXPECT_TRUE(edit.ground);
+    EXPECT_EQ(Grown(edit), (std::vector<int>{0, 0, 2, 2}));
+    EXPECT_EQ(edit.cells, (Changes{{6, 4, 2}, {7, 4, 2}, {8, 6, 2}}));
+    Says(edit, "the map is now 9 x 7");
+    EXPECT_FALSE(MapEditor::PaintGround(scene, f.catalog, 2, {{6, 4}}).grow.Any());
+}
+
+TEST_F(GroundTest, GrowingAtTheLeftOrTopCountsCellsAnew) {
+    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {{-2, 1}, {0, -1}});
+    EXPECT_EQ(Grown(edit), (std::vector<int>{2, 1, 0, 0}));
+    EXPECT_EQ(edit.cells, (Changes{{0, 2, 2}, {2, 0, 2}}));
+    Says(edit, "9 x 6");
+}
+
+TEST_F(GroundTest, NoGrowingAtTheLeftOrTopWhenCellsAreNamed) {
+    for (const glm::ivec2 c : {glm::ivec2(-1, 0), glm::ivec2(0, -1)}) {
+        const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {c}, "2 warps in connections.txt");
+        Refuses(edit, "2 warps in connections.txt");
+        EXPECT_FALSE(edit.grow.Any());
+    }
+}
+
+TEST_F(GroundTest, NoTileDoesNotGrowTheMap) {
+    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, MapEditor::NO_TILE, {{0, 0}, {7, 0}});
+    EXPECT_FALSE(edit.grow.Any());
+    EXPECT_EQ(edit.cells, (Changes{{0, 0, -1}}));
+}
+
+TEST_F(GroundTest, GrowingHasALimitAndNeedsARectangle) {
+    Refuses(MapEditor::PaintGround(scene, f.catalog, 2, {{200, 0}}), "200");
+    EXPECT_EQ(Grown(MapEditor::PaintGround(scene, f.catalog, 2, {{199, 0}})), (std::vector<int>{0, 0, 193, 0}));
+    f.Map("M", "0,0\n0\n", "-1,-1\n-1,-1\n");
+    Refuses(MapEditor::PaintGround(f.Build("M"), f.catalog, 2, {{2, 0}}), "same length");
 }

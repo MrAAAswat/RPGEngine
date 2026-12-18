@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class MapViewerModel {
@@ -70,6 +71,11 @@ public:
     // Makes a map's two CSVs; Open shows it.
     bool Create(const NewMap& map);
 
+    // What names this map's cells by number, so that it can't grow to the left or the top; "" if nothing.
+    const std::string& NamedBy() const { return m_NamedBy; }
+    // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
+    glm::ivec2 TakeShift() { return std::exchange(m_Shift, {0, 0}); }
+
     // What prop `id` would cover in cell (x, y); id 0 outside the map.
     Footprint IfPlaced(int id, int x, int y);
     const MapCatalog& Catalog() const { return m_Catalog; }
@@ -97,13 +103,23 @@ private:
     void Rebuild();
     std::string CellText(int x, int y) const;
     // One map being edited. Each layer knows its own steps; `order` says which
-    // layer each step of the map was in, so that undo goes back through both.
+    // layer each step of the map was in, so that undo goes back through both. A
+    // step that made the map bigger is in both layers, and moved the cells by `shift`.
+    struct Turn {
+        bool ground = false, both = false;
+        glm::ivec2 shift{0, 0};
+    };
     struct Edits {
         MapDocument props, ground;
-        std::vector<bool> order;   // true: the ground
+        std::vector<Turn> order;
         size_t done = 0;
         MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
     };
+    bool DoBigger(Edits& edits, const MapEdit& edit, const std::string& done);
+    // Undoes or redoes a step of both layers, or neither.
+    SafeFile::Result StepBoth(Edits& edits, bool undo, std::string& what, std::string& error);
+    // Keeps a copy before the layer's first change; adds where to `done`. False, with the status, if it can't.
+    bool CopyFirst(Edits& edits, bool ground, std::string& done);
     void SyncLayer(Edits& edits, bool ground);
     // Writes `text` to mapview/backup/<name>_<date>_<time>.<ending>.
     bool KeepCopy(const std::string& name, const std::string& ending, const std::string& text, std::string& where) const;
@@ -121,6 +137,8 @@ private:
     std::map<std::string, Edits> m_Edits;             // by map
     std::string m_OldPicture;                         // the file that keeps the picture from being current; "" if it is
     std::set<std::string> m_CopiedData;               // the data files copied since the window opened
+    std::string m_NamedBy;
+    glm::ivec2 m_Shift{0, 0};
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced
     int m_LockPid = 0;

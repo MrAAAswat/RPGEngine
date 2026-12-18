@@ -1,6 +1,7 @@
 #include "MapDocument.hpp"
 
 #include <sstream>
+#include <utility>
 
 using SafeFile::Result;
 
@@ -61,8 +62,31 @@ void MapDocument::ReadCells() {
     m_Cells = MapGrid::ParseCsvChecked(text, problems);
 }
 
-void MapDocument::Set(const Step& step, bool forward) {
+void MapDocument::Set(Step& step, bool forward) {
+    if (step.grew) {
+        std::swap(m_Fields, step.otherFields);
+        std::swap(m_LineEnds, step.otherLineEnds);
+        return;
+    }
     for (const Field& f : step.fields) m_Fields[f.y][f.x] = forward ? f.after : f.before;
+}
+
+void MapDocument::Grow(const Margins& grow) {
+    const std::string none = " -1", newline = !m_LineEnds.empty() && !m_LineEnds[0].empty() ? m_LineEnds[0] : "\n";
+    const std::string last = m_LineEnds.empty() ? "" : m_LineEnds.back();
+    const size_t rows = m_Cells.size(), columns = rows == 0 ? 0 : m_Cells[0].size();
+    m_Fields.resize(rows);   // without blank lines at the end
+    m_LineEnds.resize(rows);
+    for (auto& row : m_Fields) {
+        row.resize(columns);   // without what a comma at the end leaves
+        row.insert(row.begin(), static_cast<size_t>(grow.left), none);
+        row.insert(row.end(), static_cast<size_t>(grow.right), none);
+    }
+    const std::vector<std::string> empty(columns + static_cast<size_t>(grow.left + grow.right), none);
+    m_Fields.insert(m_Fields.begin(), static_cast<size_t>(grow.top), empty);
+    m_Fields.insert(m_Fields.end(), static_cast<size_t>(grow.bottom), empty);
+    m_LineEnds.assign(m_Fields.size(), newline);
+    if (!m_LineEnds.empty()) m_LineEnds.back() = last;
 }
 
 Result MapDocument::Write(const std::string& before, std::string& error) {
@@ -71,15 +95,27 @@ Result MapDocument::Write(const std::string& before, std::string& error) {
     return result;
 }
 
-Result MapDocument::Apply(const std::vector<CellChange>& changes, const std::string& what, std::string& error) {
-    Step step{what, {}};
+Result MapDocument::Apply(const std::vector<CellChange>& changes, const std::string& what, std::string& error,
+                          const Margins& grow) {
+    Step step;
+    step.what = what;
+    if (grow.Any()) {
+        step.grew = true;
+        step.otherFields = m_Fields;
+        step.otherLineEnds = m_LineEnds;
+        Grow(grow);
+        for (const CellChange& c : changes)
+            if (c.y >= 0 && c.y < static_cast<int>(m_Fields.size()) && c.x >= 0 && c.x < static_cast<int>(m_Fields[c.y].size()))
+                m_Fields[c.y][c.x] = WithId(m_Fields[c.y][c.x], c.id);
+        Set(step, false);   // applied below, as every step is
+    } else
     for (const CellChange& c : changes) {
         if (c.y < 0 || c.y >= static_cast<int>(m_Cells.size())) continue;
         if (c.x < 0 || c.x >= static_cast<int>(m_Cells[c.y].size()) || m_Cells[c.y][c.x] == c.id) continue;
         const std::string& field = m_Fields[c.y][c.x];
         step.fields.push_back({c.x, c.y, field, WithId(field, c.id)});
     }
-    if (step.fields.empty()) return Result::DONE;
+    if (!step.grew && step.fields.empty()) return Result::DONE;
     const std::string before = Text();
     Set(step, true);
     const Result result = Write(before, error);
@@ -95,7 +131,7 @@ Result MapDocument::Apply(const std::vector<CellChange>& changes, const std::str
 
 Result MapDocument::Undo(std::string& what, std::string& error) {
     if (!CanUndo()) return Result::DONE;
-    const Step& step = m_Steps[m_Done - 1];
+    Step& step = m_Steps[m_Done - 1];
     const std::string before = Text();
     Set(step, false);
     const Result result = Write(before, error);
@@ -110,7 +146,7 @@ Result MapDocument::Undo(std::string& what, std::string& error) {
 
 Result MapDocument::Redo(std::string& what, std::string& error) {
     if (!CanRedo()) return Result::DONE;
-    const Step& step = m_Steps[m_Done];
+    Step& step = m_Steps[m_Done];
     const std::string before = Text();
     Set(step, true);
     const Result result = Write(before, error);

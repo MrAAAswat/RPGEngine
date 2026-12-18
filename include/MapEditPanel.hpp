@@ -40,6 +40,8 @@ public:
 
     // The art of a prop or ground tile at full size, to draw under the mouse.
     ViewerTexture Art(MapViewerModel& model, int id, bool ground);
+    // The cells got new numbers: the map grew at the left or the top, or that was undone.
+    void Shift(glm::ivec2 by);
     // Another map is shown: nothing is selected.
     void NewMap();
     // The images, the data or the grade changed, or the window closes.

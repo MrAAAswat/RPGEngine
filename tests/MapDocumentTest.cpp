@@ -140,3 +140,36 @@ TEST_F(MapDocumentTest, EveryRealLayerKeepsItsBytes) {
     }
     EXPECT_GT(layers, 20);
 }
+
+TEST_F(MapDocumentTest, GrowingKeepsTheOldText) {
+    MapDocument doc = Open(" -1,  7\r\n103, -1");
+    EXPECT_EQ(doc.Apply({{0, 0, 5}, {3, 3, 8}}, "grow", error, {1, 1, 1, 1}), Result::DONE);
+    EXPECT_EQ(OnDisk(), "  5, -1, -1, -1\r\n -1, -1,  7, -1\r\n -1,103, -1, -1\r\n -1, -1, -1,  8");
+    doc.Apply({{1, 1, 9}}, "then", error);
+    EXPECT_EQ(doc.Undo(what, error), Result::DONE);
+    EXPECT_EQ(doc.Undo(what, error), Result::DONE);
+    EXPECT_EQ(what, "grow");
+    EXPECT_EQ(OnDisk(), " -1,  7\r\n103, -1");
+    EXPECT_EQ(doc.Redo(what, error), Result::DONE);
+    EXPECT_EQ(doc.Redo(what, error), Result::DONE);
+    ASSERT_EQ(doc.Cells().size(), 4u);
+    EXPECT_EQ(doc.Cells()[1], (std::vector<int>{-1, 9, 7, -1}));
+    EXPECT_EQ(doc.UndoAll(error), Result::DONE);
+    EXPECT_EQ(OnDisk(), " -1,  7\r\n103, -1");
+}
+
+TEST_F(MapDocumentTest, GrowingSkipsTrailingCommasAndBlankLines) {
+    MapDocument doc = Open("1,2,\n3,4,\n\n");
+    EXPECT_EQ(doc.Apply({}, "grow", error, {0, 0, 1, 1}), Result::DONE);   // growing alone is a change
+    EXPECT_EQ(doc.Cells(), (MapLayer{{1, 2, -1}, {3, 4, -1}, {-1, -1, -1}}));
+    EXPECT_TRUE(doc.CanUndo());
+}
+
+TEST_F(MapDocumentTest, AGrowthThatCantBeWrittenLeavesTheDocument) {
+    MapDocument doc = Open("1,2\n");
+    Outside("1,3\n");
+    EXPECT_EQ(doc.Apply({{2, 0, 5}}, "grow", error, {0, 0, 1, 0}), Result::CHANGED);
+    EXPECT_EQ(doc.Text(), "1,2\n");
+    EXPECT_EQ(doc.Cells(), (MapLayer{{1, 2}}));
+    EXPECT_FALSE(doc.CanUndo());
+}

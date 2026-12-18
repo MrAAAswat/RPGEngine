@@ -21,7 +21,7 @@ until one real room has been made with this.
 
 - Placing, deleting and walling a prop without typing an id. The CSVs stay the only truth.
 - It never destroys work silently: nothing is overwritten that the user didn't select.
-- Not here: new NPCs or items, warps, adding rows or columns, animation.
+- Not here: new NPCs or items, warps, removing rows or columns, animation.
 
 ## Step A: place (this pull request)
 
@@ -30,7 +30,7 @@ map, the wheel zooms. **walls** is always shown while editing.
 
 | Tool | What it does |
 | --- | --- |
-| Ground | Added 2026-12-19, at the owner's request after trying step A. Choose a tile, drag to paint the ground layer; **fill the area** changes every joined cell with the same tile; Alt+click takes a tile from the map; "no tile" removes it. |
+| Ground | Added 2026-12-19, at the owner's request after trying step A. Choose a tile, drag to paint the ground layer; **fill the area** changes every joined cell with the same tile; Alt+click takes a tile from the map; "no tile" removes it. A tile outside the map makes both layers bigger, as one undo step (owner's request, 2026-12-19). At the left or the top that gives every cell a new number, so it is refused while `connections.txt`, a warp effect or a patrol names cells of the map; renumbering those files was judged too easy to get wrong. |
 | Select | Click the art of a prop, NPC or item, or an invisible cell. Click again for the next one behind. Shows its id, its cell, its walls; **Delete**, **Wall green**. |
 | Place | Search the list (pictures, ids, names; the invisible door by name), choose, click cells. The prop stays in hand. Its art and footprint follow the mouse. |
 | Walls | Drag to write `999`. A stroke that starts on a `999` removes `999`s. |

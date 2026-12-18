@@ -157,6 +157,13 @@ void MapViewer::SetEditing(bool on) {
 }
 
 void MapViewer::Upload() {
+    if (const glm::ivec2 by = m_Model.TakeShift(); by != glm::ivec2(0, 0)) {   // keep the same cells in view
+        const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale) * m_Zoom;
+        m_PanX -= static_cast<float>(by.x) * cell;
+        m_PanY -= static_cast<float>(by.y) * cell;
+        m_Panel.Shift(by);
+        m_MarkedX = m_MarkedY = m_PinnedX = m_PinnedY = -1;
+    }
     const Rgba& picture = m_Model.Picture();
     if (picture.w <= 0 || picture.w > m_MaxTexture || picture.h > m_MaxTexture) return;
     glBindTexture(GL_TEXTURE_2D, m_Texture);
@@ -273,7 +280,10 @@ void MapViewer::DrawMap(float width, float height) {
 
     const ImGuiIO& io = ImGui::GetIO();
     const float w = static_cast<float>(picture.w), h = static_cast<float>(picture.h);
-    if (m_Fit) m_Zoom = std::min({width / w, height / h, 4.0f});
+    const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale);
+    // Room around the map for the ground brush, which makes it bigger there.
+    const float around = m_Editing && m_Panel.CurrentTool() == MapEditPanel::Tool::GROUND ? 3 * cell : 0;
+    if (m_Fit) m_Zoom = std::min({width / (w + 2 * around), height / (h + 2 * around), 4.0f});
     if (hovered && io.MouseWheel != 0) {   // zoom towards the mouse
         const float before = m_Zoom, mx = io.MousePos.x - corner.x, my = io.MousePos.y - corner.y;
         m_Fit = false;
@@ -289,7 +299,6 @@ void MapViewer::DrawMap(float width, float height) {
         m_PanX += io.MouseDelta.x;
         m_PanY += io.MouseDelta.y;
     }
-    const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale);
     if (m_CentreX >= 0) {
         const auto p = MapPreview::CellToPixel(m_Model.CurrentScene(), m_Model.options, m_CentreX, m_CentreY);
         m_Fit = false;
@@ -299,8 +308,9 @@ void MapViewer::DrawMap(float width, float height) {
         m_CentreX = -1;
     }
     // A picture smaller than the view is centred; a bigger one always fills it.
-    auto keep = [](float pan, float size, float view) {
-        return size <= view ? (view - size) / 2 : std::clamp(pan, view - size, 0.0f);
+    auto keep = [&](float pan, float size, float view) {
+        const float room = around * m_Zoom;
+        return size + 2 * room <= view ? (view - size) / 2 : std::clamp(pan, view - size - room, room);
     };
     m_PanX = std::round(keep(m_PanX, w * m_Zoom, width));
     m_PanY = std::round(keep(m_PanY, h * m_Zoom, height));
@@ -407,11 +417,27 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
         if (m_Panel.Tile() >= MapEditor::NO_TILE) cells.push_back({x, y});
         const CatalogEntry* tile = m_Model.Catalog().Find(m_Panel.Tile(), true);
         const auto art = m_Panel.Art(m_Model, m_Panel.Tile(), true);
+        const bool outside = tile && ImGui::IsItemHovered() && std::any_of(cells.begin(), cells.end(), [&](glm::ivec2 c) {
+            return c.x < 0 || c.y < 0 || c.x >= scene.w || c.y >= scene.h;
+        });
+        const MapEdit edit = outside ? MapEditor::PaintGround(scene, m_Model.Catalog(), tile->id, cells, m_Model.NamedBy()) : MapEdit{};
         for (const auto& c : cells) {
-            if (c.x < 0 || c.y < 0 || c.x >= scene.w || c.y >= scene.h) continue;
+            if (!edit.grow.Any() && (c.x < 0 || c.y < 0 || c.x >= scene.w || c.y >= scene.h)) continue;
             if (art.id == 0) fill(c, IM_COL32(0, 0, 0, 200));
             else draw->AddImage(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(art.id)), corner(c.x, c.y), corner(c.x + 1, c.y + 1));
             if (tile && !tile->walkable) fill(c, IM_COL32(255, 60, 40, 70));
+        }
+        if (edit.grow.Any()) {   // how big the map will be
+            const Margins& g = edit.grow;
+            draw->AddRect(corner(-g.left, -g.top), corner(scene.w + g.right, scene.h + g.bottom), IM_COL32(60, 255, 130, 255), 0, 0, 2.0f);
+            ImGui::SetTooltip("makes the map %d x %d cells", scene.w + g.left + g.right, scene.h + g.top + g.bottom);
+        } else if (outside) {
+            if (ImGui::BeginTooltip()) {
+                ImGui::PushTextWrapPos(380.0f);
+                ImGui::TextUnformatted(edit.message.c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
         }
     } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WALLS) {
         for (const auto& c : m_Panel.Stroke())

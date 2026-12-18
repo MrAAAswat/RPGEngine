@@ -52,6 +52,10 @@ Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, co
 // that changes to DEFAULT on the way in, and NPCs and items the player can't get to. Never errors.
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
+// What refers to cells of `map` by their numbers, outside its own CSVs: "2 warps
+// in connections.txt, a warp effect"; "" if nothing does. `props` is its props layer.
+std::string NamesOfCells(const std::string& map, const MapLayer& props, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
+
 // Out of a generated map the game sends the player back where they came in
 // (App::HandleOverworldWarping), so that landing in connections.txt is never used.
 bool LandingUnused(const ContentTools::Warp& warp);

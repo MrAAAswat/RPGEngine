@@ -184,6 +184,10 @@ the map, the wheel zooms.
    them; props stay where they are. Tiles marked *blocks* can't be walked on, so they are never
    painted on a warp. **fill the area** makes a click change every joined cell that has the same
    tile. Alt+click takes the tile from the map; *no tile* removes it.
+   **A bigger map:** paint outside its edge. A green frame shows the new size; cells you didn't paint have
+   no floor (dark red), which *fill the area* can fill. To the left and the top this only works while
+   no warp, warp effect or patrol point uses the map's cell numbers, as those would all change; so
+   make a map big enough there before connecting it. Undo makes it small again; nothing else does.
 2. **Place:** search the list on the left, click a prop, click cells. The prop stays in hand, so ten
    trees are ten clicks; Esc puts it away. It is drawn where the game will draw it, and the green cells
    are the ones it covers but the player could still walk on. It goes only on an empty cell (a solid prop

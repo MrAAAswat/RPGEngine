@@ -602,3 +602,75 @@ TEST_F(MapViewerModelTest, ANewMapCanBeOpenedAndEdited) {
     EXPECT_EQ(m.CurrentScene().w, 4);
     EXPECT_TRUE(m.Do({{{3, 2, 7}}, "a"})) << m.statusLine;
 }
+
+namespace {
+MapEdit Grow(Margins m, std::vector<CellChange> cells = {}) { return {std::move(cells), "grew", true, m}; }
+}  // namespace
+
+TEST_F(MapViewerModelTest, GrowingChangesBothLayersInOneStep) {
+    MapViewerModel m = Model();
+    const std::string ground = f.Root() + "/maps/E_ground.csv";
+    const std::string g0 = Bytes(ground), p0 = Bytes(f.PropsCsv("E"));
+    m.Do({{{2, 1, 7}}, "prop"});
+    ASSERT_TRUE(m.Do(Grow({1, 0, 0, 1}, {{0, 2, 0}}))) << m.statusLine;
+    EXPECT_EQ(m.CurrentScene().w, 4);
+    ASSERT_EQ(m.CurrentScene().h, 3);
+    EXPECT_EQ(m.CurrentScene().ground[2], (std::vector<int>{0, -1, -1, -1}));
+    EXPECT_EQ(m.CurrentScene().props[1], (std::vector<int>{-1, 103, 300, 7}));
+    EXPECT_EQ(m.TakeShift(), glm::ivec2(1, 0));
+    EXPECT_EQ(m.TakeShift(), glm::ivec2(0, 0));
+    EXPECT_TRUE(m.Problems().empty()) << Texts(m);
+
+    EXPECT_TRUE(m.Undo());   // once for both
+    EXPECT_EQ(Bytes(ground), g0);
+    EXPECT_EQ(m.CurrentScene().props[1], (std::vector<int>{103, 300, 7}));
+    EXPECT_EQ(m.TakeShift(), glm::ivec2(-1, 0));
+    EXPECT_TRUE(m.Redo());
+    EXPECT_EQ(m.CurrentScene().w, 4);
+    EXPECT_TRUE(m.UndoAll());
+    EXPECT_EQ(Bytes(ground), g0);
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), p0);
+    EXPECT_EQ(m.TakeShift(), glm::ivec2(0, 0));   // there and back
+    EXPECT_TRUE(m.Redo());
+    EXPECT_TRUE(m.Redo());
+    EXPECT_FALSE(m.CanRedo());
+    EXPECT_EQ(m.CurrentScene().w, 4);
+}
+
+TEST_F(MapViewerModelTest, HalfAGrowthIsNeverLeft) {
+    const std::string ground = f.Root() + "/maps/E_ground.csv";
+    for (const bool groundChanged : {true, false}) {
+        f.Map("E", "0,0,0\n0,0,0\n", "-1,7,-1\n103,300,-1\n");
+        MapViewerModel m = Model();
+        const std::string changed = groundChanged ? ground : f.PropsCsv("E"), other = groundChanged ? f.PropsCsv("E") : ground;
+        const std::string before = Bytes(other), outside = groundChanged ? "0,0,0\n0,0,-1\n" : "-1,-1,-1\n-1,-1,-1\n";
+        std::ofstream(changed, std::ios::binary) << outside;
+        EXPECT_FALSE(m.Do(Grow({0, 0, 1, 0})));
+        EXPECT_EQ(Bytes(changed), outside);
+        EXPECT_EQ(Bytes(other), before);
+        EXPECT_FALSE(m.CanUndo());
+        EXPECT_FALSE(m.CanRedo());
+        EXPECT_EQ(m.CurrentScene().w, 3);
+
+        // The same for undoing one: the growth can't be undone in one layer only.
+        ASSERT_TRUE(m.Do(Grow({0, 0, 1, 0}))) << m.statusLine;
+        const std::string grown = Bytes(other);
+        std::ofstream(changed, std::ios::binary) << (groundChanged ? "0,0,0,0\n0,0,0,0\n" : "-1,-1,-1,-1\n-1,-1,-1,7\n");
+        EXPECT_FALSE(m.Undo());
+        EXPECT_EQ(Bytes(other), grown);
+        EXPECT_FALSE(m.CanUndo());   // it needs both files as they were
+        EXPECT_FALSE(m.CanRedo());
+        EXPECT_EQ(m.CurrentScene().w, 4);
+    }
+}
+
+TEST_F(MapViewerModelTest, WhatNamesTheCellsIsFound) {
+    EXPECT_EQ(Model("E").NamedBy(), "");
+    EXPECT_EQ(Model("T").NamedBy().find("5 warps in connections.txt"), 0u) << Model("T").NamedBy();
+    f.Data("triggers.json", R"({"triggers": [{"id": "a", "on": "MapEntered", "then": [{"warp": "E 1 1"}]}]})");
+    EXPECT_NE(Model("E").NamedBy().find("warp effect"), std::string::npos) << Model("E").NamedBy();
+    f.Data("triggers.json", R"({"triggers": []})");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "movement": {"type": "PATROL", "patrolPoints": [{"x": 1, "y": 1}]}}]})");
+    EXPECT_NE(Model("E").NamedBy().find("patrol points of NPC 103"), std::string::npos) << Model("E").NamedBy();
+    EXPECT_EQ(Model("W").NamedBy(), "");   // it isn't on this map
+}

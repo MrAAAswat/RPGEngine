@@ -82,7 +82,7 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 
 - **Point at a cell** to see what is there and everything a big prop covers; green cells can still be walked on. Click to keep the outline while you type.
 - **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
-- **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles, pick a prop from a list and click to place it, drag invisible walls, delete and undo. Every click is saved in the CSV.
+- **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles (past the edge makes the map bigger), pick a prop from a list and click to place it, drag invisible walls, delete and undo. Every click is saved in the CSV.
 - **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
 
 The same tools on the command line:
