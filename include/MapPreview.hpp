@@ -7,6 +7,7 @@
 #include "ContentTools.hpp"
 #include "DepthOrder.hpp"
 #include "MapCatalog.hpp"
+#include "MapGrid.hpp"
 #include "PngIO.hpp"
 
 #include <glm/vec2.hpp>
@@ -65,6 +66,16 @@ namespace MapPreview {
 // missing file or a bad cell is a diagnostic and the rest is still built.
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
             const std::vector<ContentTools::Warp>& warps);
+
+// What the warps check of a map: `x, y` is the cell to look at.
+struct CellProblem {
+    int x, y;
+    std::string text;
+};
+std::vector<CellProblem> WarpProblems(const std::string& map, const MapLayer& ground, const MapLayer& props,
+                                      const MapCatalog& catalog, const std::vector<ContentTools::Warp>& warps);
+// "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
+std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 
 // ---- Drawing ----
 

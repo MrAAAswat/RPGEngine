@@ -1,6 +1,7 @@
 // The content tools (--check, --schema, --story-report, --map-text) on the
 // game's real content, without a window.
 #include "ContentTools.hpp"
+#include "MapFixture.hpp"
 #include "TestHelpers.hpp"
 
 #include <filesystem>
@@ -16,6 +17,42 @@ protected:
 
 TEST_F(ContentToolsTest, TheGamesContentHasNoProblems) {
     for (const auto& problem : ContentTools::CheckAll()) ADD_FAILURE() << problem;
+}
+
+TEST_F(ContentToolsTest, WarningsAreReportedButDontFail) {
+    Fixture f;   // prop 8 is 16x200
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    EXPECT_EQ(ContentTools::CheckWarnings(catalog, f.images),
+              std::vector<std::string>{"props.json: prop 8 (Tower.png): 400 world units from its centre to its edge, "
+                                       "more than the 383 the game keeps drawn off-screen; it pops in at the screen edge"});
+    // Too tall isn't an error; the only one is the fixture's NPC without a sprite.
+    EXPECT_EQ(ContentTools::CheckImages(catalog, f.images),
+              std::vector<std::string>{"npcs.json: NPC 105: no sprite for texture \"Foo\" (the game draws Grant)"});
+    EXPECT_TRUE(ContentTools::CheckAll().empty());
+}
+
+TEST_F(ContentToolsTest, CheckImagesNamesTheField) {
+    Fixture f;
+    f.images.problems[f.Root() + "/props/Box.png"] = "grayscale PNG";
+    f.images.sizes.erase(f.Root() + "/tiles/Grass1.png");
+    f.images.problems[f.Root() + "/npcs/Chief_Down.png"] = "skewed";
+    std::vector<std::string> errors;
+    const auto found = ContentTools::CheckImages(MapCatalog::Load(f.Root(), errors), f.images);
+    auto has = [&](const std::string& s) { return std::find(found.begin(), found.end(), s) != found.end(); };
+    EXPECT_TRUE(has("props.json: prop 7: textures[0] \"Box.png\": grayscale PNG"));
+    EXPECT_TRUE(has("tiles.json: tile 0: texture \"Grass1.png\": can't load " + f.Root() + "/tiles/Grass1.png"));
+    EXPECT_TRUE(has("npcs.json: NPC 103: texture \"Chief_Down.png\": skewed"));
+}
+
+TEST_F(ContentToolsTest, WarpCellsAreChecked) {
+    Fixture f;
+    std::vector<std::string> errors;
+    const auto found = ContentTools::CheckWarpCells(MapCatalog::Load(f.Root(), errors));
+    auto has = [&](const std::string& s) { return std::find(found.begin(), found.end(), s) != found.end(); };
+    EXPECT_TRUE(has("T_props.csv: warp T (x 0, y 0) -> X (x 1, y 1): no door (990) next to it, so it can never trigger"));
+    EXPECT_TRUE(has("T_props.csv: warp X (x 0, y 0) -> T (x 3, y 2): landing cell is not walkable"));
+    EXPECT_EQ(found.size(), 4u);
 }
 
 TEST_F(ContentToolsTest, EveryRuleKindIsDocumented) {

@@ -1,10 +1,13 @@
 #include "App.hpp"
+#include "CommandLine.hpp"
 #include "ContentTools.hpp"
 #include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
+#include "MapCatalog.hpp"
 #include "Playtest.hpp"
+#include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 
 #include <SDL.h>
@@ -15,6 +18,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -23,10 +27,14 @@ namespace {
 void Usage() {
     std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
-                 "  --check         check all game content; prints file: where: problem (exit 1 if any)\n"
+                 "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade]\n"
+                 "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
+                 "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, clue and item is set and read, as Markdown\n"
                  "  --map-text      print a map as text with a legend of NPCs, items and warps\n"
+                 "  --map-image     draw a map as a PNG (mapview/<Map>.png) with its walls, doors, warps and ids\n"
+                 "  --map-palette   draw every id that can be placed on a map (mapview/palette.png)\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
@@ -52,6 +60,14 @@ bool WriteText(const fs::path& path, const std::string& text) {
 // Content tools: no window. Returns the exit code, or -1 if `argv` isn't a tool.
 int RunContentTool(int argc, char** argv) {
     if (argc < 2) return -1;
+    const ParsedArgs map = ParseCommandLine(
+        std::vector<std::string>(argv + 1, argv + argc),
+        {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale"}},
+         {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}}});
+    if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
+    if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
+    if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
+
     const std::string tool = argv[1];
     const std::string arg = argc > 2 ? argv[2] : "";
     if (tool != "--check" && tool != "--schema" && tool != "--story-report" && tool != "--map-text") return -1;
@@ -61,8 +77,13 @@ int RunContentTool(int argc, char** argv) {
         if (!arg.empty()) SetEnv("RPGENGINE_RESOURCE_DIR", arg);   // before anything reads the root
         const auto problems = ContentTools::CheckAll();
         for (const auto& p : problems) std::cout << p << '\n';
-        std::cout << (problems.empty() ? "OK: no problems in " : std::to_string(problems.size()) + " problem(s) in ")
-                  << ResourcePaths::Root() << std::endl;
+        std::vector<std::string> ignored;   // CheckAll has reported these
+        PngIO images;
+        const auto warnings = ContentTools::CheckWarnings(MapCatalog::Load(ResourcePaths::Root(), ignored), images);
+        for (const auto& w : warnings) std::cout << "warning: " << w << '\n';
+        std::cout << (problems.empty() ? "OK: no problems" : std::to_string(problems.size()) + " problem(s)");
+        if (!warnings.empty()) std::cout << " (" << warnings.size() << (warnings.size() == 1 ? " warning)" : " warnings)");
+        std::cout << " in " << ResourcePaths::Root() << std::endl;
         return problems.empty() ? 0 : 1;
     }
     ItemDatabase::Load(ResourcePath("/data/items.json"));

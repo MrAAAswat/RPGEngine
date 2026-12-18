@@ -1,0 +1,45 @@
+// Arguments of the map commands.
+#include "CommandLine.hpp"
+
+#include <gtest/gtest.h>
+
+namespace {
+const std::vector<ToolSpec> SPECS = {
+    {"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale"}},
+    {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
+};
+ParsedArgs Parse(const std::vector<std::string>& args) { return ParseCommandLine(args, SPECS); }
+}  // namespace
+
+TEST(CommandLineTest, FlagsWithAndWithoutValues) {
+    const ParsedArgs a = Parse({"--map-image", "--plain", "NTUT", "--out", "x y.png", "--scale", "4"});
+    EXPECT_EQ(a.error, "");
+    EXPECT_EQ(a.tool, "--map-image");
+    EXPECT_EQ(a.positional, std::vector<std::string>{"NTUT"});
+    EXPECT_EQ(a.flags.count("--plain"), 1u);
+    EXPECT_EQ(a.flags.count("--no-grade"), 0u);
+    EXPECT_EQ(a.flags.at("--out"), "x y.png");
+    EXPECT_EQ(a.flags.at("--scale"), "4");
+}
+
+TEST(CommandLineTest, OtherCommandsAreNotOurs) {
+    EXPECT_EQ(Parse({}).tool, "");
+    const ParsedArgs a = Parse({"--script", "x.play"});
+    EXPECT_EQ(a.tool, "");
+    EXPECT_EQ(a.error, "");
+}
+
+TEST(CommandLineTest, MistakesNameTheFlag) {
+    EXPECT_EQ(Parse({"--map-image", "NTUT", "--out"}).error, "--map-image: --out needs a value");
+    EXPECT_EQ(Parse({"--map-image", "NTUT", "--out", "--plain"}).error, "--map-image: --out needs a value");
+    EXPECT_EQ(Parse({"--map-image", "NTUT", "--plian"}).error, "--map-image: unknown option --plian");
+    EXPECT_EQ(Parse({"--map-palette", "--plain"}).error, "--map-palette: unknown option --plain");
+    EXPECT_EQ(Parse({"--map-image"}).error, "--map-image: missing argument");
+    EXPECT_EQ(Parse({"--map-image", "a", "b"}).error, "--map-image: unexpected argument \"b\"");
+}
+
+TEST(CommandLineTest, ScaleIsOneToEight) {
+    for (const char* bad : {"0", "9", "-1", "x", "2x", "1.5", "", "99999999999999"})
+        EXPECT_EQ(Parse({"--map-image", "NTUT", "--scale", bad}).error, "--map-image: --scale needs a number 1..8") << bad;
+    EXPECT_EQ(Parse({"--map-image", "NTUT", "--scale", "8"}).error, "");
+}

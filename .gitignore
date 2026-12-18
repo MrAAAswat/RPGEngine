@@ -509,3 +509,6 @@ savegame.json
 
 # Play-test runs (RPGEngine --script)
 /playtest/
+
+# Map previews (RPGEngine --map-image, --map-view)
+/mapview/

@@ -178,7 +178,7 @@ TEST(MapPreviewTest, WallsDoorsAndSolidCellsAreMarked) {
 TEST(MapPreviewTest, WarpChecks) {
     Fixture f;
     const Scene s = f.Build("T");
-    const auto warnings = Texts(s, false);
+    const auto warnings = Texts(s, true);   // errors: no real map has one (the plan's notes)
     auto has = [&](const std::string& text) {
         return std::find(warnings.begin(), warnings.end(), text) != warnings.end();
     };
@@ -241,7 +241,7 @@ TEST(MapPreviewTest, LandingOnADoorIsFine) {
     Fixture f;
     std::ofstream(fs::u8path(f.Root()) / "maps" / "connections.txt", std::ios::binary) << "X 0 0 -> T 3 0\n";
     const Scene s = f.Build("T");
-    for (const auto& w : Texts(s, false)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
+    for (const auto& w : Texts(s, true)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
 }
 
 TEST(MapPreviewTest, WarpsOutOfGeneratedMapsAreNotChecked) {
@@ -250,5 +250,5 @@ TEST(MapPreviewTest, WarpsOutOfGeneratedMapsAreNotChecked) {
     Fixture f;
     std::ofstream(fs::u8path(f.Root()) / "maps" / "connections.txt", std::ios::binary) << "GENERATED_CAVE 4 2 -> T 3 2\n";
     const Scene s = f.Build("T");
-    for (const auto& w : Texts(s, false)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
+    for (const auto& w : Texts(s, true)) EXPECT_EQ(w.find("landing"), std::string::npos) << w;
 }

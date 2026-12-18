@@ -2,8 +2,11 @@
 
 #include "ColorGrade.hpp"
 #include "ItemDatabase.hpp"
+#include "MapCatalog.hpp"
 #include "MapGrid.hpp"
+#include "MapPreview.hpp"
 #include "NpcRules.hpp"
+#include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include "Triggers.hpp"
 
@@ -198,12 +201,31 @@ std::vector<std::string> CheckDisplay() {
     return errors;
 }
 
+std::vector<std::string> CheckWarpCells(const MapCatalog& catalog) {
+    std::vector<std::string> errors;
+    const auto warps = ReadWarps(catalog.root, nullptr);
+    for (const auto& map : MapNames(catalog.root)) {
+        if (map.rfind("GENERATED_", 0) == 0) continue;
+        std::vector<MapGrid::CsvProblem> ignored;   // --map-image reports these
+        const std::string path = catalog.root + "/maps/" + map;
+        const MapLayer ground = MapGrid::LoadCsvChecked(path + "_ground.csv", ignored);
+        const MapLayer props = MapGrid::LoadCsvChecked(path + "_props.csv", ignored);
+        for (const auto& p : MapPreview::WarpProblems(map, ground, props, catalog, warps))
+            errors.push_back(map + "_props.csv: " + p.text);
+    }
+    return errors;
+}
+
 std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
     for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckItems(), CheckIds(), CheckMaps(),
                       CheckWarps(), CheckDisplay()})
+        all.insert(all.end(), part.begin(), part.end());
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
+    PngIO images;
+    for (auto part : {CheckWarpCells(catalog), CheckImages(catalog, images)})
         all.insert(all.end(), part.begin(), part.end());
     return all;
 }

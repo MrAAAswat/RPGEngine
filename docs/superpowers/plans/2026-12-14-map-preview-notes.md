@@ -30,3 +30,15 @@ The source checks ("not walkable", "no door next to it") had no hits.
 
 **Decision (spec §2):** with no false positives left, the warp checks become **errors in
 `CheckAll()`** in Task 7.
+
+## Tasks 6-7: speed and `--check` warnings (2026-12-18)
+
+`--map-image NTUT` (50x67 cells, 827x1798 px), Debug build on Windows: about 0.9 s, of which about
+0.4 s is SDL_image writing the PNG (its code is unoptimised in Debug). The first version took 2.3 s:
+it asked the disk for an image's time once per tile, and its pixel loops ran unoptimised. Images are
+now looked up once per picture, and `CMakeLists.txt` compiles the preview's files with `-O2` in Debug.
+The spec's 0.3 s target is not met for the PNG; the viewer window (task 9) doesn't write one.
+The palette takes about 2.6 s and is only redrawn when the data or an image changed.
+
+`--check` lists 3 tall-prop warnings (554, 559, 562), not the 1 the spec expected. They are warnings,
+so `--check` still passes.

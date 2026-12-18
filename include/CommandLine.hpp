@@ -1,0 +1,23 @@
+#pragma once
+// Arguments of the command-line tools that take options:
+//   TOOL [positional]... [--flag [value]]...
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+struct ToolSpec {
+    std::string tool;   // "--map-image"
+    int minPositional, maxPositional;
+    std::set<std::string> boolFlags, valueFlags;
+};
+
+struct ParsedArgs {
+    std::string tool;   // "" if the first argument isn't one of the tools
+    std::vector<std::string> positional;
+    std::map<std::string, std::string> flags;   // boolean flags that were given have the value ""
+    std::string error;                          // "--map-image: --scale needs a number 1..8"
+};
+
+// `args` without the program's name. "--scale" must be a whole number 1..8.
+ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vector<ToolSpec>& specs);

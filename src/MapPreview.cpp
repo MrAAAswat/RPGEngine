@@ -71,6 +71,10 @@ const char* DataFile(EntryKind kind) {
 
 const char* ImageField(EntryKind kind) { return kind == EntryKind::PROP ? "textures[0]" : "texture"; }
 
+// Out of a generated map the game sends the player back where they came in
+// (App::HandleOverworldWarping), so that landing in connections.txt is never used.
+bool LandingUnused(const ContentTools::Warp& w) { return w.from.rfind("GENERATED_", 0) == 0; }
+
 class Builder {
 public:
     Builder(const std::string& map, const MapCatalog& catalog, ImageSource& images)
@@ -248,43 +252,19 @@ private:
     // Props and vehicles are culled by their centre (Map.cpp:532), so a sprite
     // reaching further than the margin pops in at the screen edge.
     void CheckCulling(const CatalogEntry& e, const Sprite& s) {
-        const float reach = std::max(s.rect.w, s.rect.h) / 2;
-        if (reach <= MapLayout::CULL_MARGIN_PROPS || !m_ReportedTall.insert(e.id).second) return;
-        const std::string image = fs::u8path(e.images[0]).filename().u8string();
-        AtCell(m_Props, s.x, s.y, false,
-               "prop " + std::to_string(e.id) + " (" + image + "): " + std::to_string(static_cast<int>(reach)) +
-                   " world units from its centre to its edge, more than the " +
-                   std::to_string(static_cast<int>(MapLayout::CULL_MARGIN_PROPS)) +
-                   " the game keeps drawn off-screen; it pops in at the screen edge");
+        const std::string warning = TallPropWarning(e, s.rect);
+        if (!warning.empty() && m_ReportedTall.insert(e.id).second) AtCell(m_Props, s.x, s.y, false, warning);
     }
 
     void CheckWarps(const std::vector<ContentTools::Warp>& warps) {
-        auto name = [](const ContentTools::Warp& w) {
-            return "warp " + w.from + " (x " + std::to_string(w.fx) + ", y " + std::to_string(w.fy) + ") -> " + w.to +
-                   " (x " + std::to_string(w.tx) + ", y " + std::to_string(w.ty) + ")";
-        };
         for (const auto& w : warps) {
-            if (w.from == m_Scene.map) {
+            if (w.from == m_Scene.map)
                 m_Scene.markers.push_back(
                     {Marker::WARP_FROM, w.fx, w.fy, w.to + " " + std::to_string(w.tx) + "," + std::to_string(w.ty)});
-                // The player stands on the source cell and bumps into a 990 next to it (Player.cpp:111).
-                if (m_Catalog.StaticSolid(Ground(w.fx, w.fy), Prop(w.fx, w.fy)))
-                    AtCell(m_Props, w.fx, w.fy, false, name(w) + ": source cell is not walkable");
-                bool door = false;
-                for (auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
-                    door |= Prop(w.fx + dx, w.fy + dy) == GameConfig::PROP_INVISIBLE_DOOR;
-                if (!door) AtCell(m_Props, w.fx, w.fy, false, name(w) + ": no door (990) next to it, so it can never trigger");
-            }
-            // Out of a generated map the game sends the player back where they came in
-            // (App::HandleOverworldWarping), so that landing in connections.txt is never used.
-            if (w.to == m_Scene.map && w.from.rfind("GENERATED_", 0) != 0) {
-                m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, ""});
-                // Landing on a door (990) is how warps into buildings work: the player steps off it.
-                if (Prop(w.tx, w.ty) != GameConfig::PROP_INVISIBLE_DOOR &&
-                    m_Catalog.StaticSolid(Ground(w.tx, w.ty), Prop(w.tx, w.ty)))
-                    AtCell(m_Props, w.tx, w.ty, false, name(w) + ": landing cell is not walkable");
-            }
+            if (w.to == m_Scene.map && !LandingUnused(w)) m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, ""});
         }
+        for (const auto& p : WarpProblems(m_Scene.map, m_Ground.cells, m_Props.cells, m_Catalog, warps))
+            AtCell(m_Props, p.x, p.y, true, p.text);
     }
 
     const MapCatalog& m_Catalog;
@@ -297,6 +277,40 @@ private:
 };
 
 }  // namespace
+
+std::vector<CellProblem> WarpProblems(const std::string& map, const MapLayer& ground, const MapLayer& props,
+                                      const MapCatalog& catalog, const std::vector<ContentTools::Warp>& warps) {
+    std::vector<CellProblem> problems;
+    auto prop = [&](int x, int y) { return MapGrid::CellAt(props, x, y, -1); };
+    auto solid = [&](int x, int y) { return catalog.StaticSolid(MapGrid::CellAt(ground, x, y, -1), prop(x, y)); };
+    for (const auto& w : warps) {
+        const std::string name = "warp " + w.from + " (x " + std::to_string(w.fx) + ", y " + std::to_string(w.fy) +
+                                 ") -> " + w.to + " (x " + std::to_string(w.tx) + ", y " + std::to_string(w.ty) + "): ";
+        if (w.from == map) {
+            // The player stands on the source cell and bumps into a 990 next to it (Player.cpp:111).
+            if (solid(w.fx, w.fy)) problems.push_back({w.fx, w.fy, name + "source cell is not walkable"});
+            bool door = false;
+            for (auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
+                door |= prop(w.fx + dx, w.fy + dy) == GameConfig::PROP_INVISIBLE_DOOR;
+            if (!door) problems.push_back({w.fx, w.fy, name + "no door (990) next to it, so it can never trigger"});
+        }
+        // Landing on a door (990) is how warps into buildings work: the player steps off it.
+        if (w.to == map && !LandingUnused(w) && prop(w.tx, w.ty) != GameConfig::PROP_INVISIBLE_DOOR && solid(w.tx, w.ty))
+            problems.push_back({w.tx, w.ty, name + "landing cell is not walkable"});
+    }
+    return problems;
+}
+
+// Props and vehicles are culled by their centre (Map.cpp:532), so a sprite
+// reaching further than the margin pops in at the screen edge.
+std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect) {
+    const float reach = std::max(rect.w, rect.h) / 2;
+    if (reach <= MapLayout::CULL_MARGIN_PROPS) return "";
+    return "prop " + std::to_string(e.id) + " (" + fs::u8path(e.images[0]).filename().u8string() +
+           "): " + std::to_string(static_cast<int>(reach)) + " world units from its centre to its edge, more than the " +
+           std::to_string(static_cast<int>(MapLayout::CULL_MARGIN_PROPS)) +
+           " the game keeps drawn off-screen; it pops in at the screen edge";
+}
 
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
             const std::vector<ContentTools::Warp>& warps) {

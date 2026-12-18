@@ -3,11 +3,16 @@
 // --schema, --story-report, --map-text). No SDL or GL: they run without a
 // window and are tested headlessly. Everything is read from ResourcePaths::Root().
 #include "Casebook.hpp"
+#include "CommandLine.hpp"
 #include "Rules.hpp"
 
 #include <nlohmann/json.hpp>
+#include <iosfwd>
 #include <string>
 #include <vector>
+
+class ImageSource;
+class MapCatalog;
 
 namespace ContentTools {
 
@@ -55,8 +60,27 @@ std::vector<std::string> CheckIds();      // ids unique across props, NPCs and i
 std::vector<std::string> CheckMaps();     // layer sizes, known ids in props layers
 std::vector<std::string> CheckWarps();    // connections.txt: maps exist, points inside their rectangle
 std::vector<std::string> CheckDisplay();  // display.json
+// Warps that can't work: an unwalkable start or landing, or no door next to the start.
+std::vector<std::string> CheckWarpCells(const MapCatalog& catalog);
+// Images the game can't load or draw, and NPCs without a sprite.
+std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
 // All of the above (loads items.json first).
 std::vector<std::string> CheckAll();
+
+// Things worth knowing that don't make --check fail: props so big that they
+// pop in at the screen edge.
+std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& images);
+
+// ---- --map-image and --map-palette: maps as pictures ----
+
+// The map a target names: a map name, either layer's CSV or a preview PNG, in
+// any folder (with / or \\). "" if it isn't one of `mapNames`.
+std::string MapTargetName(const std::string& target, const std::vector<std::string>& mapNames);
+// Draw a map (or "all"), or the id palette, into PNGs. Problems and a summary
+// line go to `out`. Return the exit code: 0 fine, 1 errors found (the picture
+// is still written), 2 wrong arguments. `root`: "" = ResourcePaths::Root().
+int MapImageCommand(const ParsedArgs& args, std::ostream& out, const std::string& root = "");
+int MapPaletteCommand(const ParsedArgs& args, std::ostream& out, const std::string& root = "");
 
 // ---- --schema: JSON Schemas generated from the registered rules ----
 

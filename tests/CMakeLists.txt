@@ -24,4 +24,4 @@ endif()
 
 include(GoogleTest)
 # PRE_TEST: list the tests when ctest runs, not at build time.
-gtest_discover_tests(RPGEngineTests DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(RPGEngineTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
