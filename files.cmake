@@ -37,6 +37,7 @@ set(SRC_FILES
     MapLayout.cpp
     DepthOrder.cpp
     MapPreview.cpp
+    MapRender.cpp
 )
 
 set(INCLUDE_FILES
@@ -102,4 +103,5 @@ set(TEST_FILES
     MapLayoutTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp
+    MapRenderTest.cpp
 )

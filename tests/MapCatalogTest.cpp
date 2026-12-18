@@ -251,3 +251,9 @@ TEST(MapCatalogTest, StaticSolidTruthTable) {
     ASSERT_NE(anItem, -1);
     EXPECT_TRUE(catalog.StaticSolid(grass, anItem));   // an item lying there blocks
 }
+
+TEST(MapCatalogTest, EveryRealEntryHasALabel) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    for (const auto& e : catalog.Entries()) EXPECT_FALSE(e.label.empty()) << e.file << " id " << e.id;
+}

@@ -158,6 +158,7 @@ private:
 
     // The image's size, reporting it once if it can't be loaded or drawn by the game.
     std::pair<int, int> ImageSize(const std::string& path, const CatalogEntry& e) {
+        if (const auto known = m_Sizes.find(path); known != m_Sizes.end()) return known->second;   // one disk check per image
         const LoadedImage& img = m_Images.Load(path);
         if (!img.problem.empty() && m_ReportedImages.insert(path).second) {
             std::ostringstream text;
@@ -165,8 +166,7 @@ private:
                  << ImageField(e.kind);
             m_Scene.diagnostics.push_back({path, 1, 1, true, text.str()});
         }
-        if (!img.ok) return {16, 16};
-        return {img.rgba.w, img.rgba.h};
+        return m_Sizes[path] = img.ok ? std::pair{img.rgba.w, img.rgba.h} : std::pair{16, 16};
     }
 
     void AddSprite(const CatalogEntry& e, int x, int y, const std::string& image, bool dynamicZ) {
@@ -292,6 +292,7 @@ private:
     Scene m_Scene;
     Layer m_Ground, m_Props;
     std::set<std::string> m_ReportedImages;
+    std::map<std::string, std::pair<int, int>> m_Sizes;
     std::set<int> m_ReportedNpcs, m_ReportedTall;
 };
 

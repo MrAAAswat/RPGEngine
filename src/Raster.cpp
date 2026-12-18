@@ -88,6 +88,14 @@ uint16_t Glyph(char c) {
         case ',': return 0b000'000'000'010'100;
         case '-': return 0b000'000'111'000'000;
         case ':': return 0b000'010'000'010'000;
+        case ' ': return 0;
+        case '_': return 0b000'000'000'000'111;
+        case '\'': return 0b010'010'000'000'000;
+        case '!': return 0b010'010'010'000'010;
+        case '(': return 0b001'010'010'010'001;
+        case ')': return 0b100'010'010'010'100;
+        case '/': return 0b001'001'010'100'100;
+        case '+': return 0b000'010'111'010'000;
         default:  return 0b111'001'010'000'010;   // '?'
     }
 }

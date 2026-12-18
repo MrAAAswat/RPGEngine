@@ -173,3 +173,17 @@ TEST(RasterTest, ApplyGradeLeavesTransparentPixels) {
     Raster::ApplyGrade(img, noir);
     EXPECT_EQ(img.At(0, 0), 0x00FF0000u);
 }
+
+TEST(RasterTest, SpaceIsBlankAndNamesKeepTheirMarks) {
+    const Rgba blank = Rgba::Blank(4, 5);
+    Rgba space = Rgba::Blank(4, 5), question = Rgba::Blank(4, 5);
+    Raster::Text(space, 0, 0, " ", 0xFFFF0000);
+    EXPECT_EQ(space.px, blank.px);
+    Raster::Text(question, 0, 0, "?", 0xFFFF0000);
+    for (const char* c : {"_", "'", "!", "(", ")", "/", "+"}) {   // in file names, labels and dialogue
+        Rgba glyph = Rgba::Blank(4, 5);
+        Raster::Text(glyph, 0, 0, c, 0xFFFF0000);
+        EXPECT_NE(glyph.px, question.px) << c;
+        EXPECT_NE(glyph.px, blank.px) << c;
+    }
+}

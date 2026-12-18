@@ -30,7 +30,7 @@ void DashedOutline(Rgba& dst, int x, int y, int w, int h, uint32_t argb);
 void Line(Rgba& dst, int x0, int y0, int x1, int y1, uint32_t argb);
 void Ring(Rgba& dst, int cx, int cy, int r, uint32_t argb);
 // 3x5 glyphs with a 1-pixel gap: digits, A-Z (lower case drawn as upper case)
-// and ? > . , - :; anything else is drawn as '?'. Returns the width drawn.
+// space and ? > . , - : _ ' ! ( ) / +; anything else is drawn as '?'. Returns the width drawn.
 int Text(Rgba& dst, int x, int y, const std::string& s, uint32_t argb, int scale = 1);
 // NOIR: each pixel becomes g.Gray(r, g, b) times the tint, alpha kept. NONE:
 // no change. The vignette is left out (it belongs to the screen, not the map).

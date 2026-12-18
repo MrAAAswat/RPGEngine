@@ -2,13 +2,17 @@
 // A map as the game would draw it, without a window: MapPreview::Build reads a
 // map's two CSV layers and turns them into sprites (placed and ordered as the
 // game does), overlay markers and diagnostics that point at the exact CSV cell
-// or JSON entry. Rendering it to an image comes later (Render).
+// or JSON entry. Render draws that scene as an image; RenderPalette draws every
+// id that can be placed. Both are in MapRender.cpp.
 #include "ContentTools.hpp"
 #include "DepthOrder.hpp"
 #include "MapCatalog.hpp"
 #include "PngIO.hpp"
 
+#include <glm/vec2.hpp>
+
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -49,9 +53,49 @@ struct Scene {
     std::map<int, int> idCounts;           // props-layer id -> how many times it is placed
 };
 
+struct RenderOptions {
+    int scale = 1;        // image pixels per art pixel: a cell is 16 * scale pixels (4 = the game's screen size)
+    bool plain = false;   // art only: no overlays, no gutter, no legend
+    bool grade = true;    // draw the art through display.json's colour grade
+    bool grid = true, walls = true, warps = true, legend = true;
+};
+
 namespace MapPreview {
 // Reads <catalog.root>/maps/<mapName>_{ground,props}.csv. Never throws: a
 // missing file or a bad cell is a diagnostic and the rest is still built.
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
             const std::vector<ContentTools::Warp>& warps);
+
+// ---- Drawing ----
+
+// The map with the game's placement and draw order, then the overlays:
+// coordinates, solid cells, invisible props, warps, NPC marks, unknown ids and
+// a legend. An image the game can't draw is a magenta box, even with `plain`.
+Rgba Render(const Scene& s, const MapCatalog& c, ImageSource& images, const ColorGrade& g, const RenderOptions& o);
+// The top-left pixel of cell (x, y) in the image Render makes with the same options.
+glm::ivec2 CellToPixel(const Scene& s, const RenderOptions& o, int x, int y);
+
+struct LegendRow {
+    const CatalogEntry* entry;
+    int count;
+};
+// The ids the map uses: ground tiles, then the props layer, each by id.
+std::vector<LegendRow> LegendRows(const Scene& s, const MapCatalog& c);
+
+struct PixelRect {
+    int x = 0, y = 0, w = 0, h = 0;
+};
+struct PaletteBox {
+    const CatalogEntry* entry;
+    PixelRect box;               // the cells the sprite covers
+    PixelRect anchor;            // the cell its id is typed into
+    int cellsW = 1, cellsH = 1;
+};
+// Where each catalog entry is on the palette: tiles, props, NPCs, items, each by id.
+std::vector<PaletteBox> PaletteLayout(const MapCatalog& c, ImageSource& images, const RenderOptions& o);
+// Every entry at its size around its anchor cell. `summary` becomes "32 tiles, 96 props, 38 NPCs, 12 items".
+Rgba RenderPalette(const MapCatalog& c, ImageSource& images, const ColorGrade& g, const RenderOptions& o,
+                   std::string& summary);
+// The unused ids from 1 up, as ranges: "3-4, 6-8, 10+".
+std::string FreeIds(const std::set<int>& used);
 }  // namespace MapPreview

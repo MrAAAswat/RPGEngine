@@ -58,6 +58,14 @@ else()
     target_compile_options(RPGEngineCore PRIVATE -Wall -Wextra -pedantic)
 endif()
 
+# The map preview's pixel loops are many times slower unoptimised, so they are
+# optimised in Debug builds too (the preview should appear as you save).
+if(NOT MSVC)
+    foreach(file Raster PngIO DepthOrder MapPreview MapRender)
+        set_source_files_properties(${SRC_DIR}/${file}.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+    endforeach()
+endif()
+
 # Resources/ is found at runtime (include/ResourcePaths.hpp). The source-tree
 # path is only the last fallback, for running straight from the build folder.
 target_compile_definitions(RPGEngineCore PUBLIC DEV_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")

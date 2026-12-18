@@ -180,7 +180,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 const std::string tex = f.Text("texture", "");
                 if (e.id == GameConfig::TILE_WATER_SOLID) e.images = {root + "/tiles/Water1.png"};   // animated in Map.cpp
                 else if (!tex.empty() && tex != "null") e.images = {root + "/tiles/" + tex};
-                e.label = tex;
+                e.label = e.images.empty() ? tex : fs::u8path(e.images[0]).filename().u8string();
                 e.drawScale = GameConfig::SCALE;
                 e.offsetY = f.Number("yOffset", 0.0f);
                 e.baseZ = f.Number("zIndex", 0.0f);
