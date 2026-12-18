@@ -104,7 +104,15 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 
 ### Content tools (`include/ContentTools.hpp`)
 
-Headless functions behind four commands that `main` runs before any window opens (`RunContentTool`): `--check [DIR]` (all content checks; exit 1 on problems), `--schema DIR` (JSON Schemas from the rules), `--story-report [FILE]` (where each flag/clue/item is set and read; flags read but never set are problems), `--map-text MAP`. `ContentTools::GameRuleSet` registers the same rules as the game with a no-op screen. Rule kinds carry documentation (`Rules::Describe(kind, KindInfo{summary, argument, topic, use})`); the schema and the story report come from it, and `ContentToolsTest` fails if a kind has none or if `Resources/schemas/` is out of date (regenerate with `RPGEngine --schema Resources/schemas`). `npcs.json` and `triggers.json` point at the schemas with `"$schema"`.
+Headless functions behind the commands that `main` runs before any window opens (`RunContentTool`): `--check [DIR]` (all content checks, including that every image loads and can be drawn; exit 1 on problems; `warning:` lines, now 3 props too tall for the culling margin, don't fail it), `--map-image MAP|FILE|all` and `--map-palette` (maps and ids as PNGs in `mapview/`; see *Map preview*), `--schema DIR` (JSON Schemas from the rules), `--story-report [FILE]` (where each flag/clue/item is set and read; flags read but never set are problems), `--map-text MAP`. `ContentTools::GameRuleSet` registers the same rules as the game with a no-op screen. Rule kinds carry documentation (`Rules::Describe(kind, KindInfo{summary, argument, topic, use})`); the schema and the story report come from it, and `ContentToolsTest` fails if a kind has none or if `Resources/schemas/` is out of date (regenerate with `RPGEngine --schema Resources/schemas`). `npcs.json` and `triggers.json` point at the schemas with `"$schema"`.
+
+### Map preview
+
+Draws maps as the game does, without a window. None of it has GL; only `PngIO` uses SDL (SDL_image). All of it takes the resource root, so tests use a fixture folder (`tests/MapFixture.hpp`).
+
+- `MapCatalog` reads the map-facing fields of tiles/props/npcs/items.json; `MapLayout` (placement), `DepthOrder` (z) and `MapCatalog::StaticSolid` **repeat the rules of `Map`, `Prop`, `Character` and `NPC`: change both together** until phase 4.8 makes the game use them. Each cites the game's line.
+- `MapPreview::Build` (`src/MapPreview.cpp`) turns a map's CSVs into a `Scene`: sprites, markers and `Diagnostic`s (`path:line:col: error|warning: text`, which VS Code's Problems panel reads). It never fails: a broken cell is an error and the rest is drawn. `MapPreview::Render` / `RenderPalette` (`src/MapRender.cpp`) draw with `Raster` (pure pixel drawing and a 3x5 font).
+- `src/MapCommands.cpp` has the two commands; their options are parsed by `CommandLine`. `.vscode/tasks.json` runs them; CI draws every map and uploads `mapview-linux`.
 
 ### Colour grade (the noir look)
 
@@ -143,6 +151,7 @@ Headless functions behind four commands that `main` runs before any window opens
 | An NPC | `npcs.json` (`dialogue`, `visibleIf`, `then`; + a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv` |
 | Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
 | A condition, effect or event kind | an `AddCondition`/`AddEffect`/`AddEvent` call **and a `Describe` call** in `RegisterEngineRules` (engine) or a module's `Register*Rules`; a test in `RulesTest`; then `RPGEngine --schema Resources/schemas` |
+| To see a map | `RPGEngine --map-image MAP`, or the VS Code task `map: preview this map`; ids: `--map-palette` (`docs/CONTENT.md`, "A map") |
 | A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json` |
 
 Every name used across files (items given by NPCs, items sold) must exist. `DataConsistencyTest` checks this.
@@ -175,7 +184,7 @@ Verified on Windows (MinGW) on `main` after phase 4.6: 106 tests pass with `ctes
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
-| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview` | in progress (tasks 1-5 of 9: `Raster`, `PngIO`, `MapCatalog`, `MapLayout`, `DepthOrder`, `MapPreview::Build`) |
+| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview` | in progress (tasks 1-8 of 9; the viewer window is left) |
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | | not started |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |

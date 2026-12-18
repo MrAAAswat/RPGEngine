@@ -75,6 +75,19 @@ jobs:
           path: playtest/
           if-no-files-found: ignore
 
+      # Every map as a picture, to look at from the run's page. Fails on map
+      # errors (unknown ids, broken cells, warps that can't work).
+      - name: Map previews
+        run: ./build/RPGEngine --map-image all --out mapview
+
+      - name: Upload map previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapview-linux
+          path: mapview/
+          if-no-files-found: ignore
+
       # The installed folder must hold everything the game loads at runtime.
       - name: Install and check layout
         run: |

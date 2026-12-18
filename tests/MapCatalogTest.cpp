@@ -1,6 +1,7 @@
 // MapCatalog: the map-facing fields of tiles/props/npcs/items.json, read
 // without a window, on the real Resources/ and on small fixture folders.
 #include "MapCatalog.hpp"
+#include "TestHelpers.hpp"
 #include "GameConfig.hpp"
 #include "ResourcePaths.hpp"
 
@@ -144,7 +145,9 @@ TEST(MapCatalogTest, NpcOffsetIsWorldUnits) {
     ASSERT_NE(npc, nullptr);
     EXPECT_EQ(npc->kind, EntryKind::NPC);
     EXPECT_FLOAT_EQ(npc->offsetX, 0.0f);
-    EXPECT_FLOAT_EQ(npc->offsetY, 32.0f);
+    // 24 * 4/3, plus the 24 every Character is lifted by.
+    EXPECT_FLOAT_EQ(npc->offsetY, 32.0f + TestCharacter().m_Transform.translation.y);
+    EXPECT_FLOAT_EQ(npc->offsetY, 56.0f);
     EXPECT_FLOAT_EQ(npc->baseZ, 0.5f);   // Map.cpp:264-265 defaults
     EXPECT_TRUE(npc->dynamicZ);
     EXPECT_FALSE(npc->walkable);
@@ -256,4 +259,18 @@ TEST(MapCatalogTest, EveryRealEntryHasALabel) {
     std::vector<std::string> errors;
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
     for (const auto& e : catalog.Entries()) EXPECT_FALSE(e.label.empty()) << e.file << " id " << e.id;
+}
+
+TEST(MapCatalogTest, TheMovingCarIsACharacterWithAFixedZ) {
+    // Prop 204 is spawned as a Vehicle (Map.cpp:422): lifted like every
+    // Character, and Vehicle.cpp:14 turns dynamic z off.
+    FixtureRoot root("car");
+    root.Write("props.json", R"({"props": [{"id": 204, "textures": ["Car.png"], "offsetY": 3.0, "zIndex": 0.4},
+                                           {"id": 7, "textures": ["Box.png"], "offsetY": 3.0, "zIndex": 0.4}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_FLOAT_EQ(catalog.Find(204, false)->offsetY, 4.0f + TestCharacter().m_Transform.translation.y);
+    EXPECT_FALSE(catalog.Find(204, false)->dynamicZ);
+    EXPECT_FLOAT_EQ(catalog.Find(7, false)->offsetY, 4.0f);
+    EXPECT_TRUE(catalog.Find(7, false)->dynamicZ);
 }

@@ -281,6 +281,22 @@ checks the tests already run, and print plain text so an agent can read them:
 - `docs/CONTENT.md`: recipes for a new NPC, clue, trigger and map, written for people and
   agents alike.
 
+### Phase 4.7 — Map preview (in progress)
+On `phase4.7/map-preview`. See a map without starting the game: `--map-image` and `--map-palette`
+draw maps and ids as PNGs with the game's placement rules, from VS Code tasks, and `--map-view`
+opens a window that redraws when the files change. Design:
+`docs/superpowers/specs/2026-12-14-map-editing-design.md` (the owner's decisions are in its §11);
+measurements and decisions made on the way: `docs/superpowers/plans/2026-12-14-map-preview-notes.md`.
+
+The owner is considering dropping the runtime noir grade later and drawing the art in that style
+instead. The preview follows `display.json`, so it needs no change then.
+
+### Phase 4.8 — Map parity
+A play-script check that compares the preview's positions, sizes, depth and walkability with the
+running game on every map; then `Map`, `Prop` and `Character` use the shared placement code
+(design §9). Until then the preview repeats the game's rules, so **a change to how `Map` or
+`Character` places or sorts things must also be made in `MapCatalog`/`MapLayout`/`DepthOrder`**.
+
 ### Phase 5 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**
   that lead to other nodes. An NPC refers to a dialogue id instead of holding its lines.

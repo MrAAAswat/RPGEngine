@@ -220,9 +220,7 @@ private:
             else m_Scene.markers.push_back({Marker::OTHER_INVISIBLE, x, y, std::to_string(id)});
             return;
         }
-        // The moving car keeps a fixed z (Vehicle.cpp:14); other props follow props.json.
-        const bool dynamicZ = id == GameConfig::PROP_CAR_MOVE ? false : e->dynamicZ;
-        AddSprite(*e, x, y, e->images[0], dynamicZ);
+        AddSprite(*e, x, y, e->images[0], e->dynamicZ);
         CheckCulling(*e, m_Scene.sprites.back());
     }
 

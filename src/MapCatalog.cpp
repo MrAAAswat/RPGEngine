@@ -1,6 +1,7 @@
 #include "MapCatalog.hpp"
 
 #include "GameConfig.hpp"
+#include "MapLayout.hpp"
 
 #include <cctype>
 #include <filesystem>
@@ -197,6 +198,10 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.baseZ = f.Number("zIndex", 0.0f);
                 e.dynamicZ = f.Bool("dynamicZ", true);   // Map.cpp:148
                 e.walkable = f.Bool("walkable", true);
+                if (e.id == GameConfig::PROP_CAR_MOVE) {   // spawned as a Vehicle, which is a Character (Map.cpp:422)
+                    e.offsetY += MapLayout::CHARACTER_LIFT;
+                    e.dynamicZ = false;   // Vehicle.cpp:14
+                }
                 add(std::move(e), catalog.m_PropsLayer);
             } else if (key == "npcs") {
                 e.kind = EntryKind::NPC;
@@ -210,7 +215,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                         e.label = first["lines"][0].get<std::string>();
                 }
                 e.drawScale = GameConfig::SCALE;
-                e.offsetY = f.Number("visualOffsetY", 0.0f) * toWorld;
+                e.offsetY = f.Number("visualOffsetY", 0.0f) * toWorld + MapLayout::CHARACTER_LIFT;
                 e.baseZ = f.Number("zIndex", 0.5f);       // Map.cpp:264-265
                 e.dynamicZ = f.Bool("dynamicZ", true);
                 e.walkable = false;

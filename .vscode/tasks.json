@@ -1,0 +1,149 @@
+// Map previews and content checks (docs/CONTENT.md, "A map"). Build the game first: cmake --build build -j4
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "map: preview this map",
+      "type": "process",
+      "command": "${workspaceFolder}/build/RPGEngine",
+      "windows": {
+        "command": "${workspaceFolder}/build/RPGEngine.exe"
+      },
+      "args": [
+        "--map-image",
+        "${file}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        }
+      },
+      "presentation": {
+        "reveal": "silent",
+        "revealProblems": "onProblem",
+        "panel": "dedicated",
+        "clear": true,
+        "showReuseMessage": false
+      },
+      "problemMatcher": {
+        "owner": "rpgengine",
+        "source": "RPGEngine",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+): (error|warning): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "map: preview all maps",
+      "type": "process",
+      "command": "${workspaceFolder}/build/RPGEngine",
+      "windows": {
+        "command": "${workspaceFolder}/build/RPGEngine.exe"
+      },
+      "args": [
+        "--map-image",
+        "all"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        }
+      },
+      "presentation": {
+        "reveal": "silent",
+        "revealProblems": "onProblem",
+        "panel": "dedicated",
+        "clear": true,
+        "showReuseMessage": false
+      },
+      "problemMatcher": {
+        "owner": "rpgengine",
+        "source": "RPGEngine",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+): (error|warning): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "map: palette",
+      "type": "process",
+      "command": "${workspaceFolder}/build/RPGEngine",
+      "windows": {
+        "command": "${workspaceFolder}/build/RPGEngine.exe"
+      },
+      "args": [
+        "--map-palette"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        }
+      },
+      "presentation": {
+        "reveal": "silent",
+        "revealProblems": "onProblem",
+        "panel": "dedicated",
+        "clear": true,
+        "showReuseMessage": false
+      },
+      "problemMatcher": {
+        "owner": "rpgengine",
+        "source": "RPGEngine",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+): (error|warning): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "content: check",
+      "type": "process",
+      "command": "${workspaceFolder}/build/RPGEngine",
+      "windows": {
+        "command": "${workspaceFolder}/build/RPGEngine.exe"
+      },
+      "args": [
+        "--check",
+        "${workspaceFolder}/Resources"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

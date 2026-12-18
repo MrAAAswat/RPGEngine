@@ -42,3 +42,21 @@ The palette takes about 2.6 s and is only redrawn when the data or an image chan
 
 `--check` lists 3 tall-prop warnings (554, 559, 562), not the 1 the spec expected. They are warnings,
 so `--check` still passes.
+
+## Task 8: the preview next to the running game (2026-12-18)
+
+A play script with `--no-grade` warped to 3 cells on StartLab and 3 on NTUT and dumped the screen;
+each dump was compared pixel by pixel with `--map-image MAP --scale 4 --no-grade --plain`.
+
+**Found and fixed:** every NPC was drawn 24 px too low. `Character`'s constructor adds 24 to the
+position it is given (`Character.cpp:6`), which the design had missed; the moving car (a `Vehicle`,
+so a `Character`) had the same error. `MapCatalog` now includes it, tested against the real
+`Character` class. With it, PokeMart gets 1 more draw-order warning (a correct one: 9 in total).
+
+After the fix the only differences are the player and one-pixel lines along some edges (the cell
+pitch is 63.9 px, so OpenGL and the preview round differently; §3.1 says this isn't promised).
+1.0-7.2% of pixels differ by more than 24/255, all of them such lines or the player.
+
+**Status-bar button:** `actboy168.tasks` (0.16.1, March 2025) shows tasks as buttons. It is set up in
+`tasks.json` itself (`options.statusbar`), and `filePattern` shows a button only for map files, so no
+`.vscode/settings.json` is needed.

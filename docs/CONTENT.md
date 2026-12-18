@@ -9,9 +9,11 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --check` | Checks all content: NPCs, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems. `--check DIR` checks another `Resources/` folder. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue and item: what sets it, what reads it, what clears it. Lists flags that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
+| `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour). |
+| `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
 
@@ -97,7 +99,52 @@ An NPC (a guard, or a prop-like NPC such as the tree) that disappears once a fla
    (`-1` for nothing; prop, NPC or item ids). **Both the same size**: pad with `-1`.
 2. Doors in `Resources/maps/connections.txt`: `From x y -> To x y`, one line each way.
 3. Music in `Resources/data/bgm_mapping.json`.
-4. Check: `RPGEngine --check`, then `RPGEngine --map-text <Name>`.
+4. Check: `RPGEngine --check`, then look at it: `RPGEngine --map-image <Name>` (or
+   `--map-text <Name>` for a text version).
+
+#### Seeing the map from VS Code
+
+Build the game first (`cmake --build build -j4`); the tasks use `build/RPGEngine`. When VS Code
+asks, trust the folder (tasks don't run otherwise) and install the recommended extensions.
+
+1. Open `Resources/maps/<Name>_props.csv` (or `_ground.csv`).
+2. *Terminal → Run Task… →* **`map: preview this map`**. For a shortcut, add this to your own
+   `keybindings.json` (*Preferences: Open Keyboard Shortcuts (JSON)*):
+   ```json
+   { "key": "ctrl+alt+m", "command": "workbench.action.tasks.runTask", "args": "map: preview this map" }
+   ```
+3. Open `mapview/<Name>.png` beside the CSV. It reloads each time you run the task.
+4. Mistakes are listed in the **Problems** panel; click one to jump to the cell.
+
+Other tasks: `map: preview all maps`, `map: palette`, `content: check`.
+
+How to read the picture:
+
+| Mark | Meaning |
+| --- | --- |
+| red tint | the player can't walk here |
+| red stripes | an invisible wall (`999`) |
+| blue `D` | the invisible door (`990`) |
+| gray stripes with a number | another invisible prop, such as `24` |
+| green `> MAP x,y` / green ring | a warp starts / lands here |
+| yellow strip | what an NPC with line of sight sees |
+| `?` on an NPC | it is there only when its `visibleIf` holds |
+| dashed box with a number | an NPC with `"visible": false` |
+| red box with a number | an id that doesn't exist |
+| solid magenta | an image the game can't draw |
+
+**Choosing an id.** In `mapview/palette.png` the yellow square is the **anchor**: the CSV cell you
+type the id into. A big prop is drawn around it (from its centre, plus its `offsetX`/`offsetY`), so
+the palette shows which cells it will cover. A red corner means the prop itself blocks its anchor
+cell; block the other cells with `999`.
+
+**Walls around a big prop.** Place the prop, run the preview, and see which cells it covers. To type
+many `999`s at once, use VS Code's column selection (Shift+Alt+drag).
+
+**Coordinates.** Every picture, message and `connections.txt` uses `x, y` from 0. Messages about a
+CSV also give `line, field` from 1, as the editor shows them.
+
+**Don't use Rainbow CSV's *Align* or *Shrink*.** They rewrite every line of the file.
 
 (Phase 8 replaces the CSV files with maps drawn in the Tiled editor.)
 

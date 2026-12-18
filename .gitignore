@@ -484,7 +484,9 @@ FodyWeavers.xsd
 *.sln.iml
 /.idea/
 # Custom writen VSCode .gitignore
-.vscode/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
 
 # Default build directory for CMake extension
 build/
