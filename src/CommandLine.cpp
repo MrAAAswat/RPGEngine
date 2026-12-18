@@ -37,9 +37,9 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
                 if (value.size() != 1 || value[0] < '1' || value[0] > '8') return fail("--scale needs a number 1..8");
             } else if (arg == "--camera" || arg == "--at") {
                 if (!IsCell(value)) return fail(arg + " needs a cell, such as 12,7");
-            } else if (arg == "--prop") {
+            } else if (arg == "--prop" || arg == "--tile") {
                 if (value.empty() || value.size() > 6 || value.find_first_not_of("0123456789") != std::string::npos)
-                    return fail("--prop needs an id, such as 564");
+                    return fail(arg + " needs an id, such as 564");
             } else if (value.empty()) {
                 return fail(arg + " needs a value");
             }

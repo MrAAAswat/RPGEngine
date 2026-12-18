@@ -144,11 +144,7 @@ void MapViewerModel::Rebuild() {
     m_Grade = grade;
     m_Scene = std::move(scene);
     Redraw();
-    MapDocument& document = m_Documents[m_Map];
-    const bool hadSteps = document.CanUndo() || document.CanRedo();
-    if (document.Path().empty() ? !document.Load(PropsCsv()) : document.ReloadIfChanged()) m_StepsLost |= hadSteps;
-    // Saved again since the picture was made: the next Poll draws it.
-    if (m_OldPicture.empty() && document.Cells() != m_Scene.props) m_OldPicture = FileName(PropsCsv());
+    for (const bool ground : {false, true}) SyncLayer(m_Edits[m_Map], ground);
     for (const auto& [file, time] : ReadTimes(Dependencies())) m_Times.emplace(file, time);   // newly used images
 }
 
@@ -271,18 +267,34 @@ std::string MapViewerModel::WhyNotEditable() const {
 }
 
 bool MapViewerModel::CanUndo() const {
-    const auto it = m_Documents.find(m_Map);
-    return it != m_Documents.end() && it->second.CanUndo();
+    const auto it = m_Edits.find(m_Map);
+    return it != m_Edits.end() && it->second.done > 0;
 }
 
 bool MapViewerModel::CanRedo() const {
-    const auto it = m_Documents.find(m_Map);
-    return it != m_Documents.end() && it->second.CanRedo();
+    const auto it = m_Edits.find(m_Map);
+    return it != m_Edits.end() && it->second.done < it->second.order.size();
+}
+
+// Reads the layer again if it changed outside; that ends its undo steps, not the other layer's.
+void MapViewerModel::SyncLayer(Edits& edits, bool ground) {
+    MapDocument& layer = edits.Layer(ground);
+    if (layer.Path().empty()) {
+        layer.Load(LayerCsv(ground));
+    } else if (layer.ReloadIfChanged()) {
+        const auto applied = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
+        edits.done -= static_cast<size_t>(std::count(edits.order.begin(), applied, ground));
+        const size_t before = edits.order.size();
+        edits.order.erase(std::remove(edits.order.begin(), edits.order.end(), ground), edits.order.end());
+        m_StepsLost |= edits.order.size() != before;
+    }
+    // Saved again since the picture was made: the next Poll draws it.
+    if (m_OldPicture.empty() && layer.Cells() != (ground ? m_Scene.ground : m_Scene.props)) m_OldPicture = FileName(LayerCsv(ground));
 }
 
 // Copies the CSV before its first change, as undo ends with the window and
 // git only has what was committed.
-bool MapViewerModel::KeepCopy(std::string& where) {
+bool MapViewerModel::KeepCopy(bool ground, std::string& where) {
     const std::time_t now = std::time(nullptr);
     char stamp[32] = "";
     std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
@@ -291,22 +303,22 @@ bool MapViewerModel::KeepCopy(std::string& where) {
     fs::create_directories(folder, ec);
     fs::path copy;
     for (int n = 1; n == 1 || fs::exists(copy, ec); ++n)
-        copy = folder / fs::u8path(m_Map + "_props_" + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ".csv");
+        copy = folder / fs::u8path(m_Map + (ground ? "_ground_" : "_props_") + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ".csv");
     std::ofstream out(copy, std::ios::binary);
-    out << m_Documents[m_Map].Text();
+    out << m_Edits[m_Map].Layer(ground).Text();
     out.close();
     where = copy.generic_u8string();
     return static_cast<bool>(out);
 }
 
-bool MapViewerModel::AfterWrite(SafeFile::Result result, const std::string& done, const std::string& error) {
+bool MapViewerModel::AfterWrite(SafeFile::Result result, bool ground, const std::string& done, const std::string& error) {
     if (result == SafeFile::Result::FAILED) {
         statusLine = "nothing was changed: " + error;
         return false;
     }
     if (result == SafeFile::Result::CHANGED) {
         Rebuild();
-        statusLine = FileName(PropsCsv()) + " was changed outside; your last action was not applied";
+        statusLine = FileName(LayerCsv(ground)) + " was changed outside; your last action was not applied";
         return false;
     }
     Rebuild();
@@ -320,40 +332,62 @@ bool MapViewerModel::Do(const MapEdit& edit) {
         statusLine = error.empty() ? edit.message : error;
         return false;
     }
-    MapDocument& document = m_Documents[m_Map];
+    Edits& edits = m_Edits[m_Map];
+    MapDocument& layer = edits.Layer(edit.ground);
     std::string done = edit.message;
-    if (!document.backedUp) {
+    if (!layer.backedUp) {
         std::string copy;
-        if (!KeepCopy(copy)) {
+        if (!KeepCopy(edit.ground, copy)) {
             statusLine = "nothing was changed: can't keep a copy of the map in " + copy;
             return false;
         }
-        document.backedUp = true;
-        done += " (the map as it was: " + copy + ")";
+        layer.backedUp = true;
+        done += " (the file as it was: " + copy + ")";
     }
-    const auto result = document.Apply(edit.cells, edit.message, error);
-    return AfterWrite(result, done, error);
+    const size_t steps = layer.Done();
+    const auto result = layer.Apply(edit.cells, edit.message, error);
+    if (layer.Done() > steps) {   // a step, so nothing can be redone any more
+        edits.Layer(!edit.ground).ForgetRedo();
+        edits.order.resize(edits.done++);
+        edits.order.push_back(edit.ground);
+    }
+    return AfterWrite(result, edit.ground, done, error);
 }
 
 bool MapViewerModel::Undo() {
     if (!CanUndo() || !WhyNotEditable().empty()) return false;
     std::string what, error;
-    const auto result = m_Documents[m_Map].Undo(what, error);
-    return AfterWrite(result, "undone: " + what, error);
+    Edits& edits = m_Edits[m_Map];
+    const bool ground = edits.order[edits.done - 1];
+    const auto result = edits.Layer(ground).Undo(what, error);
+    if (result == SafeFile::Result::DONE) --edits.done;
+    return AfterWrite(result, ground, "undone: " + what, error);
 }
 
 bool MapViewerModel::Redo() {
     if (!CanRedo() || !WhyNotEditable().empty()) return false;
     std::string what, error;
-    const auto result = m_Documents[m_Map].Redo(what, error);
-    return AfterWrite(result, "done again: " + what, error);
+    Edits& edits = m_Edits[m_Map];
+    const bool ground = edits.order[edits.done];
+    const auto result = edits.Layer(ground).Redo(what, error);
+    if (result == SafeFile::Result::DONE) ++edits.done;
+    return AfterWrite(result, ground, "done again: " + what, error);
 }
 
 bool MapViewerModel::UndoAll() {
     if (!CanUndo() || !WhyNotEditable().empty()) return false;
-    std::string error;
-    const auto result = m_Documents[m_Map].UndoAll(error);
-    return AfterWrite(result, "undone: every change since the map was read; Redo brings them back", error);
+    Edits& edits = m_Edits[m_Map];
+    for (const bool ground : {false, true}) {
+        if (!edits.Layer(ground).CanUndo()) continue;
+        std::string error;
+        const auto result = edits.Layer(ground).UndoAll(error);
+        if (result != SafeFile::Result::DONE) return AfterWrite(result, ground, "", error);
+        // This layer's steps now come after the ones still applied.
+        const auto applied = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
+        const auto undone = std::stable_partition(edits.order.begin(), applied, [&](bool layer) { return layer != ground; });
+        edits.done = static_cast<size_t>(undone - edits.order.begin());
+    }
+    return AfterWrite(SafeFile::Result::DONE, false, "undone: every change since the map was read; Redo brings them back", "");
 }
 
 Footprint MapViewerModel::IfPlaced(int id, int x, int y) {

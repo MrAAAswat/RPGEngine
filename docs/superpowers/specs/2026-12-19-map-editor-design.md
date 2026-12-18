@@ -21,7 +21,7 @@ until one real room has been made with this.
 
 - Placing, deleting and walling a prop without typing an id. The CSVs stay the only truth.
 - It never destroys work silently: nothing is overwritten that the user didn't select.
-- Not here: new NPCs or items, warps, adding rows or columns, ground tiles, new maps (a later version,
+- Not here: new NPCs or items, warps, adding rows or columns, new maps (a later version,
   when the first real room is due), animation.
 
 ## Step A: place (this pull request)
@@ -31,13 +31,14 @@ map, the wheel zooms. **walls** is always shown while editing.
 
 | Tool | What it does |
 | --- | --- |
+| Ground | Added 2026-12-19, at the owner's request after trying step A. Choose a tile, drag to paint the ground layer; **fill the area** changes every joined cell with the same tile; Alt+click takes a tile from the map; "no tile" removes it. |
 | Select | Click the art of a prop, NPC or item, or an invisible cell. Click again for the next one behind. Shows its id, its cell, its walls; **Delete**, **Wall green**. |
 | Place | Search the list (pictures, ids, names; the invisible door by name), choose, click cells. The prop stays in hand. Its art and footprint follow the mouse. |
 | Walls | Drag to write `999`. A stroke that starts on a `999` removes `999`s. |
 
 Rules:
 1. A prop goes only on an empty cell. One exception: a solid prop may replace a `999`.
-2. No solid prop or wall on a cell where a warp starts or lands.
+2. No solid prop, wall or blocking ground tile on a cell where a warp starts or lands.
 3. A prop's **own** walls are the `999`s under its art and under no other prop's art. Deleting it can
    take those along (a checkbox, on by default). Shared walls always stay.
 4. **Wall green** fills the empty cells that the prop covers and the player can walk on. The panel says
@@ -50,12 +51,14 @@ Files:
 1. One finished action is one write and one undo step. Only the changed fields' characters change; a
    temporary file is renamed over the CSV.
 2. Just before a write the file is compared with what was read. If it differs, nothing is written and
-   the map is read again. An outside change clears that map's undo.
+   the map is read again.
 3. Editing is off unless the picture is current: a half-typed data file or CSV keeps the old picture,
    and then the window names the file to fix.
 4. Before the first change to a map after it was read, its CSV is copied to `mapview/backup/` with the
    date and time. If that fails, nothing is written.
-5. Undo is kept per map until the window closes. **Undo all** goes back to the map as it was read.
+5. Each layer is its own file, but undo goes back through both in the order things were done. An outside
+   change to one layer ends only that layer's steps.
+6. Undo is kept per map until the window closes. **Undo all** goes back to the map as it was read.
 
 Code (the first three have no window and are tested): `SafeFile` (compare, write, rename),
 `MapDocument` (the CSV's text, one field at a time, with undo), `MapEditor` (the rules above, as pure

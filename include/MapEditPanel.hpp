@@ -6,15 +6,16 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 class MapEditPanel {
 public:
-    enum class Tool { SELECT, PLACE, WALLS };
+    enum class Tool { SELECT, PLACE, WALLS, GROUND };
 
     // All of these return true if the map changed and has to be shown again.
     bool DrawTools(MapViewerModel& model);       // one row
-    void DrawList(MapViewerModel& model);        // search and props
+    void DrawList(MapViewerModel& model);        // search and props, or ground tiles
     bool DrawSelection(MapViewerModel& model);   // what is selected and its buttons
     bool Keys(MapViewerModel& model);            // Ctrl+Z, Ctrl+Y, Delete, Esc
     // The left mouse button on the map.
@@ -24,8 +25,11 @@ public:
 
     void Select(const MapViewerModel& model, glm::ivec2 cell);   // the next thing there
     void Hold(int prop);                                         // the Place tool with this prop
+    void HoldTile(int tile);                                     // the Ground tool with this tile; NO_TILE removes
     Tool CurrentTool() const { return m_Tool; }
     int Prop() const { return m_Prop; }
+    int Tile() const { return m_Tile; }
+    glm::ivec2 under{-1, -1};   // the cell the mouse is on, set by the window
     glm::ivec2 Selected() const { return m_Selected; }
     const std::vector<glm::ivec2>& Stroke() const { return m_Stroke; }
 
@@ -33,8 +37,8 @@ public:
         unsigned int id = 0;   // 0: the prop has no image
         int w = 0, h = 0;
     };
-    // The prop's art at full size, to draw under the mouse.
-    Texture Art(MapViewerModel& model, int prop);
+    // The art of a prop or ground tile at full size, to draw under the mouse.
+    Texture Art(MapViewerModel& model, int id, bool ground);
     // Another map is shown: nothing is selected.
     void NewMap();
     // The images, the data or the grade changed, or the window closes.
@@ -43,11 +47,15 @@ public:
 private:
     static Texture Upload(const Rgba& image);
 
+    static constexpr int NOTHING = -2;   // no tile chosen yet (-1 is "no tile")
+
     Tool m_Tool = Tool::SELECT;
     int m_Prop = 0;
+    int m_Tile = NOTHING;
+    bool m_Fill = false;                // the Ground tool changes whole areas
     glm::ivec2 m_Selected{-1, -1};
-    std::vector<glm::ivec2> m_Stroke;   // of the wall tool, while the button is down
+    std::vector<glm::ivec2> m_Stroke;   // of Walls and Ground, while the button is down
     bool m_WithWalls = true;
     char m_Search[64] = "";
-    std::map<int, Texture> m_Thumbnails, m_Art;
+    std::map<std::pair<bool, int>, Texture> m_Thumbnails, m_Art;   // by (ground, id): tiles have their own ids
 };

@@ -52,7 +52,9 @@ TEST(CommandLineTest, CellsAreTwoNumbers) {
 }
 
 TEST(CommandLineTest, PropIsAnId) {
-    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--prop"}}};
+    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--prop", "--tile"}}};
+    EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--tile", "0"}, specs).error, "");
+    EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--tile", "x"}, specs).error, "--map-view: --tile needs an id, such as 564");
     EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--edit", "--prop", "564"}, specs).error, "");
     for (const char* bad : {"x", "", "-5", "1.5", "99999999999"})
         EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--prop", bad}, specs).error, "--map-view: --prop needs an id, such as 564") << bad;

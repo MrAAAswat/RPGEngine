@@ -21,7 +21,7 @@ struct ParsedArgs {
 };
 
 // `args` without the program's name. "--scale" must be a whole number 1..8;
-// "--camera" and "--at" must be a cell, "X,Y"; "--prop" an id.
+// "--camera" and "--at" must be a cell, "X,Y"; "--prop" and "--tile" an id.
 ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vector<ToolSpec>& specs);
 // "12,7" as (12, 7). Only for values ParseCommandLine accepted.
 std::pair<int, int> ParseCell(const std::string& text);

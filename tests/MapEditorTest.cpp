@@ -146,3 +146,58 @@ TEST_F(MapEditorTest, DeletingSaysIfACellUnderAnotherPropOpens) {
     EXPECT_EQ(MapEditor::Delete(Props("-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,20,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n"),
                                 f.catalog, 2, 2, true).message.find("walked on"), std::string::npos);
 }
+
+// ---- Ground ----
+
+namespace {
+// Grass 0, water 1 (can't be walked on), floor 2:
+//   0,0,1,0,0,0,0
+//   0,1,1,0,0,0,0     and -1 (no tile) in the last cell of each of the two rows below
+class GroundTest : public MapEditorTest {
+protected:
+    void SetUp() override {
+        MapEditorTest::SetUp();
+        f.Data("tiles.json", R"({"tiles": [{"id": 2, "texture": "Floor.png", "walkable": true},
+            {"id": 0, "texture": "Grass1.png", "walkable": true}, {"id": 1, "texture": "Water.png", "walkable": false}]})");
+        std::string empty = "-1,-1,-1,-1,-1,-1,-1\n";
+        f.Map("M", "0,0,1,0,0,0,0\n0,1,1,0,0,0,0\n0,0,1,0,0,0,-1\n0,0,1,0,0,0,-1\n0,0,1,0,0,0,0\n", empty + empty + "-1,-1,20,-1,-1,-1,-1\n" + empty + empty);
+        scene = f.Build("M");
+    }
+};
+}  // namespace
+
+TEST_F(GroundTest, TheListHasTheTiles) {
+    EXPECT_EQ(Ids(MapEditor::Tiles(f.catalog, "")), (std::vector<int>{0, 1, 2}));
+    EXPECT_EQ(Ids(MapEditor::Tiles(f.catalog, "WATER")), (std::vector<int>{1}));
+}
+
+TEST_F(GroundTest, AStrokeChangesTheTilesUnderIt) {
+    // Also under a prop, and where there was no tile.
+    const MapEdit edit = MapEditor::PaintGround(scene, f.catalog, 2, {{2, 2}, {6, 2}, {6, 2}, {7, 2}});
+    EXPECT_TRUE(edit.ground);
+    EXPECT_EQ(edit.cells, (Changes{{2, 2, 2}, {6, 2, 2}}));
+    Says(edit, "2 cells");
+    Says(edit, "2 Floor.png");
+}
+
+TEST_F(GroundTest, OnlyCellsThatChangeCount) {
+    EXPECT_EQ(MapEditor::PaintGround(scene, f.catalog, 0, {{0, 0}, {2, 0}}).cells, (Changes{{2, 0, 0}}));
+    Refuses(MapEditor::PaintGround(scene, f.catalog, 0, {{0, 0}}), "already");
+    Refuses(MapEditor::PaintGround(scene, f.catalog, 77, {{0, 0}}), "77");
+}
+
+TEST_F(GroundTest, WarpCellsStayWalkable) {
+    const MapEdit water = MapEditor::PaintGround(scene, f.catalog, 1, {{0, 3}, {1, 3}});   // a warp starts at 1,3
+    EXPECT_EQ(water.cells, (Changes{{0, 3, 1}}));
+    Says(water, "1,3 left open for a warp");
+    EXPECT_EQ(MapEditor::PaintGround(scene, f.catalog, 2, {{1, 3}}).cells, (Changes{{1, 3, 2}}));
+    const MapEdit none = MapEditor::PaintGround(scene, f.catalog, MapEditor::NO_TILE, {{0, 3}, {1, 3}});
+    EXPECT_EQ(none.cells, (Changes{{0, 3, -1}}));
+    Says(none, "no tile");
+}
+
+TEST_F(GroundTest, AnAreaIsTheSameTileSideBySide) {
+    EXPECT_EQ(MapEditor::SameGround(scene, 1, 0).size(), 9u);    // the grass left of the water
+    EXPECT_EQ(MapEditor::SameGround(scene, 6, 3), (Cells{{6, 2}, {6, 3}}));   // no tile, row by row
+    EXPECT_TRUE(MapEditor::SameGround(scene, 7, 0).empty());
+}

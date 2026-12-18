@@ -491,3 +491,67 @@ TEST_F(MapViewerModelTest, APropInHandShowsWhatItWouldCover) {
     EXPECT_EQ(m.IfPlaced(999, 2, 0).cells, (std::vector<glm::ivec2>{{2, 0}}));
     EXPECT_EQ(m.IfPlaced(8, 9, 9).id, 0);   // outside
 }
+
+TEST_F(MapViewerModelTest, GroundEditsGoToTheGroundLayer) {
+    MapViewerModel m = Model();
+    const std::string ground = f.Root() + "/maps/E_ground.csv", props = Bytes(f.PropsCsv("E"));
+    EXPECT_TRUE(m.Do({{{2, 1, -1}}, "dug a hole", true}));
+    EXPECT_EQ(Bytes(ground), "0,0,0\n0,0,-1\n");
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), props);
+    EXPECT_EQ(m.CurrentScene().ground[1][2], -1);
+    EXPECT_NE(m.statusLine.find("backup/E_ground_"), std::string::npos) << m.statusLine;
+    EXPECT_FALSE(m.Poll());
+}
+
+TEST_F(MapViewerModelTest, UndoGoesBackThroughBothLayersInOrder) {
+    MapViewerModel m = Model();
+    const std::string ground = f.Root() + "/maps/E_ground.csv";
+    const std::string g0 = Bytes(ground), p0 = Bytes(f.PropsCsv("E"));
+    m.Do({{{2, 1, 7}}, "prop"});
+    m.Do({{{0, 0, -1}}, "tile", true});
+    m.Do({{{2, 0, 7}}, "prop 2"});
+    m.Undo();
+    EXPECT_NE(m.statusLine.find("prop 2"), std::string::npos) << m.statusLine;
+    m.Undo();
+    EXPECT_NE(m.statusLine.find("tile"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(ground), g0);
+    EXPECT_EQ(m.CurrentScene().props[1][2], 7);
+    m.Redo();
+    EXPECT_NE(m.statusLine.find("tile"), std::string::npos) << m.statusLine;
+    EXPECT_TRUE(m.CanRedo());
+    m.Do({{{1, 0, -1}}, "tile 2", true});   // ends redo, also of the other layer
+    EXPECT_FALSE(m.CanRedo());
+    EXPECT_TRUE(m.UndoAll());
+    EXPECT_EQ(Bytes(ground), g0);
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), p0);
+    EXPECT_FALSE(m.CanUndo());
+    for (int i = 0; i < 3; ++i) EXPECT_TRUE(m.Redo()) << i;
+    EXPECT_FALSE(m.CanRedo());
+    EXPECT_EQ(m.CurrentScene().ground[0], (std::vector<int>{-1, -1, 0}));
+}
+
+TEST_F(MapViewerModelTest, AnOutsideChangeToOneLayerKeepsTheOthersUndo) {
+    MapViewerModel m = Model();
+    const std::string p0 = Bytes(f.PropsCsv("E"));
+    m.Do({{{0, 0, -1}}, "tile", true});
+    m.Do({{{2, 1, 7}}, "prop"});
+    m.Do({{{1, 0, -1}}, "tile 2", true});
+    std::ofstream(f.Root() + "/maps/E_ground.csv", std::ios::binary) << "0,0,0\n0,-1,0\n";
+    EXPECT_FALSE(m.UndoAll());   // it stops at the ground layer
+    EXPECT_NE(m.statusLine.find("E_ground.csv was changed outside"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/E_ground.csv"), "0,0,0\n0,-1,0\n");
+    while (m.CanUndo()) ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), p0);
+    EXPECT_TRUE(m.Redo());
+    EXPECT_EQ(m.CurrentScene().props[1][2], 7);
+    EXPECT_FALSE(m.CanRedo());
+}
+
+TEST_F(MapViewerModelTest, AnEditThatChangesNothingIsNotAStep) {
+    MapViewerModel m = Model();
+    m.Do({{{2, 1, 7}}, "prop"});
+    m.Undo();
+    m.Do({{{0, 0, 0}}, "same tile", true});
+    EXPECT_FALSE(m.CanUndo());
+    EXPECT_TRUE(m.CanRedo());
+}

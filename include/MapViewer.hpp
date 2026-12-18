@@ -17,6 +17,7 @@ public:
         int x = -1, y = -1;    // the cell to point at, as clicking it does; -1 = none
         bool camera = false;   // with the "screen" toggle on
         int prop = 0;          // this prop in hand, over that cell
+        int tile = -1;         // or this ground tile
     };
     int Run(const std::string& map, const Shot& shot, bool edit);
 

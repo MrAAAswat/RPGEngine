@@ -34,6 +34,8 @@ public:
     SafeFile::Result Redo(std::string& what, std::string& error);
     // Back to the file as it was read, in one write; Redo still works.
     SafeFile::Result UndoAll(std::string& error);
+    size_t Done() const { return m_Done; }   // how many steps are applied
+    void ForgetRedo() { m_Steps.resize(m_Done); }
     bool CanUndo() const { return m_Done > 0; }
     bool CanRedo() const { return m_Done < m_Steps.size(); }
 

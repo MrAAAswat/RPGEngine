@@ -47,17 +47,17 @@ public:
     bool showCamera = false;  // hovering also says what the game's screen shows from there
     std::string statusLine;   // "redrawn 0.12 s after NTUT_props.csv changed"
 
-    // ---- Editing the props layer ----
+    // ---- Editing ----
 
     // "" if it can be edited; else why not. The picture must show the files as
     // they are: while one is half-written, the last good picture stays up.
     std::string WhyNotEditable() const;
-    // Writes `edit` to the map's CSV and draws it. False, with the reason in
+    // Writes `edit` to its layer's CSV and draws it. False, with the reason in
     // statusLine, if nothing was written.
     bool Do(const MapEdit& edit);
-    bool Undo();
+    bool Undo();      // the last step, of whichever layer
     bool Redo();
-    bool UndoAll();   // back to the CSV as it was read
+    bool UndoAll();   // back to the CSVs as they were read
     bool CanUndo() const;
     bool CanRedo() const;
     // What prop `id` would cover in cell (x, y); id 0 outside the map.
@@ -66,7 +66,7 @@ public:
     // The entry's picture, at most size x size pixels; and its art at full size. Both with the options' grade.
     Rgba Thumbnail(const CatalogEntry& e, int size);
     Rgba Art(const CatalogEntry& e);
-    std::string PropsCsv() const { return m_Root + "/maps/" + m_Map + "_props.csv"; }
+    std::string LayerCsv(bool ground) const { return m_Root + "/maps/" + m_Map + (ground ? "_ground.csv" : "_props.csv"); }
 
     // ---- One window ----
 
@@ -86,9 +86,18 @@ private:
     FileTimes ReadTimes(const std::vector<std::string>& files) const;
     void Rebuild();
     std::string CellText(int x, int y) const;
-    bool KeepCopy(std::string& where);
+    // One map being edited. Each layer knows its own steps; `order` says which
+    // layer each step of the map was in, so that undo goes back through both.
+    struct Edits {
+        MapDocument props, ground;
+        std::vector<bool> order;   // true: the ground
+        size_t done = 0;
+        MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
+    };
+    void SyncLayer(Edits& edits, bool ground);
+    bool KeepCopy(bool ground, std::string& where);
     // Shows the result of a write; `done` is the status if it worked.
-    bool AfterWrite(SafeFile::Result result, const std::string& done, const std::string& error);
+    bool AfterWrite(SafeFile::Result result, bool ground, const std::string& done, const std::string& error);
 
     std::string m_Root, m_Dir, m_Map;
     MapCatalog m_Catalog;
@@ -98,7 +107,7 @@ private:
     Rgba m_Picture;
     std::vector<Diagnostic> m_Problems;
     FileTimes m_Times;
-    std::map<std::string, MapDocument> m_Documents;   // by map, with their undo steps
+    std::map<std::string, Edits> m_Edits;             // by map
     std::string m_OldPicture;                         // the file that keeps the picture from being current; "" if it is
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced

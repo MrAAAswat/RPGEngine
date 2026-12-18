@@ -78,6 +78,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit) {
     m_Model.showCamera = shot.camera;
     if (edit) SetEditing(true);
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
+    if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
 
     Uint32 lastPoll = SDL_GetTicks();
     int code = 0;
@@ -320,6 +321,7 @@ void MapViewer::DrawMap(float width, float height) {
         }
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) changed |= m_Panel.Release(m_Model);
         if (changed) Upload();
+        m_Panel.under = hovered ? mouse : glm::ivec2(m_PinnedX, m_PinnedY);
         if (hovered && !panning) DrawEditing(origin.x, origin.y, mouse.x, mouse.y);
         else DrawEditing(origin.x, origin.y, m_PinnedX, m_PinnedY);   // (pinned: by a screenshot)
         draw->PopClipRect();
@@ -393,13 +395,25 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
         DrawFootprint(originX, originY, MapEditor::FootprintIn(scene, selected.x, selected.y));
         for (const auto& c : MapEditor::WallsUnder(scene, selected.x, selected.y).own) fill(c, IM_COL32(255, 150, 0, 110));
         if (onMap && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m_Model.HoverText(x, y).c_str());
+    } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::GROUND) {
+        // The tile on the cells of the stroke and under the mouse, as it will be drawn.
+        std::vector<glm::ivec2> cells = m_Panel.Stroke();
+        if (m_Panel.Tile() >= MapEditor::NO_TILE) cells.push_back({x, y});
+        const CatalogEntry* tile = m_Model.Catalog().Find(m_Panel.Tile(), true);
+        const auto art = m_Panel.Art(m_Model, m_Panel.Tile(), true);
+        for (const auto& c : cells) {
+            if (c.x < 0 || c.y < 0 || c.x >= scene.w || c.y >= scene.h) continue;
+            if (art.id == 0) fill(c, IM_COL32(0, 0, 0, 200));
+            else draw->AddImage(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(art.id)), corner(c.x, c.y), corner(c.x + 1, c.y + 1));
+            if (tile && !tile->walkable) fill(c, IM_COL32(255, 60, 40, 70));
+        }
     } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WALLS) {
         for (const auto& c : m_Panel.Stroke())
             if (c.x >= 0 && c.y >= 0 && c.x < scene.w && c.y < scene.h) fill(c, IM_COL32(255, 60, 40, 130));
     } else if (const CatalogEntry* e = m_Model.Catalog().Find(m_Panel.Prop(), false); e && onMap) {
         const MapEdit edit = MapEditor::Place(scene, m_Model.Catalog(), e->id, x, y);
         const bool refused = edit.cells.empty();
-        if (const auto art = m_Panel.Art(m_Model, e->id); art.id != 0) {
+        if (const auto art = m_Panel.Art(m_Model, e->id, false); art.id != 0) {
             const WorldRect r = MapLayout::Place(*e, x, y, art.w, art.h);
             const glm::vec2 centre = MapLayout::CellCentre(x, y);
             const float unit = pixel / GameConfig::SCALE;

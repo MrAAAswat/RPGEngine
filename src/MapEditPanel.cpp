@@ -28,6 +28,7 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
         ImGui::SameLine();
     };
+    tool("Ground", Tool::GROUND, "Choose a floor tile in the list, then drag over cells");
     tool("Select", Tool::SELECT, "Click a prop; click again for the one behind it");
     tool("Place", Tool::PLACE, "Choose a prop in the list, then click cells");
     tool("Walls", Tool::WALLS, "Drag to block empty cells (999); start on a wall to remove walls");
@@ -43,16 +44,18 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     button("Undo", model.CanUndo(), &MapViewerModel::Undo);
     button("Redo", model.CanRedo(), &MapViewerModel::Redo);
     button("Undo all", model.CanUndo(), &MapViewerModel::UndoAll);
-    ImGui::TextColored(DIM, "  every change is saved in %s", model.PropsCsv().c_str());
+    ImGui::TextColored(DIM, "  every change is saved in %s", model.LayerCsv(m_Tool == Tool::GROUND).c_str());
     return changed;
 }
 
 void MapEditPanel::DrawList(MapViewerModel& model) {
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##search", "search: name or id", m_Search, sizeof(m_Search));
-    const auto props = MapEditor::Placeable(model.Catalog(), m_Search);
-    if (props.empty()) ImGui::TextColored(DIM, "no prop matches");
-    ImGui::BeginChild("props");
+    const bool ground = m_Tool == Tool::GROUND;
+    const auto props = ground ? MapEditor::Tiles(model.Catalog(), m_Search) : MapEditor::Placeable(model.Catalog(), m_Search);
+    if (props.empty()) ImGui::TextColored(DIM, ground ? "no tile matches" : "no prop matches");
+    if (ground && ImGui::Selectable("no tile (removes it)", m_Tile == MapEditor::NO_TILE)) HoldTile(MapEditor::NO_TILE);
+    ImGui::BeginChild(ground ? "tiles" : "props");
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImGuiListClipper clipper;   // pictures are only made for the rows that are seen
     clipper.Begin(static_cast<int>(props.size()), THUMBNAIL + 6.0f);
@@ -62,14 +65,15 @@ void MapEditPanel::DrawList(MapViewerModel& model) {
             ImGui::PushID(e.id);
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
-            if (ImGui::Selectable("##prop", m_Tool == Tool::PLACE && m_Prop == e.id, 0, ImVec2(0, THUMBNAIL + 6.0f - spacing.y))) Hold(e.id);
+            const bool held = ground ? m_Tile == e.id : m_Tool == Tool::PLACE && m_Prop == e.id;
+            if (ImGui::Selectable("##prop", held, 0, ImVec2(0, THUMBNAIL + 6.0f - spacing.y))) ground ? HoldTile(e.id) : Hold(e.id);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%d %s\n%s", e.id, e.label.c_str(),
-                                  e.walkable ? "can be walked on" : "solid: blocks the cell its id is in");
-            auto it = m_Thumbnails.find(e.id);
-            if (it == m_Thumbnails.end()) it = m_Thumbnails.emplace(e.id, Upload(model.Thumbnail(e, THUMBNAIL))).first;
+                                  e.walkable ? "can be walked on" : ground ? "blocks the player" : "solid: blocks the cell its id is in");
+            auto it = m_Thumbnails.find({ground, e.id});
+            if (it == m_Thumbnails.end()) it = m_Thumbnails.emplace(std::pair{ground, e.id}, Upload(model.Thumbnail(e, THUMBNAIL))).first;
             draw->AddImage(ImGuiTexture(it->second.id), ImVec2(at.x + 2, at.y), ImVec2(at.x + 2 + THUMBNAIL, at.y + THUMBNAIL));
-            const std::string id = std::to_string(e.id);
+            const std::string id = std::to_string(e.id) + (ground && !e.walkable ? "  blocks" : "");
             draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 3), IM_COL32_WHITE, id.c_str());
             draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(190, 190, 190, 255), e.label.c_str());
             ImGui::PopID();
@@ -83,6 +87,23 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
     if (m_Tool == Tool::PLACE) {
         if (m_Prop == 0) ImGui::TextWrapped("Choose a prop in the list.");
         else ImGui::TextWrapped("In hand:\n%s\n\nClick a cell to place it. Esc puts it away.", MapEditor::Name(catalog, m_Prop).c_str());
+        return false;
+    }
+    if (m_Tool == Tool::GROUND) {
+        auto name = [&](int id) {
+            const CatalogEntry* e = catalog.Find(id, true);
+            return id == MapEditor::NO_TILE ? "no tile" : std::to_string(id) + " " + (e ? e->label : "(unknown id)");
+        };
+        if (m_Tile == NOTHING) ImGui::TextWrapped("Choose a tile in the list, or Alt+click one on the map.");
+        else ImGui::TextWrapped("In hand:\n%s\n\nDrag over cells to paint them. Alt+click takes the tile from the map.", name(m_Tile).c_str());
+        ImGui::Spacing();
+        ImGui::Checkbox("fill the area", &m_Fill);
+        ImGui::TextWrapped("A click then changes every joined cell that has the same tile.");
+        if (under.x >= 0 && under.y >= 0 && under.x < scene.w && under.y < scene.h) {
+            ImGui::Spacing();
+            ImGui::TextColored(DIM, "ground at %d,%d:", under.x, under.y);
+            ImGui::TextWrapped("%s", name(MapGrid::CellAt(scene.ground, under.x, under.y, MapEditor::NO_TILE)).c_str());
+        }
         return false;
     }
     if (m_Tool == Tool::WALLS) {
@@ -141,6 +162,18 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
         Select(model, cell);
     } else if (m_Tool == Tool::WALLS) {
         m_Stroke = {cell};
+    } else if (m_Tool == Tool::GROUND) {
+        const Scene& scene = model.CurrentScene();
+        if (ImGui::GetIO().KeyAlt) {
+            if (cell.x >= 0 && cell.y >= 0 && cell.x < scene.w && cell.y < scene.h)
+                HoldTile(MapGrid::CellAt(scene.ground, cell.x, cell.y, MapEditor::NO_TILE));
+        } else if (m_Tile == NOTHING) {
+            model.statusLine = "choose a tile in the list first";
+        } else if (m_Fill) {
+            return model.Do(MapEditor::PaintGround(scene, model.Catalog(), m_Tile, MapEditor::SameGround(scene, cell.x, cell.y)));
+        } else {
+            m_Stroke = {cell};
+        }
     } else if (m_Prop == 0) {
         model.statusLine = "choose a prop in the list first";
     } else {
@@ -162,7 +195,9 @@ void MapEditPanel::Drag(glm::ivec2 cell) {
 
 bool MapEditPanel::Release(MapViewerModel& model) {
     if (m_Stroke.empty()) return false;
-    const MapEdit edit = MapEditor::PaintWalls(model.CurrentScene(), m_Stroke);
+    const MapEdit edit = m_Tool == Tool::GROUND
+                             ? MapEditor::PaintGround(model.CurrentScene(), model.Catalog(), m_Tile, m_Stroke)
+                             : MapEditor::PaintWalls(model.CurrentScene(), m_Stroke);
     m_Stroke.clear();
     return model.Do(edit);
 }
@@ -174,6 +209,11 @@ void MapEditPanel::Select(const MapViewerModel& model, glm::ivec2 cell) {
 void MapEditPanel::Hold(int prop) {
     m_Prop = prop;
     m_Tool = Tool::PLACE;
+}
+
+void MapEditPanel::HoldTile(int tile) {
+    m_Tile = tile;
+    m_Tool = Tool::GROUND;
 }
 
 void MapEditPanel::NewMap() {
@@ -196,17 +236,17 @@ MapEditPanel::Texture MapEditPanel::Upload(const Rgba& image) {
     return t;
 }
 
-MapEditPanel::Texture MapEditPanel::Art(MapViewerModel& model, int prop) {
-    const CatalogEntry* e = model.Catalog().Find(prop, false);
+MapEditPanel::Texture MapEditPanel::Art(MapViewerModel& model, int id, bool ground) {
+    const CatalogEntry* e = model.Catalog().Find(id, ground);
     if (!e) return {};
-    auto it = m_Art.find(prop);
-    if (it == m_Art.end()) it = m_Art.emplace(prop, Upload(model.Art(*e))).first;
+    auto it = m_Art.find({ground, id});
+    if (it == m_Art.end()) it = m_Art.emplace(std::pair{ground, id}, Upload(model.Art(*e))).first;
     return it->second;
 }
 
 void MapEditPanel::ForgetTextures() {
     for (auto* textures : {&m_Thumbnails, &m_Art}) {
-        for (const auto& [id, texture] : *textures) glDeleteTextures(1, &texture.id);
+        for (const auto& [key, texture] : *textures) glDeleteTextures(1, &texture.id);
         textures->clear();
     }
 }

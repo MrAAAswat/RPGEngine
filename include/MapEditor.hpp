@@ -12,6 +12,7 @@
 struct MapEdit {
     std::vector<CellChange> cells;   // none: refused, or nothing to do
     std::string message;             // what is done, or why not
+    bool ground = false;             // the cells are of the ground layer, not the props layer
 };
 
 namespace MapEditor {
@@ -20,6 +21,15 @@ namespace MapEditor {
 std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search);
 // "308 LabTable"
 std::string Name(const MapCatalog& catalog, int id);
+
+// The ground tiles that match `search`, by id.
+std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::string& search);
+constexpr int NO_TILE = -1;
+// One stroke of the ground brush: gives its cells ground tile `id`, or no tile.
+// One the player can't walk on stays off the cells warps use.
+MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std::vector<glm::ivec2>& stroke);
+// The cells joined to (x, y), side by side, that have the same ground tile.
+std::vector<glm::ivec2> SameGround(const Scene& s, int x, int y);
 
 // Puts prop `id` in a cell that is empty or, if the prop is solid, holds a wall.
 MapEdit Place(const Scene& s, const MapCatalog& catalog, int id, int x, int y);

@@ -474,7 +474,7 @@ std::vector<WarpLabel> WarpLabels(const Scene& s, const RenderOptions& o) {
 Rgba Thumbnail(const CatalogEntry& e, int size, ImageSource& images, const ColorGrade& g, const RenderOptions& o) {
     Rgba img = Rgba::Blank(size, size, PALETTE_CELL);
     ArtLayer art(size, size, images);
-    DrawThumbnail(art, e, {0, 0, size, size}, images, 1);
+    DrawThumbnail(art, e, {0, 0, size, size}, images, e.kind == EntryKind::TILE ? std::max(size / 16, 1) : 1);
     art.Finish(img, g, o);
     if (e.images.empty()) DrawInvisible(img, {size / 4, size / 4, size / 2, size / 2}, e, 1);
     return img;

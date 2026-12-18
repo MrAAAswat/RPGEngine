@@ -59,17 +59,66 @@ std::string Name(const MapCatalog& catalog, int id) {
     return std::to_string(id) + (e ? " " + e->label : " (unknown id)");
 }
 
-std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search) {
+namespace {
+std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, EntryKind kind, const std::string& search) {
     std::vector<const CatalogEntry*> found;
     const std::string wanted = Lower(search);
     for (const CatalogEntry& e : catalog.Entries()) {
-        if (e.kind != EntryKind::PROP || e.id == WALL) continue;
+        if (e.kind != kind || (kind == EntryKind::PROP && e.id == WALL)) continue;
         std::string text = std::to_string(e.id) + "\n" + e.label;
         if (!e.images.empty()) text += "\n" + std::filesystem::u8path(e.images[0]).filename().u8string();
         if (Lower(text).find(wanted) != std::string::npos) found.push_back(&e);
     }
     std::sort(found.begin(), found.end(), [](const CatalogEntry* a, const CatalogEntry* b) { return a->id < b->id; });
     return found;
+}
+}  // namespace
+
+std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search) {
+    return Matching(catalog, EntryKind::PROP, search);
+}
+std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::string& search) {
+    return Matching(catalog, EntryKind::TILE, search);
+}
+
+MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std::vector<glm::ivec2>& stroke) {
+    MapEdit edit;
+    edit.ground = true;
+    const CatalogEntry* e = id == NO_TILE ? nullptr : catalog.Find(id, true);
+    if (!e && id != NO_TILE) {
+        edit.message = std::to_string(id) + " isn't a ground tile";
+        return edit;
+    }
+    std::set<std::pair<int, int>> seen;
+    std::vector<glm::ivec2> open;
+    for (const auto& c : stroke) {
+        if (!OnMap(s, c.x, c.y) || !seen.insert({c.x, c.y}).second || MapGrid::CellAt(s.ground, c.x, c.y, NO_TILE) == id) continue;
+        if ((!e || !e->walkable) && HasWarp(s, c.x, c.y)) open.push_back(c);
+        else edit.cells.push_back({c.x, c.y, id});
+    }
+    const std::string tile = e ? std::to_string(id) + " " + e->label : "no tile";
+    if (!edit.cells.empty()) edit.message = "ground: " + Count(edit.cells.size(), "cell") + " to " + tile + LeftOpen(open);
+    else edit.message = open.empty() ? "the ground there is already " + tile : "nothing painted" + LeftOpen(open);
+    return edit;
+}
+
+std::vector<glm::ivec2> SameGround(const Scene& s, int x, int y) {
+    if (!OnMap(s, x, y)) return {};
+    const int id = MapGrid::CellAt(s.ground, x, y, NO_TILE);
+    std::set<std::pair<int, int>> found{{y, x}};   // by (y, x), so row by row
+    std::vector<glm::ivec2> todo{{x, y}};
+    while (!todo.empty()) {
+        const glm::ivec2 at = todo.back();
+        todo.pop_back();
+        for (const glm::ivec2 step : {glm::ivec2(1, 0), glm::ivec2(-1, 0), glm::ivec2(0, 1), glm::ivec2(0, -1)}) {
+            const glm::ivec2 c = at + step;
+            if (OnMap(s, c.x, c.y) && MapGrid::CellAt(s.ground, c.x, c.y, NO_TILE) == id && found.insert({c.y, c.x}).second)
+                todo.push_back(c);
+        }
+    }
+    std::vector<glm::ivec2> cells;
+    for (const auto& [cy, cx] : found) cells.push_back({cx, cy});
+    return cells;
 }
 
 MapEdit Place(const Scene& s, const MapCatalog& catalog, int id, int x, int y) {
