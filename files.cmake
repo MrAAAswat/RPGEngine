@@ -112,6 +112,7 @@ set(TEST_FILES
     MapLayoutTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp
+    MapChecksTest.cpp
     MapRenderTest.cpp
     CommandLineTest.cpp
     MapCommandTest.cpp

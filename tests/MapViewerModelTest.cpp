@@ -46,7 +46,7 @@ TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
     const std::string r = f.Root();
     std::vector<std::string> expected = {
         r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
-        r + "/data/props.json",       r + "/data/tiles.json",    r + "/maps/E_ground.csv",
+        r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/maps/E_ground.csv",
         r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
         r + "/props/Box.png",         r + "/props/Card.png",     r + "/tiles/Grass1.png"};
     std::sort(expected.begin(), expected.end());
@@ -257,7 +257,7 @@ TEST_F(MapViewerModelTest, TheMapAtTheOtherEndOfAWarpIsADependency) {
     EXPECT_NE(Texts(m).find("there is no map \"N\""), std::string::npos) << Texts(m);
     f.Map("N", "0,0\n", "-1,990\n");   // made while the viewer is open
     EXPECT_TRUE(m.Poll());
-    EXPECT_EQ(Texts(m).find("N"), std::string::npos) << Texts(m);
+    EXPECT_EQ(Texts(m).find("there is no map"), std::string::npos) << Texts(m);
     f.Map("N", "0,0\n", "999,990\n");
     Touch("maps/N_props.csv");
     EXPECT_TRUE(m.Poll());

@@ -28,16 +28,6 @@ std::string Diagnostic::Format(const std::string& cwd) const {
 }
 
 namespace MapPreview {
-namespace {
-
-LayerFile ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
-    LayerFile layer;
-    layer.path = path;
-    layer.cells = MapGrid::LoadCsvChecked(path, problems);
-    std::ifstream in(fs::u8path(path), std::ios::binary);
-    for (std::string line; std::getline(in, line);) layer.lines.push_back(line);
-    return layer;
-}
 
 Diagnostic CellDiagnostic(const LayerFile& layer, int x, int y, bool error, const std::string& text) {
     int col = 0;
@@ -48,6 +38,17 @@ Diagnostic CellDiagnostic(const LayerFile& layer, int x, int y, bool error, cons
 std::string Where(const std::string& map, int x, int y) {
     return map + " (x " + std::to_string(x) + ", y " + std::to_string(y) + ") = line " + std::to_string(y + 1) +
            ", field " + std::to_string(x + 1);
+}
+
+namespace {
+
+LayerFile ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
+    LayerFile layer;
+    layer.path = path;
+    layer.cells = MapGrid::LoadCsvChecked(path, problems);
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    for (std::string line; std::getline(in, line);) layer.lines.push_back(line);
+    return layer;
 }
 
 // The first row whose length isn't the usual one; false if there is none.
@@ -312,6 +313,7 @@ private:
             if (to && !MapChecks::LandingUnused(w))
                 m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, source, !errors.empty()});
         }
+        for (auto& warning : MapChecks::Warnings(m_Scene.map, warps, maps)) m_Scene.diagnostics.push_back(std::move(warning));
     }
 
     const MapCatalog& m_Catalog;

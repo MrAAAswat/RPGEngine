@@ -1,6 +1,7 @@
 #pragma once
-// Checks of how maps are joined: every warp in connections.txt. The map
-// preview, the viewer and --check all use these, so they say the same.
+// Checks of how maps are joined (every warp in connections.txt) and of things
+// a map probably forgot. The map preview, the viewer and --check all use
+// these, so they say the same.
 #include "ContentTools.hpp"
 #include "MapPreview.hpp"
 
@@ -18,11 +19,18 @@ public:
     const MapPreview::MapLayers& Get(const std::string& map);   // only for a map that exists
     const std::vector<std::string>& Names() const { return m_Names; }
     const MapCatalog& Catalog() const { return m_Catalog; }
+    // Cells that a "warp" effect in npcs.json or triggers.json can put the player on.
+    const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
+    // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
+    const std::map<std::string, std::string>& Music();
 
 private:
     const MapCatalog& m_Catalog;
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
+    std::map<std::string, std::vector<glm::ivec2>> m_EffectLandings;
+    std::map<std::string, std::string> m_Music;
+    bool m_ReadEffects = false, m_ReadMusic = false;
 };
 
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
@@ -38,6 +46,11 @@ std::vector<WarpFinding> WarpErrors(const ContentTools::Warp& warp, MapSet& maps
 // The finding as a message at its line of connections.txt. Seen from `map`,
 // which the warp starts or lands on, it has a cell of that map to go to.
 Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, const std::string& map, MapSet& maps);
+
+// Mistakes that break nothing but are probably not meant, seen from `map`: a
+// door no warp uses, two warps from one cell, a warp with no way back, music
+// that changes to DEFAULT on the way in, and NPCs and items the player can't get to. Never errors.
+std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
 // Out of a generated map the game sends the player back where they came in
 // (App::HandleOverworldWarping), so that landing in connections.txt is never used.

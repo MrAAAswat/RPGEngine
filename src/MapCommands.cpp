@@ -3,6 +3,7 @@
 #include "ColorGrade.hpp"
 #include "ContentTools.hpp"
 #include "MapCatalog.hpp"
+#include "MapChecks.hpp"
 #include "MapPreview.hpp"
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
@@ -181,6 +182,14 @@ std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& i
         const std::string w = MapPreview::TallPropWarning(e, MapLayout::Place(e, 0, 0, img.rgba.w, img.rgba.h));
         if (!w.empty()) warnings.push_back("props.json: " + w);
     }
+    const auto warps = ReadWarps(catalog.root, nullptr);
+    MapChecks::MapSet maps(catalog);
+    std::set<std::string> seen;   // a warp is seen from both of its maps
+    for (const auto& map : maps.Names())
+        for (const auto& d : MapChecks::Warnings(map, warps, maps)) {
+            const std::string line = FileName(d.file) + ":" + std::to_string(d.line) + ": " + d.text;
+            if (seen.insert(line).second) warnings.push_back(line);
+        }
     return warnings;
 }
 

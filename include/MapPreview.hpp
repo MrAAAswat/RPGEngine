@@ -97,6 +97,10 @@ struct MapLayers {
 // Reads and checks a map's two layers. The preview, the viewer and --check all
 // use this, so they report the same problems.
 MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog);
+// A message about a cell, at its place in the CSV.
+Diagnostic CellDiagnostic(const LayerFile& layer, int x, int y, bool error, const std::string& text);
+// "T (x 1, y 0) = line 1, field 2"
+std::string Where(const std::string& map, int x, int y);
 
 // Reads <catalog.root>/maps/<mapName>_{ground,props}.csv. Never throws: a
 // missing file or a bad cell is a diagnostic and the rest is still built.

@@ -4,7 +4,13 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <sstream>
 #include <utility>
+
+namespace fs = std::filesystem;
 
 namespace MapChecks {
 namespace {
@@ -111,6 +117,197 @@ Diagnostic AtWarp(const WarpFinding& finding, const Warp& w, const std::string& 
     d.y = std::clamp(source ? w.fy : w.ty, 0, static_cast<int>(ground.size()) - 1);
     d.x = std::clamp(source ? w.fx : w.tx, 0, static_cast<int>(ground[0].size()) - 1);
     return d;
+}
+
+// ---- Warnings ----
+
+namespace {
+
+using json = nlohmann::json;
+
+json ReadJson(const std::string& path) {   // null if it can't be read; the content checks say why
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    return in ? json::parse(in, nullptr, false) : json();
+}
+
+// Every {"warp": "MAP X Y"}, however deep.
+void FindWarpEffects(const json& j, std::map<std::string, std::vector<glm::ivec2>>& out) {
+    if (j.is_object() && j.contains("warp") && j["warp"].is_string()) {
+        std::istringstream in(j["warp"].get<std::string>());
+        std::string map;
+        glm::ivec2 cell;
+        if (in >> map >> cell.x >> cell.y) out[map].push_back(cell);
+    }
+    if (!j.is_structured()) return;
+    for (const auto& child : j) FindWarpEffects(child, out);
+}
+
+bool LeadsBack(const std::string& from, const std::string& to, const std::vector<Warp>& warps) {
+    std::set<std::string> seen = {from};
+    std::vector<std::string> open = {from};
+    while (!open.empty()) {
+        const std::string here = open.back();
+        open.pop_back();
+        if (here == to) return true;
+        for (const auto& w : warps)
+            if (w.from == here && seen.insert(w.to).second) open.push_back(w.to);
+    }
+    return false;
+}
+
+class MapWarnings {
+public:
+    MapWarnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps)
+        : m_Map(map), m_Warps(warps), m_Maps(maps), m_Layers(maps.Get(map)) {}
+
+    std::vector<Diagnostic> Run() {
+        CheckWarps();
+        CheckMusic();
+        if (!m_Layers.sound) return std::move(m_Found);
+        CheckDoors();
+        CheckReach();
+        return std::move(m_Found);
+    }
+
+private:
+    int Width() const { return static_cast<int>(m_Layers.ground.cells[0].size()); }
+    int Height() const { return static_cast<int>(m_Layers.ground.cells.size()); }
+    int Prop(int x, int y) const { return PropAt(m_Layers, x, y); }
+    void AtCell(int x, int y, const std::string& text) {
+        m_Found.push_back(MapPreview::CellDiagnostic(m_Layers.props, x, y, false, text));
+    }
+
+    void CheckWarps() {
+        std::set<std::string> oneWay;   // maps already reported, so a room with two doors is said once
+        for (size_t i = 0; i < m_Warps.size(); ++i) {
+            const Warp& w = m_Warps[i];
+            if ((w.from != m_Map && w.to != m_Map) || IsGenerated(w.from)) continue;
+            auto warn = [&](const std::string& text) {
+                m_Found.push_back(AtWarp({false, true, Name(w) + text}, w, m_Map, m_Maps));
+            };
+            // Map::LoadConnections keeps the last line for a cell.
+            const auto later = std::find_if(m_Warps.rbegin(), m_Warps.rend() - static_cast<long>(i) - 1, [&](const Warp& o) {
+                return o.from == w.from && o.fx == w.fx && o.fy == w.fy;
+            });
+            if (later != m_Warps.rend() - static_cast<long>(i) - 1) {
+                warn("never used, because line " + std::to_string(later->line) + " starts from the same cell and replaces it");
+                continue;
+            }
+            if (IsGenerated(w.to) || !WarpErrors(w, m_Maps).empty() || LeadsBack(w.to, w.from, m_Warps)) continue;
+            if (oneWay.insert(w.from + " " + w.to).second)
+                warn("there is no way back: no warps lead from " + w.to + " to " + w.from);
+        }
+    }
+
+    void CheckMusic() {
+        const auto& music = m_Maps.Music();
+        const auto fallback = music.find("DEFAULT");
+        if (fallback == music.end() || music.count(m_Map)) return;
+        // Only when it can be heard: a map that plays what the one before it plays is fine without an entry.
+        for (const auto& w : m_Warps) {
+            const auto before = music.find(w.from);
+            if (w.to != m_Map || before == music.end() || before->second == fallback->second) continue;
+            m_Found.push_back({m_Maps.Catalog().root + "/data/bgm_mapping.json", 1, 1, false,
+                               "no music for " + m_Map + ": walking in from " + w.from + " changes the music to DEFAULT"});
+            return;
+        }
+    }
+
+    void CheckDoors() {
+        std::set<std::pair<int, int>> used;
+        for (const auto& w : m_Warps) {
+            const bool meant = !m_Maps.Exists(w.from) && ContentTools::ClosestName(w.from, m_Maps.Names()) == m_Map;
+            if (w.from != m_Map && !meant) continue;
+            if (!WarpErrors(w, m_Maps).empty()) return;   // fixing that warp may well use the door
+            for (const auto& [dx, dy] : NEIGHBOURS) used.insert({w.fx + dx, w.fy + dy});
+        }
+        auto canStandBeside = [&](int x, int y) {
+            return std::any_of(std::begin(NEIGHBOURS), std::end(NEIGHBOURS), [&](const auto& n) {
+                return WhySolid(m_Layers, x + n.first, y + n.second, m_Maps.Catalog()).empty();
+            });
+        };
+        for (int y = 0; y < Height(); ++y)
+            for (int x = 0; x < Width(); ++x)
+                if (Prop(x, y) == GameConfig::PROP_INVISIBLE_DOOR && !used.count({x, y}) && canStandBeside(x, y))
+                    AtCell(x, y, "door (990) at " + MapPreview::Where(m_Map, x, y) +
+                                     ": no warp starts next to it, so it does nothing");
+    }
+
+    // Walks from every cell the player can enter on. NPCs that can be away and
+    // items (they can be picked up) don't stop them.
+    void CheckReach() {
+        const MapCatalog& catalog = m_Maps.Catalog();
+        std::vector<glm::ivec2> open = m_Maps.EffectLandings(m_Map);
+        for (const auto& w : m_Warps)
+            if (w.to == m_Map && !LandingUnused(w)) open.push_back({w.tx, w.ty});
+        std::set<std::pair<int, int>> reached;
+        auto enter = [&](int x, int y) {
+            if (x >= 0 && y >= 0 && x < Width() && y < Height() && reached.insert({x, y}).second) open.push_back({x, y});
+        };
+        std::vector<glm::ivec2> start;
+        start.swap(open);
+        for (const auto& c : start) enter(c.x, c.y);
+        if (reached.empty()) return;
+        while (!open.empty()) {
+            const glm::ivec2 c = open.back();
+            open.pop_back();
+            for (const auto& [dx, dy] : NEIGHBOURS) {
+                const int x = c.x + dx, y = c.y + dy;
+                const CatalogEntry* e = catalog.Find(Prop(x, y), false);
+                const bool item = e && e->kind == EntryKind::ITEM;
+                if (catalog.StaticSolid(MapGrid::CellAt(m_Layers.ground.cells, x, y, -1), item ? -1 : Prop(x, y))) continue;
+                if (e && MapCatalog::AlwaysBlocks(*e)) continue;
+                enter(x, y);
+            }
+        }
+        for (int y = 0; y < Height(); ++y)
+            for (int x = 0; x < Width(); ++x) {
+                const CatalogEntry* e = catalog.Find(Prop(x, y), false);
+                if (!e) continue;
+                // An NPC that walks, or has nothing to say, is not missed.
+                const bool npc = e->kind == EntryKind::NPC && e->talks && !e->moves && e->sightRange <= 0;
+                if (!npc && e->kind != EntryKind::ITEM) continue;
+                bool near = reached.count({x, y}) > 0;
+                for (const auto& [dx, dy] : NEIGHBOURS) {
+                    near |= reached.count({x + dx, y + dy}) > 0;
+                    // Across a counter (App::HandleOverworldInteraction).
+                    near |= npc && Prop(x + dx, y + dy) == GameConfig::PROP_INTERACTABLE_WALL && reached.count({x + 2 * dx, y + 2 * dy}) > 0;
+                }
+                if (!near)
+                    AtCell(x, y, (npc ? "NPC " : "item ") + std::to_string(e->id) + " " + e->label + " at " +
+                                     MapPreview::Where(m_Map, x, y) + ": the player can't get to it from where they enter");
+            }
+    }
+
+    const std::string& m_Map;
+    const std::vector<Warp>& m_Warps;
+    MapSet& m_Maps;
+    const MapPreview::MapLayers& m_Layers;
+    std::vector<Diagnostic> m_Found;
+};
+
+}  // namespace
+
+const std::vector<glm::ivec2>& MapSet::EffectLandings(const std::string& map) {
+    if (!m_ReadEffects)
+        for (const char* file : {"/data/npcs.json", "/data/triggers.json"})
+            FindWarpEffects(ReadJson(m_Catalog.root + file), m_EffectLandings);
+    m_ReadEffects = true;
+    return m_EffectLandings[map];
+}
+
+const std::map<std::string, std::string>& MapSet::Music() {
+    if (!m_ReadMusic)
+        if (const json music = ReadJson(m_Catalog.root + "/data/bgm_mapping.json"); music.is_object())
+            for (const auto& [map, file] : music.items())
+                if (file.is_string()) m_Music[map] = file.get<std::string>();
+    m_ReadMusic = true;
+    return m_Music;
+}
+
+std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
+    if (!maps.Exists(map) || IsGenerated(map)) return {};
+    return MapWarnings(map, warps, maps).Run();
 }
 
 }  // namespace MapChecks

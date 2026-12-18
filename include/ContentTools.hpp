@@ -70,7 +70,7 @@ std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& ima
 std::vector<std::string> CheckAll();
 
 // Things worth knowing that don't make --check fail: props so big that they
-// pop in at the screen edge.
+// pop in at the screen edge, and MapChecks::Warnings of every map.
 std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& images);
 
 // ---- --map-image and --map-palette: maps as pictures ----
