@@ -23,6 +23,7 @@ struct Diagnostic {
     int line = 1, col = 1;
     bool error = true;
     std::string text;
+    int x = -1, y = -1;   // the map cell it is about; -1 if none
     // The path is relative to `cwd` when the file is inside it, otherwise absolute; always with '/'.
     std::string Format(const std::string& cwd) const;
 };
@@ -47,6 +48,8 @@ struct Marker {
 struct Scene {
     std::string map;
     int w = 0, h = 0;                      // cells
+    bool readable = true;                  // false if a CSV is missing or has a cell that isn't a number
+    MapLayer ground, props;                // the ids as read (a broken cell is -1)
     std::vector<Sprite> sprites;           // tiles first, then the props layer, row by row
     std::vector<std::string> spriteImage;  // the image each sprite shows, parallel to sprites
     std::vector<Marker> markers;

@@ -13,6 +13,7 @@ All of them run without opening the game window.
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue and item: what sets it, what reads it, what clears it. Lists flags that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour). |
+| `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
@@ -106,6 +107,20 @@ An NPC (a guard, or a prop-like NPC such as the tree) that disappears once a fla
 
 Build the game first (`cmake --build build -j4`); the tasks use `build/RPGEngine`. When VS Code
 asks, trust the folder (tasks don't run otherwise) and install the recommended extensions.
+
+**The viewer window.** Open a map's CSV and click **Map viewer** in the status bar at the bottom
+(the button comes from the recommended *Tasks* extension, `actboy168.tasks`; without it, use
+*Terminal → Run Task… → `map: open viewer`*). Keep the window beside VS Code:
+- it redraws within a second of saving the CSVs, the data JSONs or an image on the map;
+- point at a cell to see its `x, y` and what is there; mouse wheel zooms, dragging moves;
+- click a line under **Problems** to go to its cell;
+- a half-typed cell keeps the last good picture up until the next save;
+- clicking the button on another map switches the same window to it.
+
+It runs a copy of the game (`build/viewer/`), so you can rebuild the game while it is open. Close
+and reopen it to use the new build.
+
+**The picture file**, when you would rather stay inside VS Code:
 
 1. Open `Resources/maps/<Name>_props.csv` (or `_ground.csv`).
 2. *Terminal → Run Task… →* **`map: preview this map`**. For a shortcut, add this to your own

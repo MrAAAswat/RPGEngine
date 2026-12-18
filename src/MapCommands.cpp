@@ -66,20 +66,6 @@ std::vector<ImageProblem> FindImageProblems(const MapCatalog& catalog, ImageSour
     return found;
 }
 
-// "tiles.json: tile 0: yOffset: ..." or "connections.txt:5: ..." as a Diagnostic with the file's full path.
-Diagnostic Locate(const std::string& message, const std::string& folder) {
-    Diagnostic d{folder + "/", 1, 1, true, message};
-    const size_t colon = message.find(':');
-    if (colon == std::string::npos) return d;
-    d.file += message.substr(0, colon);
-    size_t end = colon + 1;
-    while (end < message.size() && message[end] >= '0' && message[end] <= '9') ++end;
-    if (end > colon + 1 && end < message.size() && message[end] == ':') d.line = std::stoi(message.substr(colon + 1, end - colon - 1));
-    else end = colon;
-    d.text = message.substr(std::min(message.find_first_not_of(' ', end + 1), message.size()));
-    return d;
-}
-
 // What both commands start from: the data, the grade, and where messages go.
 class Session {
 public:
@@ -162,6 +148,19 @@ RenderOptions Options(const ParsedArgs& args, int defaultScale) {
 }
 
 }  // namespace
+
+Diagnostic Locate(const std::string& message, const std::string& folder) {
+    Diagnostic d{folder + "/", 1, 1, true, message};
+    const size_t colon = message.find(':');
+    if (colon == std::string::npos) return d;
+    d.file += message.substr(0, colon);
+    size_t end = colon + 1;
+    while (end < message.size() && message[end] >= '0' && message[end] <= '9') ++end;
+    if (end > colon + 1 && end < message.size() && message[end] == ':') d.line = std::stoi(message.substr(colon + 1, end - colon - 1));
+    else end = colon;
+    d.text = message.substr(std::min(message.find_first_not_of(' ', end + 1), message.size()));
+    return d;
+}
 
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images) {
     std::vector<std::string> errors;

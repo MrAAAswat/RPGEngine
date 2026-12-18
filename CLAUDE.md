@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.6, merged into `main` on 2026-12-13. If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 4.7 (phase 4.6 was merged into `main` on 2026-12-13). If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -58,7 +58,7 @@ ctest --test-dir build/tests --output-on-failure
 include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
 tests/              googletest tests (own CMakeLists.txt; target RPGEngineTests)
 tests/play/         Play scripts (*.play) run with RPGEngine --script; output in playtest/ (ignored)
-tools/              Python helpers for content work (art_inventory.py → docs/ART.md, draw_sprites.py → replacement sprites); not built
+tools/              Helpers; not built (art_inventory.py → docs/ART.md, draw_sprites.py → replacement sprites, viewer_copy.cmake → the map viewer's copy of the exe)
 files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
 CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD); writes build/compile_commands.json
 .github/workflows/  CI: Linux Debug build + tests
@@ -113,6 +113,7 @@ Draws maps as the game does, without a window. None of it has GL; only `PngIO` u
 - `MapCatalog` reads the map-facing fields of tiles/props/npcs/items.json; `MapLayout` (placement), `DepthOrder` (z) and `MapCatalog::StaticSolid` **repeat the rules of `Map`, `Prop`, `Character` and `NPC`: change both together** until phase 4.8 makes the game use them. Each cites the game's line.
 - `MapPreview::Build` (`src/MapPreview.cpp`) turns a map's CSVs into a `Scene`: sprites, markers and `Diagnostic`s (`path:line:col: error|warning: text`, which VS Code's Problems panel reads). It never fails: a broken cell is an error and the rest is drawn. `MapPreview::Render` / `RenderPalette` (`src/MapRender.cpp`) draw with `Raster` (pure pixel drawing and a 3x5 font).
 - `src/MapCommands.cpp` has the two commands; their options are parsed by `CommandLine`. `.vscode/tasks.json` runs them; CI draws every map and uploads `mapview-linux`.
+- `--map-view MAP` (`MapViewer`, a window with its own event loop and ImGui; not a game screen, so no `GameInput`) shows the same picture live. Its logic is `MapViewerModel`, tested headlessly: which files it depends on, keeping the last good picture while a file is broken, hover text, and one window at a time (`mapview/viewer.lock`, `viewer.request`). `--screenshot FILE` draws it hidden, saves a PNG and quits: use it to check changes to the window. The VS Code button runs a copy of the exe (`tools/viewer_copy.cmake`).
 
 ### Colour grade (the noir look)
 
@@ -171,7 +172,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `main` after phase 4.6: 106 tests pass with `ctest`, `RPGEngine --check` reports no problems, and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges` and `clues` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.7/map-preview`: 228 tests pass with `ctest`, `RPGEngine --check` reports no problems (3 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges` and `clues` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute). Not yet verified: the play scripts in Linux CI (first run on this branch). The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -184,7 +185,7 @@ Verified on Windows (MinGW) on `main` after phase 4.6: 106 tests pass with `ctes
 | 4 — Conditions / effects / events in JSON (`Rules` replaces the action registry), `triggers.json`, minimal `Casebook` | `phase4/conditions-effects` | merged |
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
-| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview` | in progress (tasks 1-8 of 9; the viewer window is left) |
+| 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview` | built, in review |
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | | not started |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |

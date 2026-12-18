@@ -40,6 +40,8 @@ set(SRC_FILES
     MapRender.cpp
     CommandLine.cpp
     MapCommands.cpp
+    MapViewerModel.cpp
+    MapViewer.cpp
 )
 
 set(INCLUDE_FILES
@@ -83,6 +85,8 @@ set(INCLUDE_FILES
     DepthOrder.hpp
     MapPreview.hpp
     CommandLine.hpp
+    MapViewerModel.hpp
+    MapViewer.hpp
 )
 
 # Test sources in tests/ (built into RPGEngineTests)
@@ -109,4 +113,5 @@ set(TEST_FILES
     MapRenderTest.cpp
     CommandLineTest.cpp
     MapCommandTest.cpp
+    MapViewerModelTest.cpp
 )

@@ -13,6 +13,7 @@
 
 class ImageSource;
 class MapCatalog;
+struct Diagnostic;
 
 namespace ContentTools {
 
@@ -72,6 +73,9 @@ std::vector<std::string> CheckAll();
 std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& images);
 
 // ---- --map-image and --map-palette: maps as pictures ----
+
+// "tiles.json: tile 0: yOffset: ..." or "connections.txt:5: ..." as a Diagnostic in `folder`.
+Diagnostic Locate(const std::string& message, const std::string& folder);
 
 // The map a target names: a map name, either layer's CSV or a preview PNG, in
 // any folder (with / or \\). "" if it isn't one of `mapNames`.

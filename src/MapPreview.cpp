@@ -89,6 +89,9 @@ public:
         m_Props = ReadLayer(dir + "_props.csv", propsProblems);
         Report(m_Ground, groundProblems);
         Report(m_Props, propsProblems);
+        m_Scene.readable = groundProblems.empty() && propsProblems.empty();
+        m_Scene.ground = m_Ground.cells;
+        m_Scene.props = m_Props.cells;
 
         m_Scene.w = std::max(Width(m_Ground.cells), Width(m_Props.cells));
         m_Scene.h = static_cast<int>(std::max(m_Ground.cells.size(), m_Props.cells.size()));
@@ -123,7 +126,7 @@ private:
     void AtCell(const Layer& layer, int x, int y, bool error, const std::string& text) {
         int col = 0;
         if (y >= 0 && y < static_cast<int>(layer.lines.size())) col = MapGrid::CellColumnInLine(layer.lines[y], x);
-        m_Scene.diagnostics.push_back({layer.path, y + 1, std::max(col, 1), error, text});
+        m_Scene.diagnostics.push_back({layer.path, y + 1, std::max(col, 1), error, text, x, y});
     }
 
     void AtEntry(const CatalogEntry& e, bool error, const std::string& text) {
@@ -138,7 +141,7 @@ private:
             }
             const int y = p.line - 1;
             m_Scene.diagnostics.push_back(
-                {layer.path, p.line, p.col, true, "not a number: \"" + p.text + "\" at " + Where(p.x, y)});
+                {layer.path, p.line, p.col, true, "not a number: \"" + p.text + "\" at " + Where(p.x, y), p.x, y});
         }
     }
 

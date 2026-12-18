@@ -60,3 +60,17 @@ pitch is 63.9 px, so OpenGL and the preview round differently; §3.1 says this i
 **Status-bar button:** `actboy168.tasks` (0.16.1, March 2025) shows tasks as buttons. It is set up in
 `tasks.json` itself (`options.statusbar`), and `filePattern` shows a button only for map files, so no
 `.vscode/settings.json` is needed.
+
+## Task 9: the viewer window (2026-12-18)
+
+- It has its own event loop instead of `Context::Update`: PTSD gives events either to ImGui or to the
+  game depending on where the mouse is, so closing the window could be missed.
+- It starts without the legend (hovering says the same) and draws only when something changed.
+- Saving a CSV was shown 0.82 s later on StartLab (Debug build).
+- Lock: process ids are reused, so a lock counts only if that process is an RPGEngine program.
+- `tools/viewer_copy.cmake` copies the exe; if a viewer is open and the build is newer, it keeps the
+  old copy and says so instead of failing.
+- Checked by hand on Windows: redraw after a save, a broken cell, switching maps from a second
+  launch, rebuilding the game while it is open, closing; and, with mouse events fed in through SDL,
+  hover, clicking a problem, zoom and dragging. **A person should check** how zooming and dragging
+  feel, and the status-bar button in VS Code.

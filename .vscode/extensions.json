@@ -1,3 +1,4 @@
 {
-  "recommendations": ["mechatroner.rainbow-csv"]
+  // Rainbow CSV: column colours. Tasks: the "Map viewer" button in the status bar.
+  "recommendations": ["mechatroner.rainbow-csv", "actboy168.tasks"]
 }

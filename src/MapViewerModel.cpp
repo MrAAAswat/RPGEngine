@@ -1,0 +1,249 @@
+#include "MapViewerModel.hpp"
+
+#include "GameConfig.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <csignal>
+#include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+const char* const DATA_FILES[] = {"tiles.json", "props.json", "npcs.json", "items.json"};
+
+std::string FileName(const std::string& path) { return fs::u8path(path).filename().u8string(); }
+
+// Files being saved can be read half-written.
+bool IsWholeJson(const std::string& path) {
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    return in && nlohmann::json::accept(in);
+}
+
+}  // namespace
+
+MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
+    : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)) {}
+
+void MapViewerModel::Open(const std::string& map) {
+    m_Map = map;
+    m_Scene = Scene{};   // another map's picture must not stay up as "the last good one"
+    m_Picture = Rgba{};
+    Rebuild();
+    statusLine = "opened " + map;
+}
+
+std::vector<std::string> MapViewerModel::Dependencies() const {
+    std::set<std::string> files = {m_Root + "/maps/" + m_Map + "_ground.csv", m_Root + "/maps/" + m_Map + "_props.csv",
+                                   m_Root + "/maps/connections.txt", m_Root + "/data/display.json"};
+    for (const char* file : DATA_FILES) files.insert(m_Root + "/data/" + file);
+    for (size_t i = 0; i < m_Scene.sprites.size(); ++i) {
+        files.insert(m_Scene.spriteImage[i]);
+        // An NPC shown as Grant: redraw when its own sprite appears.
+        if (m_Scene.sprites[i].kind != EntryKind::NPC) continue;
+        const CatalogEntry* e = m_Catalog.Find(m_Scene.sprites[i].id, false);
+        if (e && !e->images.empty() && m_Scene.spriteImage[i].rfind(e->images[0] + "_", 0) != 0)
+            files.insert(e->images[0] + "_Down.png");
+    }
+    return {files.begin(), files.end()};
+}
+
+MapViewerModel::FileTimes MapViewerModel::ReadTimes(const std::vector<std::string>& files) const {
+    FileTimes times;
+    for (const auto& file : files) {
+        std::error_code ec;
+        const auto t = fs::last_write_time(fs::u8path(file), ec);
+        times[file] = ec ? fs::file_time_type::min() : t;   // missing
+    }
+    return times;
+}
+
+void MapViewerModel::Rebuild() {
+    // Times are taken before reading, so a save during the rebuild is noticed next time.
+    m_Times = ReadTimes(Dependencies());
+
+    bool whole = true;
+    for (const char* file : DATA_FILES) whole &= IsWholeJson(m_Root + "/data/" + file);
+    std::vector<std::string> dataErrors;
+    MapCatalog catalog = MapCatalog::Load(m_Root, dataErrors);
+    const ColorGrade grade = ColorGrade::Load(m_Root + "/data/display.json", dataErrors);
+    std::vector<std::string> warpErrors;
+    const auto warps = ContentTools::ReadWarps(m_Root, &warpErrors);
+    Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps);
+
+    m_Problems.clear();
+    for (const auto& e : dataErrors) m_Problems.push_back(ContentTools::Locate(e, m_Root + "/data"));
+    for (const auto& e : warpErrors) m_Problems.push_back(ContentTools::Locate(e, m_Root + "/maps"));
+    m_Problems.insert(m_Problems.end(), scene.diagnostics.begin(), scene.diagnostics.end());
+    std::stable_sort(m_Problems.begin(), m_Problems.end(),
+                     [](const Diagnostic& a, const Diagnostic& b) { return a.error && !b.error; });
+
+    whole = whole && scene.readable;
+    if (!whole && m_Picture.w > 0) {
+        statusLine = "showing the last good picture (see Problems)";
+        return;
+    }
+    m_Catalog = std::move(catalog);
+    m_Grade = grade;
+    m_Scene = std::move(scene);
+    Redraw();
+    for (const auto& [file, time] : ReadTimes(Dependencies())) m_Times.emplace(file, time);   // newly used images
+}
+
+void MapViewerModel::Redraw() { m_Picture = MapPreview::Render(m_Scene, m_Catalog, m_Images, m_Grade, options); }
+
+bool MapViewerModel::Poll() {
+    std::vector<std::string> files;
+    for (const auto& [file, time] : m_Times) files.push_back(file);
+    std::string changed;
+    fs::file_time_type when{};
+    for (const auto& [file, time] : ReadTimes(files)) {
+        if (time == m_Times[file]) continue;
+        changed = FileName(file);
+        when = time;
+    }
+    if (changed.empty()) return false;
+
+    statusLine.clear();
+    Rebuild();
+    if (statusLine.empty()) {
+        const float seconds = std::chrono::duration<float>(fs::file_time_type::clock::now() - when).count();
+        char text[32] = "";
+        if (seconds >= 0 && seconds < 60) std::snprintf(text, sizeof(text), " %.2f s", seconds);
+        statusLine = "redrawn" + std::string(text) + " after " + changed + " changed";
+    }
+    return true;
+}
+
+glm::ivec2 MapViewerModel::CellAtPixel(float px, float py) const {
+    const glm::ivec2 origin = MapPreview::CellToPixel(m_Scene, options, 0, 0);
+    const float pitch = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * options.scale;
+    return {static_cast<int>(std::floor((px - origin.x) / pitch)), static_cast<int>(std::floor((py - origin.y) / pitch))};
+}
+
+std::string MapViewerModel::HoverText(int x, int y) const {
+    if (x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return "";
+    std::ostringstream out;
+    out << "x " << x << ", y " << y;
+    const int ground = MapGrid::CellAt(m_Scene.ground, x, y, -1), id = MapGrid::CellAt(m_Scene.props, x, y, -1);
+    if (ground >= 0) {
+        const CatalogEntry* e = m_Catalog.Find(ground, true);
+        out << " | ground " << ground << ' ' << (e ? e->label : "unknown id");
+    }
+    if (id <= 0) return out.str();
+    const CatalogEntry* e = m_Catalog.Find(id, false);
+    if (!e) {
+        out << " | " << id << " unknown id";
+        return out.str();
+    }
+    if (e->kind == EntryKind::NPC) {
+        out << " | NPC " << id << ' ' << e->label;
+        if (!e->npcVisible) out << ", never drawn (\"visible\": false)";
+        else if (!e->visibleIf.is_null()) out << ", only when its visibleIf holds";
+    } else if (e->kind == EntryKind::ITEM) {
+        out << " | item " << id << ' ' << e->label;
+    } else {
+        out << " | prop " << id << ' ' << e->label;
+        if (e->images.empty()) out << ", invisible";
+        for (const auto& s : m_Scene.sprites) {
+            if (s.kind != EntryKind::PROP || s.x != x || s.y != y) continue;
+            auto cells = [](float size) { return std::max(1L, std::lround(std::ceil(size / GameConfig::EFFECTIVE_TILE_SIZE - 0.1f))); };
+            out << ", " << cells(s.rect.w) << 'x' << cells(s.rect.h) << " cells";
+            break;
+        }
+        out << (e->walkable ? ", walkable" : ", solid");
+    }
+    return out.str();
+}
+
+// ---- One window ----
+
+bool MapViewerModel::ClaimLock(int pid, const std::function<bool(int)>& processAlive) {
+    const fs::path lock = fs::u8path(m_Dir) / "viewer.lock";
+    int holder = 0;
+    if (std::ifstream in(lock); in >> holder && holder > 0 && holder != pid && processAlive(holder)) return false;
+    std::error_code ec;
+    fs::create_directories(lock.parent_path(), ec);
+    std::ofstream(lock) << pid << '\n';
+    m_LockPid = pid;
+    TakeRequest();   // one left from an earlier run
+    return true;
+}
+
+void MapViewerModel::ReleaseLock() {
+    if (m_LockPid == 0) return;
+    std::error_code ec;
+    fs::remove(fs::u8path(m_Dir) / "viewer.lock", ec);
+    m_LockPid = 0;
+}
+
+void MapViewerModel::WriteRequest(const std::string& map) const {
+    // Renamed into place, so the viewer never reads half a name.
+    const fs::path request = fs::u8path(m_Dir) / "viewer.request", tmp = fs::u8path(m_Dir) / "viewer.request.tmp";
+    std::error_code ec;
+    fs::create_directories(request.parent_path(), ec);
+    std::ofstream(tmp) << map << '\n';
+    fs::rename(tmp, request, ec);
+}
+
+bool MapViewerModel::RequestPending() const {
+    std::error_code ec;
+    return fs::exists(fs::u8path(m_Dir) / "viewer.request", ec);
+}
+
+std::string MapViewerModel::TakeRequest() {
+    const fs::path request = fs::u8path(m_Dir) / "viewer.request";
+    std::string map;
+    if (std::ifstream in(request); in) std::getline(in, map);
+    else return "";
+    std::error_code ec;
+    fs::remove(request, ec);
+    return map;
+}
+
+bool MapViewerModel::ViewerProcessAlive(int pid) {
+    if (pid <= 0) return false;
+    std::string name;
+#ifdef _WIN32
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process) return false;
+    DWORD code = 0;
+    char path[MAX_PATH * 4] = "";
+    DWORD size = sizeof(path);
+    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    if (running && QueryFullProcessImageNameA(process, 0, path, &size)) name.assign(path, size);
+    CloseHandle(process);
+    name = name.substr(name.find_last_of("/\\") + 1);
+#else
+    if (kill(pid, 0) != 0) return false;
+    std::ifstream comm("/proc/" + std::to_string(pid) + "/comm");
+    if (!comm) return true;   // not Linux: the id is all we have
+    std::getline(comm, name);
+#endif
+    return name.rfind("RPGEngine", 0) == 0;
+}
+
+int MapViewerModel::CurrentProcessId() {
+#ifdef _WIN32
+    return static_cast<int>(GetCurrentProcessId());
+#else
+    return static_cast<int>(getpid());
+#endif
+}

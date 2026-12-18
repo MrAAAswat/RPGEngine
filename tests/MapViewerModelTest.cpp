@@ -1,0 +1,228 @@
+// The map viewer without its window: what it redraws on, what hovering says,
+// and the files that keep it to one window.
+#include "MapViewerModel.hpp"
+#include "GameConfig.hpp"
+#include "MapFixture.hpp"
+
+#include <algorithm>
+#include <chrono>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+class MapViewerModelTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        f.images.colors[f.Root() + "/props/Box.png"] = 0xFFC04010;
+        f.WritePngs();
+        f.Map("E", "0,0,0\n0,0,0\n", "-1,7,-1\n103,300,-1\n");
+        f.Map("W", "0,0\n", "-1,999\n");
+        folder = fs::u8path(f.Root()) / "mapview";
+    }
+    MapViewerModel Model(const std::string& map = "E") {
+        MapViewerModel m(f.Root(), folder.generic_u8string());
+        m.Open(map);
+        return m;
+    }
+    // Makes a file look saved again, without relying on the disk's time resolution.
+    void Touch(const std::string& relative) {
+        later += std::chrono::seconds(5);
+        fs::last_write_time(fs::u8path(f.Root() + "/" + relative), fs::file_time_type::clock::now() + later);
+    }
+    static std::string Texts(const MapViewerModel& m) {
+        std::string all;
+        for (const auto& d : m.Problems()) all += d.text + "\n";
+        return all;
+    }
+    Fixture f;
+    fs::path folder;
+    std::chrono::seconds later{0};
+};
+
+}  // namespace
+
+TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
+    const std::string r = f.Root();
+    std::vector<std::string> expected = {
+        r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
+        r + "/data/props.json",       r + "/data/tiles.json",    r + "/maps/E_ground.csv",
+        r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
+        r + "/props/Box.png",         r + "/props/Card.png",     r + "/tiles/Grass1.png"};
+    std::sort(expected.begin(), expected.end());
+    EXPECT_EQ(Model().Dependencies(), expected);
+}
+
+TEST_F(MapViewerModelTest, NothingChangedMeansNoRedraw) {
+    MapViewerModel m = Model();
+    EXPECT_GT(m.Picture().w, 0);
+    EXPECT_FALSE(m.Poll());
+    EXPECT_FALSE(m.Poll());
+}
+
+TEST_F(MapViewerModelTest, TouchedJsonMarksChanged) {
+    MapViewerModel m = Model();
+    Touch("data/props.json");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_NE(m.statusLine.find("props.json changed"), std::string::npos) << m.statusLine;
+    EXPECT_FALSE(m.Poll());
+}
+
+TEST_F(MapViewerModelTest, TouchedImageMarksChanged) {
+    MapViewerModel m = Model();
+    const Rgba before = m.Picture();
+    std::string error;
+    ASSERT_TRUE(PngIO::SavePng(Rgba::Blank(16, 16, 0xFF0000FF), f.Root() + "/props/Box.png", error)) << error;
+    Touch("props/Box.png");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_NE(m.Picture().px, before.px);   // the new art is shown
+    Touch("props/Tower.png");               // not on this map
+    EXPECT_FALSE(m.Poll());
+}
+
+TEST_F(MapViewerModelTest, MissingImageThatAppearsMarksChanged) {
+    f.Map("E", "0,0\n", "105,-1\n");   // NPC 105's "Foo" has no sprite
+    MapViewerModel m = Model();
+    EXPECT_NE(Texts(m).find("no sprite"), std::string::npos);
+    std::string error;
+    ASSERT_TRUE(PngIO::SavePng(Rgba::Blank(16, 24, 0xFF0000FF), f.Root() + "/npcs/Foo_Down.png", error)) << error;
+    EXPECT_TRUE(m.Poll());
+    EXPECT_EQ(Texts(m), "");
+}
+
+TEST_F(MapViewerModelTest, EditedMapIsRedrawn) {
+    MapViewerModel m = Model();
+    f.Map("E", "0,0,0,0\n0,0,0,0\n", "-1,7,-1,-1\n103,300,-1,-1\n");
+    Touch("maps/E_props.csv");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_EQ(m.CurrentScene().w, 4);
+}
+
+TEST_F(MapViewerModelTest, ParseErrorKeepsLastGoodPicture) {
+    MapViewerModel m = Model();
+    const Rgba good = m.Picture();
+    f.Map("E", "0,0,0\n0,0,0\n", "-1,5a,-1\n");   // half-written: a bad cell and a missing row
+    Touch("maps/E_props.csv");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_EQ(m.Picture().px, good.px);
+    EXPECT_NE(Texts(m).find("not a number: \"5a\""), std::string::npos) << Texts(m);
+    EXPECT_NE(m.statusLine.find("last good"), std::string::npos) << m.statusLine;
+
+    f.Map("E", "0,0,0\n0,0,0\n", "-1,-1,-1\n103,300,-1\n");
+    Touch("maps/E_props.csv");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_NE(m.Picture().px, good.px);   // the box is gone
+    EXPECT_EQ(Texts(m), "");
+}
+
+TEST_F(MapViewerModelTest, HalfWrittenJsonKeepsLastGoodPicture) {
+    MapViewerModel m = Model();
+    const Rgba good = m.Picture();
+    f.Data("props.json", R"({"props": [{"id": 7,)");
+    Touch("data/props.json");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_EQ(m.Picture().px, good.px);
+    EXPECT_FALSE(m.Problems().empty());
+}
+
+TEST_F(MapViewerModelTest, OpeningABrokenMapStillDrawsIt) {
+    f.Map("B", "0,0\n", "5a,7\n");
+    MapViewerModel m = Model();
+    const Rgba other = m.Picture();
+    m.Open("B");
+    EXPECT_EQ(m.CurrentScene().map, "B");   // never the previous map's picture
+    EXPECT_NE(m.Picture().px, other.px);
+    EXPECT_NE(Texts(m).find("not a number"), std::string::npos);
+}
+
+TEST_F(MapViewerModelTest, HoverTextForPropNpcItemEmptyAndOutside) {
+    const MapViewerModel m = Model();
+    EXPECT_EQ(m.HoverText(1, 0), "x 1, y 0 | ground 0 Grass1.png | prop 7 BOX, 1x1 cells, solid");
+    EXPECT_EQ(m.HoverText(0, 1), "x 0, y 1 | ground 0 Grass1.png | NPC 103 Chief, only when its visibleIf holds");
+    EXPECT_EQ(m.HoverText(1, 1), "x 1, y 1 | ground 0 Grass1.png | item 300 Card");
+    EXPECT_EQ(m.HoverText(2, 1), "x 2, y 1 | ground 0 Grass1.png");
+    EXPECT_EQ(m.HoverText(3, 0), "");
+    EXPECT_EQ(m.HoverText(-1, 0), "");
+    f.Map("U", "0,44\n", "999,5620\n");
+    const MapViewerModel u = Model("U");
+    EXPECT_EQ(u.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png | prop 999 WALL, invisible, solid");
+    EXPECT_EQ(u.HoverText(1, 0), "x 1, y 0 | ground 44 unknown id | 5620 unknown id");
+}
+
+TEST_F(MapViewerModelTest, CellAtPixelIsTheInverseOfCellToPixel) {
+    const MapViewerModel m = Model();
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 3; ++x) {
+            const auto p = MapPreview::CellToPixel(m.CurrentScene(), m.options, x, y);
+            EXPECT_EQ(m.CellAtPixel(p.x + 1.0f, p.y + 1.0f), glm::ivec2(x, y));
+            EXPECT_EQ(m.CellAtPixel(p.x + 14.0f, p.y + 14.0f), glm::ivec2(x, y));
+        }
+    const auto p = MapPreview::CellToPixel(m.CurrentScene(), m.options, 0, 0);
+    EXPECT_EQ(m.CellAtPixel(p.x - 1.0f, p.y + 1.0f).x, -1);   // the gutter isn't cell 0
+}
+
+TEST_F(MapViewerModelTest, OptionsReachRender) {
+    MapViewerModel m = Model("W");
+    auto reds = [&] { return std::count(m.Picture().px.begin(), m.Picture().px.end(), 0xFFFF0000u); };
+    m.options.legend = false;
+    m.Redraw();
+    EXPECT_GT(reds(), 0);
+    m.options.walls = false;
+    m.Redraw();
+    EXPECT_EQ(reds(), 0);
+}
+
+TEST_F(MapViewerModelTest, ProblemsKnowTheirCell) {
+    const MapViewerModel m = Model("T");
+    const auto it = std::find_if(m.Problems().begin(), m.Problems().end(),
+                                 [](const Diagnostic& d) { return d.text.rfind("unknown id 5620", 0) == 0; });
+    ASSERT_NE(it, m.Problems().end());
+    EXPECT_EQ(it->x, 1);   // clicking it in the viewer goes there
+    EXPECT_EQ(it->y, 1);
+}
+
+TEST_F(MapViewerModelTest, StaleLockIsIgnored) {
+    fs::create_directories(folder);
+    std::ofstream(folder / "viewer.lock") << 999999;
+    MapViewerModel m(f.Root(), folder.generic_u8string());
+    EXPECT_TRUE(m.ClaimLock(42, [](int) { return false; }));
+    std::ifstream in(folder / "viewer.lock");
+    int pid = 0;
+    in >> pid;
+    EXPECT_EQ(pid, 42);
+}
+
+TEST_F(MapViewerModelTest, LiveLockRefuses) {
+    MapViewerModel first(f.Root(), folder.generic_u8string()), second(f.Root(), folder.generic_u8string());
+    auto alive = [](int pid) { return pid == 42; };
+    EXPECT_TRUE(first.ClaimLock(42, alive));
+    EXPECT_FALSE(second.ClaimLock(43, alive));
+    second.ReleaseLock();   // not its lock
+    EXPECT_TRUE(fs::exists(folder / "viewer.lock"));
+    first.ReleaseLock();
+    EXPECT_TRUE(second.ClaimLock(43, alive));
+}
+
+TEST_F(MapViewerModelTest, GarbageInTheLockIsIgnored) {
+    fs::create_directories(folder);
+    std::ofstream(folder / "viewer.lock") << "not a pid";
+    MapViewerModel m(f.Root(), folder.generic_u8string());
+    EXPECT_TRUE(m.ClaimLock(42, [](int) { return true; }));
+}
+
+TEST_F(MapViewerModelTest, RequestIsConsumedOnce) {
+    MapViewerModel open = Model();
+    EXPECT_EQ(open.TakeRequest(), "");
+    MapViewerModel(f.Root(), folder.generic_u8string()).WriteRequest("W");
+    EXPECT_TRUE(open.RequestPending());
+    EXPECT_EQ(open.TakeRequest(), "W");
+    EXPECT_FALSE(open.RequestPending());
+    EXPECT_EQ(open.TakeRequest(), "");
+}
+
+TEST_F(MapViewerModelTest, OnlyOurProgramsCountAsAnOpenViewer) {
+    EXPECT_TRUE(MapViewerModel::ViewerProcessAlive(MapViewerModel::CurrentProcessId()));   // RPGEngineTests
+    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(0));
+    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(-1));
+    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(999999999));
+}

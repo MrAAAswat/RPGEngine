@@ -3,6 +3,65 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "map: open viewer",
+      "type": "process",
+      "command": "${workspaceFolder}/build/viewer/RPGEngine-viewer",
+      "windows": {
+        "command": "${workspaceFolder}/build/viewer/RPGEngine-viewer.exe"
+      },
+      "args": [
+        "--map-view",
+        "${file}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        },
+        "statusbar": {
+          "label": "$(map) Map viewer",
+          "detail": "Show this map as the game draws it; it redraws when you save",
+          "filePattern": "[\\\\/]maps[\\\\/][^\\\\/]+_(ground|props)\\.csv$"
+        }
+      },
+      "dependsOn": "map: copy the viewer",
+      "isBackground": true,
+      "runOptions": {
+        "instanceLimit": 20
+      },
+      "presentation": {
+        "reveal": "never",
+        "panel": "new",
+        "showReuseMessage": false,
+        "close": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "map: copy the viewer",
+      "type": "process",
+      "command": "cmake",
+      "args": [
+        "-P",
+        "tools/viewer_copy.cmake"
+      ],
+      "hide": true,
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "statusbar": {
+          "hide": true
+        }
+      },
+      "presentation": {
+        "reveal": "silent",
+        "revealProblems": "never",
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "close": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "map: preview this map",
       "type": "process",
       "command": "${workspaceFolder}/build/RPGEngine",
@@ -17,6 +76,9 @@
         "cwd": "${workspaceFolder}",
         "env": {
           "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        },
+        "statusbar": {
+          "hide": true
         }
       },
       "presentation": {
@@ -58,6 +120,9 @@
         "cwd": "${workspaceFolder}",
         "env": {
           "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        },
+        "statusbar": {
+          "hide": true
         }
       },
       "presentation": {
@@ -98,6 +163,9 @@
         "cwd": "${workspaceFolder}",
         "env": {
           "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        },
+        "statusbar": {
+          "hide": true
         }
       },
       "presentation": {
@@ -136,7 +204,10 @@
         "${workspaceFolder}/Resources"
       ],
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "statusbar": {
+          "hide": true
+        }
       },
       "presentation": {
         "reveal": "always",
