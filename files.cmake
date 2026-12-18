@@ -44,7 +44,11 @@ set(SRC_FILES
     SafeFile.cpp
     MapDocument.cpp
     MapEditor.cpp
+    NewMap.cpp
+    AssetRegistry.cpp
     MapViewerModel.cpp
+    ViewerTexture.cpp
+    MapForms.cpp
     MapEditPanel.cpp
     MapViewer.cpp
 )
@@ -94,7 +98,11 @@ set(INCLUDE_FILES
     SafeFile.hpp
     MapDocument.hpp
     MapEditor.hpp
+    NewMap.hpp
+    AssetRegistry.hpp
     MapViewerModel.hpp
+    ViewerTexture.hpp
+    MapForms.hpp
     MapEditPanel.hpp
     MapViewer.hpp
 )
@@ -126,5 +134,7 @@ set(TEST_FILES
     MapCommandTest.cpp
     MapDocumentTest.cpp
     MapEditorTest.cpp
+    NewMapTest.cpp
+    AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

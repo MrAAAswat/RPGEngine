@@ -198,8 +198,25 @@ the map, the wheel zooms.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
 saved. If the file was changed outside since the viewer read it, your click is not applied and the map
-is read again. New NPCs and items, and warps, are still typed by hand; new
-maps, new tile images and new props still start in the files.
+is read again. New NPCs and items, and warps, are still typed by hand.
+
+**A new map.** **New map...** asks for a name, a size and a floor tile, makes both CSVs and opens the
+map. Then paint it, place props, and connect it: the player gets there only through a warp. With
+**Select**, click the cell in front of a door and use **Copy "Map x y"**; paste two of those into
+`Resources/maps/connections.txt` as `From x y -> To x y`, and add the way back. Put the invisible
+door (`990`, in the prop list) next to the cell. Music goes in `bgm_mapping.json`.
+
+**Your own props and tiles.**
+1. Copy the PNG into `Resources/props/` (or `Resources/tiles/`; a tile is 16 x 16 pixels).
+2. **+ New prop...** (or, with the Ground tool, **+ New tile...**), and choose the picture; unused ones
+   come first.
+3. For a prop, give a name, say whether it stands up and blocks, and drag the picture to where it
+   should be around its cell (orange). The person shows the size.
+4. **Add it.** It gets an id from 600 to 899 in `props.json` or `tiles.json` and is in your hand.
+
+**Change this prop...** opens the form again for the ones made this way; the change shows wherever it
+is placed. Undo is only for maps: the data files are copied to `mapview/backup/` before their first
+change.
 
 **The picture file**, when you would rather stay inside VS Code:
 

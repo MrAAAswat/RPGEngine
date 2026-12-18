@@ -21,8 +21,7 @@ until one real room has been made with this.
 
 - Placing, deleting and walling a prop without typing an id. The CSVs stay the only truth.
 - It never destroys work silently: nothing is overwritten that the user didn't select.
-- Not here: new NPCs or items, warps, adding rows or columns, new maps (a later version,
-  when the first real room is due), animation.
+- Not here: new NPCs or items, warps, adding rows or columns, animation.
 
 ## Step A: place (this pull request)
 
@@ -65,7 +64,15 @@ Code (the first three have no window and are tested): `SafeFile` (compare, write
 functions from a `Scene` to cell changes and a message), `MapViewerModel` (joins them to the picture),
 `MapEditPanel` (the list and the selection).
 
-## Step B: new prop (the next pull request)
+## Step B: new maps, props and tiles
+
+Built 2026-12-19, on the same branch, after the owner asked for ground tiles and new maps too.
+- **New map:** name (letters, digits, `_`; not one that exists in any case), 1-200 cells a side, a floor
+  tile. Makes both CSVs, never replaces a file. Warps are still typed; **Copy "Map x y"** helps.
+- **New tile:** the same form without a name or a position; the picture must be 16 x 16.
+- **Not built:** Move and Swap; delete and place again does it.
+
+The form for props, as designed:
 
 A form: image from `Resources/props` (unregistered first; it says which folder to copy a picture into),
 a required unique name, a kind (flat on the floor: walkable, depth 0.3; stands up: solid, 0.8 dynamic;

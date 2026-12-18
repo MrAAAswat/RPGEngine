@@ -296,7 +296,7 @@ instead. The preview follows `display.json`, so it needs no change then.
 
 ### Phase 4.9 — Map editor (before 4.8)
 In the map viewer, in two steps: **A**, paint ground tiles, choose a prop, place it, delete it, paint walls, undo, every
-action saved at once; **B**, a form that registers a new prop. Design and the owner's decisions:
+action saved at once; **B**, new maps, and forms that register new props and tiles. Both are built. Design and the owner's decisions:
 `docs/superpowers/specs/2026-12-19-map-editor-design.md`. After B, no more map tools until the first
 real room needs them; after that room, decide between this and Tiled (phase 8).
 

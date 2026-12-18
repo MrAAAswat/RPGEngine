@@ -124,7 +124,8 @@ The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpower
 - `MapEditor` has the rules, as pure functions from a `Scene` to a `MapEdit` (cells to change and a message; no cells = refused). New tools go there first, with tests in `MapEditorTest`.
 - `MapDocument` is a CSV's exact text: it changes single fields, writes at once through `SafeFile::Replace` (never over a file that changed outside), and keeps the undo steps. Don't write map CSVs any other way.
 - `MapViewerModel::Do/Undo/Redo` join them to the picture: one document per layer, and `Edits::order` so that undo goes back through both in order (`MapEdit::ground` says which layer an edit is for). Editing is off (`WhyNotEditable`) while a half-typed file keeps the old picture up, and the CSV is copied to `mapview/backup/` before its first change.
-- `MapEditPanel` is only ImGui: tools, list, selection. `--prop ID --at X,Y --screenshot FILE` draws it with a prop in hand.
+- `NewMaps` makes a map's two CSVs; `AssetRegistry` adds entries to `props.json`/`tiles.json` as text (ids 600-899, the rest of the file keeps its bytes) and changes the ones it added. `MapViewerModel::Create/Save` call them.
+- `MapEditPanel` (tools, list, selection) and `MapForms` (the two forms) are only ImGui. `--prop ID --at X,Y --screenshot FILE` draws it with a prop in hand.
 
 ### Colour grade (the noir look)
 
@@ -164,7 +165,8 @@ The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpower
 | Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
 | A condition, effect or event kind | an `AddCondition`/`AddEffect`/`AddEvent` call **and a `Describe` call** in `RegisterEngineRules` (engine) or a module's `Register*Rules`; a test in `RulesTest`; then `RPGEngine --schema Resources/schemas` |
 | To see a map | `RPGEngine --map-image MAP`, or the VS Code task `map: preview this map`; ids: `--map-palette` (`docs/CONTENT.md`, "A map") |
-| A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json` |
+| A prop or ground tile | the editor's **+ New prop/tile...**, or an entry in `props.json`/`tiles.json` |
+| A map | the editor's **New map...**, or `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json` |
 
 Every name used across files (items given by NPCs, items sold) must exist. `DataConsistencyTest` checks this.
 
@@ -183,7 +185,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) on `phase4.9/map-editor`: 311 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) on `phase4.9/map-editor`: 330 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues` and `exam_office` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -197,7 +199,7 @@ Verified on Windows (MinGW) on `phase4.9/map-editor`: 311 tests pass with `ctest
 | 4.5 — Stabilise: audio without a device, map layer sizes, `.PNG` paths, atomic saves, play scripts in CI | `phase4.5/stabilise` | merged |
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
 | 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview`, then `phase4.7/map-tools` (fixes after two people used it: warp checks, footprints, warnings) | merged |
-| 4.9 — Map editor: A, ground tiles, props and walls in the viewer; B, a form for new props (before 4.8) | `phase4.9/map-editor` | A built, to be tried by a person before it merges; B not started |
+| 4.9 — Map editor: A, ground tiles, props and walls in the viewer; B, new maps and forms for new props and tiles (before 4.8) | `phase4.9/map-editor` | A and B built; to be tried by a person before it merges |
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | | not started |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | | not started |
 | 6 — Clues, Notebook screen, presenting clues | | not started |

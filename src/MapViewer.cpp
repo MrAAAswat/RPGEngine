@@ -199,7 +199,13 @@ void MapViewer::DrawFrame() {
     } else {
         DrawMap(room.x, height);
     }
+    if (m_Editing) changed |= m_Panel.DrawForms(m_Model);
     if (changed) Upload();
+    if (const std::string made = m_Panel.TakeNewMap(); !made.empty()) {
+        const std::string status = m_Model.statusLine;
+        Show(made);
+        m_Model.statusLine = status;
+    }
     DrawProblems(problems);
     ImGui::TextUnformatted(m_Model.statusLine.c_str());
     ImGui::End();

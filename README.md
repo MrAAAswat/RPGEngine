@@ -21,7 +21,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 4.6 | Noir look (a black-and-white colour grade), replacement art, content tools |
 | 4.7 | Map preview: a live map viewer opened from VS Code, maps drawn to PNG, an id palette, map checks |
 | 4.8 | Map parity: the preview checked against the running game |
-| 4.9 | Map editor: paint ground tiles, place props and walls with the mouse in the map viewer; then a form for new props |
+| 4.9 | Map editor: new maps, ground tiles, props and walls with the mouse in the map viewer; forms for new props and tiles |
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
@@ -82,7 +82,7 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 
 - **Point at a cell** to see what is there and everything a big prop covers; green cells can still be walked on. Click to keep the outline while you type.
 - **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
-- **EDIT** lets you paint the ground with tiles, pick a prop from a list and click to place it, drag invisible walls, delete and undo. Every click is saved in the CSV.
+- **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles, pick a prop from a list and click to place it, drag invisible walls, delete and undo. Every click is saved in the CSV.
 - **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
 
 The same tools on the command line:
@@ -109,7 +109,8 @@ The same tools on the command line:
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks
-│   ├── MapEditor, MapDocument, MapEditPanel   Placing props and walls in that window, saved in the CSV
+│   ├── MapEditor, MapDocument, MapEditPanel   Editing maps in that window, saved in the CSVs
+│   ├── NewMap, AssetRegistry, MapForms   New maps, and new props and tiles in the JSON files
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime

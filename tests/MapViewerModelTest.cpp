@@ -555,3 +555,50 @@ TEST_F(MapViewerModelTest, AnEditThatChangesNothingIsNotAStep) {
     EXPECT_FALSE(m.CanUndo());
     EXPECT_TRUE(m.CanRedo());
 }
+
+TEST_F(MapViewerModelTest, ANewPropCanBePlacedAtOnce) {
+    MapViewerModel m = Model();
+    const std::string path = f.Root() + "/data/props.json", before = Bytes(path);
+    AssetForm form{false, 0, "Box.png", "CRATE", AssetForm::SOLID, 0, 0};
+    ASSERT_TRUE(m.Save(form)) << m.statusLine;
+    EXPECT_EQ(form.id, 600);
+    EXPECT_NE(m.statusLine.find("600 CRATE"), std::string::npos) << m.statusLine;
+    ASSERT_TRUE(m.Catalog().Find(600, false));
+    EXPECT_TRUE(m.Do(MapEditor::Place(m.CurrentScene(), m.Catalog(), 600, 2, 1))) << m.statusLine;
+    int copies = 0;
+    for (const auto& e : fs::directory_iterator(folder / "backup"))
+        if (e.path().filename().u8string().rfind("props_", 0) == 0) {
+            ++copies;
+            EXPECT_EQ(Bytes(e.path().u8string()), before);
+        }
+    EXPECT_EQ(copies, 1);
+
+    form.name = "BIG CRATE";   // and changed again
+    ASSERT_TRUE(m.Save(form)) << m.statusLine;
+    EXPECT_EQ(form.id, 600);
+    EXPECT_EQ(m.Catalog().Find(600, false)->label, "BIG CRATE");
+    EXPECT_TRUE(m.CanUndo());   // the map's own steps stay
+}
+
+TEST_F(MapViewerModelTest, APropWithAProblemIsNotSaved) {
+    MapViewerModel m = Model();
+    const std::string path = f.Root() + "/data/props.json", before = Bytes(path);
+    AssetForm form{false, 0, "Box.png", "", AssetForm::SOLID, 0, 0};
+    EXPECT_FALSE(m.Save(form));
+    EXPECT_EQ(Bytes(path), before);
+    EXPECT_EQ(form.id, 0);
+    form.name = "CRATE";
+    f.Data("props.json", before.substr(0, 40));   // half-typed, and not noticed yet
+    EXPECT_FALSE(m.Save(form));
+    EXPECT_EQ(Bytes(path), before.substr(0, 40));
+}
+
+TEST_F(MapViewerModelTest, ANewMapCanBeOpenedAndEdited) {
+    MapViewerModel m = Model();
+    EXPECT_FALSE(m.Create({"E", 3, 3, 0}));
+    ASSERT_TRUE(m.Create({"Study", 4, 3, 0})) << m.statusLine;
+    EXPECT_EQ(m.CurrentScene().map, "E");   // the window opens it
+    ASSERT_TRUE(m.Open("Study"));
+    EXPECT_EQ(m.CurrentScene().w, 4);
+    EXPECT_TRUE(m.Do({{{3, 2, 7}}, "a"})) << m.statusLine;
+}

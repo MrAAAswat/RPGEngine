@@ -292,9 +292,10 @@ void MapViewerModel::SyncLayer(Edits& edits, bool ground) {
     if (m_OldPicture.empty() && layer.Cells() != (ground ? m_Scene.ground : m_Scene.props)) m_OldPicture = FileName(LayerCsv(ground));
 }
 
-// Copies the CSV before its first change, as undo ends with the window and
+// Copies a file before its first change, as undo ends with the window and
 // git only has what was committed.
-bool MapViewerModel::KeepCopy(bool ground, std::string& where) {
+bool MapViewerModel::KeepCopy(const std::string& name, const std::string& ending, const std::string& text,
+                              std::string& where) const {
     const std::time_t now = std::time(nullptr);
     char stamp[32] = "";
     std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
@@ -303,9 +304,9 @@ bool MapViewerModel::KeepCopy(bool ground, std::string& where) {
     fs::create_directories(folder, ec);
     fs::path copy;
     for (int n = 1; n == 1 || fs::exists(copy, ec); ++n)
-        copy = folder / fs::u8path(m_Map + (ground ? "_ground_" : "_props_") + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ".csv");
+        copy = folder / fs::u8path(name + "_" + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ending);
     std::ofstream out(copy, std::ios::binary);
-    out << m_Edits[m_Map].Layer(ground).Text();
+    out << text;
     out.close();
     where = copy.generic_u8string();
     return static_cast<bool>(out);
@@ -337,7 +338,7 @@ bool MapViewerModel::Do(const MapEdit& edit) {
     std::string done = edit.message;
     if (!layer.backedUp) {
         std::string copy;
-        if (!KeepCopy(edit.ground, copy)) {
+        if (!KeepCopy(m_Map + (edit.ground ? "_ground" : "_props"), ".csv", layer.Text(), copy)) {
             statusLine = "nothing was changed: can't keep a copy of the map in " + copy;
             return false;
         }
@@ -352,6 +353,61 @@ bool MapViewerModel::Do(const MapEdit& edit) {
         edits.order.push_back(edit.ground);
     }
     return AfterWrite(result, edit.ground, done, error);
+}
+
+bool MapViewerModel::Save(AssetForm& form) {
+    statusLine = WhyNotEditable();
+    if (statusLine.empty()) statusLine = Problem(form);
+    if (!statusLine.empty()) return false;
+    AssetForm saved = form;
+    if (form.id == 0) saved.id = AssetRegistry::FreeId(m_Catalog, form.ground);
+    const std::string name = form.ground ? "tiles" : "props", file = name + ".json", path = m_Root + "/data/" + file;
+    std::string text, out, error, copy;
+    if (!SafeFile::Read(path, text)) {
+        statusLine = "nothing was changed: can't read " + file;
+        return false;
+    }
+    // Compared with the entry the form was opened on: the file may have changed since it was drawn.
+    const auto list = nlohmann::json::parse(text, nullptr, false);
+    bool there = false;
+    if (list.is_object() && list.contains(name) && list[name].is_array())
+        for (const auto& e : list[name]) there |= e.is_object() && e.contains("id") && e["id"] == saved.id;
+    if (there != (form.id != 0)) {
+        statusLine = file + " was changed outside; nothing was saved. Try again.";
+        return false;
+    }
+    if (!AssetRegistry::Write(text, saved, out, error)) {
+        statusLine = "nothing was changed: " + error;
+        return false;
+    }
+    if (!m_CopiedData.count(file)) {
+        if (!KeepCopy(name, ".json", text, copy)) {
+            statusLine = "nothing was changed: can't keep a copy of " + file + " in " + copy;
+            return false;
+        }
+        m_CopiedData.insert(file);
+    }
+    const auto result = SafeFile::Replace(path, text, out, error);
+    if (result != SafeFile::Result::DONE) {
+        statusLine = "nothing was changed: " + (error.empty() ? file + " was changed outside" : error);
+        return false;
+    }
+    const bool added = form.id == 0;
+    form = saved;
+    Rebuild();
+    statusLine = std::string(added ? "added " : "changed ") + (form.ground ? "tile " : "prop ") + std::to_string(form.id) + " " +
+                 (form.ground ? form.image : form.name) + " in " + file;
+    return true;
+}
+
+bool MapViewerModel::Create(const NewMap& map) {
+    std::string error;
+    if (!NewMaps::Create(map, m_Catalog, error)) {
+        statusLine = "no map was made: " + error;
+        return false;
+    }
+    statusLine = "made " + map.name + "; to get there in the game, add warps in connections.txt";
+    return true;
 }
 
 bool MapViewerModel::Undo() {

@@ -2,13 +2,16 @@
 // The map viewer's logic without its window (MapViewer draws it): the picture
 // of one map, redrawn when a file it depends on changes; what is under the
 // mouse; and the two small files that keep it to one window.
+#include "AssetRegistry.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
 #include "MapPreview.hpp"
+#include "NewMap.hpp"
 
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -60,6 +63,13 @@ public:
     bool UndoAll();   // back to the CSVs as they were read
     bool CanUndo() const;
     bool CanRedo() const;
+    // Adds the form's prop or tile to its data file, or changes it, and gives
+    // the form its id. False, with the reason in statusLine, if it didn't.
+    bool Save(AssetForm& form);
+    std::string Problem(const AssetForm& form) { return AssetRegistry::Problem(form, m_Catalog, m_Images); }
+    // Makes a map's two CSVs; Open shows it.
+    bool Create(const NewMap& map);
+
     // What prop `id` would cover in cell (x, y); id 0 outside the map.
     Footprint IfPlaced(int id, int x, int y);
     const MapCatalog& Catalog() const { return m_Catalog; }
@@ -95,7 +105,8 @@ private:
         MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
     };
     void SyncLayer(Edits& edits, bool ground);
-    bool KeepCopy(bool ground, std::string& where);
+    // Writes `text` to mapview/backup/<name>_<date>_<time>.<ending>.
+    bool KeepCopy(const std::string& name, const std::string& ending, const std::string& text, std::string& where) const;
     // Shows the result of a write; `done` is the status if it worked.
     bool AfterWrite(SafeFile::Result result, bool ground, const std::string& done, const std::string& error);
 
@@ -109,6 +120,7 @@ private:
     FileTimes m_Times;
     std::map<std::string, Edits> m_Edits;             // by map
     std::string m_OldPicture;                         // the file that keeps the picture from being current; "" if it is
+    std::set<std::string> m_CopiedData;               // the data files copied since the window opened
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced
     int m_LockPid = 0;

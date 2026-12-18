@@ -2,7 +2,9 @@
 // The editing part of the map viewer's window: the tools, the list of props
 // and what is selected. The rules are in MapEditor, the files in
 // MapViewerModel; this only turns the mouse and the keys into their calls.
+#include "MapForms.hpp"
 #include "MapViewerModel.hpp"
+#include "ViewerTexture.hpp"
 
 #include <map>
 #include <string>
@@ -17,7 +19,10 @@ public:
     bool DrawTools(MapViewerModel& model);       // one row
     void DrawList(MapViewerModel& model);        // search and props, or ground tiles
     bool DrawSelection(MapViewerModel& model);   // what is selected and its buttons
-    bool Keys(MapViewerModel& model);            // Ctrl+Z, Ctrl+Y, Delete, Esc
+    bool DrawForms(MapViewerModel& model);       // the open form, if any
+    // A map was made and the window has to open it: its name, once; "" if none.
+    std::string TakeNewMap();
+    bool Keys(MapViewerModel& model);            // Ctrl+Z, Ctrl+Y, Delete, Esc; not while a form is open
     // The left mouse button on the map.
     bool Press(MapViewerModel& model, glm::ivec2 cell);
     void Drag(glm::ivec2 cell);
@@ -33,20 +38,14 @@ public:
     glm::ivec2 Selected() const { return m_Selected; }
     const std::vector<glm::ivec2>& Stroke() const { return m_Stroke; }
 
-    struct Texture {
-        unsigned int id = 0;   // 0: the prop has no image
-        int w = 0, h = 0;
-    };
     // The art of a prop or ground tile at full size, to draw under the mouse.
-    Texture Art(MapViewerModel& model, int id, bool ground);
+    ViewerTexture Art(MapViewerModel& model, int id, bool ground);
     // Another map is shown: nothing is selected.
     void NewMap();
     // The images, the data or the grade changed, or the window closes.
     void ForgetTextures();
 
 private:
-    static Texture Upload(const Rgba& image);
-
     static constexpr int NOTHING = -2;   // no tile chosen yet (-1 is "no tile")
 
     Tool m_Tool = Tool::SELECT;
@@ -57,5 +56,8 @@ private:
     std::vector<glm::ivec2> m_Stroke;   // of Walls and Ground, while the button is down
     bool m_WithWalls = true;
     char m_Search[64] = "";
-    std::map<std::pair<bool, int>, Texture> m_Thumbnails, m_Art;   // by (ground, id): tiles have their own ids
+    glm::ivec2 m_Clicked{-1, -1};   // the last cell clicked with Select
+    MapForms m_Forms;
+    std::string m_NewMap;
+    std::map<std::pair<bool, int>, ViewerTexture> m_Thumbnails, m_Art;   // by (ground, id): tiles have their own ids
 };
