@@ -360,3 +360,134 @@ TEST_F(MapViewerModelTest, HoverSaysWhatTheScreenShows) {
                                    "with the player here, the screen shows x 11-29, y 10-20");
     EXPECT_NE(m.HoverText(2, 29).find("shows x 0-11, y 24-29"), std::string::npos);   // no cells outside the map
 }
+
+// ---- Editing ----
+
+namespace {
+std::string Bytes(const std::string& path) {
+    std::string bytes;
+    EXPECT_TRUE(SafeFile::Read(path, bytes)) << path;
+    return bytes;
+}
+}  // namespace
+
+TEST_F(MapViewerModelTest, AnEditIsInTheFileAndThePicture) {
+    MapViewerModel m = Model();
+    const std::string before = Bytes(f.PropsCsv("E"));
+    const Rgba picture = m.Picture();
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    EXPECT_TRUE(m.Do({{{2, 1, 7}}, "placed it"}));
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), "-1,7,-1\n103,300, 7\n");
+    EXPECT_EQ(m.CurrentScene().props[1][2], 7);
+    EXPECT_NE(m.Picture().px, picture.px);
+    EXPECT_NE(m.statusLine.find("placed it"), std::string::npos) << m.statusLine;
+    EXPECT_FALSE(m.Poll());   // our own write is not news
+
+    EXPECT_TRUE(m.CanUndo());
+    EXPECT_TRUE(m.Undo());
+    EXPECT_NE(m.statusLine.find("placed it"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+    EXPECT_EQ(m.Picture().px, picture.px);
+    EXPECT_TRUE(m.Redo());
+    EXPECT_EQ(m.CurrentScene().props[1][2], 7);
+    EXPECT_TRUE(m.UndoAll());
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+    EXPECT_FALSE(m.CanUndo());
+}
+
+TEST_F(MapViewerModelTest, ARefusalOnlyShowsItsMessage) {
+    MapViewerModel m = Model();
+    EXPECT_FALSE(m.Do({{}, "8,0 holds a table"}));
+    EXPECT_EQ(m.statusLine, "8,0 holds a table");
+    EXPECT_FALSE(m.CanUndo());
+    EXPECT_FALSE(fs::exists(folder / "backup"));
+}
+
+TEST_F(MapViewerModelTest, TheFirstEditKeepsACopyOfTheFile) {
+    MapViewerModel m = Model();
+    const std::string before = Bytes(f.PropsCsv("E"));
+    m.Do({{{2, 1, 7}}, "a"});
+    EXPECT_NE(m.statusLine.find("backup"), std::string::npos) << m.statusLine;
+    m.Do({{{2, 0, 7}}, "b"});
+    std::vector<fs::path> copies;
+    for (const auto& e : fs::directory_iterator(folder / "backup")) copies.push_back(e.path());
+    ASSERT_EQ(copies.size(), 1u);
+    EXPECT_EQ(copies[0].filename().u8string().rfind("E_props_", 0), 0u);
+    EXPECT_EQ(Bytes(copies[0].u8string()), before);
+}
+
+TEST_F(MapViewerModelTest, NoCopyNoEdit) {
+    MapViewerModel m = Model();
+    fs::create_directories(folder);
+    std::ofstream(folder / "backup") << "in the way";
+    const std::string before = Bytes(f.PropsCsv("E"));
+    EXPECT_FALSE(m.Do({{{2, 1, 7}}, "a"}));
+    EXPECT_NE(m.statusLine.find("copy"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+}
+
+TEST_F(MapViewerModelTest, NoEditingOnAnOldPicture) {
+    MapViewerModel m = Model();
+    const std::string good = Bytes(f.Root() + "/data/props.json"), before = Bytes(f.PropsCsv("E"));
+    f.Data("props.json", good.substr(0, good.size() / 2));
+    Touch("data/props.json");
+    m.Poll();
+    EXPECT_NE(m.WhyNotEditable().find("props.json"), std::string::npos) << m.WhyNotEditable();
+    EXPECT_FALSE(m.Do({{{2, 1, 7}}, "a"}));
+    EXPECT_NE(m.statusLine.find("props.json"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+    f.Data("props.json", good);
+    Touch("data/props.json");
+    m.Poll();
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    EXPECT_TRUE(m.Do({{{2, 1, 7}}, "a"}));
+}
+
+TEST_F(MapViewerModelTest, NoEditingOfABrokenLayer) {
+    f.Map("E", "0,0,0\n0,0,0\n", "-1,5a,-1\n-1,-1,-1\n");
+    MapViewerModel m = Model();   // drawn, as there is no older picture
+    EXPECT_NE(m.WhyNotEditable().find("E_props.csv"), std::string::npos) << m.WhyNotEditable();
+    EXPECT_FALSE(m.Do({{{2, 1, 7}}, "a"}));
+}
+
+TEST_F(MapViewerModelTest, AnOutsideChangeBeforeTheEditWins) {
+    MapViewerModel m = Model();
+    m.Do({{{2, 1, 7}}, "a"});
+    f.Map("E", "0,0,0\n0,0,0\n", "-1,7,999\n103,300,-1\n");   // saved in VS Code, not noticed yet
+    EXPECT_FALSE(m.Do({{{0, 0, 7}}, "b"}));
+    EXPECT_NE(m.statusLine.find("not applied"), std::string::npos) << m.statusLine;
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), "-1,7,999\n103,300,-1\n");
+    EXPECT_EQ(m.CurrentScene().props[0][2], 999);   // and it is shown
+    EXPECT_FALSE(m.CanUndo());
+    EXPECT_TRUE(m.Do({{{0, 0, 7}}, "b"}));
+}
+
+TEST_F(MapViewerModelTest, UndoOutlivesOtherMapsAndOtherFiles) {
+    MapViewerModel m = Model();
+    const std::string before = Bytes(f.PropsCsv("E"));
+    m.Do({{{2, 1, 7}}, "a"});
+    Touch("data/npcs.json");
+    m.Poll();
+    EXPECT_TRUE(m.CanUndo());
+    m.Open("W");
+    EXPECT_FALSE(m.CanUndo());
+    m.Open("E");
+    EXPECT_TRUE(m.Undo());
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+
+    m.Do({{{2, 1, 7}}, "a"});
+    f.Map("E", "0,0,0\n0,0,0\n", "-1,-1,-1\n103,300,-1\n");
+    Touch("maps/E_props.csv");
+    m.Poll();
+    EXPECT_FALSE(m.CanUndo());
+    EXPECT_NE(m.statusLine.find("undo"), std::string::npos) << m.statusLine;
+}
+
+TEST_F(MapViewerModelTest, APropInHandShowsWhatItWouldCover) {
+    MapViewerModel m = Model();
+    const Footprint tower = m.IfPlaced(8, 0, 1);   // not on this map yet
+    EXPECT_EQ(tower.id, 8);
+    EXPECT_EQ(tower.cells, (std::vector<glm::ivec2>{{0, 0}, {0, 1}}));   // the part on the map
+    EXPECT_EQ(m.IfPlaced(999, 2, 0).cells, (std::vector<glm::ivec2>{{2, 0}}));
+    EXPECT_EQ(m.IfPlaced(8, 9, 9).id, 0);   // outside
+}

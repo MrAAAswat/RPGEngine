@@ -110,6 +110,8 @@ Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& 
 // "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 
+// The cells the visible pixels of `e` cover when its id is in cell (0, 0); itself if it has no image.
+std::vector<glm::ivec2> CoveredCells(const CatalogEntry& e, ImageSource& images);
 // The sprites of the props layer that are in cell (x, y) or whose art covers it, front first (indexes into s.sprites).
 std::vector<size_t> ArtAt(const Scene& s, int x, int y);
 Footprint FootprintOf(const Scene& s, size_t sprite);
@@ -141,6 +143,9 @@ struct WarpLabel {
     PixelRect rect;     // in the image Render makes
 };
 std::vector<WarpLabel> WarpLabels(const Scene& s, const RenderOptions& o);
+
+// An entry's picture as the legend shows it, made to fit in size x size pixels.
+Rgba Thumbnail(const CatalogEntry& e, int size, ImageSource& images, const ColorGrade& g, const RenderOptions& o);
 
 struct LegendRow {
     const CatalogEntry* entry;

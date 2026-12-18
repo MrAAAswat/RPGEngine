@@ -2,7 +2,9 @@
 // The map viewer window (RPGEngine --map-view MAP): shows a map as the game
 // draws it, redraws when its files are saved, and says what is under the
 // mouse. A development tool, not a game screen: it has its own event loop and
-// reads the mouse from ImGui. The logic is in MapViewerModel.
+// reads the mouse from ImGui. The logic is in MapViewerModel. Its Edit switch
+// turns it into the map editor (MapEditPanel).
+#include "MapEditPanel.hpp"
 #include "MapViewerModel.hpp"
 
 #include <string>
@@ -14,8 +16,9 @@ public:
         std::string file;      // "" = a normal window; otherwise draw in a hidden window, save this PNG and return
         int x = -1, y = -1;    // the cell to point at, as clicking it does; -1 = none
         bool camera = false;   // with the "screen" toggle on
+        int prop = 0;          // this prop in hand, over that cell
     };
-    int Run(const std::string& map, const Shot& shot);
+    int Run(const std::string& map, const Shot& shot, bool edit);
 
 private:
     void Show(const std::string& map);
@@ -26,6 +29,11 @@ private:
     // What pointing at a cell shows: the cell, the footprint of the prop there, and the game's screen.
     // `originX, originY`: the picture's top-left corner in the window.
     void DrawPointer(float originX, float originY, int x, int y);
+    // Its walkable cells in green, an orange outline, a dot on the cell with its id.
+    void DrawFootprint(float originX, float originY, const Footprint& art);
+    // What is selected, the prop in hand over cell (x, y), and the wall stroke.
+    void DrawEditing(float originX, float originY, int x, int y);
+    void SetEditing(bool on);
     void DrawProblems(float height);
     void CentreOn(int x, int y);
 
@@ -34,6 +42,9 @@ private:
     std::string m_Map;
     unsigned int m_Texture = 0;
     int m_MaxTexture = 0;
+    MapEditPanel m_Panel;
+    bool m_Editing = false;
+    bool m_WallsBefore = true;             // the "walls" toggle before editing, which always shows them
     bool m_Fit = true;
     float m_Zoom = 1.0f;
     float m_PanX = 0, m_PanY = 0;          // the picture's top-left corner inside the view
@@ -45,4 +56,4 @@ private:
 
 // What --map-view does: shows `map`, in the viewer that is already open if
 // there is one. Returns the exit code.
-int RunMapViewer(const std::string& target, const MapViewer::Shot& shot);
+int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit);

@@ -395,6 +395,12 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
     return out;
 }
 
+std::vector<glm::ivec2> CoveredCells(const CatalogEntry& e, ImageSource& images) {
+    if (e.images.empty()) return {{0, 0}};
+    const LoadedImage& img = images.Load(e.images[0]);
+    return CoveredCells(img, MapLayout::Place(e, 0, 0, img.ok ? img.rgba.w : 16, img.ok ? img.rgba.h : 16));
+}
+
 std::vector<size_t> ArtAt(const Scene& s, int x, int y) {
     std::vector<size_t> found;
     for (auto it = s.order.rbegin(); it != s.order.rend(); ++it) {

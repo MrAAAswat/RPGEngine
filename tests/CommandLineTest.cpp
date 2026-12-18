@@ -50,3 +50,10 @@ TEST(CommandLineTest, CellsAreTwoNumbers) {
     for (const char* bad : {"12", "12,", ",7", "a,b", "1,2,3", "-1,2", "", "1 2", "99999,1"})
         EXPECT_EQ(Parse({"--map-image", "NTUT", "--camera", bad}).error, "--map-image: --camera needs a cell, such as 12,7") << bad;
 }
+
+TEST(CommandLineTest, PropIsAnId) {
+    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--prop"}}};
+    EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--edit", "--prop", "564"}, specs).error, "");
+    for (const char* bad : {"x", "", "-5", "1.5", "99999999999"})
+        EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--prop", bad}, specs).error, "--map-view: --prop needs an id, such as 564") << bad;
+}

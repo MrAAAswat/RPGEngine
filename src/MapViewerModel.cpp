@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -112,11 +113,13 @@ MapViewerModel::FileTimes MapViewerModel::ReadTimes(const std::vector<std::strin
 }
 
 void MapViewerModel::Rebuild() {
+    m_Covers.clear();
     // Times are taken before reading, so a save during the rebuild is noticed next time.
     m_Times = ReadTimes(Dependencies());
 
-    bool whole = true;
-    for (const char* file : DATA_FILES) whole &= IsWholeJson(m_Root + "/data/" + file);
+    m_OldPicture.clear();
+    for (const char* file : DATA_FILES)
+        if (m_OldPicture.empty() && !IsWholeJson(m_Root + "/data/" + file)) m_OldPicture = file;
     std::vector<std::string> dataErrors;
     MapCatalog catalog = MapCatalog::Load(m_Root, dataErrors);
     const ColorGrade grade = ColorGrade::Load(m_Root + "/data/display.json", dataErrors);
@@ -131,8 +134,9 @@ void MapViewerModel::Rebuild() {
     std::stable_sort(m_Problems.begin(), m_Problems.end(),
                      [](const Diagnostic& a, const Diagnostic& b) { return a.error && !b.error; });
 
-    whole = whole && scene.readable;
-    if (!whole && m_Picture.w > 0) {
+    for (const auto& d : scene.diagnostics)   // the layer it couldn't read
+        if (!scene.readable && m_OldPicture.empty() && d.error) m_OldPicture = FileName(d.file);
+    if (!m_OldPicture.empty() && m_Picture.w > 0) {
         statusLine = "showing the last good picture (see Problems)";
         return;
     }
@@ -140,6 +144,11 @@ void MapViewerModel::Rebuild() {
     m_Grade = grade;
     m_Scene = std::move(scene);
     Redraw();
+    MapDocument& document = m_Documents[m_Map];
+    const bool hadSteps = document.CanUndo() || document.CanRedo();
+    if (document.Path().empty() ? !document.Load(PropsCsv()) : document.ReloadIfChanged()) m_StepsLost |= hadSteps;
+    // Saved again since the picture was made: the next Poll draws it.
+    if (m_OldPicture.empty() && document.Cells() != m_Scene.props) m_OldPicture = FileName(PropsCsv());
     for (const auto& [file, time] : ReadTimes(Dependencies())) m_Times.emplace(file, time);   // newly used images
 }
 
@@ -158,12 +167,14 @@ bool MapViewerModel::Poll() {
     if (changed.empty()) return false;
 
     statusLine.clear();
+    m_StepsLost = false;
     Rebuild();
     if (statusLine.empty()) {
         const float seconds = std::chrono::duration<float>(fs::file_time_type::clock::now() - when).count();
         char text[32] = "";
         if (seconds >= 0 && seconds < 60) std::snprintf(text, sizeof(text), " %.2f s", seconds);
         statusLine = "redrawn" + std::string(text) + " after " + changed + " changed";
+        if (m_StepsLost) statusLine += "; the undo steps from before that are gone";
     }
     return true;
 }
@@ -250,6 +261,129 @@ std::string MapViewerModel::HoverText(int x, int y) const {
     }
     if (showCamera) out << "\nwith the player here, the screen shows " << MapPreview::CameraCells(m_Scene, x, y);
     return out.str();
+}
+
+// ---- Editing ----
+
+std::string MapViewerModel::WhyNotEditable() const {
+    if (m_OldPicture.empty()) return "";
+    return "editing is off until " + m_OldPicture + " can be read (see Problems)";
+}
+
+bool MapViewerModel::CanUndo() const {
+    const auto it = m_Documents.find(m_Map);
+    return it != m_Documents.end() && it->second.CanUndo();
+}
+
+bool MapViewerModel::CanRedo() const {
+    const auto it = m_Documents.find(m_Map);
+    return it != m_Documents.end() && it->second.CanRedo();
+}
+
+// Copies the CSV before its first change, as undo ends with the window and
+// git only has what was committed.
+bool MapViewerModel::KeepCopy(std::string& where) {
+    const std::time_t now = std::time(nullptr);
+    char stamp[32] = "";
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
+    const fs::path folder = fs::u8path(m_Dir) / "backup";
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    fs::path copy;
+    for (int n = 1; n == 1 || fs::exists(copy, ec); ++n)
+        copy = folder / fs::u8path(m_Map + "_props_" + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ".csv");
+    std::ofstream out(copy, std::ios::binary);
+    out << m_Documents[m_Map].Text();
+    out.close();
+    where = copy.generic_u8string();
+    return static_cast<bool>(out);
+}
+
+bool MapViewerModel::AfterWrite(SafeFile::Result result, const std::string& done, const std::string& error) {
+    if (result == SafeFile::Result::FAILED) {
+        statusLine = "nothing was changed: " + error;
+        return false;
+    }
+    if (result == SafeFile::Result::CHANGED) {
+        Rebuild();
+        statusLine = FileName(PropsCsv()) + " was changed outside; your last action was not applied";
+        return false;
+    }
+    Rebuild();
+    statusLine = done;
+    return true;
+}
+
+bool MapViewerModel::Do(const MapEdit& edit) {
+    std::string error = WhyNotEditable();
+    if (!error.empty() || edit.cells.empty()) {
+        statusLine = error.empty() ? edit.message : error;
+        return false;
+    }
+    MapDocument& document = m_Documents[m_Map];
+    std::string done = edit.message;
+    if (!document.backedUp) {
+        std::string copy;
+        if (!KeepCopy(copy)) {
+            statusLine = "nothing was changed: can't keep a copy of the map in " + copy;
+            return false;
+        }
+        document.backedUp = true;
+        done += " (the map as it was: " + copy + ")";
+    }
+    const auto result = document.Apply(edit.cells, edit.message, error);
+    return AfterWrite(result, done, error);
+}
+
+bool MapViewerModel::Undo() {
+    if (!CanUndo() || !WhyNotEditable().empty()) return false;
+    std::string what, error;
+    const auto result = m_Documents[m_Map].Undo(what, error);
+    return AfterWrite(result, "undone: " + what, error);
+}
+
+bool MapViewerModel::Redo() {
+    if (!CanRedo() || !WhyNotEditable().empty()) return false;
+    std::string what, error;
+    const auto result = m_Documents[m_Map].Redo(what, error);
+    return AfterWrite(result, "done again: " + what, error);
+}
+
+bool MapViewerModel::UndoAll() {
+    if (!CanUndo() || !WhyNotEditable().empty()) return false;
+    std::string error;
+    const auto result = m_Documents[m_Map].UndoAll(error);
+    return AfterWrite(result, "undone: every change since the map was read; Redo brings them back", error);
+}
+
+Footprint MapViewerModel::IfPlaced(int id, int x, int y) {
+    const CatalogEntry* e = m_Catalog.Find(id, false);
+    if (!e || x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return {};
+    auto it = m_Covers.find(id);
+    if (it == m_Covers.end()) it = m_Covers.emplace(id, MapPreview::CoveredCells(*e, m_Images)).first;
+    Footprint f;
+    f.id = id;
+    f.placed = {x, y};
+    for (const auto& c : it->second) {
+        const glm::ivec2 cell = f.placed + c;
+        if (cell.x < 0 || cell.y < 0 || cell.x >= m_Scene.w || cell.y >= m_Scene.h) continue;
+        f.cells.push_back(cell);
+        const bool blocked = m_Scene.blocked[static_cast<size_t>(cell.y) * m_Scene.w + cell.x] != 0;
+        if (!blocked && (e->walkable || cell != f.placed)) f.walkable.push_back(cell);
+    }
+    return f;
+}
+
+Rgba MapViewerModel::Thumbnail(const CatalogEntry& e, int size) {
+    return MapPreview::Thumbnail(e, size, m_Images, m_Grade, options);
+}
+
+Rgba MapViewerModel::Art(const CatalogEntry& e) {
+    if (e.images.empty()) return {};
+    const LoadedImage& img = m_Images.Load(e.images[0]);
+    Rgba art = img.ok ? img.rgba : Rgba::Blank(16, 16, 0xFFFF00FF);
+    if (options.grade) Raster::ApplyGrade(art, m_Grade);
+    return art;
 }
 
 // ---- One window ----

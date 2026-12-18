@@ -1,6 +1,7 @@
 #pragma once
 // A map layer as read from CSV: rows of tile or prop IDs. No SDL, so the
 // reading and bounds rules are tested without a window.
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,8 @@ struct CsvProblem {
 // Like LoadCsv, but a cell that isn't a whole number becomes -1 (no tile, no
 // prop) and is reported, and blank lines at the end of the file are not rows.
 MapLayer LoadCsvChecked(const std::string& path, std::vector<CsvProblem>& problems);
+// The same for text already read.
+MapLayer ParseCsvChecked(std::istream& text, std::vector<CsvProblem>& problems);
 // The 1-based column of field x's first non-space character on line y + 1, or 0 if there is none.
 int CellColumn(const std::string& path, int x, int y);
 // The same for one line of text.

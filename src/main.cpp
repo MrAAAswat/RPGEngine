@@ -31,7 +31,7 @@ void Usage() {
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
-                 "       RPGEngine --map-view MAP|FILE [--screenshot FILE [--at X,Y] [--camera X,Y]]\n"
+                 "       RPGEngine --map-view MAP|FILE [--edit] [--screenshot FILE [--at X,Y] [--camera X,Y] [--prop ID]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, clue and item is set and read, as Markdown\n"
@@ -39,6 +39,7 @@ void Usage() {
                  "  --map-image     draw a map as a PNG (mapview/<Map>.png) with its walls, doors, warps and ids\n"
                  "  --map-palette   draw every id that can be placed on a map (mapview/palette.png)\n"
                  "  --map-view      a window with the map that redraws when its files are saved\n"
+                 "  --edit          open it ready to place props and walls (every change is saved in the map's CSV)\n"
                  "  --camera X,Y    outline what the screen shows with the player at that cell\n"
                  "  --at X,Y        point at that cell in the screenshot, as clicking it does\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
@@ -70,7 +71,7 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {}, {"--screenshot", "--at", "--camera"}}});
+         {"--map-view", 1, 1, {"--edit"}, {"--screenshot", "--at", "--camera", "--prop"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
@@ -80,12 +81,13 @@ int RunContentTool(int argc, char** argv) {
         shot.file = flag("--screenshot");
         shot.camera = !flag("--camera").empty();
         const std::string cell = shot.camera ? flag("--camera") : flag("--at");
-        if (shot.file.empty() && !cell.empty()) {
-            std::cerr << "--map-view: --at and --camera go with --screenshot" << '\n';
+        if (!flag("--prop").empty()) shot.prop = std::stoi(flag("--prop"));
+        if (shot.file.empty() && (!cell.empty() || shot.prop != 0)) {
+            std::cerr << "--map-view: --at, --camera and --prop go with --screenshot" << '\n';
             return 2;
         }
         if (!cell.empty()) std::tie(shot.x, shot.y) = ParseCell(cell);
-        return RunMapViewer(map.positional[0], shot);
+        return RunMapViewer(map.positional[0], shot, map.flags.count("--edit") > 0 || shot.prop != 0);
     }
 
     const std::string tool = argv[1];

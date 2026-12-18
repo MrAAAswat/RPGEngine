@@ -41,7 +41,11 @@ set(SRC_FILES
     MapRender.cpp
     CommandLine.cpp
     MapCommands.cpp
+    SafeFile.cpp
+    MapDocument.cpp
+    MapEditor.cpp
     MapViewerModel.cpp
+    MapEditPanel.cpp
     MapViewer.cpp
 )
 
@@ -87,7 +91,11 @@ set(INCLUDE_FILES
     MapPreview.hpp
     MapChecks.hpp
     CommandLine.hpp
+    SafeFile.hpp
+    MapDocument.hpp
+    MapEditor.hpp
     MapViewerModel.hpp
+    MapEditPanel.hpp
     MapViewer.hpp
 )
 
@@ -116,5 +124,7 @@ set(TEST_FILES
     MapRenderTest.cpp
     CommandLineTest.cpp
     MapCommandTest.cpp
+    MapDocumentTest.cpp
+    MapEditorTest.cpp
     MapViewerModelTest.cpp
 )

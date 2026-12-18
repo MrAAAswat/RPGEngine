@@ -2,6 +2,7 @@
 
 #include "Core/Context.hpp"
 #include "GameConfig.hpp"
+#include "MapLayout.hpp"
 #include "ResourcePaths.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
 
@@ -39,7 +40,7 @@ bool SaveBackBuffer(const std::string& path) {
 
 }  // namespace
 
-int MapViewer::Run(const std::string& map, const Shot& shot) {
+int MapViewer::Run(const std::string& map, const Shot& shot, bool edit) {
     const bool hidden = !shot.file.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
@@ -75,6 +76,8 @@ int MapViewer::Run(const std::string& map, const Shot& shot) {
     m_PinnedX = shot.x;
     m_PinnedY = shot.y;
     m_Model.showCamera = shot.camera;
+    if (edit) SetEditing(true);
+    if (shot.prop != 0) m_Panel.Hold(shot.prop);
 
     Uint32 lastPoll = SDL_GetTicks();
     int code = 0;
@@ -101,6 +104,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot) {
                 SDL_RaiseWindow(window);
                 framesToDraw = 4;
             } else if (m_Model.Poll()) {
+                m_Panel.ForgetTextures();   // perhaps of an image that changed
                 Upload();
                 framesToDraw = 4;
             }
@@ -122,6 +126,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot) {
         }
         SDL_GL_SwapWindow(window);
     }
+    m_Panel.ForgetTextures();
     glDeleteTextures(1, &m_Texture);
     m_Model.ReleaseLock();
     return code;
@@ -132,8 +137,22 @@ void MapViewer::Show(const std::string& map) {
     m_Map = map;
     m_Fit = true;
     m_MarkedX = m_MarkedY = m_PinnedX = m_PinnedY = -1;
+    m_Panel.NewMap();
     Upload();
     SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), ("Map viewer: " + map).c_str());
+}
+
+void MapViewer::SetEditing(bool on) {
+    m_Editing = on;
+    if (on) {
+        m_WallsBefore = m_Model.options.walls;
+        m_Panel.Select(m_Model, {m_PinnedX, m_PinnedY});
+    }
+    const bool walls = on || m_WallsBefore;
+    if (m_Model.options.walls == walls) return;
+    m_Model.options.walls = walls;
+    m_Model.Redraw();
+    Upload();
 }
 
 void MapViewer::Upload() {
@@ -158,10 +177,28 @@ void MapViewer::DrawFrame() {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
     DrawToolbar();
+    bool changed = false;
+    if (m_Editing) changed = m_Panel.Keys(m_Model) | m_Panel.DrawTools(m_Model);
     const float line = ImGui::GetTextLineHeightWithSpacing();
     const float problems = std::min(static_cast<float>(m_Model.Problems().size()), 5.0f) * line + line + 14.0f;
     const ImVec2 room = ImGui::GetContentRegionAvail();
-    DrawMap(room.x, std::max(room.y - problems - line - 12.0f, 100.0f));
+    const float height = std::max(room.y - problems - line - 12.0f, 100.0f);
+    if (m_Editing) {
+        constexpr float LIST = 230.0f, SELECTION = 210.0f;
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        ImGui::BeginChild("list", ImVec2(LIST, height));
+        m_Panel.DrawList(m_Model);
+        ImGui::EndChild();
+        ImGui::SameLine();
+        DrawMap(std::max(room.x - LIST - SELECTION - 2 * gap, 100.0f), height);
+        ImGui::SameLine();
+        ImGui::BeginChild("selection", ImVec2(0, height));
+        changed |= m_Panel.DrawSelection(m_Model);
+        ImGui::EndChild();
+    } else {
+        DrawMap(room.x, height);
+    }
+    if (changed) Upload();
     DrawProblems(problems);
     ImGui::TextUnformatted(m_Model.statusLine.c_str());
     ImGui::End();
@@ -185,6 +222,10 @@ void MapViewer::DrawToolbar() {
         m_Fit = false;
         m_Zoom = static_cast<float>(zoom);
     }
+    ImGui::SameLine(0, 24);
+    bool editing = m_Editing;
+    if (ImGui::Checkbox("EDIT", &editing)) SetEditing(editing);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Place props and walls; every change is saved in the map's CSV");
     bool changed = false;
     auto toggle = [&](const char* label, bool& value) {
         ImGui::SameLine();
@@ -192,7 +233,9 @@ void MapViewer::DrawToolbar() {
     };
     ImGui::SameLine(0, 24);
     changed |= ImGui::Checkbox("grid", &m_Model.options.grid);
+    ImGui::BeginDisabled(m_Editing);   // always shown then
     toggle("walls", m_Model.options.walls);
+    ImGui::EndDisabled();
     toggle("warps", m_Model.options.warps);
     toggle("legend", m_Model.options.legend);
     toggle("noir grade", m_Model.options.grade);
@@ -200,6 +243,7 @@ void MapViewer::DrawToolbar() {
     ImGui::Checkbox("screen", &m_Model.showCamera);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Outline what the game's screen shows with the player in the cell you point at");
     if (!changed) return;
+    m_Panel.ForgetTextures();   // the grade
     m_Model.Redraw();
     Upload();
 }
@@ -231,8 +275,8 @@ void MapViewer::DrawMap(float width, float height) {
         m_PanY = my - (my - m_PanY) * m_Zoom / before;
     }
     if (ImGui::IsItemActivated()) m_Dragged = false;
-    for (int button = 0; button < 3; ++button) m_Dragged |= ImGui::IsItemActive() && ImGui::IsMouseDragging(button);
-    const bool clicked = ImGui::IsItemDeactivated() && !m_Dragged && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    for (int button = m_Editing ? 1 : 0; button < 3; ++button) m_Dragged |= ImGui::IsItemActive() && ImGui::IsMouseDragging(button);
+    const bool clicked = !m_Editing && ImGui::IsItemDeactivated() && !m_Dragged && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
     if (ImGui::IsItemActive() && m_Dragged && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
         m_Fit = false;
         m_PanX += io.MouseDelta.x;
@@ -268,6 +312,20 @@ void MapViewer::DrawMap(float width, float height) {
     const auto mouse = hovered ? m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom)
                                : glm::ivec2(-1, -1);
     const bool panning = ImGui::IsItemActive() && m_Dragged;
+    if (m_Editing) {
+        bool changed = false;
+        if (m_Model.WhyNotEditable().empty() || m_Panel.CurrentTool() == MapEditPanel::Tool::SELECT) {
+            if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) changed = m_Panel.Press(m_Model, mouse);
+            else if (hovered && ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_Panel.Drag(mouse);
+        }
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) changed |= m_Panel.Release(m_Model);
+        if (changed) Upload();
+        if (hovered && !panning) DrawEditing(origin.x, origin.y, mouse.x, mouse.y);
+        else DrawEditing(origin.x, origin.y, m_PinnedX, m_PinnedY);   // (pinned: by a screenshot)
+        draw->PopClipRect();
+        draw->AddRect(corner, end, IM_COL32(255, 150, 0, 255), 0, 0, 2.0f);
+        return;
+    }
     const std::string hoverText = hovered && !panning ? m_Model.HoverText(mouse.x, mouse.y) : "";
     if (clicked) {   // pins the cell; the same cell again, or outside the map, lets go
         const bool letGo = hoverText.empty() || (mouse.x == m_PinnedX && mouse.y == m_PinnedY);
@@ -290,7 +348,7 @@ void MapViewer::DrawMap(float width, float height) {
     draw->PopClipRect();
 }
 
-void MapViewer::DrawPointer(float originX, float originY, int x, int y) {
+void MapViewer::DrawFootprint(float originX, float originY, const Footprint& art) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     // The pixel of cell (0, 0); asking for every cell would measure the whole map each time.
     const auto zero = MapPreview::CellToPixel(m_Model.CurrentScene(), m_Model.options, 0, 0);
@@ -299,7 +357,6 @@ void MapViewer::DrawPointer(float originX, float originY, int x, int y) {
         return ImVec2(originX + (static_cast<float>(zero.x) + static_cast<float>(cx) * pitch) * m_Zoom,
                       originY + (static_cast<float>(zero.y) + static_cast<float>(cy) * pitch) * m_Zoom);
     };
-    const Footprint art = m_Model.FootprintAt(x, y);
     auto covered = [&](int cx, int cy) {
         return std::find(art.cells.begin(), art.cells.end(), glm::ivec2(cx, cy)) != art.cells.end();
     };
@@ -316,7 +373,56 @@ void MapViewer::DrawPointer(float originX, float originY, int x, int y) {
         const ImVec2 a = corner(art.placed.x, art.placed.y), b = corner(art.placed.x + 1, art.placed.y + 1);
         draw->AddCircleFilled(ImVec2((a.x + b.x) / 2, (a.y + b.y) / 2), std::max((b.x - a.x) / 6, 2.5f), IM_COL32(255, 150, 0, 255));
     }
-    draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
+}
+
+void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const Scene& scene = m_Model.CurrentScene();
+    const auto zero = MapPreview::CellToPixel(scene, m_Model.options, 0, 0);
+    const float pixel = static_cast<float>(m_Model.options.scale) * m_Zoom;   // of the window, per art pixel
+    const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * pixel;
+    auto corner = [&](int cx, int cy) {
+        return ImVec2(originX + static_cast<float>(zero.x) * m_Zoom + static_cast<float>(cx) * cell,
+                      originY + static_cast<float>(zero.y) * m_Zoom + static_cast<float>(cy) * cell);
+    };
+    auto fill = [&](glm::ivec2 c, ImU32 colour) { draw->AddRectFilled(corner(c.x, c.y), corner(c.x + 1, c.y + 1), colour); };
+    const bool onMap = x >= 0 && y >= 0 && x < scene.w && y < scene.h;
+
+    if (m_Panel.CurrentTool() == MapEditPanel::Tool::SELECT) {
+        const glm::ivec2 selected = m_Panel.Selected();
+        DrawFootprint(originX, originY, MapEditor::FootprintIn(scene, selected.x, selected.y));
+        for (const auto& c : MapEditor::WallsUnder(scene, selected.x, selected.y).own) fill(c, IM_COL32(255, 150, 0, 110));
+        if (onMap && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m_Model.HoverText(x, y).c_str());
+    } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WALLS) {
+        for (const auto& c : m_Panel.Stroke())
+            if (c.x >= 0 && c.y >= 0 && c.x < scene.w && c.y < scene.h) fill(c, IM_COL32(255, 60, 40, 130));
+    } else if (const CatalogEntry* e = m_Model.Catalog().Find(m_Panel.Prop(), false); e && onMap) {
+        const MapEdit edit = MapEditor::Place(scene, m_Model.Catalog(), e->id, x, y);
+        const bool refused = edit.cells.empty();
+        if (const auto art = m_Panel.Art(m_Model, e->id); art.id != 0) {
+            const WorldRect r = MapLayout::Place(*e, x, y, art.w, art.h);
+            const glm::vec2 centre = MapLayout::CellCentre(x, y);
+            const float unit = pixel / GameConfig::SCALE;
+            const ImVec2 c = corner(x, y);
+            const ImVec2 mid(c.x + cell / 2 + (r.cx - centre.x) * unit, c.y + cell / 2 - (r.cy - centre.y) * unit);
+            const ImVec2 half(r.w * unit / 2, r.h * unit / 2);
+            draw->AddImage(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(art.id)), ImVec2(mid.x - half.x, mid.y - half.y),
+                           ImVec2(mid.x + half.x, mid.y + half.y), ImVec2(0, 0), ImVec2(1, 1),
+                           refused ? IM_COL32(255, 90, 80, 150) : IM_COL32(255, 255, 255, 215));
+        }
+        DrawFootprint(originX, originY, m_Model.IfPlaced(e->id, x, y));
+        if (refused) ImGui::SetTooltip("%s", edit.message.c_str());
+    }
+    if (onMap) draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
+}
+
+void MapViewer::DrawPointer(float originX, float originY, int x, int y) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    DrawFootprint(originX, originY, m_Model.FootprintAt(x, y));
+    const auto p = MapPreview::CellToPixel(m_Model.CurrentScene(), m_Model.options, x, y);
+    const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale) * m_Zoom;
+    const ImVec2 at(originX + static_cast<float>(p.x) * m_Zoom, originY + static_cast<float>(p.y) * m_Zoom);
+    draw->AddRect(at, ImVec2(at.x + cell, at.y + cell), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
     if (!m_Model.showCamera) return;
     const auto view = MapPreview::CameraView(m_Model.CurrentScene(), m_Model.options, x, y);
     const ImVec2 a(originX + static_cast<float>(view.x) * m_Zoom, originY + static_cast<float>(view.y) * m_Zoom);
@@ -349,7 +455,7 @@ void MapViewer::CentreOn(int x, int y) {
     m_MarkedY = m_CentreY = y;
 }
 
-int RunMapViewer(const std::string& target, const MapViewer::Shot& shot) {
+int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit) {
     const auto names = ContentTools::MapNames();
     const std::string map = ContentTools::MapTargetName(target, names);
     if (map.empty() || map.rfind("GENERATED_", 0) == 0) {
@@ -358,5 +464,5 @@ int RunMapViewer(const std::string& target, const MapViewer::Shot& shot) {
                   << std::endl;
         return 2;
     }
-    return MapViewer().Run(map, shot);
+    return MapViewer().Run(map, shot, edit);
 }

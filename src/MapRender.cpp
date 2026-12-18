@@ -314,6 +314,19 @@ LegendShape MeasureLegend(size_t count, int canvasW, int scale) {
     return l;
 }
 
+// `entry`'s art inside `box`, shrunk if it is bigger; drawn when `art` is finished.
+void DrawThumbnail(ArtLayer& art, const CatalogEntry& entry, const PixelRect& box, ImageSource& images, int scale) {
+    const std::string image = EntryImage(entry, images);
+    if (image.empty()) return;
+    const LoadedImage& loaded = images.Load(image);
+    int w = loaded.ok ? loaded.rgba.w * scale : box.w, h = loaded.ok ? loaded.rgba.h * scale : box.h;
+    if (const int longest = std::max(w, h); longest > box.w) {
+        w = std::max(w * box.w / longest, 1);
+        h = std::max(h * box.w / longest, 1);
+    }
+    art.Draw(image, {box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h});
+}
+
 void DrawLegend(Rgba& img, const std::vector<LegendRow>& rows, const LegendShape& l, int top, ImageSource& images,
                 const ColorGrade& g, const RenderOptions& o) {
     const int scale = Scale(o), thumb = 32 * scale;
@@ -324,15 +337,7 @@ void DrawLegend(Rgba& img, const std::vector<LegendRow>& rows, const LegendShape
         const PixelRect box{column * l.rowW + 2 * scale, top + 4 * scale + row * l.rowH, thumb, thumb};
         cells.push_back(box);
         Raster::Fill(img, box.x, box.y, box.w, box.h, PALETTE_CELL);
-        const std::string image = EntryImage(*rows[i].entry, images);
-        if (image.empty()) continue;
-        const LoadedImage& loaded = images.Load(image);
-        int w = loaded.ok ? loaded.rgba.w * scale : thumb, h = loaded.ok ? loaded.rgba.h * scale : thumb;
-        if (const int longest = std::max(w, h); longest > thumb) {
-            w = std::max(w * thumb / longest, 1);
-            h = std::max(h * thumb / longest, 1);
-        }
-        art.Draw(image, {box.x + (thumb - w) / 2, box.y + (thumb - h) / 2, w, h});
+        DrawThumbnail(art, *rows[i].entry, box, images, scale);
     }
     art.Finish(img, g, o);
     for (size_t i = 0; i < rows.size(); ++i) {
@@ -464,6 +469,15 @@ std::vector<WarpLabel> WarpLabels(const Scene& s, const RenderOptions& o) {
         label.rect.y += c.oy;
     }
     return labels;
+}
+
+Rgba Thumbnail(const CatalogEntry& e, int size, ImageSource& images, const ColorGrade& g, const RenderOptions& o) {
+    Rgba img = Rgba::Blank(size, size, PALETTE_CELL);
+    ArtLayer art(size, size, images);
+    DrawThumbnail(art, e, {0, 0, size, size}, images, 1);
+    art.Finish(img, g, o);
+    if (e.images.empty()) DrawInvisible(img, {size / 4, size / 4, size / 2, size / 2}, e, 1);
+    return img;
 }
 
 std::vector<LegendRow> LegendRows(const Scene& s, const MapCatalog& c) {

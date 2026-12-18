@@ -77,12 +77,14 @@ bool ParseCell(const std::string& cell, int& value) {
 }  // namespace
 
 MapLayer LoadCsvChecked(const std::string& path, std::vector<CsvProblem>& problems) {
-    MapLayer data;
     std::ifstream file(path, std::ios::binary);
-    if (!file.is_open()) {
-        problems.push_back({0, 0, 0, "can't open " + path});
-        return data;
-    }
+    if (file.is_open()) return ParseCsvChecked(file, problems);
+    problems.push_back({0, 0, 0, "can't open " + path});
+    return {};
+}
+
+MapLayer ParseCsvChecked(std::istream& file, std::vector<CsvProblem>& problems) {
+    MapLayer data;
     std::string line;
     for (int n = 1; std::getline(file, line); ++n) {
         StripCr(line);
