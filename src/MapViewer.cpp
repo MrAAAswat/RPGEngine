@@ -264,7 +264,9 @@ void MapViewer::DrawMap(float width, float height) {
         draw->AddRect(a, ImVec2(a.x + cell * m_Zoom, a.y + cell * m_Zoom), colour, 0, 0, 2.0f);
     };
     if (m_MarkedX >= 0) outline(m_MarkedX, m_MarkedY, IM_COL32(255, 80, 60, 255));
-    const auto mouse = m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom);
+    // (Outside the window ImGui's mouse position isn't a real one.)
+    const auto mouse = hovered ? m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom)
+                               : glm::ivec2(-1, -1);
     const bool panning = ImGui::IsItemActive() && m_Dragged;
     const std::string hoverText = hovered && !panning ? m_Model.HoverText(mouse.x, mouse.y) : "";
     if (clicked) {   // pins the cell; the same cell again, or outside the map, lets go

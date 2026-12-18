@@ -9,11 +9,11 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --check` | Checks all content: NPCs, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue and item: what sets it, what reads it, what clears it. Lists flags that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
-| `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour). |
-| `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits. |
+| `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
+| `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
@@ -98,10 +98,62 @@ An NPC (a guard, or a prop-like NPC such as the tree) that disappears once a fla
 
 1. `Resources/maps/<Name>_ground.csv` (tile ids from `tiles.json`) and `<Name>_props.csv`
    (`-1` for nothing; prop, NPC or item ids). **Both the same size**: pad with `-1`.
-2. Doors in `Resources/maps/connections.txt`: `From x y -> To x y`, one line each way.
-3. Music in `Resources/data/bgm_mapping.json`.
+2. Doors in `Resources/maps/connections.txt`: `From x y -> To x y`, one line each way (see
+   *A door between two maps*).
+3. Music in `Resources/data/bgm_mapping.json`. Without an entry the map plays `DEFAULT`.
 4. Check: `RPGEngine --check`, then look at it: `RPGEngine --map-image <Name>` (or
    `--map-text <Name>` for a text version).
+
+#### A new room, step by step
+
+1. Pick a name (`Study`) and a size, for example 8 cells wide and 7 high.
+2. `Study_ground.csv`: 7 lines of 8 tile ids. Use a floor tile everywhere, and `-1` in the last
+   line. That line is where the door goes; the player can't walk on `-1`.
+3. `Study_props.csv`: 7 lines of 8 `-1`s. Same size as the ground.
+4. Open the viewer on it. Type prop ids from the palette and save; look at each one.
+5. Put a `990` in the last line and join the room to another map (next section).
+6. Put `999` where the player shouldn't walk (see *Walls around a big prop*).
+7. Add the music line.
+8. Turn on **screen** in the viewer and point at the cell where the player comes in. What they
+   should notice first must be inside the white line.
+9. Run `RPGEngine --check`. Then walk through the door in the game, both ways.
+
+#### A door between two maps
+
+The player never stands on the door. They stand **in front of** the `990` and bump into it. So a
+warp starts at the walkable cell in front, not at the `990`.
+
+`HallWay12` and `ExamOffice` are joined like this:
+
+```
+HallWay12   9 1 -> ExamOffice 8 8
+ExamOffice  8 8 -> HallWay12  9 1
+```
+
+- In `HallWay12` the `990` is at `9,0`. The player stands below it at `9,1` and walks up.
+- They land in `ExamOffice` at `8,8`. The landing cell must be walkable.
+- To go back they stand at `8,8` and walk down into the `990` at `8,9`. That is the second line.
+
+Coordinates are `x y`, counted from 0. Write both lines: each is one direction. Landing on the
+`990` itself also works (the player steps off it), but the cell in front is simpler.
+
+In the picture a green box is a cell where a warp starts and a green ring is where one lands. A
+warp that can't work is red, and the message is at its line in `connections.txt`.
+
+#### Something to examine
+
+A prop has no text. To make a thing the player can read or inspect, make it an NPC with a picture
+of the thing:
+
+1. Put the image in `Resources/npcs/` as `<Name>_Down.png`. One image is enough.
+2. Add an NPC to `npcs.json` with `"texture": "<Name>"` and its `dialogue`. For a 16x16 image, set
+   `"visualOffsetY": -16` to centre it in its cell (people are drawn higher), and `"zIndex": 0.9` to
+   draw it on top of a table.
+3. Place its id in `_props.csv`.
+
+The folders in `ExamOffice` (NPCs 143, 144 and 145, texture `CaseFile`) work this way. An NPC
+blocks its cell, so it needs no `999`. It can lie on a table: 143 is in a cell the table covers.
+The player must be able to stand next to it; `--check` warns if they can't.
 
 #### Seeing the map from VS Code
 
@@ -112,7 +164,10 @@ asks, trust the folder (tasks don't run otherwise) and install the recommended e
 (the button comes from the recommended *Tasks* extension, `actboy168.tasks`; without it, use
 *Terminal → Run Task… → `map: open viewer`*). Keep the window beside VS Code:
 - it redraws within a second of saving the CSVs, the data JSONs or an image on the map;
-- point at a cell to see its `x, y` and what is there; mouse wheel zooms, dragging moves;
+- point at a cell to see its `x, y`, what is there, the warps, and the prop whose art covers it;
+  mouse wheel zooms, dragging moves;
+- click a cell to keep it pointed at while you type in VS Code; click it again to let go;
+- **screen** outlines what the game's screen shows with the player in the cell you point at;
 - click a line under **Problems** to go to its cell;
 - a half-typed cell keeps the last good picture up until the next save;
 - clicking the button on another map switches the same window to it.
@@ -137,24 +192,39 @@ How to read the picture:
 
 | Mark | Meaning |
 | --- | --- |
-| red tint | the player can't walk here |
+| red tint | the player can't walk here: the ground, a prop or an item is in the way |
+| cyan box | an NPC stands here, and blocks the player too |
+| dashed cyan box | an NPC that isn't always on this cell: it appears, walks around or walks up |
 | red stripes | an invisible wall (`999`) |
 | blue `D` | the invisible door (`990`) |
 | gray stripes with a number | another invisible prop, such as `24` |
-| green `> MAP x,y` / green ring | a warp starts / lands here |
+| green box with `> MAP x,y` / green ring | a warp starts / lands here |
+| the same in red | this warp can't work (see the messages) |
 | yellow strip | what an NPC with line of sight sees |
 | `?` on an NPC | it is there only when its `visibleIf` holds |
-| dashed box with a number | an NPC with `"visible": false` |
+| `M` on an NPC | it walks around (wanders or patrols) |
+| cyan number | an NPC with `"visible": false`: not drawn, but it still blocks |
+| white line | what the game's screen shows (`--camera`, or **screen** in the viewer) |
 | red box with a number | an id that doesn't exist |
 | solid magenta | an image the game can't draw |
 
 **Choosing an id.** In `mapview/palette.png` the yellow square is the **anchor**: the CSV cell you
 type the id into. A big prop is drawn around it (from its centre, plus its `offsetX`/`offsetY`), so
 the palette shows which cells it will cover. A red corner means the prop itself blocks its anchor
-cell; block the other cells with `999`.
+cell; block the other cells with `999` (next section).
 
-**Walls around a big prop.** Place the prop, run the preview, and see which cells it covers. To type
-many `999`s at once, use VS Code's column selection (Shift+Alt+drag).
+**Walls around a big prop.** Only the cell you typed the id in is solid. For the rest:
+
+1. Place the prop, save, and click any part of it in the viewer.
+2. The orange line is every cell its art covers. The orange dot is the cell with the id. **Green
+   cells are covered, but the player can walk on them.** The text lists them by CSV row:
+   `308 covers 9 cells, 3 of them walkable: y 2: x 7-9`. Row `y 2` is line 3 of the file.
+3. Decide for each green cell. Walking behind a tree or under a roof is right: leave it. Walking on
+   a table top or through a wall is wrong: type `999` there.
+4. Save. The outline stays, and the cells you blocked lose their green.
+
+A rim one pixel wide doesn't count as covering a cell. To type many `999`s at once, use VS Code's
+column selection (Shift+Alt+drag).
 
 **Coordinates.** Every picture, message and `connections.txt` uses `x, y` from 0. Messages about a
 CSV also give `line, field` from 1, as the editor shows them.

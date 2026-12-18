@@ -77,7 +77,7 @@ Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\R
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
-│   ├── ContentTools      --check, --schema, --story-report, --map-text (see docs/CONTENT.md)
+│   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime

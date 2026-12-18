@@ -53,6 +53,8 @@ TEST_F(MapChecksTest, NoWayBack) {
     f.Map("T", "0,0,0,0\n0,0,0,0\n", "-1,-1,-1,-1\n-1,-1,-1,-1\n");
     EXPECT_EQ(Warnings("X"), one);
     EXPECT_EQ(Warnings("T"), one);   // said on the room that was forgotten too
+    f.Map("T", "0,0,0,0\n0,0,0,0\n", "-1,-1,-1,990\n-1,-1,-1,-1\n");
+    EXPECT_EQ(Warnings("T"), one);   // and not again for the door that waits for that warp
     f.Map("M", "0,0\n", "990,-1\n");
     f.Map("T", "0,0,0,0\n0,0,0,0\n", "-1,-1,-1,990\n-1,-1,-1,-1\n");
     f.Connections("X 0 0 -> T 2 1\nT 2 0 -> M 1 0\nM 1 0 -> X 1 1\n");   // the long way round is a way back
@@ -85,7 +87,7 @@ TEST_F(MapChecksTest, ThingsThePlayerCantReach) {
     f.Data("props.json", R"({"props": [{"id": 24, "walkable": false}, {"id": 990, "walkable": false}, {"id": 999, "walkable": false}]})");
     f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,999,103,300,-1\n990,999,-1,-1,-1\n");
-    EXPECT_EQ(Warnings("R"), (Texts{"R_props.csv:1: NPC 103 Help! at R (x 2, y 0) = line 1, field 3: the player can't get to it from where they enter",
+    EXPECT_EQ(Warnings("R"), (Texts{"R_props.csv:1: NPC 103 \"Help!\" at R (x 2, y 0) = line 1, field 3: the player can't get to it from where they enter",
                                     "R_props.csv:1: item 300 Card at R (x 3, y 0) = line 1, field 4: the player can't get to it from where they enter"}));
     // A conditional NPC in the way can go, an item can be picked up, and 24 is talked across.
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,104,300,24,103\n990,999,999,999,-1\n");

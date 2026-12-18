@@ -91,3 +91,34 @@ the CSVs with the same code; a corrupt NPC image is an error. Left for later:
 - A huge offset typo makes a huge picture (slow, no error).
 - Two viewers started at the same instant can both open.
 - `DepthOrderTest` compares two copies of the rule, so it doesn't notice a change in the game (phase 4.8).
+
+## After two people used it (2026-12-18, `phase4.7/map-tools`)
+
+A newcomer built a room and a designer built `ExamOffice`. What changed, and why it is the way it is:
+
+- **Warps** are judged in one place, `MapChecks`. Before, a warp to a missing map or outside a map
+  was only in `--check`. Messages moved from the CSV to the line in `connections.txt`. Cells of a map
+  whose layers are broken aren't judged, so missing rows don't cause warp errors.
+- **Covers** means at least a tenth of the cell has visible pixels. 1-pixel rims are common
+  (chairs, building edges) and filled the list with cells nobody would block.
+- Pointing at a cell isn't enough while typing in VS Code, so a click pins the cell.
+- **The screen** is 1280x720 at 4 screen pixels per art pixel, the player in the middle, also at map
+  edges: 19x11 whole cells. In ExamOffice the player enters at `8,8` and sees rows 3-9, so the
+  folder at `8,1` is off-screen.
+- An NPC with `"visible": false` still blocks and talks (`NPC::IsActive` looks only at `visibleIf`).
+
+Warnings on the real maps (21, without `GENERATED_CAVE`):
+
+| Warning | Hits | Which | Narrowed |
+| --- | --- | --- | --- |
+| door no warp uses | 2 | NTUT 42,33; maze 3,1 | not if no cell beside it is walkable (FirstRoute had 2 such), or if a warp of that map has an error |
+| two warps from one cell | 0 | | |
+| no way back | 0 | | any chain of warps counts as a way back (the lifts go round in a circle) |
+| no music | 4 | church, exampleMap, maze, side1 | only if the music changes on the way in (PlayerHouse plays what StartTown plays) |
+| can't be reached | 0 | | not for NPCs that walk, walk up, or say nothing; conditional NPCs and items don't block; a `warp` effect is a way in |
+
+Left for later:
+
+- The real hits above are leftovers of the old world; the maps weren't changed.
+- A room that can be left by another route isn't reported when one of its return warps is missing.
+- `--map-image`'s legend doesn't explain the marks; `docs/CONTENT.md` does.

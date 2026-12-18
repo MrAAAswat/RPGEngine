@@ -287,6 +287,8 @@ draw maps and ids as PNGs with the game's placement rules, from VS Code tasks, a
 opens a window that redraws when the files change. Design:
 `docs/superpowers/specs/2026-12-14-map-editing-design.md` (the owner's decisions are in its §11);
 measurements and decisions made on the way: `docs/superpowers/plans/2026-12-14-map-preview-notes.md`.
+`phase4.7/map-tools` improves it after two people built maps with it: every warp problem shown where
+it is written, the cells a big prop covers, what the game's screen shows, and warnings.
 
 The owner is considering dropping the runtime noir grade later and drawing the art in that style
 instead. The preview follows `display.json`, so it needs no change then.

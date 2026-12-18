@@ -194,8 +194,9 @@ private:
                 continue;
             }
             if (IsGenerated(w.to) || !WarpErrors(w, m_Maps).empty() || LeadsBack(w.to, w.from, m_Warps)) continue;
-            if (oneWay.insert(w.from + " " + w.to).second)
-                warn("there is no way back: no warps lead from " + w.to + " to " + w.from);
+            if (!oneWay.insert(w.from + " " + w.to).second) continue;
+            warn("there is no way back: no warps lead from " + w.to + " to " + w.from);
+            m_NoWayOut |= w.to == m_Map;
         }
     }
 
@@ -214,6 +215,7 @@ private:
     }
 
     void CheckDoors() {
+        if (m_NoWayOut) return;   // a door is waiting for the missing warp
         std::set<std::pair<int, int>> used;
         for (const auto& w : m_Warps) {
             const bool meant = !m_Maps.Exists(w.from) && ContentTools::ClosestName(w.from, m_Maps.Names()) == m_Map;
@@ -274,7 +276,7 @@ private:
                     near |= npc && Prop(x + dx, y + dy) == GameConfig::PROP_INTERACTABLE_WALL && reached.count({x + 2 * dx, y + 2 * dy}) > 0;
                 }
                 if (!near)
-                    AtCell(x, y, (npc ? "NPC " : "item ") + std::to_string(e->id) + " " + e->label + " at " +
+                    AtCell(x, y, (npc ? "NPC " + std::to_string(e->id) + " \"" + e->label + "\"" : "item " + std::to_string(e->id) + " " + e->label) + " at " +
                                      MapPreview::Where(m_Map, x, y) + ": the player can't get to it from where they enter");
             }
     }
@@ -284,6 +286,7 @@ private:
     MapSet& m_Maps;
     const MapPreview::MapLayers& m_Layers;
     std::vector<Diagnostic> m_Found;
+    bool m_NoWayOut = false;
 };
 
 }  // namespace
