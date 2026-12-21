@@ -57,8 +57,13 @@ json App::Snapshot() const {
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
     state["dialogue"] = nullptr;
-    if (m_CurrentState == State::DIALOGUE && m_CurrentDialogueIndex < m_CurrentDialogueLines.size())
-        state["dialogue"] = m_CurrentDialogueLines[m_CurrentDialogueIndex].text;
+    state["choices"] = json::array();
+    state["choice"] = nullptr;
+    if (m_CurrentState == State::DIALOGUE) {
+        state["dialogue"] = m_Dialogue->Line();
+        state["choices"] = m_Dialogue->Options();
+        if (!m_Dialogue->Options().empty()) state["choice"] = m_Dialogue->Options()[static_cast<size_t>(m_DialogueScreen->Selected())];
+    }
     state["money"] = m_Game->Money();
     state["flags"] = json::object();
     for (const auto& [name, value] : m_Game->Flags()) state["flags"][name] = value;

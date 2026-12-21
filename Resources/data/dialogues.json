@@ -1,0 +1,90 @@
+{
+  "$schema": "../schemas/dialogues.schema.json",
+  "dialogues": [
+    {
+      "id": "exam_clerk",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "questioned_exam_clerk"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "first"
+        }
+      ],
+      "nodes": {
+        "first": {
+          "lines": [
+            "I file the exams. I don't read them.",
+            "They went through every drawer in the room.",
+            "Only the finals are gone. They were on the table, sealed."
+          ],
+          "then": [
+            {
+              "set_flag": "questioned_exam_clerk"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "You again. What is it?"
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "Well? I have a week of filing to put back."
+          ],
+          "choices": [
+            {
+              "text": "Who has a key to this room?",
+              "goto": "key"
+            },
+            {
+              "text": "What do I look at first?",
+              "goto": "look"
+            },
+            {
+              "text": "The seal isn't broken.",
+              "if": [
+                {
+                  "has_clue": "unbroken_seal"
+                }
+              ],
+              "goto": "seal"
+            },
+            {
+              "text": "That's all."
+            }
+          ]
+        },
+        "key": {
+          "lines": [
+            "The guard. The professor. Me.",
+            "If I wanted the finals, I would not need to make a mess."
+          ],
+          "goto": "ask"
+        },
+        "look": {
+          "lines": [
+            "Start with the table.",
+            "Whoever did this certainly did."
+          ],
+          "goto": "ask"
+        },
+        "seal": {
+          "lines": [
+            "Not broken?",
+            "Then it was empty when somebody sealed it.",
+            "I'd like to sit down now."
+          ]
+        }
+      }
+    }
+  ]
+}

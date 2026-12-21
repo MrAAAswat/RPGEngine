@@ -1304,43 +1304,7 @@
       "movement": {
         "type": "STILL"
       },
-      "dialogue": [
-        {
-          "if": [
-            {
-              "has_clue": "unbroken_seal"
-            }
-          ],
-          "lines": [
-            "The seal isn't broken?",
-            "Then it was empty when somebody sealed it.",
-            "I'd like to sit down now."
-          ]
-        },
-        {
-          "if": [
-            {
-              "flag": "questioned_exam_clerk"
-            }
-          ],
-          "lines": [
-            "Start with the table.",
-            "Whoever did this certainly did."
-          ]
-        },
-        {
-          "lines": [
-            "I file the exams. I don't read them.",
-            "They went through every drawer in the room.",
-            "Only the finals are gone. They were on the table, sealed."
-          ]
-        }
-      ],
-      "then": [
-        {
-          "set_flag": "questioned_exam_clerk"
-        }
-      ]
+      "dialogue": "exam_clerk"
     },
     {
       "id": 143,

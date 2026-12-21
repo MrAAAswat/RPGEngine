@@ -76,6 +76,9 @@
         "shop": {
           "description": "opens a shop. Argument: [{\"itemName\": \"Item\", \"quantity\": N}, ...]"
         },
+        "start_dialogue": {
+          "description": "opens a dialogue from dialogues.json, after any `say` lines. Argument: \"dialogue_id\""
+        },
         "take_item": {
           "description": "takes an item, only if the player has enough. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
         },
@@ -151,6 +154,14 @@
             },
             "then": {
               "properties": {
+                "dialogue": {
+                  "description": "Only when the event's dialogue is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
                 "npc": {
                   "description": "Only when the event's npc is this",
                   "type": [
@@ -167,7 +178,8 @@
                   "if",
                   "then",
                   "once",
-                  "npc"
+                  "npc",
+                  "dialogue"
                 ]
               }
             }

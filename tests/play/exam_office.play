@@ -57,13 +57,19 @@ press Z
 expect dialogue "I file the exams. I don't read them."
 press Z
 press Z
-dump clerk
-press Z
-expect state OVERWORLD
+press Z                     # his questions
 expect flags.questioned_exam_clerk true
+expect dialogue "Well? I have a week of filing to put back."
+expect choices ["Who has a key to this room?", "What do I look at first?", "That's all."]
+dump clerk
+press Down
+expect choice "What do I look at first?"
 press Z
 expect dialogue "Start with the table."
 press Z
+press Z                     # back to the questions
+expect choice "Who has a key to this room?"
+press Up                    # round the end
 press Z
 expect state OVERWORLD
 
@@ -88,7 +94,14 @@ press Z
 walk Left 1
 press Left
 press Z
-expect dialogue "The seal isn't broken?"
+expect dialogue "You again. What is it?"
+press Z
+press Down
+press Down
+expect choice "The seal isn't broken."
+dump clerk_seal
+press Z
+expect dialogue "Not broken?"
 press Z
 press Z
 press Z

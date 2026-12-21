@@ -164,11 +164,10 @@ void NPC::FaceToward(int playerGridX, int playerGridY) {
     }
 }
 
-std::vector<std::string> NPC::Interact(const Character& player, const Rules& rules,
-                                       const GameContext& game) {
+NpcSpeech NPC::Interact(const Character& player, const Rules& rules, const GameContext& game) {
     FaceToward(player.GetGridX(), player.GetGridY());
     SetLocked(true);
-    return m_Rules ? ChooseLines(*m_Rules, rules, game) : std::vector<std::string>{};
+    return m_Rules ? ChooseSpeech(*m_Rules, rules, game) : NpcSpeech{};
 }
 
 const Effects& NPC::GetThen() const {

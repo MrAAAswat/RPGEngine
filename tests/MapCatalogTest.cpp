@@ -300,6 +300,7 @@ TEST(MapCatalogTest, AnNpcsLabelIsItsOpeningLine) {
     const auto npc = nlohmann::json::parse(R"({"id": 1, "texture": "Chief", "dialogue": [
         {"if": [{"flag": "done"}], "lines": ["Case closed."]}, {"lines": ["Who are you?", "Never mind."]}]})");
     EXPECT_EQ(NpcOpeningLine(npc), "Who are you?");
+    EXPECT_EQ(NpcOpeningLine(nlohmann::json::parse(R"({"dialogue": "porter"})")), "(dialogue porter)");
     for (const char* none : {R"({"id": 1})", R"({"dialogue": []})", R"({"dialogue": [3]})", R"({"dialogue": [{"lines": [4]}]})"})
         EXPECT_EQ(NpcOpeningLine(nlohmann::json::parse(none)), "") << none;
     std::vector<std::string> errors;

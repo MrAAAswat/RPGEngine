@@ -116,8 +116,9 @@ int RunContentTool(int argc, char** argv) {
         std::error_code ec;
         fs::create_directories(fs::u8path(arg), ec);
         const bool ok = WriteText(fs::u8path(arg) / "npcs.schema.json", ContentTools::NpcsSchema(rules.Get()).dump(2) + "\n") &&
-                        WriteText(fs::u8path(arg) / "triggers.schema.json", ContentTools::TriggersSchema(rules.Get()).dump(2) + "\n");
-        std::cout << (ok ? "wrote npcs.schema.json and triggers.schema.json to " : "could not write to ") << arg << std::endl;
+                        WriteText(fs::u8path(arg) / "triggers.schema.json", ContentTools::TriggersSchema(rules.Get()).dump(2) + "\n") &&
+                        WriteText(fs::u8path(arg) / "dialogues.schema.json", ContentTools::DialoguesSchema(rules.Get()).dump(2) + "\n");
+        std::cout << (ok ? "wrote the npcs, triggers and dialogues schemas to " : "could not write to ") << arg << std::endl;
         return ok ? 0 : 1;
     }
     if (tool == "--story-report") {

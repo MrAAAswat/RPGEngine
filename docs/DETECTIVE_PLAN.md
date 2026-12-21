@@ -315,6 +315,10 @@ on the old code and then on the shared code. How things are placed, sorted and b
 - Keep the old `default`/`flags` format working by converting it to a one-node tree on load.
 - Tests: walking a tree, hidden choices, effects applied once.
 
+Done (2026-12-21) as planned, with two choices: old line lists stay as they are (short lines don't need a
+tree) instead of being converted, and showing a clue is a list inside the dialogue (`present`, built here,
+used from phase 6) instead of a separate screen.
+
 ### Phase 6 — Clues and the notebook
 - `Resources/data/clues.json`: `{ "id", "name", "description", "icon" }`; `Casebook` checks ids.
 - A **Notebook** screen from the start menu (list + description).

@@ -98,6 +98,8 @@ std::string NpcLabel(const json& npc) {
 GameRuleSet::GameRuleSet() {
     RegisterEngineRules(m_Rules, m_Screen);
     RegisterCasebookRules(m_Rules, m_Casebook);
+    RegisterDialogueRules(m_Rules, m_Dialogues, m_Screen);
+    m_Dialogues.ReadIds(LoadJson("data/dialogues.json", nullptr));
 }
 
 // ---- Checks ----
@@ -115,6 +117,13 @@ std::vector<std::string> CheckTriggers(const Rules& rules) {
     if (file.is_null()) return errors;
     Triggers triggers;
     triggers.Define(file, rules, errors);
+    return errors;
+}
+
+std::vector<std::string> CheckDialogues(GameRuleSet& rules) {
+    std::vector<std::string> errors;
+    const json file = LoadJson("data/dialogues.json", &errors);
+    if (!file.is_null()) rules.Dialogues().Define(file, rules.Get(), errors);
     return errors;
 }
 
@@ -176,7 +185,7 @@ std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckItems(), CheckIds(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckDialogues(rules), CheckItems(), CheckIds(),
                       CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
@@ -240,8 +249,8 @@ json NpcsSchema(const Rules& rules) {
         {"texture", {{"type", "string"}, {"description", "Sprite name in Resources/npcs (<texture>_Down.png)"}}},
         {"visibleIf", {{"description", "Shown only while these hold"}, {"$ref", "#/definitions/conditions"}}},
         {"dialogue",
-         {{"type", "array"},
-          {"description", "The first entry whose \"if\" holds is said; an entry without \"if\" always matches"},
+         {{"type", {"array", "string"}},
+          {"description", "The first entry whose \"if\" holds is said (no \"if\" = always); or the id of a dialogue in dialogues.json"},
           {"items",
            {{"type", "object"},
             {"required", {"lines"}},
@@ -292,6 +301,40 @@ json TriggersSchema(const Rules& rules) {
     return schema;
 }
 
+json DialoguesSchema(const Rules& rules) {
+    const json name = {{"type", "string"}};
+    const json lines = {{"description", "A line or a list of lines"}, {"type", {"string", "array"}}, {"items", name}};
+    const json conditions = {{"$ref", "#/definitions/conditions"}}, effects = {{"$ref", "#/definitions/effects"}};
+    json choice = {{"type", "object"}, {"required", {"text"}}, {"additionalProperties", false}};
+    choice["properties"] = {{"text", name}, {"if", conditions}, {"then", effects},
+                            {"goto", {{"type", "string"}, {"description", "The next node; none = the dialogue ends"}}}};
+    json node = {{"type", "object"}, {"additionalProperties", false}};
+    node["properties"] = {
+        {"lines", lines},
+        {"then", {{"description", "Run when the lines have been said"}, {"$ref", "#/definitions/effects"}}},
+        {"choices", {{"type", "array"}, {"items", choice}}},
+        {"present", {{"type", "object"}, {"required", {"default"}}, {"additionalProperties", name},
+                     {"description", "Lets the player show something: its id -> the node that answers, and \"default\" for the rest"}}},
+        {"goto", {{"type", "string"}, {"description", "The next node, when there is no choice to make"}}},
+    };
+    json start = {{"type", "object"}, {"required", {"node"}}, {"additionalProperties", false}};
+    start["properties"] = {{"if", conditions}, {"node", name}};
+    json dialogue = {{"type", "object"}, {"required", {"id", "start", "nodes"}}, {"additionalProperties", false}};
+    dialogue["properties"] = {
+        {"id", name},
+        {"start", {{"description", "The first node, or a list: the first entry whose \"if\" holds"},
+                   {"type", {"string", "array"}}, {"items", start}}},
+        {"nodes", {{"type", "object"}, {"additionalProperties", node}}},
+    };
+    json schema = {{"$schema", "http://json-schema.org/draft-07/schema#"},
+                   {"title", "dialogues.json"},
+                   {"type", "object"},
+                   {"required", {"dialogues"}},
+                   {"properties", {{"$schema", name}, {"dialogues", {{"type", "array"}, {"items", dialogue}}}}}};
+    schema["definitions"] = Definitions(rules);
+    return schema;
+}
+
 // ---- Story report ----
 
 namespace {
@@ -328,6 +371,9 @@ void Walk(const json& j, const std::string& where, const Rules& rules, Story& st
                 else if (info->use == KindInfo::Use::CLEARS) uses.clears.push_back(where);
             }
         }
+        if (key == "present" && value.is_object())   // asking for a clue
+            for (const auto& [thing, node] : value.items())
+                if (thing != "default") story[{"clue", thing}].reads.push_back(where);
         Walk(value, where, rules, story);
     }
 }
@@ -377,6 +423,8 @@ std::string StoryReport(const Rules& rules) {
         const std::string walkUp = npc.value("flagOnInteract", "");
         if (!walkUp.empty()) story[{"flag", walkUp}].sets.push_back(label + " flagOnInteract");
     }
+    for (const auto& dialogue : List(LoadJson("data/dialogues.json", nullptr), "dialogues"))
+        Walk(dialogue, "dialogue \"" + dialogue.value("id", "?") + "\"", rules, story);
     for (const auto& trigger : List(LoadJson("data/triggers.json", nullptr), "triggers")) {
         const std::string label = "trigger \"" + trigger.value("id", "?") + "\"";
         const std::string on = trigger.value("on", "");
@@ -390,8 +438,8 @@ std::string StoryReport(const Rules& rules) {
     }
 
     std::ostringstream out;
-    out << "# Story report\n\nWhere each flag, clue and item is set and read, from npcs.json, triggers.json and "
-           "the maps.\n";
+    out << "# Story report\n\nWhere each flag, clue and item is set and read, from npcs.json, dialogues.json, "
+           "triggers.json and the maps.\n";
     std::vector<std::string> warnings, unused;
     for (const char* topic : {"flag", "clue", "item"}) {
         out << "\n## " << char(std::toupper(topic[0])) << (topic + 1) << "s\n\n| " << topic

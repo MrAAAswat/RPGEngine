@@ -39,7 +39,7 @@ public:
     void SetRules(std::shared_ptr<const NpcRules> rules) { m_Rules = std::move(rules); }
 
     // Turns to the player and locks; returns the lines to say now.
-    std::vector<std::string> Interact(const Character& player, const Rules& rules, const GameContext& game);
+    NpcSpeech Interact(const Character& player, const Rules& rules, const GameContext& game);
     // The effects to run when the dialogue closes.
     const Effects& GetThen() const;
     void FaceToward(int playerGridX, int playerGridY);

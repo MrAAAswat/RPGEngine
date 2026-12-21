@@ -141,6 +141,8 @@ std::vector<std::string> TextureList(const json& entry, const std::string& dir, 
 }  // namespace
 
 std::string NpcOpeningLine(const json& npc) {
+    if (npc.is_object() && npc.contains("dialogue") && npc["dialogue"].is_string())
+        return "(dialogue " + npc["dialogue"].get<std::string>() + ")";
     if (!npc.is_object() || !npc.contains("dialogue") || !npc["dialogue"].is_array() || npc["dialogue"].empty()) return "";
     const json& last = npc["dialogue"].back();
     if (!last.is_object() || !last.contains("lines") || !last["lines"].is_array() || last["lines"].empty()) return "";

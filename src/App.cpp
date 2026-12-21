@@ -95,10 +95,7 @@ void App::InitSystems() {
     m_Map = std::make_shared<Map>();
     m_Map->SetInteractionCallback([this](const std::shared_ptr<NPC>& npc) {
         m_Character->StopMoving();
-        npc->FaceToward(m_Character->GetGridX(), m_Character->GetGridY());
-        const auto lines = npc->Interact(*m_Character, m_Rules, *m_Game);
-        m_Game->Emit({"NpcTalkedTo", {{"npc", std::to_string(npc->GetId())}}});
-        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), npc);
+        TalkTo(npc);
     });
     m_Map->SetRenderer(m_Renderer); 
     m_Character = std::make_shared<Player>(0.0f, 0.0f);
@@ -161,27 +158,9 @@ void App::InitGameLoad(int slot) {
 }
 
 void App::InitUI() {
-    m_DialogueBoxUI = std::make_shared<Util::GameObject>();
-    auto boxImage = ResourceManager::GetImageStore().Get(ResourcePath("/UI/BWTextBox3.png"));    
-    m_DialogueBoxUI->SetDrawable(boxImage);
-    m_DialogueBoxUI->SetZIndex(9.0f); 
-    m_DialogueBoxUI->SetVisible(false);
-    m_DialogueBoxUI->m_Transform.scale = {1.0f, 1.0f};          
-    m_DialogueBoxUI->m_Transform.translation = {0.0f, -288.0f};
-
-    m_DialogueUI = std::make_shared<Util::GameObject>();
-    m_DialogueText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/power clear.ttf"), 30, "...", Util::Color(50, 50, 50)
-    );
-    m_DialogueUI->SetDrawable(m_DialogueText);
-    m_DialogueUI->SetZIndex(10.0f);  
-    m_DialogueUI->SetVisible(false);
-    m_DialogueUI->m_Transform.translation = {-600.0f, -260.0f};
-
+    m_DialogueScreen = std::make_unique<DialogueScreen>(m_Renderer);
     m_StartMenu = std::make_shared<StartMenu>(m_Renderer);
     
-    m_Renderer->AddChild(m_DialogueBoxUI);
-    m_Renderer->AddChild(m_DialogueUI);
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
 }
 
@@ -325,16 +304,14 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
         else if (playerDir == Character::Direction::LEFT)  targetNPC->SetDirection(Character::Direction::RIGHT);
         else if (playerDir == Character::Direction::RIGHT) targetNPC->SetDirection(Character::Direction::LEFT);
 
-        const auto lines = targetNPC->Interact(*m_Character, m_Rules, *m_Game);
-        m_Game->Emit({"NpcTalkedTo", {{"npc", std::to_string(targetNPC->GetId())}}});
-        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), targetNPC);
+        TalkTo(targetNPC);
     }
     else {
         std::string collectedItem = m_Map->CollectItemAt(checkX, checkY, *m_Character);
         if (!collectedItem.empty()) {
             m_Game->Emit({"ItemObtained", {{"item", collectedItem}, {"count", "1"}}});
             m_Character->StopMoving();
-            OpenDialogue({"Obtained 1x " + collectedItem + "!"}, nullptr);
+            ShowDialogue({"Obtained 1x " + collectedItem + "!"});
         }
     }
 }

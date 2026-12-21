@@ -7,70 +7,59 @@
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
+#include <utility>
 #include <nlohmann/json.hpp>
 
 // ==========================================
-// DIALOGUE BOX
+// DIALOGUE
 // ==========================================
 
-void App::OpenDialogue(const std::vector<DialogueLine>& lines, std::shared_ptr<NPC> npc) {
+void App::TalkTo(const std::shared_ptr<NPC>& npc) {
+    const NpcSpeech speech = npc->Interact(*m_Character, m_Rules, *m_Game);
+    m_Game->Emit({"NpcTalkedTo", {{"npc", std::to_string(npc->GetId())}}});
+    const DialogueTree* tree = m_Dialogues.Find(speech.dialogue);
     m_ActiveNPC = npc;
-    m_CurrentDialogueLines = lines;
-    m_CurrentDialogueIndex = 0;
-    m_DialogueBoxUI->SetVisible(true);
-    m_DialogueUI->SetVisible(true);
     m_CurrentState = State::DIALOGUE;
-    if (!m_CurrentDialogueLines.empty()) ShowDialogueLine();
+    if (tree ? m_Dialogue->Start(*tree) : m_Dialogue->Start(speech.lines)) m_DialogueScreen->Show(*m_Dialogue);
+    else EndDialogue("");   // nothing to say: its effects still run
 }
 
-void App::ShowDialogue(const std::vector<DialogueLine>& lines) {
+void App::ShowDialogue(const std::vector<std::string>& lines) {
     if (lines.empty()) return;
     m_StartMenu->SetVisible(false);
-    OpenDialogue(lines, nullptr);   // plain message: no NPC action afterwards
+    m_ActiveNPC.reset();
+    m_Dialogue->Start(lines);
+    m_DialogueScreen->Show(*m_Dialogue);
+    m_CurrentState = State::DIALOGUE;
 }
-
-void App::SetDialogueText(const std::string& text) {
-    m_DialogueText->SetText(text);
-    float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-    m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-}
-
-void App::ShowDialogueLine() {
-    if (m_CurrentDialogueIndex >= m_CurrentDialogueLines.size()) return;
-    SetDialogueText(m_CurrentDialogueLines[m_CurrentDialogueIndex].text);
-}
-
-// ==========================================
-// DIALOGUE STATE
-// ==========================================
 
 void App::ProcessDialogueState() {
-    if (!GameInput::IsKeyDown(Util::Keycode::Z)) return;
+    const std::string tree = m_Dialogue->TreeId();
+    if (!m_DialogueScreen->Update(*m_Dialogue)) return;
 
-    // Next line
-    if (!m_CurrentDialogueLines.empty() &&
-        m_CurrentDialogueIndex < m_CurrentDialogueLines.size() - 1) {
-        m_CurrentDialogueIndex++;
-        ShowDialogueLine();
-        return;
-    }
+    // An effect of the tree opened a shop or a screen, or another dialogue: this one is over.
+    const bool replaced = m_CurrentState != State::DIALOGUE || !m_NextDialogue.empty();
+    if (m_Dialogue->Active() && !replaced) return;
+    EndDialogue(tree);
+}
 
-    // Last line: close the box, then run the NPC's action (if any)
-    m_DialogueBoxUI->SetVisible(false);
-    m_DialogueUI->SetVisible(false);
+void App::EndDialogue(const std::string& tree) {
+    m_Dialogue->Stop();
+    m_DialogueScreen->Hide();
     m_Map->SetPaused(false);
 
-    // No NPC, or its level was unloaded while the box was open: nothing to run.
-    std::shared_ptr<NPC> npc = m_ActiveNPC.lock();
+    // No NPC, or its level was unloaded while the box was open: nothing of its own to run.
+    const std::shared_ptr<NPC> npc = m_ActiveNPC.lock();
     m_ActiveNPC.reset();
-    if (!npc) {
-        m_CurrentState = State::UPDATE;
-        return;
+    GameEvent ended{"DialogueEnded", {}};
+    if (!tree.empty()) ended.fields["dialogue"] = tree;
+    Effects then;
+    if (npc) {
+        ended.fields["npc"] = std::to_string(npc->GetId());
+        then = npc->GetThen();   // a copy: a warp destroys the NPC
+        npc->SetLocked(false);
     }
-
-    const Effects then = npc->GetThen();   // a copy: a warp destroys the NPC
-    npc->SetLocked(false);
-    m_Game->Emit({"DialogueEnded", {{"npc", std::to_string(npc->GetId())}}});
+    if (!ended.fields.empty()) m_Game->Emit(ended);   // a plain message isn't a dialogue
     RunEffects(then);
 }
 
@@ -84,14 +73,22 @@ void App::InitRules() {
     auto& casebook = m_Game->AddModule(std::make_unique<Casebook>());
     RegisterCasebookRules(m_Rules, casebook);
 
+    RegisterDialogueRules(m_Rules, m_Dialogues, *this);
     m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());
+
     std::vector<std::string> errors;
-    std::ifstream file(ResourcePath("/data/triggers.json"));
-    try {
-        m_Triggers->Define(nlohmann::json::parse(file), m_Rules, errors);
-    } catch (const nlohmann::json::exception& e) {
-        errors.push_back(std::string("triggers.json: ") + e.what());
-    }
+    auto read = [&errors](const std::string& name) {
+        std::ifstream file(ResourcePath("/data/" + name));
+        try {
+            return nlohmann::json::parse(file);
+        } catch (const nlohmann::json::exception& e) {
+            errors.push_back(name + ": " + e.what());
+            return nlohmann::json();
+        }
+    };
+    m_Dialogues.Define(read("dialogues.json"), m_Rules, errors);
+    m_Dialogue = std::make_unique<DialogueRunner>(m_Rules, *m_Game, m_Dialogues);
+    m_Triggers->Define(read("triggers.json"), m_Rules, errors);
     for (const auto& error : errors) LOG_ERROR("{}", error);
     LOG_INFO("Triggers: {} loaded", m_Triggers->All().size());
 
@@ -99,15 +96,30 @@ void App::InitRules() {
 }
 
 void App::RunEffects(const Effects& effects) {
-    m_CurrentState = State::UPDATE;   // effects that open something change it
+    // Effects that open something change the state; so may the dialogue that just ended.
+    if (m_CurrentState == State::DIALOGUE) m_CurrentState = State::UPDATE;
     EffectResult result;
     m_Rules.Run(effects, *m_Game, result);
-    if (result.dialogue.empty()) return;
+    ShowResult(result);
+}
+
+void App::ShowResult(const EffectResult& result) {
+    const std::string next = std::exchange(m_NextDialogue, "");
+    if (result.dialogue.empty() && next.empty()) return;
     if (m_CurrentState != State::UPDATE) {
-        LOG_WARN("Effects said something while a menu opened; not shown: {}", result.dialogue.front());
+        LOG_WARN("Effects said something while a menu opened; not shown: {}",
+                 next.empty() ? result.dialogue.front() : "dialogue " + next);
         return;
     }
-    OpenDialogue(std::vector<DialogueLine>(result.dialogue.begin(), result.dialogue.end()), nullptr);
+    const DialogueTree* tree = m_Dialogues.Find(next);
+    if (!tree) {
+        ShowDialogue(result.dialogue);
+        return;
+    }
+    m_ActiveNPC.reset();
+    if (!m_Dialogue->Start(*tree, result.dialogue)) return;
+    m_DialogueScreen->Show(*m_Dialogue);
+    m_CurrentState = State::DIALOGUE;
 }
 
 void App::ProcessEvents() {
@@ -118,8 +130,7 @@ void App::ProcessEvents() {
         if (events.empty()) return;
         EffectResult result;
         for (const auto& event : events) m_Triggers->Handle(event, *m_Game, m_Rules, result);
-        if (!result.dialogue.empty() && m_CurrentState == State::UPDATE)
-            OpenDialogue(std::vector<DialogueLine>(result.dialogue.begin(), result.dialogue.end()), nullptr);
+        ShowResult(result);
     }
     if (!m_Game->HasEvents()) return;
     // Name what is still pending so the looping triggers can be found.

@@ -1,0 +1,133 @@
+#include "UiWidgets.hpp"
+
+#include "GameInput.hpp"
+#include "ResourceManager.hpp"
+#include "ResourcePaths.hpp"
+#include "TextWrap.hpp"
+#include "Util/Keycode.hpp"
+
+#include <SDL_ttf.h>
+#include <algorithm>
+#include <map>
+
+namespace Ui {
+
+namespace {
+const char* const FONT = "/Fonts/power clear.ttf";
+constexpr float CURSOR_GAP = 26.0f;   // from the cursor to its row's text
+
+float TextWidth(const std::string& text, int fontSize) {
+    static std::map<int, TTF_Font*> fonts;   // open until the program ends
+    auto& font = fonts[fontSize];
+    if (!font) font = TTF_OpenFont(ResourcePath(FONT).c_str(), fontSize);
+    int width = 0;
+    if (font) TTF_SizeUTF8(font, text.c_str(), &width, nullptr);
+    return static_cast<float>(width);
+}
+}  // namespace
+
+std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::string& path, float x, float y, float z) {
+    auto object = std::make_shared<Util::GameObject>();
+    object->SetDrawable(ResourceManager::GetImageStore().Get(ResourcePath(path)));
+    object->SetZIndex(z);
+    object->m_Transform.translation = {x, y};
+    object->SetVisible(false);
+    renderer.AddChild(object);
+    return object;
+}
+
+// ---- Label ----
+
+Label::Label(Util::Renderer& renderer, int fontSize, float z, float width) : m_FontSize(fontSize), m_Width(width) {
+    m_Text = std::make_shared<Util::Text>(ResourcePath(FONT), fontSize, " ", Util::Color(50, 50, 50));
+    m_Object = std::make_shared<Util::GameObject>();
+    m_Object->SetDrawable(m_Text);
+    m_Object->SetZIndex(z);
+    m_Object->SetVisible(false);
+    renderer.AddChild(m_Object);
+}
+
+void Label::Set(const std::string& text) {
+    if (text == m_Content) return;
+    m_Content = text;
+    const std::string wrapped =
+        m_Width > 0 ? WrapText(text, m_Width, [this](const std::string& s) { return TextWidth(s, m_FontSize); }) : text;
+    m_Text->SetText(wrapped.empty() ? " " : wrapped);   // SDL_ttf can't draw nothing
+    Move();
+}
+
+void Label::Place(float left, float top) {
+    m_Left = left;
+    m_Top = top;
+    Move();
+}
+
+void Label::Move() {
+    const glm::vec2 size = m_Text->GetSize();
+    m_Object->m_Transform.translation = {m_Left + size.x / 2.0f, m_Top - size.y / 2.0f};
+}
+
+void Label::SetVisible(bool visible) { m_Object->SetVisible(visible); }
+
+// ---- List ----
+
+List::List(Util::Renderer& renderer, int fontSize, float z, int visibleRows, float rowHeight) : m_RowHeight(rowHeight) {
+    for (int i = 0; i < visibleRows; ++i) m_Labels.push_back(std::make_unique<Label>(renderer, fontSize, z));
+    m_More = std::make_unique<Label>(renderer, fontSize, z);
+    m_More->Set("...");
+    m_Cursor = Picture(renderer, "/UI/Cursor.png", 0, 0, z);
+    m_Cursor->m_Transform.scale = {2.0f, 2.0f};
+}
+
+void List::Place(float left, float top) {
+    m_Left = left;
+    m_Top = top;
+    Refresh();
+}
+
+int List::VisibleCount() const { return static_cast<int>(std::min(m_Rows.size(), m_Labels.size())); }
+
+void List::Show(const std::vector<std::string>& rows, int selected) {
+    m_Rows = rows;
+    m_Selected = rows.empty() ? 0 : std::clamp(selected, 0, static_cast<int>(rows.size()) - 1);
+    m_First = 0;
+    Refresh();
+}
+
+void List::Hide() {
+    m_Rows.clear();
+    Refresh();
+}
+
+void List::Refresh() {
+    const int shown = VisibleCount(), all = static_cast<int>(m_Rows.size());
+    if (shown == 0) m_First = 0;
+    else m_First = std::clamp(m_First, std::max(0, m_Selected - shown + 1), std::min(m_Selected, all - shown));
+    for (int i = 0; i < static_cast<int>(m_Labels.size()); ++i) {
+        Label& label = *m_Labels[static_cast<size_t>(i)];
+        label.SetVisible(i < shown);
+        if (i >= shown) continue;
+        label.Set(m_Rows[static_cast<size_t>(m_First + i)]);
+        label.Place(m_Left, m_Top - static_cast<float>(i) * m_RowHeight);
+    }
+    m_Cursor->SetVisible(shown > 0);
+    if (shown > 0)
+        m_Cursor->m_Transform.translation = {
+            m_Left - CURSOR_GAP, m_Top - static_cast<float>(m_Selected - m_First) * m_RowHeight - m_Labels[0]->Height() / 2.0f};
+    m_More->SetVisible(m_First + shown < all);
+    m_More->Place(m_Left, m_Top - (static_cast<float>(shown) - 0.35f) * m_RowHeight);
+}
+
+bool List::Update() {
+    const int all = static_cast<int>(m_Rows.size());
+    if (all < 2) return false;
+    int step = 0;
+    if (GameInput::IsKeyDown(Util::Keycode::UP) || GameInput::IsKeyDown(Util::Keycode::W)) step = -1;
+    if (GameInput::IsKeyDown(Util::Keycode::DOWN) || GameInput::IsKeyDown(Util::Keycode::S)) step = 1;
+    if (step == 0) return false;
+    m_Selected = (m_Selected + step + all) % all;
+    Refresh();
+    return true;
+}
+
+}  // namespace Ui

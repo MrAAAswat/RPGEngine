@@ -29,7 +29,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
 
-Phases 0 to 4.9 are done; 5 is next.
+Phases 0 to 5 are done; 6 is next.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -38,7 +38,8 @@ The engine grows with the game: each system is built because the first case need
 | Key | Action |
 | --- | --- |
 | Arrow keys | Move |
-| `Z` | Interact / confirm |
+| `Z` | Interact / confirm, next line, pick a choice |
+| Up, Down | Move the cursor in menus and choices |
 | `I` | Open the start menu (overworld only) |
 
 ## Building
@@ -106,6 +107,8 @@ The same tools on the command line:
 │   ├── Map, NPC, Player  Overworld: CSV maps, warps, NPC movement and dialogue
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
+│   ├── Dialogue, DialogueScreen   dialogues.json: conversations with choices; the dialogue box
+│   ├── UiWidgets         Pictures, wrapped text and lists that screens are made of
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks

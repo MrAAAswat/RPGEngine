@@ -391,7 +391,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
 
     rules.AddEvent("MapEntered", {"map"});
     rules.AddEvent("NpcTalkedTo", {"npc"});
-    rules.AddEvent("DialogueEnded", {"npc"});
+    rules.AddEvent("DialogueEnded", {"npc", "dialogue"});
     rules.AddEvent("ItemObtained", {"item", "count"});
     rules.AddEvent("FlagChanged", {"flag", "value"});
 }

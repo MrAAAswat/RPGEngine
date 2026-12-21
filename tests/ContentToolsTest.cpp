@@ -82,6 +82,7 @@ TEST_F(ContentToolsTest, CommittedSchemasMatchTheRules) {
     const std::pair<const char*, json> schemas[] = {
         {"npcs.schema.json", ContentTools::NpcsSchema(rules.Get())},
         {"triggers.schema.json", ContentTools::TriggersSchema(rules.Get())},
+        {"dialogues.schema.json", ContentTools::DialoguesSchema(rules.Get())},
     };
     for (const auto& [file, generated] : schemas) {
         std::ifstream f(fs::u8path(ResourcePath(std::string("/schemas/") + file)));

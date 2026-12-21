@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue and item: what sets it, what reads it, what clears it. Lists flags that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -19,7 +19,7 @@ All of them run without opening the game window.
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
 
-`npcs.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
+`npcs.json`, `dialogues.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
 JSON Schema) autocompletes condition and effect names, shows what each one does, and underlines
 mistakes as you type.
 
@@ -55,6 +55,40 @@ In `Resources/data/npcs.json` (the first `dialogue` entry whose `if` holds is sa
 
 Then place `141` in a map's `_props.csv` at the spot where the NPC stands. Check:
 `RPGEngine --check` and `RPGEngine --map-text <Map>` (the NPC shows as `N` with its id).
+
+### A conversation with choices
+
+When an NPC has more to say than a few lines, give it a dialogue id instead: `"dialogue": "porter"`.
+The conversation is in `Resources/data/dialogues.json`:
+
+```json
+{
+  "id": "porter",
+  "start": [{ "if": [{ "flag": "met_porter" }], "node": "ask" }, { "node": "hello" }],
+  "nodes": {
+    "hello": { "lines": ["Evening. Mind the wet floor."], "then": [{ "set_flag": "met_porter" }], "goto": "ask" },
+    "ask": {
+      "lines": ["What is it?"],
+      "choices": [
+        { "text": "Where were you at ten?", "goto": "alibi" },
+        { "text": "Is this your key?", "if": [{ "has_item": "ArchiveKey" }], "goto": "key" },
+        { "text": "Good night." }
+      ]
+    },
+    "alibi": { "lines": ["Right here. Ask the guard."], "goto": "ask" },
+    "key": { "lines": ["...Where did you find that?"] }
+  }
+}
+```
+
+- `start` is a node, or a list: the first entry whose `if` holds.
+- A node says its `lines`, runs `then`, and offers the `choices` whose `if` holds. Without choices it
+  goes to `goto`; without `goto` the dialogue ends. The NPC's own `then` runs after that.
+- `{"start_dialogue": "porter"}` opens a dialogue from any effect, for example a trigger.
+- When it ends, the event `DialogueEnded` has the field `dialogue` (and `npc`, if it was one).
+
+Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
+`expect choices [...]` and `expect choice "..."` see the menu (`tests/play/exam_office.play`).
 
 ### Questioning someone gives a clue
 

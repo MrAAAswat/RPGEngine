@@ -54,6 +54,7 @@ public:
     virtual ~ActionScreen() = default;
     virtual void OpenShop(const std::vector<ShopItem>& items) = 0;
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
+    virtual void StartDialogue(const std::string& id) = 0;   // dialogues.json
 };
 
 // What a kind is for, for people and tools (JSON Schema, the story report).
@@ -152,7 +153,7 @@ std::optional<WarpTarget> ParseWarp(const std::string& data);
 //   effects     set_flag: NAME(S)   clear_flag: NAME(S)   give_item: ITEM
 //               take_item: ITEM   say: LINE(S)   warp: "MAP X Y"
 //               shop: [{"itemName": ..., "quantity": N}]   (quantity -1 = unlimited)
-//   events      MapEntered{map}  NpcTalkedTo{npc}  DialogueEnded{npc}
+//   events      MapEntered{map}  NpcTalkedTo{npc}  DialogueEnded{npc, dialogue}
 //               ItemObtained{item, count}  FlagChanged{flag, value}
 // Items must exist in items.json (ItemDatabase, loaded first); warp maps must
 // exist in Resources/maps.

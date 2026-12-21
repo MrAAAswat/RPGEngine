@@ -4,6 +4,8 @@
 #include "pch.hpp"
 #include "Rules.hpp"
 #include "ColorGradePass.hpp"
+#include "Dialogue.hpp"
+#include "DialogueScreen.hpp"
 #include "Triggers.hpp"
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
@@ -20,14 +22,6 @@
 #include "TitleScreen.hpp"
 #include "Util/BGM.hpp"
 #include "Util/Text.hpp"
-
-// One line of overworld dialogue.
-struct DialogueLine {
-    std::string text;
-
-    DialogueLine(std::string line) : text(std::move(line)) {}   // implicit: plain text
-    DialogueLine(const char* line) : text(line) {}
-};
 
 // App implements ActionScreen: the screen side of effects (Rules),
 // and PlaytestHost: what a play script can see and do (src/AppPlaytest.cpp).
@@ -56,8 +50,6 @@ public:
     void ProcessTitleState();
     void End();
 
-    std::vector<DialogueLine> m_CurrentDialogueLines;
-    size_t m_CurrentDialogueIndex = 0;
     std::shared_ptr<StartMenu> m_StartMenu;
 
     void PlayBGM(const std::string& path, bool loop = true);
@@ -69,8 +61,6 @@ private:
     ShopData m_CurrentShopData;   
     std::shared_ptr<Util::Renderer> m_Renderer;
     std::shared_ptr<Map> m_Map;
-    std::shared_ptr<Util::GameObject> m_DialogueBoxUI;
-    
     State m_CurrentState = State::START;
     std::shared_ptr<Player> m_Character;
     // Game state for rules and actions (flags, inventory, modules); wraps m_Character.
@@ -84,10 +74,12 @@ private:
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;
-    // --- Your UI components ---
-    std::shared_ptr<Util::GameObject> m_DialogueUI;
-    std::shared_ptr<Util::Text> m_DialogueText;
-    
+    // Dialogue: the trees of dialogues.json, the one that is open, and its box.
+    DialogueLibrary m_Dialogues;
+    std::unique_ptr<DialogueRunner> m_Dialogue;
+    std::unique_ptr<DialogueScreen> m_DialogueScreen;
+    std::string m_NextDialogue;   // asked for by an effect that is still running
+
     // Submenus
     std::shared_ptr<InventoryMenu> m_InventoryMenu;
 
@@ -108,7 +100,7 @@ private:
     bool PerformQuickSave();
 
     // ---- Rules, effects and triggers (src/AppDialogue.cpp) ----
-    // Registers the engine's and modules' rules, loads triggers.json, and
+    // Registers the engine's and modules' rules, loads dialogues.json and triggers.json, and
     // gives the map its rules (which loads npcs.json). Logs content errors.
     void InitRules();
     // Runs effects (an NPC's "then", a script's "do"); sets m_CurrentState
@@ -120,6 +112,7 @@ private:
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;
     void Warp(const std::string& mapFile, int x, int y) override;
+    void StartDialogue(const std::string& id) override { m_NextDialogue = id; }   // opened when the effects are done
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
     bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;
@@ -134,13 +127,14 @@ private:
     // The bag: items by category (view only).
     void OpenBag();
     // ---- Dialogue (src/AppDialogue.cpp) ----
-    // Opens the dialogue box on `lines`; `npc` runs its action when it closes
-    // (nullptr: none). Shows the first line if there is one.
-    void OpenDialogue(const std::vector<DialogueLine>& lines, std::shared_ptr<NPC> npc);
-    // A plain message from a menu (no NPC action afterwards). Ignores no lines.
-    void ShowDialogue(const std::vector<DialogueLine>& lines);
-    void ShowDialogueLine();
-    void SetDialogueText(const std::string& text);
+    // Talks to an NPC: its lines or its dialogue tree; its "then" runs when it closes.
+    void TalkTo(const std::shared_ptr<NPC>& npc);
+    // A plain message (no NPC action afterwards). Ignores no lines.
+    void ShowDialogue(const std::vector<std::string>& lines);
+    // Shows what effects left to say, then the dialogue they asked for.
+    void ShowResult(const EffectResult& result);
+    // `tree`: the id of the dialogue that ended, "" for plain lines.
+    void EndDialogue(const std::string& tree);
     void ProcessOverworldUpdateState();
     void ProcessShopState();
 

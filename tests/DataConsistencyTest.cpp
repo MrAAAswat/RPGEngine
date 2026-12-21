@@ -1,7 +1,7 @@
 // Cross-checks the JSON and map files in Resources/ against each other. Names
 // that don't resolve are skipped with a warning at load, so the game would
 // still run; these tests catch them before that.
-#include "Casebook.hpp"
+#include "ContentTools.hpp"
 #include "MapGrid.hpp"
 #include "NpcRules.hpp"
 #include "Rules.hpp"
@@ -53,16 +53,11 @@ std::set<std::string> DataConsistencyTest::s_ItemNames;
 
 }  // namespace
 
-// The game's rules: the engine's and the Casebook's (as App registers them).
+// The game's rules, as --check has them (App registers the same).
 struct GameRules {
-    RecordingScreen screen;
-    Casebook casebook;
-    Rules rules;
-    GameRules() {
-        InitDatabasesOnce();   // items are checked against items.json
-        RegisterEngineRules(rules, screen);
-        RegisterCasebookRules(rules, casebook);
-    }
+    ContentTools::GameRuleSet set;
+    const Rules& rules = set.Get();
+    GameRules() { InitDatabasesOnce(); }   // items are checked against items.json
 };
 
 TEST_F(DataConsistencyTest, NpcRulesAreValid) {
@@ -76,6 +71,11 @@ TEST_F(DataConsistencyTest, TriggersAreValid) {
     std::vector<std::string> errors;
     triggers.Define(LoadJson("data/triggers.json"), game.rules, errors);
     for (const auto& error : errors) ADD_FAILURE() << error;
+}
+
+TEST_F(DataConsistencyTest, DialoguesAreValid) {
+    GameRules game;
+    for (const auto& error : ContentTools::CheckDialogues(game.set)) ADD_FAILURE() << error;
 }
 
 TEST_F(DataConsistencyTest, ItemCategoriesAreKnown) {

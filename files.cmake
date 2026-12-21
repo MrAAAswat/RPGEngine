@@ -47,6 +47,10 @@ set(SRC_FILES
     NewMap.cpp
     WarpEditor.cpp
     MapParity.cpp
+    Dialogue.cpp
+    DialogueScreen.cpp
+    UiWidgets.cpp
+    TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
     ViewerTexture.cpp
@@ -103,6 +107,10 @@ set(INCLUDE_FILES
     NewMap.hpp
     WarpEditor.hpp
     MapParity.hpp
+    Dialogue.hpp
+    DialogueScreen.hpp
+    UiWidgets.hpp
+    TextWrap.hpp
     AssetRegistry.hpp
     MapViewerModel.hpp
     ViewerTexture.hpp
@@ -141,6 +149,8 @@ set(TEST_FILES
     NewMapTest.cpp
     WarpEditorTest.cpp
     MapParityTest.cpp
+    DialogueTest.cpp
+    TextWrapTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

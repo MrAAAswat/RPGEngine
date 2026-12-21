@@ -22,8 +22,12 @@ NpcRules ParseNpcRules(const json& npc, const Rules& rules, const std::string& w
 
     if (!npc.contains("dialogue")) return out;
     const json& dialogue = npc["dialogue"];
+    if (dialogue.is_string()) {   // checked as the effect that would open it
+        if (!rules.ParseEffects({{"start_dialogue", dialogue}}, where + ": dialogue", errors).empty()) out.tree = dialogue.get<std::string>();
+        return out;
+    }
     if (!dialogue.is_array()) {
-        errors.push_back(where + ": dialogue: expected a list of {\"if\": [...], \"lines\": [...]}");
+        errors.push_back(where + ": dialogue: expected a list of {\"if\": [...], \"lines\": [...]} or the id of a dialogue");
         return out;
     }
     for (size_t i = 0; i < dialogue.size(); ++i) {
@@ -64,8 +68,9 @@ std::vector<std::string> CheckNpcs(const json& npcsFile, const Rules& rules, con
     return errors;
 }
 
-std::vector<std::string> ChooseLines(const NpcRules& npc, const Rules& rules, const GameContext& game) {
+NpcSpeech ChooseSpeech(const NpcRules& npc, const Rules& rules, const GameContext& game) {
+    if (!npc.tree.empty()) return {npc.tree, {}};
     for (const auto& entry : npc.dialogue)
-        if (rules.Holds(entry.when, game)) return entry.lines;
+        if (rules.Holds(entry.when, game)) return {"", entry.lines};
     return {};
 }

@@ -22,7 +22,7 @@
 //   quit                    end the run (also at the end of the file)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
-// dialogue, money, flags.NAME, items.NAME); a missing value is null. VALUE is
+// dialogue, choices, choice (the one under the cursor), money, flags.NAME, items.NAME); a missing value is null. VALUE is
 // JSON if it parses as JSON (true, 3, "two words", null), else a string.
 // Frames are 1/60 s; a scripted run uses that fixed frame time.
 #include "Util/Keycode.hpp"

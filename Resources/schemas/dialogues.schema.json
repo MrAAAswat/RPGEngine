@@ -1,0 +1,220 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "condition": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "all": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if every condition holds"
+        },
+        "any": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if at least one condition holds"
+        },
+        "flag": {
+          "description": "true if the flag is set. Argument: \"flag_name\""
+        },
+        "has_clue": {
+          "description": "true if the clue is in the casebook. Argument: \"clue_id\""
+        },
+        "has_item": {
+          "description": "true if the player has the item (count, default 1). Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "not": {
+          "$ref": "#/definitions/condition",
+          "description": "true if the condition doesn't hold"
+        },
+        "not_flag": {
+          "description": "true if the flag is not set. Argument: \"flag_name\""
+        }
+      },
+      "type": "object"
+    },
+    "conditions": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/condition"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/condition"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "A condition or a list of them (all must hold)"
+    },
+    "effect": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "add_clue": {
+          "description": "adds a clue to the casebook (once). Argument: \"clue_id\""
+        },
+        "clear_flag": {
+          "description": "clears one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "else": {
+          "$ref": "#/definitions/effects"
+        },
+        "give_item": {
+          "description": "gives the player an item from items.json. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "if": {
+          "$ref": "#/definitions/conditions",
+          "description": "with \"then\" and/or \"else\": runs one of them"
+        },
+        "say": {
+          "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]"
+        },
+        "set_flag": {
+          "description": "sets one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "shop": {
+          "description": "opens a shop. Argument: [{\"itemName\": \"Item\", \"quantity\": N}, ...]"
+        },
+        "start_dialogue": {
+          "description": "opens a dialogue from dialogues.json, after any `say` lines. Argument: \"dialogue_id\""
+        },
+        "take_item": {
+          "description": "takes an item, only if the player has enough. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "then": {
+          "$ref": "#/definitions/effects"
+        },
+        "warp": {
+          "description": "moves the player to a map. Argument: \"MapName X Y\""
+        }
+      },
+      "type": "object"
+    },
+    "effects": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/effect"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/effect"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "An effect or a list of them, run in order"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "dialogues": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nodes": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "choices": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "goto": {
+                        "description": "The next node; none = the dialogue ends",
+                        "type": "string"
+                      },
+                      "if": {
+                        "$ref": "#/definitions/conditions"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "then": {
+                        "$ref": "#/definitions/effects"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "goto": {
+                  "description": "The next node, when there is no choice to make",
+                  "type": "string"
+                },
+                "lines": {
+                  "description": "A line or a list of lines",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "string",
+                    "array"
+                  ]
+                },
+                "present": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Lets the player show something: its id -> the node that answers, and \"default\" for the rest",
+                  "required": [
+                    "default"
+                  ],
+                  "type": "object"
+                },
+                "then": {
+                  "$ref": "#/definitions/effects",
+                  "description": "Run when the lines have been said"
+                }
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "start": {
+            "description": "The first node, or a list: the first entry whose \"if\" holds",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "if": {
+                  "$ref": "#/definitions/conditions"
+                },
+                "node": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "dialogues"
+  ],
+  "title": "dialogues.json",
+  "type": "object"
+}

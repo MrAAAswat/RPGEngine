@@ -33,7 +33,7 @@ struct CatalogEntry {
 };
 
 // What an npcs.json entry says the first time it is talked to: the first line of
-// its last dialogue entry (the earlier ones wait for flags). "" if it has none.
+// its last dialogue entry (the earlier ones wait for flags), or "(dialogue ID)". "" if it has none.
 std::string NpcOpeningLine(const nlohmann::json& npc);
 
 class MapCatalog {

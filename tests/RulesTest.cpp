@@ -225,10 +225,10 @@ TEST_F(RulesTest, NpcRulesFromJson) {
     ASSERT_TRUE(errors.empty()) << errors.front();
 
     EXPECT_TRUE(rules.Holds(r.visibleIf, game));
-    EXPECT_EQ(ChooseLines(r, rules, game), (std::vector<std::string>{"Hello.", "Nice to meet you."}));
+    EXPECT_EQ(ChooseSpeech(r, rules, game).lines, (std::vector<std::string>{"Hello.", "Nice to meet you."}));
     EffectResult out;
     rules.Run(r.then, game, out);
-    EXPECT_EQ(ChooseLines(r, rules, game), std::vector<std::string>{"Again?"});
+    EXPECT_EQ(ChooseSpeech(r, rules, game).lines, std::vector<std::string>{"Again?"});
     game.SetFlag("gone");
     EXPECT_FALSE(rules.Holds(r.visibleIf, game));
 }
@@ -237,7 +237,7 @@ TEST_F(RulesTest, NpcWithoutAMatchingLineSaysNothing) {
     std::vector<std::string> errors;
     const NpcRules r = ParseNpcRules(json::parse(R"({"dialogue": [{"if": {"flag": "x"}, "lines": ["hi"]}]})"),
                                      rules, "n", errors);
-    EXPECT_TRUE(ChooseLines(r, rules, game).empty());
+    EXPECT_TRUE(ChooseSpeech(r, rules, game).lines.empty());
 }
 
 TEST_F(RulesTest, NpcProblemsNameTheNpcAndField) {
@@ -250,7 +250,7 @@ TEST_F(RulesTest, NpcProblemsNameTheNpcAndField) {
     EXPECT_EQ(CheckNpcs(file, rules), (std::vector<std::string>{
                                           "npcs.json: NPC 101: \"action\" was replaced by then",
                                           "npcs.json: NPC 101: \"flagToHide\" was replaced by visibleIf",
-                                          "npcs.json: NPC 102: dialogue: expected a list of {\"if\": [...], \"lines\": [...]}",
+                                          "npcs.json: NPC 102: dialogue: expected a list of {\"if\": [...], \"lines\": [...]} or the id of a dialogue",
                                           "npcs.json: NPC 103: visibleIf[0]: unknown condition \"hasitem\"",
                                           "npcs.json: NPC 103: then[0]: give_item: unknown item \"Lamb\" (not in items.json)",
                                           "npcs.json: NPC 103: dialogue[0]: unexpected \"mood\" (if, lines)",
