@@ -103,21 +103,16 @@ The same tools on the command line:
 ```text
 ├── PTSD/                 Framework: rendering, input, audio (vendored, locally modified)
 ├── engine/               The engine, one .hpp/.cpp pair per class; names no game
-├── games/detective/      This game: clues, notebook, case, accusation
-├── games/sample/         The smallest game on the engine: start here for a new one
 │   ├── App*              Top-level state machine; dialogue in AppDialogue.cpp
 │   ├── Map, NPC, Player  Overworld: CSV maps, warps, NPC movement and dialogue
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
 │   ├── Dialogue, DialogueScreen   dialogues.json: conversations with choices; the dialogue box
 │   ├── GameDefinition    What a game adds to the engine; DetectiveGame is this one
-│   ├── NotebookScreen    The clues found so far (start menu)
-│   ├── CaseFile          The case: suspects, proof, endings, and judging an accusation
-│   ├── AccusationScreen  Pick a suspect and the clues, read the verdict
 │   ├── Zones             Named areas of a map that raise an event when entered
 │   ├── StoryReach        What a player can ever get to; used to check the case can be solved
 │   ├── UiWidgets         Pictures, wrapped text and lists that screens are made of
-│   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
+│   ├── Triggers          triggers.json ("on this event, if …, then …")
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks
 │   ├── MapEditor, MapDocument, MapEditPanel   Editing maps in that window, saved in the CSVs
@@ -125,6 +120,13 @@ The same tools on the command line:
 │   ├── SaveSystem        Save slots (JSON)
 │   ├── GameInput, Playtest, PlayScript   Keyboard/frame-time access; scripted runs (--script)
 │   └── ResourcePaths     Finds Resources/ and the per-user folder at runtime
+├── games/detective/      This game: clues, notebook, case, accusation
+│   ├── DetectiveGame     What this game adds to the engine
+│   ├── Casebook          The clues found so far, defined in clues.json
+│   ├── NotebookScreen    The clues found so far (start menu)
+│   ├── CaseFile          The case: suspects, proof, endings, and judging an accusation
+│   └── AccusationScreen  Pick a suspect and the clues, read the verdict
+├── games/sample/         The smallest game on the engine: start here for a new one
 ├── Resources/
 │   ├── data/             JSON game data: items, NPCs, triggers, props, tiles, music
 │   ├── maps/             <Name>_ground.csv + <Name>_props.csv, connections.txt (warps)
