@@ -1,0 +1,100 @@
+{
+  "things": [
+    {
+      "item": "A shadow",
+      "look": "Shadow",
+      "about": "Found under the last lamp on the platform. Cut off neatly at the heels. Folds flat.",
+      "kept": [
+        "You lock the office. The lamp is behind you, and there you are on the floor in front of you, long and thin and pointing at the door.",
+        "You let it go first."
+      ]
+    },
+    {
+      "item": "An afternoon",
+      "look": "Afternoon",
+      "about": "August, about four o'clock, in a jam jar. Keep the lid on.",
+      "kept": [
+        "You take the lid off. It's four o'clock, and somewhere across a field you are being called in for your tea.",
+        "You don't go. Not yet. There's hours of it."
+      ]
+    },
+    {
+      "item": "An apology",
+      "look": "Apology",
+      "about": "One sheet, folded small. No address. The creases have gone soft from being carried about.",
+      "kept": [
+        "You pick up the telephone and dial the number you know. It rings for a long time.",
+        "\"It's me,\" you say. \"I know what time it is. I've got it here, I'm going to read it out.\""
+      ]
+    },
+    {
+      "item": "A laugh",
+      "look": "Laugh",
+      "about": "In a toffee tin. Goes off if shaken.",
+      "kept": [
+        "You shake the tin, now that nobody's about. It's yours. You'd forgotten it did that at the end.",
+        "The whole empty station hears it, and does it back."
+      ]
+    },
+    {
+      "item": "A name",
+      "look": "Name",
+      "about": "On a luggage tag. You can read it. It doesn't stay read.",
+      "kept": [
+        "You turn the tag over and read it, and this time it stays read.",
+        "In the morning they find it in the register, in ink, on the line for the night clerk."
+      ]
+    }
+  ],
+  "people": [
+    {
+      "id": "stationmaster",
+      "name": "the stationmaster",
+      "texture": "Stationmaster",
+      "leaves": {
+        "A shadow": "The stationmaster blows the whistle. All the way down the platform, two arms go up.",
+        "An afternoon": "The last train leaves four minutes late. It has never done that before. Where the stationmaster is standing, it's still light.",
+        "An apology": "The stationmaster has the whistle in her hand. She waits until everybody has finished talking.",
+        "A laugh": "The stationmaster says something to the driver, and lets the joke land before she raises the flag.",
+        "A name": "There's a new station on the board, under all the others. The stationmaster gets on, to see what it's like there."
+      }
+    },
+    {
+      "id": "boy",
+      "name": "the boy",
+      "texture": "Boy",
+      "leaves": {
+        "A shadow": "The boy takes the aisle seat. Nobody asks him if he's travelling alone.",
+        "An afternoon": "It rains all the way to his aunt's. In the third carriage there is one dry window.",
+        "An apology": "He's going to give it to his aunt. He's thought about it, and she sounded on the telephone like somebody who was owed one.",
+        "A laugh": "You can tell which carriage he's in from the far end of the platform.",
+        "A name": "By the first bend, the suitcase has been introduced to everybody in the carriage."
+      }
+    },
+    {
+      "id": "cellist",
+      "name": "the cellist",
+      "texture": "Cellist",
+      "leaves": {
+        "A shadow": "The cellist lays the case on the seat beside her, and does up the belt across it.",
+        "An afternoon": "She gets off one stop early, to walk. From now on she'll practise in the garden.",
+        "An apology": "The cellist reads it aloud to the empty seat, all the way through, including the end.",
+        "A laugh": "She plays it on the edge of the table with her fingers. In the last bar the whole carriage looks up.",
+        "A name": "She'll say who wrote it before she starts. She'll say it every night now, and look up when she does."
+      }
+    },
+    {
+      "id": "old_man",
+      "name": "the old man",
+      "texture": "OldMan",
+      "away": "An afternoon",
+      "leaves": {
+        "A shadow": "The old man gets on slowly. Something holds the door for him.",
+        "An afternoon": "The old man isn't on the train. On the bench in the waiting room there's a jam jar with the lid off, and nothing in it.",
+        "An apology": "He shakes hands with everybody in the carriage and tells them it's quite all right. Two of them cry.",
+        "A laugh": "The guard asks for his ticket, and they both end up having to sit down. He hasn't got one. It doesn't seem to matter.",
+        "A name": "The guard asks him who he is. He tells him. He tells the next three people as well."
+      }
+    }
+  ]
+}

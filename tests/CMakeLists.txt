@@ -30,3 +30,17 @@ gtest_discover_tests(RPGEngineTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60
 if(TARGET RPGEngineSample)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
 endif()
+
+# Lost Property has rules of its own, so its own test program (each links one game).
+# It is put beside the game, where it finds the game's Resources.
+if(TARGET LostProperty)
+    add_executable(LostPropertyTests LostPropertyTest.cpp)
+    target_link_libraries(LostPropertyTests PRIVATE LostPropertyGame RPGEngineCore GTest::gtest_main)
+    add_dependencies(LostPropertyTests LostPropertyResources)
+    set_target_properties(LostPropertyTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:LostProperty>)
+    if(MINGW)
+        target_link_options(LostPropertyTests PRIVATE -static)
+    endif()
+    gtest_discover_tests(LostPropertyTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
+    add_test(NAME LostProperty.ContentIsValid COMMAND LostProperty --check)
+endif()

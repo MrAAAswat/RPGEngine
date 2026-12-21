@@ -1,0 +1,228 @@
+{
+  "props": [
+    {
+      "id": 990,
+      "comment": "DOOR",
+      "textures": [],
+      "zIndex": 0,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 999,
+      "comment": "WALL",
+      "textures": [],
+      "zIndex": 0,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 300,
+      "comment": "SHELF",
+      "textures": [
+        "Shelf.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 48.0,
+      "offsetY": 24.0
+    },
+    {
+      "id": 301,
+      "comment": "TELEPHONE",
+      "textures": [
+        "DeskPhone.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 12.0
+    },
+    {
+      "id": 302,
+      "comment": "REGISTER",
+      "textures": [
+        "DeskBook.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 12.0
+    },
+    {
+      "id": 303,
+      "comment": "OFFICE LAMP",
+      "textures": [
+        "OfficeLamp.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 24.0
+    },
+    {
+      "id": 304,
+      "comment": "CALENDAR",
+      "textures": [
+        "Calendar.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 305,
+      "comment": "MIRROR",
+      "textures": [
+        "Mirror.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 306,
+      "comment": "CLOCK",
+      "textures": [
+        "Clock.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 307,
+      "comment": "DEAD LETTER BOX",
+      "textures": [
+        "LetterBox.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 308,
+      "comment": "BENCH",
+      "textures": [
+        "Bench.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 48.0,
+      "offsetY": 6.0
+    },
+    {
+      "id": 309,
+      "comment": "FERN",
+      "textures": [
+        "Fern.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 12.0
+    },
+    {
+      "id": 310,
+      "comment": "POSTER",
+      "textures": [
+        "Poster.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 311,
+      "comment": "PLATFORM LAMP",
+      "textures": [
+        "PlatformLamp.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 48.0
+    },
+    {
+      "id": 312,
+      "comment": "LIGHT ON THE GROUND",
+      "textures": [
+        "LightPool.png"
+      ],
+      "zIndex": 0.15,
+      "dynamicZ": false,
+      "walkable": true,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 313,
+      "comment": "CELLO CASE",
+      "textures": [
+        "CelloCase.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 18.0
+    },
+    {
+      "id": 314,
+      "comment": "SUITCASE",
+      "textures": [
+        "Suitcase.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 0.0
+    },
+    {
+      "id": 315,
+      "comment": "OLD CARRIAGE",
+      "textures": [
+        "OldCarriage.png"
+      ],
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "walkable": false,
+      "offsetX": 120.0,
+      "offsetY": 36.0
+    },
+    {
+      "id": 316,
+      "comment": "CARRIAGE SEAT",
+      "textures": [
+        "Seat.png"
+      ],
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 6.0
+    }
+  ]
+}

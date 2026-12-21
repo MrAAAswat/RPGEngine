@@ -57,6 +57,18 @@ In `Resources/data/npcs.json` (the first `dialogue` entry whose `if` holds is sa
 Then place `141` in a map's `_props.csv` at the spot where the NPC stands. Check:
 `RPGEngine --check` and `RPGEngine --map-text <Map>` (the NPC shows as `N` with its id).
 
+### An NPC who looks different as the story moves on
+
+`looks` in `npcs.json`: drawn as the first whose `if` holds, otherwise as `texture`. Each needs its
+own `npcs/<texture>_Down.png` (and `_Up`, `_Left`, `_Right`).
+
+```json
+"texture": "Boy", "looks": [{ "if": [{ "flag": "rained_on" }], "texture": "Boy_Wet" }]
+```
+
+An item can have its own words when it is picked up: `"found": ["A jam jar, warm to the touch."]` in
+`items.json`.
+
 ### A conversation with choices
 
 When an NPC has more to say than a few lines, give it a dialogue id instead: `"dialogue": "porter"`.
@@ -396,4 +408,4 @@ position), `Resources/` has its data and maps, and `CMakeLists.txt` builds the p
 (`build/games/sample/RPGEngineSample`). Add it to the top `CMakeLists.txt` with `add_subdirectory`.
 The content tools work on it: `RPGEngineSample --check`.
 
-Rules, data files and screens of its own go in `SetUp` and `MakeScreen`; `games/detective/` shows both.
+Rules, data files and screens of its own go in `SetUp` and `MakeScreen`; `games/lost_property/` is a small example, `games/detective/` a bigger one.

@@ -1,0 +1,228 @@
+{
+  "triggers": [
+    {
+      "id": "first_night",
+      "on": "MapEntered",
+      "map": "Office",
+      "once": true,
+      "then": [
+        {
+          "say": [
+            "Your first night. Somebody has left the lamp on for you, and a note.",
+            "FIVE THINGS HANDED IN. FOUR PEOPLE WAITING. SEE TO IT.",
+            "And underneath, smaller: What's left over is generally the clerk's."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lamp",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 303,
+      "then": [
+        {
+          "say": [
+            "The lamp is behind you now. There ought to be something on the floor in front of you."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "calendar",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 304,
+      "then": [
+        {
+          "say": [
+            "Somebody has torn out August. The edge is quite neat. It looks like how you'd do it."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "telephone",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 301,
+      "then": [
+        {
+          "say": [
+            "You know the number. You've known it for years. You put the receiver back."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mirror",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 305,
+      "then": [
+        {
+          "say": [
+            "You try smiling at it. It's very polite about it."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "register",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 302,
+      "then": [
+        {
+          "say": [
+            "The staff register. NIGHT CLERK, and then a line for you to sign on.",
+            "You hold the pen over it for a while."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "on": "PropExamined",
+      "map": "Office",
+      "prop": 300,
+      "then": [
+        {
+          "say": [
+            "Umbrellas. Single gloves. A tuba. Nobody ever comes for the tuba."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "letter_box",
+      "on": "PropExamined",
+      "map": "WaitingRoom",
+      "prop": 307,
+      "then": [
+        {
+          "if": [
+            {
+              "flag": "letter_taken"
+            }
+          ],
+          "then": [
+            {
+              "say": "The dead letter box. It's empty. It looks relieved."
+            }
+          ],
+          "else": [
+            {
+              "say": [
+                "The dead letter box. There's one in it: RETURN TO SENDER, and no sender.",
+                "You don't read it. You read the first word, by accident. The first word is \"Sorry\"."
+              ]
+            },
+            {
+              "give_item": "An apology"
+            },
+            {
+              "set_flag": "letter_taken"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clock",
+      "on": "PropExamined",
+      "map": "WaitingRoom",
+      "prop": 306,
+      "then": [
+        {
+          "say": [
+            "Four minutes to midnight. The second hand goes forward one, and back one."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "poster",
+      "on": "PropExamined",
+      "map": "WaitingRoom",
+      "prop": 310,
+      "then": [
+        {
+          "say": [
+            "SUNNY SANDS. Most of the sand has fallen out of the bottom of the poster."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fern",
+      "on": "PropExamined",
+      "map": "WaitingRoom",
+      "prop": 309,
+      "then": [
+        {
+          "say": [
+            "A fern. It has been here longer than the station."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cello_case",
+      "on": "PropExamined",
+      "map": "WaitingRoom",
+      "prop": 313,
+      "then": [
+        {
+          "say": [
+            "The velvet is worn away in the shape of a cello."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "suitcase",
+      "on": "PropExamined",
+      "map": "Platform",
+      "prop": 314,
+      "then": [
+        {
+          "say": [
+            "The suitcase is on a piece of string, in case it wanders off."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "seat",
+      "on": "PropExamined",
+      "map": "OldCarriage",
+      "prop": 316,
+      "then": [
+        {
+          "say": [
+            "The seat is still warm. The carriage hasn't moved in thirty years."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the_1156",
+      "on": "HandedOver",
+      "if": [
+        {
+          "served": 4
+        }
+      ],
+      "once": true,
+      "then": [
+        {
+          "say": [
+            "A long way down the line, something whistles.",
+            "That was the last of them. You put your hands in your pockets, and there's one thing still there."
+          ]
+        }
+      ]
+    }
+  ]
+}

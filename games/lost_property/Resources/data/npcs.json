@@ -1,0 +1,319 @@
+{
+  "npcs": [
+    {
+      "id": 101,
+      "texture": "Stationmaster",
+      "looks": [
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A shadow",
+                "person": "stationmaster"
+              }
+            }
+          ],
+          "texture": "Stationmaster_Shadow"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An afternoon",
+                "person": "stationmaster"
+              }
+            }
+          ],
+          "texture": "Stationmaster_Afternoon"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An apology",
+                "person": "stationmaster"
+              }
+            }
+          ],
+          "texture": "Stationmaster_Apology"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A laugh",
+                "person": "stationmaster"
+              }
+            }
+          ],
+          "texture": "Stationmaster_Laugh"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A name",
+                "person": "stationmaster"
+              }
+            }
+          ],
+          "texture": "Stationmaster_Name"
+        }
+      ],
+      "visualOffsetY": -12.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "stationmaster"
+    },
+    {
+      "id": 102,
+      "texture": "Boy",
+      "looks": [
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A shadow",
+                "person": "boy"
+              }
+            }
+          ],
+          "texture": "Boy_Shadow"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An afternoon",
+                "person": "boy"
+              }
+            }
+          ],
+          "texture": "Boy_Afternoon"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An apology",
+                "person": "boy"
+              }
+            }
+          ],
+          "texture": "Boy_Apology"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A laugh",
+                "person": "boy"
+              }
+            }
+          ],
+          "texture": "Boy_Laugh"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A name",
+                "person": "boy"
+              }
+            }
+          ],
+          "texture": "Boy_Name"
+        }
+      ],
+      "visualOffsetY": -12.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "boy"
+    },
+    {
+      "id": 103,
+      "texture": "Cellist",
+      "looks": [
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A shadow",
+                "person": "cellist"
+              }
+            }
+          ],
+          "texture": "Cellist_Shadow"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An afternoon",
+                "person": "cellist"
+              }
+            }
+          ],
+          "texture": "Cellist_Afternoon"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An apology",
+                "person": "cellist"
+              }
+            }
+          ],
+          "texture": "Cellist_Apology"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A laugh",
+                "person": "cellist"
+              }
+            }
+          ],
+          "texture": "Cellist_Laugh"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A name",
+                "person": "cellist"
+              }
+            }
+          ],
+          "texture": "Cellist_Name"
+        }
+      ],
+      "visualOffsetY": -12.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "cellist"
+    },
+    {
+      "id": 104,
+      "texture": "OldMan",
+      "looks": [
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A shadow",
+                "person": "old_man"
+              }
+            }
+          ],
+          "texture": "OldMan_Shadow"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An afternoon",
+                "person": "old_man"
+              }
+            }
+          ],
+          "texture": "OldMan_Afternoon"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "An apology",
+                "person": "old_man"
+              }
+            }
+          ],
+          "texture": "OldMan_Apology"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A laugh",
+                "person": "old_man"
+              }
+            }
+          ],
+          "texture": "OldMan_Laugh"
+        },
+        {
+          "if": [
+            {
+              "holds": {
+                "item": "A name",
+                "person": "old_man"
+              }
+            }
+          ],
+          "texture": "OldMan_Name"
+        }
+      ],
+      "visualOffsetY": -12.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "old_man"
+    },
+    {
+      "id": 110,
+      "texture": "Train",
+      "visibleIf": [
+        {
+          "served": 4
+        }
+      ],
+      "visualOffsetY": -66.0,
+      "zIndex": 0.3,
+      "dynamicZ": false,
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "last_train"
+    },
+    {
+      "id": 111,
+      "texture": "Chain",
+      "visibleIf": [
+        {
+          "not_flag": "carriage_open"
+        }
+      ],
+      "visualOffsetY": -18.0,
+      "zIndex": 0.4,
+      "dynamicZ": false,
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "A chain across the step of the old carriage. The padlock is newer than the train.",
+            "The stationmaster will have the key."
+          ]
+        }
+      ]
+    }
+  ]
+}

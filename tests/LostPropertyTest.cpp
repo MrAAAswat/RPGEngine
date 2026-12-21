@@ -1,0 +1,158 @@
+// Lost Property's rule and its story, run through the real data: anybody can
+// be given anything, and what is left over decides the ending.
+#include "ContentTools.hpp"
+#include "Dialogue.hpp"
+#include "GameDefinition.hpp"
+#include "LostProperty.hpp"
+#include "TestHelpers.hpp"
+
+#include <algorithm>
+#include <set>
+
+using json = nlohmann::json;
+
+class LostPropertyTest : public GameDataTest {
+protected:
+    void SetUp() override {
+        GameDataTest::SetUp();
+        SetUpGame(*definition, game, rules, dialogues, screen, errors);
+        lost = game.GetModule<LostProperty>();
+        ASSERT_TRUE(errors.empty()) << errors.front();
+        ASSERT_NE(lost, nullptr);
+        for (const auto& t : lost->Things()) game.GiveItem(t.item, ItemCategory::KEY_ITEMS);
+    }
+
+    // Talks to someone, picking the options with these texts; returns what was said.
+    std::vector<std::string> Talk(const std::string& id, const std::vector<std::string>& picks) {
+        DialogueRunner runner(rules, game, dialogues);
+        std::vector<std::string> said;
+        size_t next = 0;
+        EXPECT_TRUE(runner.Start(*dialogues.Find(id)));
+        for (int steps = 0; runner.Active() && steps < 100; ++steps) {
+            if (said.empty() || said.back() != runner.Line()) said.push_back(runner.Line());
+            const auto options = runner.Options();
+            if (options.empty()) {
+                runner.Advance();
+                continue;
+            }
+            const std::string pick = next < picks.size() ? picks[next++] : options.back();
+            const auto it = std::find(options.begin(), options.end(), pick);
+            if (it == options.end()) {
+                ADD_FAILURE() << id << " doesn't offer \"" << pick << "\"";
+                break;
+            }
+            runner.Choose(static_cast<size_t>(it - options.begin()));
+        }
+        EXPECT_FALSE(runner.Active());
+        return said;
+    }
+    void Give(const std::string& person, const std::string& item) { Talk(person, {"Hand something over.", item}); }
+
+    std::unique_ptr<GameDefinition> definition = MakeGame();
+    TestCharacter player;
+    GameContext game{player};
+    Rules rules;
+    DialogueLibrary dialogues;
+    RecordingScreen screen;
+    std::vector<std::string> errors;
+    LostProperty* lost = nullptr;
+};
+
+TEST_F(LostPropertyTest, AnybodyCanBeGivenAnythingAndHasTheirOwnWordsForIt) {
+    std::set<std::vector<std::string>> reactions;
+    for (const auto& person : lost->People())
+        for (const auto& thing : lost->Things()) {
+            auto said = Talk(person.id, {"Hand something over.", thing.item});
+            EXPECT_EQ(lost->HeldBy(person.id), thing.item);
+            EXPECT_EQ(game.ItemCount(thing.item), 0);
+            reactions.insert(std::vector<std::string>(said.end() - 1, said.end()));
+            Talk(person.id, {"I'm sorry. I need it back."});
+            EXPECT_EQ(lost->HeldBy(person.id), "");
+            EXPECT_EQ(game.ItemCount(thing.item), 1);
+        }
+    EXPECT_EQ(reactions.size(), 20u);
+}
+
+TEST_F(LostPropertyTest, EveryWayToShareThemOutLeavesOneThing) {
+    std::vector<std::string> items;
+    for (const auto& t : lost->Things()) items.push_back(t.item);
+    std::sort(items.begin(), items.end());
+    std::map<std::string, int> left;
+    int ways = 0;
+    do {
+        for (size_t i = 0; i < lost->People().size(); ++i) {
+            EXPECT_EQ(lost->Left(), nullptr);
+            ASSERT_TRUE(lost->HandOver(game, items[i], lost->People()[i].id));
+        }
+        ASSERT_NE(lost->Left(), nullptr);
+        EXPECT_EQ(lost->Left()->item, items.back());
+        EXPECT_EQ(game.ItemCount(items.back()), 1);
+        ++left[lost->Left()->item];
+        ++ways;
+        for (const auto& p : lost->People()) lost->TakeBack(game, p.id);
+    } while (std::next_permutation(items.begin(), items.end()));
+    EXPECT_EQ(ways, 120);
+    EXPECT_EQ(left.size(), 5u);   // five endings
+}
+
+TEST_F(LostPropertyTest, AThingIsInOnePlaceOnly) {
+    EXPECT_TRUE(lost->HandOver(game, "A laugh", "boy"));
+    EXPECT_FALSE(lost->HandOver(game, "A laugh", "cellist"));   // it isn't yours to give any more
+    EXPECT_EQ(lost->HeldBy("cellist"), "");
+    EXPECT_TRUE(lost->HandOver(game, "A name", "boy"));          // a swap
+    EXPECT_EQ(lost->HeldBy("boy"), "A name");
+    EXPECT_EQ(game.ItemCount("A laugh"), 1);
+}
+
+TEST_F(LostPropertyTest, WhoeverHasAThingWearsItsColour) {
+    std::vector<std::string> problems;
+    const json npcs = LoadDataFile("npcs.json", problems);
+    for (const auto& npc : npcs["npcs"]) {
+        const WaitingPerson* person = npc["dialogue"].is_string() ? lost->Person(npc["dialogue"].get<std::string>()) : nullptr;
+        if (!person) continue;
+        const NpcRules r = ParseNpcRules(npc, rules, "npc", problems);
+        EXPECT_EQ(LookNow(r, rules, game), "");
+        for (const auto& thing : lost->Things()) {
+            Give(person->id, thing.item);
+            EXPECT_EQ(LookNow(r, rules, game), person->texture + "_" + thing.look);
+            lost->TakeBack(game, person->id);
+        }
+    }
+    EXPECT_TRUE(problems.empty());
+}
+
+TEST_F(LostPropertyTest, SavesWhoHasWhat) {
+    Give("boy", "An afternoon");
+    const json saved = lost->Save();
+    lost->Reset();
+    EXPECT_EQ(lost->Served(), 0);
+    lost->Load(saved);
+    EXPECT_EQ(lost->HeldBy("boy"), "An afternoon");
+    EXPECT_EQ(definition->AboutSave({{"modules", {{"lost_property", saved}}}}), "One person has what they came for.");
+    EXPECT_EQ(definition->AboutSave(json::object()), "Nobody has what they came for.");
+}
+
+TEST_F(LostPropertyTest, TheTrainAsksBeforeItGoes) {
+    Talk("last_train", {"Not yet."});
+    EXPECT_TRUE(screen.calls.empty());
+    Talk("last_train", {"Yes. Let it go."});
+    EXPECT_EQ(screen.calls, std::vector<std::string>{"OpenScreen last_train"});
+}
+
+TEST_F(LostPropertyTest, MistakesInTheDataNameThePlace) {
+    std::vector<std::string> found;
+    LostProperty l;
+    l.Define(json::parse(R"({"things": [{"item": "A shadow", "look": "Shadow", "about": "x", "kept": ["y"]}, {"item": "A shoe", "look": "S", "about": "x"}],
+                             "people": [{"id": "boy", "name": "the boy", "texture": "Boy", "leaves": {"A shadow": "z", "A hat": "w"}, "away": "A hat"}]})"), found);
+    EXPECT_EQ(found, (std::vector<std::string>{"lost.json: thing \"A shoe\": not in items.json",
+                                               "lost.json: thing \"A shoe\": \"kept\" needs at least one line",
+                                               "lost.json: person \"boy\": leaves: needs \"A shoe\"",
+                                               "lost.json: person \"boy\": leaves: \"A hat\" isn't one of the things",
+                                               "lost.json: person \"boy\": away: \"A hat\" isn't one of the things"}));
+    found.clear();
+    rules.ParseEffects(json::parse(R"([{"hand_over": {"item": "A shadow", "person": "by"}}, {"take_back": 3}])"), "t", found);
+    rules.ParseConditions(json::parse(R"([{"served": 5}])"), "t", found);
+    EXPECT_EQ(found, (std::vector<std::string>{"t[0]: hand_over: no person \"by\" in lost.json",
+                                               "t[1]: take_back: expected the id of a person in lost.json, got 3",
+                                               "t[0]: served: expected a number from 1 to 4"}));
+}

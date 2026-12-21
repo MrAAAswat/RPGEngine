@@ -1,0 +1,253 @@
+# Lost Property from start to end: every thing found, a save, one thing taken
+# back and given to somebody else, and the last train.
+#   build/games/lost_property/LostProperty --script games/lost_property/night.play --hidden
+wait_until state TITLE max 60
+wait 5
+dump title
+press Z
+wait_until state DIALOGUE max 300
+dump note
+press Z
+press Z
+press Z
+expect state OVERWORLD
+
+# The office: the jar, and the lamp that ought to give you a shadow
+walk Up 2
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect items {"An afternoon": 1}
+press Z
+walk Up 1
+walk Right 3
+press Right
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "The lamp is behind you now. There ought to be something on the floor in front of you."
+press Z
+dump office
+walk Left 3
+walk Down 4
+walk Down 1
+wait_until map WaitingRoom max 60
+wait 5
+
+# The waiting room: the letter, the tin, the old man
+walk Right 8
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+expect items {"An afternoon": 1, "An apology": 1}
+walk Left 1
+walk Down 2
+press Left
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+walk Up 1
+walk Left 5
+press Down
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "\"Is it Tuesday?\" says the old man. \"It was Tuesday when I came in.\""
+press Z
+press Z
+dump old_man
+press Down
+press Down
+press Z
+dump hand_over
+press Z
+expect dialogue "He looks into the jar for a long time. There's somebody in there, a long way off, in a yellow dress."
+press Z
+press Z
+expect state OVERWORLD
+expect modules.lost_property.holders {"old_man": "An afternoon"}
+expect items {"An apology": 1, "A laugh": 1}
+wait 3
+dump warm
+walk Left 1
+walk Down 5
+walk Right 3
+walk Down 1
+wait_until map Platform max 60
+wait 5
+
+# The platform: the key, the name in the old carriage, the shadow
+walk Right 2
+walk Down 2
+press Right
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Down
+press Z
+press Z
+press Z
+expect flags.carriage_open true
+press Up
+press Z
+expect state OVERWORLD
+dump platform
+walk Up 2
+walk Right 12
+walk Up 1
+wait_until map OldCarriage max 60
+wait 5
+walk Right 4
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+dump carriage
+walk Left 4
+walk Down 1
+wait_until map Platform max 60
+wait 5
+walk Down 2
+walk Right 3
+press Right
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect items {"An apology": 1, "A laugh": 1, "A name": 1, "A shadow": 1}
+
+# The boy gets the shadow; the ledger knows
+walk Left 8
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Down
+press Down
+press Z
+press Z
+press Z
+press Z
+expect state OVERWORLD
+expect modules.lost_property.holders.boy "A shadow"
+press I
+wait 12
+dump menu
+press Z
+expect screen.name ledger
+expect screen.where ["With the boy.", "With the old man.", "With you.", "With you.", "With you."]
+dump ledger
+press X
+wait 12
+press X
+expect state OVERWORLD
+press F                     # quick save
+expect state OVERWORLD
+
+# The stationmaster gets the name, the cellist the laugh: that's everybody
+walk Left 5
+press Left
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Down
+press Z
+press Down
+press Down
+press Z
+expect dialogue "She reads the tag and says it out loud, once, the way she'd call a station."
+press Z
+press Z
+expect state OVERWORLD
+walk Up 2
+walk Left 4
+walk Up 1
+wait_until map WaitingRoom max 60
+wait 5
+walk Up 2
+walk Right 3
+press Down
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Down
+press Down
+press Z
+press Down
+press Z
+expect dialogue "She hums the last page. The tin goes off in the last bar. Same place. Out loud."
+press Z
+press Z
+wait_until dialogue "A long way down the line, something whistles." max 10
+press Z
+press Z
+expect state OVERWORLD
+wait 3
+dump everybody
+
+# Second thoughts: she gives the laugh back, and gets the apology
+press Down
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Down
+press Down
+press Z
+press Z
+expect dialogue "\"This is my handwriting,\" she says. She turns it over, and back."
+press Z
+press Z
+expect state OVERWORLD
+expect items {"A laugh": 1}
+
+# The last train, and what is left over
+walk Left 3
+walk Down 2
+walk Down 1
+wait_until map Platform max 60
+wait 5
+walk Right 2
+walk Down 3
+press Down
+dump train
+press Z
+wait_until state DIALOGUE max 5
+press Z
+expect choices ["Yes. Let it go.", "Not yet."]
+press Z
+wait_until screen.name last_train max 5
+dump leaves_1
+press Z
+dump leaves_2
+press Z
+dump leaves_3
+press Z
+expect screen.empty_window true   # the old man took his afternoon and went
+dump leaves_4
+press Z
+expect screen.left "A laugh"
+dump left_over
+press Z
+wait_until state TITLE max 60
+wait 5
+dump title_again
+
+# The save made on the platform is still there, before anybody else was served
+press Z
+wait_until state OVERWORLD max 300
+expect map Platform
+expect modules.lost_property.holders {"boy": "A shadow", "old_man": "An afternoon"}
+expect items {"An apology": 1, "A laugh": 1, "A name": 1}

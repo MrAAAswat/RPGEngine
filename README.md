@@ -113,6 +113,18 @@ The same tools on the command line:
 
 [`docs/CONTENT.md`](docs/CONTENT.md) has the recipes: a new room, doors between maps, invisible walls, things to examine, NPCs and clues.
 
+## Another game: *Lost Property*
+
+![The waiting room: the old man has been given an afternoon, and it shows](ScreenShots/lost-property.png)
+
+It's night at the last station on the line, and you are the new clerk of the lost property office. Five things have been handed in: a shadow, an afternoon, an apology, a laugh and a name. Four people are waiting. Anybody can be given anything, everybody takes it differently, and you can ask for it back. What is left over is yours, and decides the ending.
+
+The world is blue and gray; the lost things are the only colour in it, and whoever gets one wears it. All of its pictures and its music are made by one script ([`games/lost_property/tools/draw_art.py`](games/lost_property/tools/draw_art.py)).
+
+```sh
+./build/games/lost_property/LostProperty
+```
+
 ## Making another game
 
 `games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. Its code is one short class; the rest is JSON and CSV files. It is built with the main game:
@@ -151,6 +163,7 @@ To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md
 │   ├── NotebookScreen    The clues found so far (start menu)
 │   ├── CaseFile          The case: suspects, proof, endings, and judging an accusation
 │   └── AccusationScreen  Pick a suspect and the clues, read the verdict
+├── games/lost_property/  Lost Property: its rule, two screens, and all of its own data, maps, art and music
 ├── games/sample/         The smallest game on the engine: start here for a new one
 ├── Resources/
 │   ├── data/             JSON game data: items, NPCs, triggers, props, tiles, music

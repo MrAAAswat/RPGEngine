@@ -113,6 +113,11 @@ if(RPGENGINE_BUILD_SAMPLE)
     add_subdirectory(games/sample)
 endif()
 
+option(RPGENGINE_BUILD_LOST_PROPERTY "Build Lost Property (games/lost_property)" ON)
+if(RPGENGINE_BUILD_LOST_PROPERTY)
+    add_subdirectory(games/lost_property)
+endif()
+
 # ---- Install / package ---------------------------------------------------
 # Flat layout, runnable from any folder:
 #   RPGEngine[.exe]

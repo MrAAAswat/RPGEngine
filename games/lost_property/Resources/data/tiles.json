@@ -1,0 +1,116 @@
+{
+  "tiles": [
+    {
+      "id": 2,
+      "texture": "Boards.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": true
+    },
+    {
+      "id": 3,
+      "texture": "WallTop.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 4,
+      "texture": "WallLow.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 5,
+      "texture": "Checker.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": true
+    },
+    {
+      "id": 6,
+      "texture": "Slab.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": true
+    },
+    {
+      "id": 7,
+      "texture": "Edge.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": true
+    },
+    {
+      "id": 8,
+      "texture": "Track.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 10,
+      "texture": "CarriageFloor.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": true
+    },
+    {
+      "id": 11,
+      "texture": "CarriageTop.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 12,
+      "texture": "Night.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 13,
+      "texture": "BrickTop.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 14,
+      "texture": "BrickLow.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 15,
+      "texture": "Doorway.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 16,
+      "texture": "WallWindow.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 17,
+      "texture": "BrickWindow.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    },
+    {
+      "id": 18,
+      "texture": "CarriageWindow.png",
+      "zIndex": 0.0,
+      "yOffset": 0.0,
+      "walkable": false
+    }
+  ]
+}

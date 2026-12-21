@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": 401,
+      "name": "A shadow",
+      "texture": "Shadow.png",
+      "category": "KEY_ITEMS",
+      "found": [
+        "There's a shadow lying under the lamp, and nobody standing in it.",
+        "You fold it over your arm. It's cold, and weighs about as much as a coat."
+      ]
+    },
+    {
+      "id": 402,
+      "name": "An afternoon",
+      "texture": "Afternoon.png",
+      "category": "KEY_ITEMS",
+      "found": [
+        "A jam jar, warm to the touch. The label says: AUGUST, ABOUT FOUR."
+      ]
+    },
+    {
+      "id": 403,
+      "name": "An apology",
+      "texture": "Apology.png",
+      "category": "KEY_ITEMS"
+    },
+    {
+      "id": 404,
+      "name": "A laugh",
+      "texture": "Laugh.png",
+      "category": "KEY_ITEMS",
+      "found": [
+        "A toffee tin, at the end of the bench. You pick it up, and it goes off.",
+        "It's somebody's laugh, the whole of it. You hold the tin very still."
+      ]
+    },
+    {
+      "id": 405,
+      "name": "A name",
+      "texture": "Name.png",
+      "category": "KEY_ITEMS",
+      "found": [
+        "A luggage tag, not tied to anything. There's a name on it.",
+        "You read it. A moment later you have to read it again."
+      ]
+    }
+  ]
+}

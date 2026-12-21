@@ -1,0 +1,748 @@
+{
+  "dialogues": [
+    {
+      "id": "stationmaster",
+      "start": [
+        {
+          "if": [
+            {
+              "has_something": "stationmaster"
+            }
+          ],
+          "node": "has"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_stationmaster"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"You'll be the new night clerk,\" says the stationmaster. \"The last one only came in to ask about an umbrella.\"",
+            "\"The 11:56 doesn't come while anybody here is still missing something. I've known it be very late.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_stationmaster"
+            }
+          ],
+          "goto": "wait"
+        },
+        "again": {
+          "lines": [
+            "\"Anything?\" says the stationmaster."
+          ],
+          "goto": "wait"
+        },
+        "ask1": {
+          "lines": [
+            "\"Thirty years ago I blew the whistle on somebody who was still talking.\"",
+            "\"The train went. That's what it's for.\" She turns the whistle over in her hand. \"I never got the end of the sentence.\""
+          ],
+          "goto": "wait"
+        },
+        "ask2": {
+          "lines": [
+            "\"Things nobody's come for.\" She unhooks a key from her belt, goes over, and lets the chain down.",
+            "\"Mind the step,\" she says. \"It isn't always there.\""
+          ],
+          "then": [
+            {
+              "set_flag": "carriage_open"
+            }
+          ],
+          "goto": "wait"
+        },
+        "wait": {
+          "lines": [
+            "She looks down the line. There's nothing on it."
+          ],
+          "choices": [
+            {
+              "text": "What did you lose?",
+              "goto": "ask1"
+            },
+            {
+              "text": "What's in the old carriage?",
+              "if": [
+                {
+                  "not_flag": "carriage_open"
+                }
+              ],
+              "goto": "ask2"
+            },
+            {
+              "text": "Good night."
+            }
+          ],
+          "present": {
+            "A shadow": "gets_shadow",
+            "An afternoon": "gets_afternoon",
+            "An apology": "gets_apology",
+            "A laugh": "gets_laugh",
+            "A name": "gets_name",
+            "default": "wait"
+          }
+        },
+        "gets_shadow": {
+          "lines": [
+            "She sets it down at her feet. It stands up straighter than she does.",
+            "\"Well,\" she says. \"Somebody to do the other end of the platform.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A shadow",
+                "person": "stationmaster"
+              }
+            }
+          ]
+        },
+        "gets_afternoon": {
+          "lines": [
+            "\"We don't have those here,\" she says. She undoes the top button of her uniform.",
+            "She checks the platform, both ways, and undoes the second."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An afternoon",
+                "person": "stationmaster"
+              }
+            }
+          ]
+        },
+        "gets_apology": {
+          "lines": [
+            "She reads it standing up. Then she sits down on nothing in particular and reads it again.",
+            "\"So that's how it ended,\" she says."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An apology",
+                "person": "stationmaster"
+              }
+            }
+          ]
+        },
+        "gets_laugh": {
+          "lines": [
+            "She opens the tin an inch and shuts it.",
+            "\"That's how he was,\" she says. \"Always before the important part.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A laugh",
+                "person": "stationmaster"
+              }
+            }
+          ]
+        },
+        "gets_name": {
+          "lines": [
+            "She reads the tag and says it out loud, once, the way she'd call a station.",
+            "Nobody gets off. She goes and chalks it on the board anyway."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A name",
+                "person": "stationmaster"
+              }
+            }
+          ]
+        },
+        "has": {
+          "lines": [
+            "\"All in order,\" she says. For once she isn't looking down the line."
+          ],
+          "choices": [
+            {
+              "text": "I'm sorry. I need it back.",
+              "goto": "back"
+            },
+            {
+              "text": "Good night."
+            }
+          ]
+        },
+        "back": {
+          "lines": [
+            "She hands it over without a word, and buttons her collar."
+          ],
+          "then": [
+            {
+              "take_back": "stationmaster"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "boy",
+      "start": [
+        {
+          "if": [
+            {
+              "has_something": "boy"
+            }
+          ],
+          "node": "has"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_boy"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"I'm going to my aunt's,\" says the boy. \"I'm not scared of it.\"",
+            "His suitcase is bigger than he is. He has it on a piece of string."
+          ],
+          "then": [
+            {
+              "set_flag": "met_boy"
+            }
+          ],
+          "goto": "wait"
+        },
+        "again": {
+          "lines": [
+            "\"Is it here?\" says the boy. \"The train.\""
+          ],
+          "goto": "wait"
+        },
+        "ask1": {
+          "lines": [
+            "\"There was somebody with me when we set off,\" he says. \"They were right behind me.\"",
+            "\"It's all right. I think they were just being nice.\""
+          ],
+          "goto": "wait"
+        },
+        "ask2": {
+          "lines": [
+            "\"It's always raining there,\" he says. \"You can hear it on the telephone.\""
+          ],
+          "goto": "wait"
+        },
+        "wait": {
+          "lines": [
+            "He swings his feet, although he's standing up."
+          ],
+          "choices": [
+            {
+              "text": "What did you lose?",
+              "goto": "ask1"
+            },
+            {
+              "text": "What's it like at your aunt's?",
+              "goto": "ask2"
+            },
+            {
+              "text": "See you later."
+            }
+          ],
+          "present": {
+            "A shadow": "gets_shadow",
+            "An afternoon": "gets_afternoon",
+            "An apology": "gets_apology",
+            "A laugh": "gets_laugh",
+            "A name": "gets_name",
+            "default": "wait"
+          }
+        },
+        "gets_shadow": {
+          "lines": [
+            "It's much too big for him. It sits down beside the suitcase, and he moves over to make room.",
+            "\"It can have the window,\" he says."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A shadow",
+                "person": "boy"
+              }
+            }
+          ]
+        },
+        "gets_afternoon": {
+          "lines": [
+            "He holds the jar up to the lamp, and his whole face goes gold.",
+            "\"Is it for all day?\" You tell him it's only until about six. \"That's ages,\" he says."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An afternoon",
+                "person": "boy"
+              }
+            }
+          ]
+        },
+        "gets_apology": {
+          "lines": [
+            "He unfolds it. \"It's from a grown-up,\" he says, and looks at you to see if that's allowed."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An apology",
+                "person": "boy"
+              }
+            }
+          ]
+        },
+        "gets_laugh": {
+          "lines": [
+            "He shakes the tin. It goes off. He shakes it again. It goes off again.",
+            "You are going to hear that all night. You find you don't mind."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A laugh",
+                "person": "boy"
+              }
+            }
+          ]
+        },
+        "gets_name": {
+          "lines": [
+            "\"That's not mine,\" he says. He reads it to the suitcase, and ties it on.",
+            "\"Now he's got one,\" he says."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A name",
+                "person": "boy"
+              }
+            }
+          ]
+        },
+        "has": {
+          "lines": [
+            "\"You have to say please,\" he says, before you've said anything."
+          ],
+          "choices": [
+            {
+              "text": "I'm sorry. I need it back.",
+              "goto": "back"
+            },
+            {
+              "text": "See you later."
+            }
+          ]
+        },
+        "back": {
+          "lines": [
+            "He holds it out in both hands. \"It's all right,\" he says.",
+            "He's about seven. He says it exactly like somebody who isn't."
+          ],
+          "then": [
+            {
+              "take_back": "boy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cellist",
+      "start": [
+        {
+          "if": [
+            {
+              "has_something": "cellist"
+            }
+          ],
+          "node": "has"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_cellist"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "There's a cello case beside her, standing open. It's lined in blue velvet, and it's empty.",
+            "\"I still have all of it but the last bar,\" says the cellist. \"I put it down somewhere, and somebody tidied.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_cellist"
+            }
+          ],
+          "goto": "wait"
+        },
+        "again": {
+          "lines": [
+            "The cellist is humming. She stops just short of the end."
+          ],
+          "goto": "wait"
+        },
+        "ask1": {
+          "lines": [
+            "\"My husband used to ruin the last bar. Every night, same place, out loud. I asked him to stop.\"",
+            "She does up one of the catches on the case. \"He did,\" she says."
+          ],
+          "goto": "wait"
+        },
+        "ask2": {
+          "lines": [
+            "\"Oh, everybody knows it,\" she says. \"Nobody knows what it's called. I used to know who wrote it.\""
+          ],
+          "goto": "wait"
+        },
+        "wait": {
+          "lines": [
+            "She turns over a page that isn't there."
+          ],
+          "choices": [
+            {
+              "text": "What did you lose?",
+              "goto": "ask1"
+            },
+            {
+              "text": "What's the piece?",
+              "goto": "ask2"
+            },
+            {
+              "text": "I'll keep looking."
+            }
+          ],
+          "present": {
+            "A shadow": "gets_shadow",
+            "An afternoon": "gets_afternoon",
+            "An apology": "gets_apology",
+            "A laugh": "gets_laugh",
+            "A name": "gets_name",
+            "default": "wait"
+          }
+        },
+        "gets_shadow": {
+          "lines": [
+            "She lays it in the case. It's exactly the right shape.",
+            "Neither of you says so."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A shadow",
+                "person": "cellist"
+              }
+            }
+          ]
+        },
+        "gets_afternoon": {
+          "lines": [
+            "\"We had a garden,\" she says. \"I practised indoors.\"",
+            "She puts the jar in the case and leaves the lid up, so that the light can get out."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An afternoon",
+                "person": "cellist"
+              }
+            }
+          ]
+        },
+        "gets_apology": {
+          "lines": [
+            "\"This is my handwriting,\" she says. She turns it over, and back.",
+            "\"I thought I'd posted this.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An apology",
+                "person": "cellist"
+              }
+            }
+          ]
+        },
+        "gets_laugh": {
+          "lines": [
+            "She hums the last page. The tin goes off in the last bar. Same place. Out loud.",
+            "She keeps her eyes shut for some time."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A laugh",
+                "person": "cellist"
+              }
+            }
+          ]
+        },
+        "gets_name": {
+          "lines": [
+            "\"So that's who it was,\" she says. She pencils it across the top of the page that isn't there.",
+            "\"They always print it so small.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A name",
+                "person": "cellist"
+              }
+            }
+          ]
+        },
+        "has": {
+          "lines": [
+            "She's humming. She gets to the end of it."
+          ],
+          "choices": [
+            {
+              "text": "I'm sorry. I need it back.",
+              "goto": "back"
+            },
+            {
+              "text": "I'll keep looking."
+            }
+          ]
+        },
+        "back": {
+          "lines": [
+            "\"Of course,\" she says. The humming stops, one bar short."
+          ],
+          "then": [
+            {
+              "take_back": "cellist"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "old_man",
+      "start": [
+        {
+          "if": [
+            {
+              "has_something": "old_man"
+            }
+          ],
+          "node": "has"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_old_man"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"Is it Tuesday?\" says the old man. \"It was Tuesday when I came in.\"",
+            "He's wearing two watches. Neither of them has any hands."
+          ],
+          "then": [
+            {
+              "set_flag": "met_old_man"
+            }
+          ],
+          "goto": "wait"
+        },
+        "again": {
+          "lines": [
+            "\"Hello!\" says the old man. \"Have we met?\" You say that you have. \"Good,\" he says. \"Good.\""
+          ],
+          "goto": "wait"
+        },
+        "ask1": {
+          "lines": [
+            "\"I came in to ask you that,\" he says. \"I'd written it on my hand.\"",
+            "He shows you his hand. It's very clean."
+          ],
+          "goto": "wait"
+        },
+        "ask2": {
+          "lines": [
+            "\"She said four o'clock, by the boating lake.\" He looks at one watch, and then the other.",
+            "\"I'm early,\" he says."
+          ],
+          "goto": "wait"
+        },
+        "wait": {
+          "lines": [
+            "He pats his pockets, one after the other, and starts again."
+          ],
+          "choices": [
+            {
+              "text": "What did you lose?",
+              "goto": "ask1"
+            },
+            {
+              "text": "Who are you waiting for?",
+              "goto": "ask2"
+            },
+            {
+              "text": "I'll come back."
+            }
+          ],
+          "present": {
+            "A shadow": "gets_shadow",
+            "An afternoon": "gets_afternoon",
+            "An apology": "gets_apology",
+            "A laugh": "gets_laugh",
+            "A name": "gets_name",
+            "default": "wait"
+          }
+        },
+        "gets_shadow": {
+          "lines": [
+            "\"There you are,\" he says to it. When he turns to go, it takes his arm."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A shadow",
+                "person": "old_man"
+              }
+            }
+          ]
+        },
+        "gets_afternoon": {
+          "lines": [
+            "He looks into the jar for a long time. There's somebody in there, a long way off, in a yellow dress.",
+            "\"I'm not early at all,\" he says."
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An afternoon",
+                "person": "old_man"
+              }
+            }
+          ]
+        },
+        "gets_apology": {
+          "lines": [
+            "\"That's very good of you,\" he says. \"What did you do?\" You say you don't know.",
+            "He pats your hand. \"Well,\" he says. \"It's forgotten.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "An apology",
+                "person": "old_man"
+              }
+            }
+          ]
+        },
+        "gets_laugh": {
+          "lines": [
+            "The tin goes off. So does he, a second later, and it's the same laugh exactly.",
+            "\"My mother's,\" he says, wiping his eyes. \"We all got it.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A laugh",
+                "person": "old_man"
+              }
+            }
+          ]
+        },
+        "gets_name": {
+          "lines": [
+            "He reads the tag. He sits up, the way you do when you're called from another room.",
+            "\"That's me,\" he says. \"That's been me the whole time.\""
+          ],
+          "then": [
+            {
+              "hand_over": {
+                "item": "A name",
+                "person": "old_man"
+              }
+            }
+          ]
+        },
+        "has": {
+          "lines": [
+            "\"Is it still Tuesday?\" he says. \"Oh, good.\""
+          ],
+          "choices": [
+            {
+              "text": "I'm sorry. I need it back.",
+              "goto": "back"
+            },
+            {
+              "text": "I'll come back."
+            }
+          ]
+        },
+        "back": {
+          "lines": [
+            "\"Is this yours?\" he says. \"I'm so sorry. I thought it was mine.\""
+          ],
+          "then": [
+            {
+              "take_back": "old_man"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "last_train",
+      "start": "doors",
+      "nodes": {
+        "doors": {
+          "lines": [
+            "The 11:56. The doors stand open, and every window is lit.",
+            "\"All aboard that's getting aboard,\" says somebody. \"Has everyone got what they came for?\""
+          ],
+          "choices": [
+            {
+              "text": "Yes. Let it go.",
+              "then": [
+                {
+                  "open_screen": "last_train"
+                }
+              ]
+            },
+            {
+              "text": "Not yet."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

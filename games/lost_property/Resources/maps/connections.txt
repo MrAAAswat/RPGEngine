@@ -1,0 +1,7 @@
+// from -> to: the cell in front of a door (990), and where it leads
+Office 4 6 -> WaitingRoom 3 2
+WaitingRoom 3 2 -> Office 4 6
+WaitingRoom 7 8 -> Platform 8 2
+Platform 8 2 -> WaitingRoom 7 8
+Platform 22 2 -> OldCarriage 4 3
+OldCarriage 4 3 -> Platform 22 2
