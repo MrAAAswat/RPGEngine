@@ -66,6 +66,8 @@ void App::EndDialogue(const std::string& tree) {
 // ==========================================
 
 void App::InitRules() {
+    // A scripted run uses a fixed seed, so NPCs wander the same way every time.
+    m_Game->Random().Seed(GameInput::IsScripted() ? 1u : std::random_device{}());
     std::vector<std::string> errors;
     SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, *this, errors);
     m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());

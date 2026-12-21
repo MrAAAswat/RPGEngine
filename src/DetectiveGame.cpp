@@ -21,6 +21,7 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     m_Case = &caseFile;
 
     Presentables clues;
+    clues.topic = "clue";
     clues.prompt = "Show a clue.";
     clues.list = [&casebook](const GameContext&) {
         std::vector<std::pair<std::string, std::string>> list;

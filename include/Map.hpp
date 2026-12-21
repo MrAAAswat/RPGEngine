@@ -74,6 +74,7 @@ public:
     // Returns the problems found in npcs.json (they are also logged).
     std::vector<std::string> SetGame(const Rules& rules, GameContext& game);
     GameContext* Game() const { return m_Game; }
+    RandomService& Random() { return m_Game ? m_Game->Random() : m_OwnRandom; }
     // Conditions against the game state (true when empty or before SetGame).
     bool Holds(const Conditions& conditions) const;
     void WarpTo(int gridX, int gridY);
@@ -137,6 +138,7 @@ private:
     Player* m_Player = nullptr;
     const Rules* m_Rules = nullptr;
     GameContext* m_Game = nullptr;
+    RandomService m_OwnRandom;   // before SetGame
     bool    m_NPCApproachActive = false;
     // --- MAP DATA ---
     std::vector<std::shared_ptr<NPC>> m_NPCs;

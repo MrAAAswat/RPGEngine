@@ -83,6 +83,7 @@ public:
     void Describe(const std::string& kind, KindInfo info);
     // The documentation of a kind, or nullptr.
     const KindInfo* Info(const std::string& kind) const;
+    std::vector<std::string> Topics() const;   // every topic a kind has, sorted
 
     bool HasCondition(const std::string& kind) const;
     bool HasEffect(const std::string& kind) const;

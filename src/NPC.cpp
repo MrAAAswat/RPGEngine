@@ -8,7 +8,7 @@
 #include "Util/BGM.hpp"
 
 #include <fstream>
-#include <cstdlib>   // rand()
+#include <cstdlib>
 #include <cmath>     // std::abs()
 #include <algorithm> // std::swap
 
@@ -33,9 +33,6 @@ NPC::NPC(float x, float y, const std::string& spritePath, bool visible)
     , m_IsVisibleFromConfig(visible)
 {
     m_Speed = 100.0f;
-
-    // Stagger first decision so grouped NPCs don't all step simultaneously.
-    m_MoveTimer = m_MoveInterval * (0.5f + (rand() % 100) / 100.0f);
 
     LoadSprites();
 }
@@ -125,6 +122,10 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
 
     // Decision timer
     float dt = GameInput::DeltaMs() / 1000.0f;
+    if (!m_Staggered) {   // so that NPCs standing together don't all step at once
+        m_Staggered = true;
+        m_MoveTimer = m_MoveInterval * (0.5f + map->Random().Unit());
+    }
     m_MoveTimer -= dt;
     if (m_MoveTimer > 0.0f) {
         glm::vec2 movement = Character::Update(map);
@@ -134,14 +135,14 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
 
     // Movement decision
     switch (m_MovementType) {
-        case MovementType::LOOK_AROUND: DoLookAround(); break;
+        case MovementType::LOOK_AROUND: DoLookAround(map->Random()); break;
         case MovementType::WANDER:      DoWander(map);  break;
         case MovementType::PATROL:      DoPatrol(map);  break;
         case MovementType::STILL:       break;
     }
 
     // Reset timer with organic jitter
-    float jitter = (rand() % 100) / 100.0f * m_MoveInterval * 0.4f;
+    const float jitter = map->Random().Unit() * m_MoveInterval * 0.4f;
     m_MoveTimer = m_MoveInterval + jitter;
 
     // Apply the first frame of any new movement
@@ -190,7 +191,7 @@ bool NPC::TryMoveInDirection(int dx, int dy, std::shared_ptr<Map> map) {
     return TryMove(dx, dy, map);
 }
 
-void NPC::DoLookAround() {
+void NPC::DoLookAround(RandomService& random) {
     static const Direction dirs[] = {
         Direction::DOWN, Direction::UP,
         Direction::LEFT, Direction::RIGHT
@@ -198,15 +199,16 @@ void NPC::DoLookAround() {
     Direction next = m_Direction;
     int attempts = 0;
     while (next == m_Direction && attempts < 10) {
-        next = dirs[rand() % 4];
+        next = dirs[random.Below(4)];
         ++attempts;
     }
     SetDirection(next);
 }
 
 void NPC::DoWander(std::shared_ptr<Map> map) {
-    if (rand() % 10 < 3) {
-        DoLookAround();
+    RandomService& random = map->Random();
+    if (random.Below(10) < 3) {
+        DoLookAround(random);
         return;
     }
 
@@ -214,7 +216,7 @@ void NPC::DoWander(std::shared_ptr<Map> map) {
     int dy[] = { -1, 1,  0, 0 };
 
     for (int i = 3; i > 0; --i) {
-        int j = rand() % (i + 1);
+        int j = random.Below(i + 1);
         std::swap(dx[i], dx[j]);
         std::swap(dy[i], dy[j]);
     }
@@ -227,7 +229,7 @@ void NPC::DoWander(std::shared_ptr<Map> map) {
         if (TryMoveInDirection(dx[i], dy[i], map)) return;
     }
 
-    DoLookAround();
+    DoLookAround(random);
 }
 
 void NPC::DoPatrol(std::shared_ptr<Map> map) {

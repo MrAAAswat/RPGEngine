@@ -30,7 +30,7 @@ protected:
             {"id": "2", "on": "MapEntered", "map": "Far", "then": [{"add_clue": "nowhere"}]},
             {"id": "3", "on": "FlagChanged", "flag": "never", "then": [{"add_clue": "nothing"}]}]})");
     }
-    StoryReach Find() { return StoryReach::Find(f.Root(), "T", rules); }
+    StoryReach Find() { return StoryReach::Find(f.Root(), "T", rules, "clue"); }
 
     Fixture f;
     RecordingScreen screen;
@@ -71,7 +71,7 @@ TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
 // The real case: every clue can be found, and the culprit accused and proved.
 TEST_F(StoryReachTest, TheCaseCanBeSolved) {
     ContentTools::GameRuleSet set;
-    const auto reach = StoryReach::Find(ResourcePaths::Root(), set.Definition().Start().map, set.Get());
+    const auto reach = set.Reach();
     EXPECT_EQ(set.Definition().CheckStory(set.Get(), reach), Lines{});
 
     StoryReach poor = reach;

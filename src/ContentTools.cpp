@@ -112,6 +112,7 @@ GameRuleSet::GameRuleSet()
     SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, m_Screen, m_Errors);
 }
 GameRuleSet::~GameRuleSet() = default;
+StoryReach GameRuleSet::Reach() const { return StoryReach::Find(ResourcePaths::Root(), m_Definition->Start().map, m_Rules, PresentTopic()); }
 
 // ---- Checks ----
 
@@ -199,7 +200,7 @@ std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get(), StoryReach::Find(ResourcePaths::Root(), rules.Definition().Start().map, rules.Get())), CheckItems(), CheckIds(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get(), rules.Reach()), CheckItems(), CheckIds(),
                       CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
@@ -400,9 +401,10 @@ std::vector<std::string> NamesIn(const json& arg) {
     return names;
 }
 
-void Walk(const json& j, const std::string& where, const Rules& rules, Story& story) {
+void Walk(const json& j, const std::string& where, const GameRuleSet& set, Story& story) {
+    const Rules& rules = set.Get();
     if (j.is_array()) {
-        for (const auto& e : j) Walk(e, where, rules, story);
+        for (const auto& e : j) Walk(e, where, set, story);
         return;
     }
     if (!j.is_object()) return;
@@ -415,10 +417,10 @@ void Walk(const json& j, const std::string& where, const Rules& rules, Story& st
                 else if (info->use == KindInfo::Use::CLEARS) uses.clears.push_back(where);
             }
         }
-        if (key == "present" && value.is_object())   // asking for a clue
+        if (key == "present" && value.is_object())
             for (const auto& [thing, node] : value.items())
-                if (thing != "default") story[{"clue", thing}].reads.push_back(where);
-        Walk(value, where, rules, story);
+                if (thing != "default") story[{set.PresentTopic(), thing}].reads.push_back(where);
+        Walk(value, where, set, story);
     }
 }
 
@@ -437,7 +439,8 @@ std::string MermaidId(const std::string& s) {
 
 }  // namespace
 
-std::string StoryReport(const Rules& rules) {
+std::string StoryReport(const GameRuleSet& rules) {
+    const auto topics = rules.Get().Topics();
     Story story;
     // Where each NPC stands, for labels.
     std::map<int, std::vector<std::string>> placed;
@@ -472,31 +475,29 @@ std::string StoryReport(const Rules& rules) {
     for (const auto& trigger : List(LoadJson("data/triggers.json", nullptr), "triggers")) {
         const std::string label = "trigger \"" + trigger.value("id", "?") + "\"";
         const std::string on = trigger.value("on", "");
-        const std::pair<const char*, const char*> watched[] = {
-            {"FlagChanged", "flag"}, {"ClueAdded", "clue"}, {"ItemObtained", "item"}};
-        for (const auto& [event, field] : watched)
-            if (on == event && trigger.contains(field) && trigger[field].is_string())
+        for (const auto& field : topics)   // "on": "FlagChanged", "flag": "x"
+            if (trigger.contains(field) && trigger[field].is_string())
                 story[{field, trigger[field].get<std::string>()}].reads.push_back(label + " on " + on);
         if (trigger.contains("if")) Walk(trigger["if"], label + " if", rules, story);
         if (trigger.contains("then")) Walk(trigger["then"], label + " then", rules, story);
     }
 
     std::ostringstream out;
-    out << "# Story report\n\nWhere each flag, clue and item is set and read, from npcs.json, dialogues.json, "
+    out << "# Story report\n\nWhere each thing is set and read, from npcs.json, dialogues.json, "
            "triggers.json and the maps.\n";
     std::vector<std::string> warnings, unused;
-    for (const char* topic : {"flag", "clue", "item"}) {
-        out << "\n## " << char(std::toupper(topic[0])) << (topic + 1) << "s\n\n| " << topic
+    for (const std::string& topic : topics) {
+        out << "\n## " << static_cast<char>(std::toupper(static_cast<unsigned char>(topic[0]))) << topic.substr(1) << "s\n\n| " << topic
             << " | set by | read by | cleared by |\n| --- | --- | --- | --- |\n";
         for (const auto& [key, uses] : story) {
             if (key.first != topic) continue;
             out << "| `" << key.second << "` | " << Join(uses.sets) << " | " << Join(uses.reads) << " | "
                 << Join(uses.clears) << " |\n";
             if (!uses.reads.empty() && uses.sets.empty())
-                warnings.push_back(std::string(topic) + " `" + key.second +
+                warnings.push_back(topic + " `" + key.second +
                                    "` is read but nothing sets it: " + Join(uses.reads));
             if (uses.reads.empty() && !uses.sets.empty())
-                unused.push_back(std::string(topic) + " `" + key.second + "`");
+                unused.push_back(topic + " `" + key.second + "`");
         }
     }
     out << "\n## Problems\n\n";
@@ -506,7 +507,7 @@ std::string StoryReport(const Rules& rules) {
     if (unused.empty()) out << "None.\n";
     for (const auto& u : unused) out << "- " << u << "\n";
 
-    out << "\n## Graph (flags and clues)\n\n```mermaid\nflowchart LR\n";
+    out << "\n## Graph\n\n```mermaid\nflowchart LR\n";
     for (const auto& [key, uses] : story) {
         if (key.first == "item") continue;
         const std::string node = MermaidId(key.first + "_" + key.second);

@@ -36,7 +36,7 @@ void Usage() {
                  "       RPGEngine --map-view MAP|FILE [--edit] [--screenshot FILE [--at X,Y] [--camera X,Y] [--prop ID|--tile ID]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
-                 "  --story-report  where every flag, clue and item is set and read, as Markdown\n"
+                 "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
                  "  --map-text      print a map as text with a legend of NPCs, items and warps\n"
                  "  --map-image     draw a map as a PNG (mapview/<Map>.png) with its walls, doors, warps and ids\n"
                  "  --map-palette   draw every id that can be placed on a map (mapview/palette.png)\n"
@@ -127,7 +127,7 @@ int RunContentTool(int argc, char** argv) {
         return ok ? 0 : 1;
     }
     if (tool == "--story-report") {
-        const std::string report = ContentTools::StoryReport(rules.Get());
+        const std::string report = ContentTools::StoryReport(rules);
         if (arg.empty()) std::cout << report;
         else if (!WriteText(fs::u8path(arg), report)) { std::cerr << "could not write " << arg << '\n'; return 1; }
         return 0;

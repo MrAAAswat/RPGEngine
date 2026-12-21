@@ -6,6 +6,7 @@
 //
 // Flags are still stored in GameFlags::Flags (old code reads them there); the
 // player Character is owned by App.
+#include "RandomService.hpp"
 #include "Item.hpp"
 #include <map>
 #include <memory>
@@ -58,6 +59,8 @@ public:
     bool TakeItem(const std::string& item, int amount = 1);
     int Money() const;
 
+    RandomService& Random() { return m_Random; }
+
     // ---- Events ----
     // SetFlag (when the value changes) and GiveItem emit events themselves.
     void Emit(GameEvent event);
@@ -92,6 +95,7 @@ private:
     void AddModuleImpl(std::unique_ptr<GameModule> module);
 
     Character* m_Player;
+    RandomService m_Random;
     std::vector<GameEvent> m_Events;
     std::vector<std::unique_ptr<GameModule>> m_Modules;
 };

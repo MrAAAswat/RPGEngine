@@ -103,6 +103,7 @@ private:
     MovementType m_MovementType = MovementType::STILL;
     bool         m_Locked       = false;
     float        m_MoveTimer    = 0.0f;
+    bool         m_Staggered    = false;   // its first step has been put off by a random time
     float        m_MoveInterval = 2.0f;
 
     int m_SpawnGridX = 0, m_SpawnGridY = 0;
@@ -119,7 +120,7 @@ private:
     std::vector<std::string> BuildWalkCycle(const std::string& baseFramePath) const;
     static bool FileExists(const std::string& path);
     bool TryMoveInDirection(int dx, int dy, std::shared_ptr<Map> map);
-    void DoLookAround();
+    void DoLookAround(RandomService& random);
     void DoWander(std::shared_ptr<Map> map);
     void DoPatrol(std::shared_ptr<Map> map);
 };

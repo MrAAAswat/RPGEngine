@@ -5,6 +5,7 @@
 #include "Util/Logger.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <set>
 #include <sstream>
 
 using json = nlohmann::json;
@@ -44,6 +45,13 @@ void Rules::AddEffect(const std::string& kind, Apply apply, Check check) {
 }
 
 void Rules::Describe(const std::string& kind, KindInfo info) { m_Info[kind] = std::move(info); }
+
+std::vector<std::string> Rules::Topics() const {
+    std::set<std::string> topics;
+    for (const auto& [kind, info] : m_Info)
+        if (!info.topic.empty()) topics.insert(info.topic);
+    return {topics.begin(), topics.end()};
+}
 
 const KindInfo* Rules::Info(const std::string& kind) const {
     const auto it = m_Info.find(kind);

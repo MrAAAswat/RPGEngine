@@ -32,7 +32,8 @@ std::string Text(const json& j) { return j.is_string() ? j.get<std::string>() : 
 
 class Search {
 public:
-    Search(const std::string& root, const Rules& rules) : m_Root(root), m_Rules(rules) {
+    Search(const std::string& root, const Rules& rules, const std::string& presentTopic)
+        : m_Root(root), m_PresentTopic(presentTopic), m_Rules(rules), m_Topics(rules.Topics()) {
         m_Npcs = ReadList(root, "npcs.json", "npcs");
         m_Dialogues = ReadList(root, "dialogues.json", "dialogues");
         m_Triggers = ReadList(root, "triggers.json", "triggers");
@@ -98,7 +99,7 @@ private:
             if (c.is_object() && Holds(c, "if")) Node(dialogue, c.value("goto", ""));
         const json present = node.value("present", json::object());
         for (const auto& [thing, to] : present.items())
-            if (thing == "default" || r.Got("clue", thing)) Node(dialogue, Text(to));
+            if (thing == "default" || r.Got(m_PresentTopic, thing)) Node(dialogue, Text(to));
         Node(dialogue, node.value("goto", ""));
         m_Open.erase(id);
     }
@@ -130,7 +131,7 @@ private:
             if (field == "map" && !r.maps.count(name)) return false;
             if (field == "npc" && !(value.is_number_integer() && r.npcs.count(value.get<int>()))) return false;
             if (field == "dialogue" && !r.dialogues.count(name)) return false;
-            if ((field == "flag" || field == "item" || field == "clue") && !r.Got(field, name)) return false;
+            if (std::binary_search(m_Topics.begin(), m_Topics.end(), field) && !r.Got(field, name)) return false;
             if (field == "zone" && std::none_of(m_Zones.begin(), m_Zones.end(), [&](const json& z) {
                     return z.is_object() && z.value("id", "") == name && r.maps.count(z.value("map", ""));
                 }))
@@ -139,8 +140,9 @@ private:
         return true;
     }
 
-    const std::string m_Root;
+    const std::string m_Root, m_PresentTopic;
     const Rules& m_Rules;
+    const std::vector<std::string> m_Topics;
     json m_Npcs, m_Dialogues, m_Triggers, m_Zones, m_Items;
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
@@ -150,8 +152,8 @@ private:
 
 }  // namespace
 
-StoryReach StoryReach::Find(const std::string& root, const std::string& startMap, const Rules& rules) {
-    return Search(root, rules).Run(startMap);
+StoryReach StoryReach::Find(const std::string& root, const std::string& startMap, const Rules& rules, const std::string& presentTopic) {
+    return Search(root, rules, presentTopic).Run(startMap);
 }
 
 bool StoryReach::Possible(const json& conditions, const Rules& rules) const {

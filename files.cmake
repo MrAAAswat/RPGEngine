@@ -90,6 +90,7 @@ set(INCLUDE_FILES
     SettingsMenu.hpp
     ResourcePaths.hpp
     GameContext.hpp
+    RandomService.hpp
     Rules.hpp
     NpcRules.hpp
     Triggers.hpp
@@ -170,6 +171,7 @@ set(TEST_FILES
     CaseTest.cpp
     ZonesTest.cpp
     StoryReachTest.cpp
+    RandomServiceTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

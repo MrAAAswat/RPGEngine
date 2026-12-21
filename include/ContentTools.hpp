@@ -25,6 +25,9 @@ public:
     ~GameRuleSet();
     const Rules& Get() const { return m_Rules; }
     const GameDefinition& Definition() const { return *m_Definition; }
+    // What "present" in a dialogue asks for ("clue"); "" if the game has nothing to show.
+    const std::string& PresentTopic() const { return m_Dialogues.Presentable().topic; }
+    StoryReach Reach() const;   // from the game's start
     // Problems in the files read on the way: dialogues.json and the game's own.
     const std::vector<std::string>& Errors() const { return m_Errors; }
 
@@ -109,9 +112,9 @@ nlohmann::json DialoguesSchema(const Rules& rules);
 // Every schema, the game's own included, by the name of its data file ("npcs").
 std::vector<std::pair<std::string, nlohmann::json>> AllSchemas(const GameRuleSet& rules);
 
-// ---- --story-report: where each flag, clue and item is set and read ----
+// ---- --story-report: where each flag, item and thing of the game is set and read ----
 
-std::string StoryReport(const Rules& rules);
+std::string StoryReport(const GameRuleSet& rules);
 
 // ---- --map-text: a map as text, with a legend ----
 

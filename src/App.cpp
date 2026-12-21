@@ -92,8 +92,6 @@ void App::InitSystems() {
     ResourcePaths::MigrateLegacyUserFiles();
 
     ItemDatabase::Load(ResourcePath("/data/items.json"));
-    // A scripted run uses a fixed seed, so NPCs wander the same way every time.
-    srand(GameInput::IsScripted() ? 1u : static_cast<unsigned int>(time(nullptr)));
     
     m_Renderer = std::make_shared<Util::Renderer>();
     m_Map = std::make_shared<Map>();

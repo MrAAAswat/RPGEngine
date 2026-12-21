@@ -99,7 +99,7 @@ TEST_F(ContentToolsTest, SchemasListEveryKindAndEvent) {
 }
 
 TEST_F(ContentToolsTest, StoryReportFollowsFlagsAndClues) {
-    const std::string report = ContentTools::StoryReport(rules.Get());
+    const std::string report = ContentTools::StoryReport(rules);
     EXPECT_NE(report.find("None: everything that is read is set somewhere."), std::string::npos) << report;
     // The case files on the office table set took_case_file; NPC 115 reads it.
     const auto row = report.find("| `took_case_file` |");

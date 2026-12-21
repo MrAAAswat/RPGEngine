@@ -61,6 +61,7 @@ struct Presentables {
     // The things the player has: id and name, in the order to list them.
     std::function<std::vector<std::pair<std::string, std::string>>(const GameContext&)> list;
     std::function<bool(const std::string& id)> exists;   // for checking the data
+    std::string topic = "";   // what they are, as in KindInfo ("clue")
 };
 
 class DialogueLibrary {
