@@ -32,7 +32,7 @@ mistakes as you type.
 - **Effect**: a change, such as `{"set_flag": "x"}`, `{"give_item": "StudentCard"}`, `{"say": "..."}`.
   `{"if": [...], "then": [...], "else": [...]}` picks one branch.
 - **Event**: something that happened (`MapEntered`, `NpcTalkedTo`, `DialogueEnded`, `ItemObtained`,
-  `FlagChanged`, `PropExamined`, `ClueAdded`). **Triggers** react to events.
+  `FlagChanged`, `PropExamined`, `ZoneEntered`, `ClueAdded`). **Triggers** react to events.
 
 The full list, with arguments, is in `Resources/schemas/*.schema.json` (generated from the code).
 
@@ -151,6 +151,21 @@ failed one with the condition `{ "case_outcome": "weak" }`.
 
 `"prop": 89` instead of `x` and `y` means every filing cabinet on that map. Under a big prop the cell in
 front of the player often holds an invisible wall, so `x`, `y` is safer there; the map viewer shows them.
+
+### Something happens when the player walks into a part of a map
+
+Name the area in `Resources/data/zones.json` (`x`, `y` is its top left cell; the map viewer shows cells
+and draws the zones), then use the event `ZoneEntered`:
+
+```json
+{ "id": "back_of_the_class", "map": "Class12F", "x": 0, "y": 2, "w": 3, "h": 3 }
+```
+```json
+{ "id": "ink_on_the_floor", "on": "ZoneEntered", "zone": "back_of_the_class", "once": true,
+  "then": [{ "say": "Red drops on the floor." }] }
+```
+
+The event comes each time the player walks in from outside, not while they stand there.
 
 ### Something happens the first time the player enters a place
 
@@ -360,7 +375,7 @@ CSV also give `line, field` from 1, as the editor shows them.
 
 **Don't use Rainbow CSV's *Align* or *Shrink*.** They rewrite every line of the file.
 
-(Phase 8 replaces the CSV files with maps drawn in the Tiled editor.)
+(The map editor writes these files; maps from Tiled stay an option for later.)
 
 ## Before you commit
 

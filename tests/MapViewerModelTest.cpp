@@ -46,7 +46,7 @@ TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
     const std::string r = f.Root();
     std::vector<std::string> expected = {
         r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
-        r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/maps/E_ground.csv",
+        r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/data/zones.json", r + "/maps/E_ground.csv",
         r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
         r + "/props/Box.png",         r + "/props/Card.png",     r + "/tiles/Grass1.png"};
     std::sort(expected.begin(), expected.end());

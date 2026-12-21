@@ -313,6 +313,12 @@ private:
             if (to && !MapChecks::LandingUnused(w))
                 m_Scene.markers.push_back({Marker::WARP_TO, w.tx, w.ty, source, !errors.empty()});
         }
+        for (const auto& zone : maps.AllZones())
+            if (zone.map == m_Scene.map) m_Scene.zones.push_back(zone);
+        for (auto& d : MapChecks::ZoneErrors(maps))
+            if (std::any_of(m_Scene.zones.begin(), m_Scene.zones.end(),
+                            [&](const Zone& z) { return d.text.rfind("zone \"" + z.id + "\"", 0) == 0; }))
+                m_Scene.diagnostics.push_back(std::move(d));
         for (auto& warning : MapChecks::Warnings(m_Scene.map, warps, maps)) m_Scene.diagnostics.push_back(std::move(warning));
     }
 

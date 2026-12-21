@@ -25,11 +25,11 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 5 | Dialogue trees with choices |
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
-| 8 | Maps made in the Tiled editor |
+| 8 | Areas of a map that react when the player walks in |
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
 
-Phases 0 to 7 are done; 8 is next.
+Phases 0 to 8 are done; 9 is next.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -112,6 +112,7 @@ The same tools on the command line:
 │   ├── NotebookScreen    The clues found so far (start menu)
 │   ├── CaseFile          The case: suspects, proof, endings, and judging an accusation
 │   ├── AccusationScreen  Pick a suspect and the clues, read the verdict
+│   ├── Zones             Named areas of a map that raise an event when entered
 │   ├── UiWidgets         Pictures, wrapped text and lists that screens are made of
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)

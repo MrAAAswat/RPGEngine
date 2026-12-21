@@ -395,6 +395,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.AddEvent("ItemObtained", {"item", "count"});
     rules.AddEvent("FlagChanged", {"flag", "value"});
     rules.AddEvent("PropExamined", {"map", "prop", "x", "y"});
+    rules.AddEvent("ZoneEntered", {"zone", "map"});
 }
 
 void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<std::string>& names) {

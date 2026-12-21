@@ -157,6 +157,7 @@ std::optional<WarpTarget> ParseWarp(const std::string& data);
 //   events      MapEntered{map}  NpcTalkedTo{npc}  DialogueEnded{npc, dialogue}
 //               ItemObtained{item, count}  FlagChanged{flag, value}
 //               PropExamined{map, prop, x, y}  (Z in front of a prop)
+//               ZoneEntered{zone, map}  (zones.json)
 // Items must exist in items.json (ItemDatabase, loaded first); warp maps must
 // exist in Resources/maps.
 void RegisterEngineRules(Rules& rules, ActionScreen& screen);

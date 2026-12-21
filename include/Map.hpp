@@ -98,6 +98,7 @@ public:
     bool SomeoneAt(int gridX, int gridY) const;
 
     void SetVisible(bool visible);
+    std::string Name() const;   // "NTUT"
     void ClearMap();   // no map: nothing is drawn
     void LoadConnections(const std::string& filepath);
     void LoadGeneratedLevel(const std::string& mapName,

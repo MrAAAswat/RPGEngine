@@ -1,0 +1,22 @@
+# Walking into a zone (zones.json) is an event; standing in it isn't.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+warp Class12F 4 4
+wait 5
+expect state OVERWORLD
+walk Left 1
+wait 10
+expect state OVERWORLD      # 3,4: not in it yet
+walk Left 1
+wait_until state DIALOGUE max 30
+expect dialogue "Red drops on the floor. Ink, not blood. They stop at the far desk."
+press Z
+expect state OVERWORLD
+walk Left 1
+wait 10
+expect state OVERWORLD

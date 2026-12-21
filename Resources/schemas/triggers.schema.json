@@ -429,6 +429,46 @@
                 ]
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "on": {
+                  "const": "ZoneEntered"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "map": {
+                  "description": "Only when the event's map is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "zone": {
+                  "description": "Only when the event's zone is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              },
+              "propertyNames": {
+                "enum": [
+                  "id",
+                  "on",
+                  "if",
+                  "then",
+                  "once",
+                  "zone",
+                  "map"
+                ]
+              }
+            }
           }
         ],
         "properties": {
@@ -449,7 +489,8 @@
               "ItemObtained",
               "MapEntered",
               "NpcTalkedTo",
-              "PropExamined"
+              "PropExamined",
+              "ZoneEntered"
             ]
           },
           "once": {

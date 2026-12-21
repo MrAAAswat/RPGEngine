@@ -24,14 +24,22 @@ public:
     // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
     const std::map<std::string, std::string>& Music();
 
+    // The zones of zones.json that are well formed.
+    const std::vector<Zone>& AllZones();
+
 private:
     const MapCatalog& m_Catalog;
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
     std::map<std::string, std::vector<glm::ivec2>> m_EffectLandings;
     std::map<std::string, std::string> m_Music;
-    bool m_ReadEffects = false, m_ReadMusic = false;
+    std::vector<Zone> m_Zones;
+    bool m_ReadEffects = false, m_ReadMusic = false, m_ReadZones = false;
 };
+
+// zones.json: maps that don't exist, zones outside their map or where nobody can walk.
+// (Its format is judged by Zones::Define.)
+std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {

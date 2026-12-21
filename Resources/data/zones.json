@@ -1,0 +1,6 @@
+{
+  "$schema": "../schemas/zones.schema.json",
+  "zones": [
+    { "id": "back_of_the_class", "map": "Class12F", "x": 0, "y": 2, "w": 3, "h": 3 }
+  ]
+}

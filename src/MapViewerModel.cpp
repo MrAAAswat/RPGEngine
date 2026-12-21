@@ -90,7 +90,7 @@ std::vector<std::string> MapViewerModel::Dependencies() const {
     std::set<std::string> files = {m_Root + "/maps/" + m_Map + "_ground.csv", m_Root + "/maps/" + m_Map + "_props.csv",
                                    m_Root + "/maps/connections.txt", m_Root + "/data/display.json"};
     for (const char* file : DATA_FILES) files.insert(m_Root + "/data/" + file);
-    for (const char* file : {"triggers.json", "bgm_mapping.json"}) files.insert(m_Root + "/data/" + file);   // for the warnings
+    for (const char* file : {"triggers.json", "zones.json", "bgm_mapping.json"}) files.insert(m_Root + "/data/" + file);   // for the warnings
     for (const auto& map : m_Scene.neighbours)   // the warps between them are checked
         for (const char* layer : {"_ground.csv", "_props.csv"}) files.insert(m_Root + "/maps/" + map + layer);
     for (size_t i = 0; i < m_Scene.sprites.size(); ++i) {
@@ -246,6 +246,9 @@ std::string MapViewerModel::HoverText(int x, int y) const {
         if (m.kind == Marker::WARP_FROM && door && std::abs(m.x - x) + std::abs(m.y - y) == 1)
             out << "\nthe door of the warp at " << m.x << ',' << m.y << " to " << m.text;
     }
+
+    for (const auto& zone : m_Scene.zones)
+        if (zone.Contains(x, y)) out << "\nin the zone " << zone.id;
 
     const bool walkable = !m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x];
     for (size_t i : MapPreview::ArtAt(m_Scene, x, y)) {

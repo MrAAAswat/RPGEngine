@@ -124,6 +124,7 @@ void App::InitGameLoad(int slot) {
     // Start from a clean slate; LoadGame fills these back in from the save.
     m_Game->ClearFlags();
     m_Game->TakeEvents();
+    m_Zones.Leave();
     m_Character->SetInventory({});
     m_Character->SetMoney(m_StartMoney);
 
@@ -153,6 +154,7 @@ void App::InitGameLoad(int slot) {
             static_cast<Character::Direction>(loadedState.direction));
         m_Character->SetInventory(loadedState.inventory);
         m_Game->LoadModules(loadedState.modules);
+        m_Zones.Place(m_Map->Name(), loadedState.gridX, loadedState.gridY);   // walked in before saving
         m_ActiveSaveSlot  = slot;   // remember which file to overwrite on save
     } else {
         // New Game defaults
@@ -263,6 +265,8 @@ void App::ProcessStartMenuState() {
 }
 
 void App::ProcessOverworldUpdateState() {
+    if (!m_Character->IsMoving())
+        for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
     ProcessEvents();
     if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
 
@@ -332,8 +336,7 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
             m_Character->StopMoving();
             ShowDialogue({"Obtained 1x " + collectedItem + "!"});
         } else if (const int prop = m_Map->GetPropType(checkX, checkY); prop > 0) {
-            const std::string map = std::filesystem::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
-            m_Game->Emit({"PropExamined", {{"map", map}, {"prop", std::to_string(prop)}, {"x", std::to_string(checkX)}, {"y", std::to_string(checkY)}}});
+            m_Game->Emit({"PropExamined", {{"map", m_Map->Name()}, {"prop", std::to_string(prop)}, {"x", std::to_string(checkX)}, {"y", std::to_string(checkY)}}});
         }
     }
 }

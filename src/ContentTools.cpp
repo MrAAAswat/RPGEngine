@@ -11,6 +11,7 @@
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include "Triggers.hpp"
+#include "Zones.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -127,6 +128,16 @@ std::vector<std::string> CheckTriggers(const Rules& rules) {
     if (file.is_null()) return errors;
     Triggers triggers;
     triggers.Define(file, rules, errors);
+    Zones zones;
+    if (const json z = LoadJson("data/zones.json", &errors); !z.is_null()) zones.Define(z, errors);
+    std::vector<std::string> ids;
+    for (const auto& zone : zones.All()) ids.push_back(zone.id);
+    for (const auto& t : triggers.All())
+        if (const auto it = t.match.find("zone"); it != t.match.end() && std::find(ids.begin(), ids.end(), it->second) == ids.end()) {
+            const std::string closest = ClosestName(it->second, ids);
+            errors.push_back("triggers.json: trigger \"" + t.id + "\": no zone \"" + it->second + "\" in zones.json" +
+                             (closest.empty() ? "" : "; did you mean \"" + closest + "\"?"));
+        }
     return errors;
 }
 
@@ -195,6 +206,8 @@ std::vector<std::string> CheckAll() {
     PngIO images;
     for (auto part : {CheckMaps(catalog), CheckWarps(catalog), CheckImages(catalog, images)})
         all.insert(all.end(), part.begin(), part.end());
+    MapChecks::MapSet maps(catalog);
+    for (const auto& d : MapChecks::ZoneErrors(maps)) all.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
     return all;
 }
 
@@ -338,10 +351,30 @@ json DialoguesSchema(const Rules& rules) {
     return schema;
 }
 
+namespace {
+json ZonesSchema() {
+    return json::parse(R"({
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "zones.json", "type": "object", "required": ["zones"],
+      "properties": {
+        "$schema": {"type": "string"},
+        "zones": {"type": "array", "items": {
+          "type": "object", "required": ["id", "map", "x", "y"], "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "description": "What a trigger names: \"on\": \"ZoneEntered\", \"zone\": id"},
+            "map": {"type": "string"},
+            "x": {"type": "integer", "minimum": 0, "description": "The top left cell; the map viewer shows it"},
+            "y": {"type": "integer", "minimum": 0},
+            "w": {"type": "integer", "minimum": 1, "description": "In cells; 1 if left out"},
+            "h": {"type": "integer", "minimum": 1}}}}}})");
+}
+}  // namespace
+
 std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
     std::vector<std::pair<std::string, json>> all = {{"npcs", NpcsSchema(rules.Get())},
                                                      {"triggers", TriggersSchema(rules.Get())},
-                                                     {"dialogues", DialoguesSchema(rules.Get())}};
+                                                     {"dialogues", DialoguesSchema(rules.Get())},
+                                                     {"zones", ZonesSchema()}};
     for (auto& own : rules.Definition().Schemas()) all.push_back(std::move(own));
     return all;
 }

@@ -70,6 +70,7 @@ void App::InitRules() {
     SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, *this, errors);
     m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());
     m_Triggers->Define(LoadDataFile("triggers.json", errors), m_Rules, errors);
+    m_Zones.Define(LoadDataFile("zones.json", errors), errors);
     m_Dialogue = std::make_unique<DialogueRunner>(m_Rules, *m_Game, m_Dialogues);
     for (const auto& error : errors) LOG_ERROR("{}", error);
     LOG_INFO("Triggers: {} loaded", m_Triggers->All().size());

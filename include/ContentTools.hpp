@@ -66,7 +66,7 @@ std::vector<Warp> ReadWarps(std::vector<std::string>* errors);   // in ResourceP
 // ---- --check: every problem as "file: where: problem" ----
 
 std::vector<std::string> CheckNpcs(const Rules& rules);       // npcs.json
-std::vector<std::string> CheckTriggers(const Rules& rules);   // triggers.json
+std::vector<std::string> CheckTriggers(const Rules& rules);  // and the zones they name   // triggers.json
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids.

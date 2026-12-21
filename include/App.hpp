@@ -10,6 +10,7 @@
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
 #include "GameDefinition.hpp"
+#include "Zones.hpp"
 #include "InventoryMenu.hpp"
 #include "Item.hpp"
 #include "Map.hpp"
@@ -81,6 +82,7 @@ private:
     std::map<std::string, std::unique_ptr<GameScreen>> m_Screens;
     std::string m_Screen;             // the open one
     bool m_ScreenFromMenu = false;    // closing it goes back to the start menu
+    Zones m_Zones;   // zones.json
     // Dialogue: the trees of dialogues.json, the one that is open, and its box.
     DialogueLibrary m_Dialogues;
     std::unique_ptr<DialogueRunner> m_Dialogue;

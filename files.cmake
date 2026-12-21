@@ -51,6 +51,7 @@ set(SRC_FILES
     DialogueScreen.cpp
     UiWidgets.cpp
     GameDefinition.cpp
+    Zones.cpp
     DetectiveGame.cpp
     NotebookScreen.cpp
     CaseFile.cpp
@@ -116,6 +117,7 @@ set(INCLUDE_FILES
     DialogueScreen.hpp
     UiWidgets.hpp
     GameDefinition.hpp
+    Zones.hpp
     GameScreen.hpp
     DetectiveGame.hpp
     NotebookScreen.hpp
@@ -164,6 +166,7 @@ set(TEST_FILES
     TextWrapTest.cpp
     CasebookTest.cpp
     CaseTest.cpp
+    ZonesTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

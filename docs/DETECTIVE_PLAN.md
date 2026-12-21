@@ -343,7 +343,14 @@ screen. Decided: the right person without proof is sent back to look further (`"
 `case.json`); a wrong accusation is a bad ending that ends the game, and the last save is the way back.
 Both are data. After an ending the title screen comes back.
 
-### Phase 8 — Maps from Tiled
+### Phase 8 — Trigger zones (instead of maps from Tiled)
+
+Done (2026-12-21), with a smaller scope. The map editor of phase 4.9 now does what Tiled was wanted for:
+ids seen at their real size, walls, warps, new maps and new props, on the CSV maps as they are. So the
+Tiled loader is **deferred, not planned**; it stays an option if the editor falls short on a real map.
+What the case still needed from Tiled's object layer is built: **zones** (`Resources/data/zones.json`,
+the event `ZoneEntered`), shown by the map tools and checked by `--check`. The original text follows.
+
 - Load Tiled JSON maps (`.tmj`, orthogonal, CSV-encoded layers, external `.tsj` tilesets):
   a ground layer, a props layer, and an **object layer** for NPCs (by string id, not numeric),
   props, warps (`target_map`, `target_x`, `target_y`) and trigger zones (feeding `MapEntered`-style

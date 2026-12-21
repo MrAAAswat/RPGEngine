@@ -313,6 +313,53 @@ const std::map<std::string, std::string>& MapSet::Music() {
     return m_Music;
 }
 
+const std::vector<Zone>& MapSet::AllZones() {
+    if (!m_ReadZones) {
+        Zones zones;
+        std::vector<std::string> formatErrors;   // the content checks report them
+        zones.Define(ReadJson(m_Catalog.root + "/data/zones.json"), formatErrors);
+        m_Zones = zones.All();
+    }
+    m_ReadZones = true;
+    return m_Zones;
+}
+
+std::vector<Diagnostic> ZoneErrors(MapSet& maps) {
+    std::vector<Diagnostic> found;
+    const std::string path = maps.Catalog().root + "/data/zones.json";
+    for (const auto& zone : maps.AllZones()) {
+        std::string problem;
+        if (IsGenerated(zone.map)) continue;
+        if (!maps.Exists(zone.map)) {
+            const std::string closest = ContentTools::ClosestName(zone.map, maps.Names());
+            problem = "there is no map \"" + zone.map + "\"" + (closest.empty() ? "" : "; did you mean \"" + closest + "\"?");
+        } else {
+            const MapLayer &ground = maps.Get(zone.map).ground.cells, &props = maps.Get(zone.map).props.cells;
+            if (!maps.Get(zone.map).sound) continue;   // that map's own errors come first
+            const int w = static_cast<int>(ground[0].size()), h = static_cast<int>(ground.size());
+            bool walkable = false;
+            for (int y = zone.y; y < std::min(h, zone.y + zone.h); ++y)
+                for (int x = zone.x; x < std::min(w, zone.x + zone.w); ++x)
+                    walkable |= !maps.Catalog().StaticSolid(MapGrid::CellAt(ground, x, y, -1), MapGrid::CellAt(props, x, y, -1));
+            if (zone.x + zone.w > w || zone.y + zone.h > h)
+                problem = "reaches outside " + zone.map + " (" + std::to_string(w) + "x" + std::to_string(h) + ")";
+            else if (!walkable) problem = "the player can't walk on any of it";
+        }
+        if (problem.empty()) continue;
+        Diagnostic d{path, 1, 1, true, "zone \"" + zone.id + "\": " + problem};
+        std::ifstream in(fs::u8path(path), std::ios::binary);
+        int line = 1;
+        for (std::string text; std::getline(in, text); ++line)
+            if (const size_t at = text.find("\"" + zone.id + "\""); at != std::string::npos) {
+                d.line = line;
+                d.col = static_cast<int>(at) + 1;
+                break;
+            }
+        found.push_back(std::move(d));
+    }
+    return found;
+}
+
 std::string NamesOfCells(const std::string& map, const MapLayer& props, const std::vector<Warp>& warps, MapSet& maps) {
     std::vector<std::string> names;
     auto count = [&](size_t n, const std::string& thing, const std::string& where) {
@@ -321,6 +368,13 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
     count(static_cast<size_t>(std::count_if(warps.begin(), warps.end(), [&](const Warp& w) { return w.from == map || w.to == map; })),
           "warp", " in connections.txt");
     count(maps.EffectLandings(map).size(), "warp effect", " in the data files");
+    const auto& zones = maps.AllZones();
+    count(static_cast<size_t>(std::count_if(zones.begin(), zones.end(), [&](const Zone& z) { return z.map == map; })), "zone", " in zones.json");
+    if (const json file = ReadJson(maps.Catalog().root + "/data/triggers.json"); file.is_object() && file.contains("triggers"))
+        count(static_cast<size_t>(std::count_if(file["triggers"].begin(), file["triggers"].end(), [&](const json& t) {
+                  return t.is_object() && t.contains("map") && t["map"] == map && (t.contains("x") || t.contains("y"));
+              })),
+              "trigger", " with x and y in triggers.json");
     std::set<int> placed;
     for (const auto& row : props) placed.insert(row.begin(), row.end());
     const json data = ReadJson(maps.Catalog().root + "/data/npcs.json");

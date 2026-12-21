@@ -9,6 +9,7 @@
 #include "MapCatalog.hpp"
 #include "MapGrid.hpp"
 #include "PngIO.hpp"
+#include "Zones.hpp"
 
 #include <glm/vec2.hpp>
 
@@ -57,6 +58,7 @@ struct Scene {
     std::vector<Sprite> sprites;           // tiles first, then the props layer, row by row
     std::vector<std::string> spriteImage;  // the image each sprite shows, parallel to sprites
     std::vector<Marker> markers;
+    std::vector<Zone> zones;               // of this map, as in zones.json
     std::vector<Diagnostic> diagnostics;
     std::map<int, int> idCounts;           // props-layer id -> how many times it is placed
     std::map<int, std::vector<glm::ivec2>> covers;   // props-layer id -> the cells its visible art covers, from the cell it is in

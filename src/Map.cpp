@@ -147,9 +147,12 @@ bool Map::Holds(const Conditions& conditions) const {
 
 void Map::EmitMapEntered() {
     if (!m_Game) return;
-    const std::string path = m_CurrentLevelPath;
-    const size_t slash = path.find_last_of("/\\");
-    m_Game->Emit({"MapEntered", {{"map", slash == std::string::npos ? path : path.substr(slash + 1)}}});
+    m_Game->Emit({"MapEntered", {{"map", Name()}}});
+}
+
+std::string Map::Name() const {
+    const size_t slash = m_CurrentLevelPath.find_last_of("/\\");
+    return slash == std::string::npos ? m_CurrentLevelPath : m_CurrentLevelPath.substr(slash + 1);
 }
 void Map::InitPropRegistry()   { LoadPropsFromJSON(DATA_DIR + "props.json"); }
 void Map::InitItemRegistry()   { LoadItemsFromJSON(DATA_DIR + "items.json"); }

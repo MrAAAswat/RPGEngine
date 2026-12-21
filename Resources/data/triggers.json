@@ -205,6 +205,17 @@
           "say": "Every drawer is open. Nobody looks for one thing in every drawer."
         }
       ]
+    },
+    {
+      "id": "ink_on_the_floor",
+      "on": "ZoneEntered",
+      "zone": "back_of_the_class",
+      "once": true,
+      "then": [
+        {
+          "say": "Red drops on the floor. Ink, not blood. They stop at the far desk."
+        }
+      ]
     }
   ]
 }

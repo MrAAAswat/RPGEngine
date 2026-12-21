@@ -14,7 +14,7 @@ namespace {
 constexpr uint32_t OUTSIDE = 0xFF303030, NO_TILE = 0xFF000000, UNDRAWABLE = 0xFFFF00FF;
 constexpr uint32_t GRID = 0x59000000, GRID_FIFTH = 0x99000000, BORDER = 0xFFC0C0C0;
 constexpr uint32_t SOLID_TINT = 0x40FF0000, WALL_RED = 0xFFFF0000, DOOR_BLUE = 0xFF3080FF, OTHER_GRAY = 0xFFB0B0B0;
-constexpr uint32_t ANCHOR_YELLOW = 0xFFFFD800, WARP_GREEN = 0xFF40FF80, NPC_CYAN = 0xFF40E0FF, SIGHT = 0x40FFFF40;
+constexpr uint32_t ANCHOR_YELLOW = 0xFFFFD800, WARP_GREEN = 0xFF40FF80, NPC_CYAN = 0xFF40E0FF, SIGHT = 0x40FFFF40, ZONE_PINK = 0xFFFF80FF;
 constexpr uint32_t NPC_TINT = 0x5040E0FF, WARP_RED = 0xFFFF5040;
 constexpr uint32_t WHITE = 0xFFFFFFFF, SHADE = 0xB0000000, PALETTE_CELL = 0xFF585858;
 constexpr int GUTTER = 12;   // for the coordinates, times the scale
@@ -269,6 +269,11 @@ void DrawMarkers(Rgba& img, const Scene& s, const Canvas& c, const RenderOptions
         }
     }
     if (!o.warps) return;
+    for (const auto& z : s.zones) {
+        const PixelRect from = cell(z.x, z.y), to = cell(std::min(z.x + z.w, s.w) - 1, std::min(z.y + z.h, s.h) - 1);
+        Raster::DashedOutline(img, from.x + 1, from.y + 1, to.x + to.w - from.x - 2, to.y + to.h - from.y - 2, ZONE_PINK);
+        Tag(img, from.x + 2 * scale, from.y + 2 * scale, z.id, ZONE_PINK, scale);
+    }
     for (const bool bad : {false, true})   // red over green where both are in a cell
         for (const auto& m : s.markers) {
             if (m.bad != bad) continue;
