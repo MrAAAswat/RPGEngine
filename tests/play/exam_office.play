@@ -113,6 +113,11 @@ press Z
 expect dialogue "The seal isn't broken?"
 press Z
 press Z
+press Z                     # back to the questions
+press Up
+press Z
+wait_until state DIALOGUE max 10
+expect dialogue "Noted: the professor sealed the empty folder."
 press Z
 expect state OVERWORLD
 
@@ -144,7 +149,7 @@ press Z
 wait_until state DIALOGUE max 10
 expect dialogue "Noted: somebody had the answers before the exam."
 press Z
-expect modules.casebook.clues ["office_door_locked", "unbroken_seal", "answered_paper"]
+expect modules.casebook.clues ["office_door_locked", "unbroken_seal", "sealed_by_professor", "answered_paper"]
 press Z
 expect dialogue "The dust here is a week old, except where the cabinet stood."
 dump dust

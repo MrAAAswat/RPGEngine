@@ -102,22 +102,22 @@
           "add_clue": "lab_alibi"
         },
         {
-          "say": "Noted: a student says he was in the lab all night."
+          "say": "Noted: Bill was in the lab all night. He says."
         }
       ]
     },
     {
-      "id": "clue_lab_report",
+      "id": "clue_seen_at_eleven",
       "on": "FlagChanged",
       "flag": "reported_to_lab_ta",
       "value": true,
       "once": true,
       "then": [
         {
-          "add_clue": "ta_saw_the_notes"
+          "add_clue": "seen_at_eleven"
         },
         {
-          "say": "Noted: the lab TA has seen my notes."
+          "say": "Noted: the professor was here at eleven."
         }
       ]
     },
@@ -214,6 +214,57 @@
       "then": [
         {
           "say": "Red drops on the floor. Ink, not blood. They stop at the far desk."
+        }
+      ]
+    },
+    {
+      "id": "note_three_keys",
+      "on": "ClueAdded",
+      "clue": "three_keys",
+      "once": true,
+      "then": [
+        {
+          "say": "Noted: three people have a key."
+        }
+      ]
+    },
+    {
+      "id": "note_sealed_by_professor",
+      "on": "ClueAdded",
+      "clue": "sealed_by_professor",
+      "once": true,
+      "then": [
+        {
+          "say": "Noted: the professor sealed the empty folder."
+        }
+      ]
+    },
+    {
+      "id": "note_price_of_a_pass",
+      "on": "ClueAdded",
+      "clue": "price_of_a_pass",
+      "once": true,
+      "then": [
+        {
+          "say": "Noted: a pass costs five hundred, in red ink."
+        }
+      ]
+    },
+    {
+      "id": "professors_desk",
+      "on": "PropExamined",
+      "map": "Class12F",
+      "x": 1,
+      "y": 1,
+      "then": [
+        {
+          "say": [
+            "The professor's desk.",
+            "Red ink. Sealing wax. No pen anywhere."
+          ]
+        },
+        {
+          "add_clue": "red_ink"
         }
       ]
     }

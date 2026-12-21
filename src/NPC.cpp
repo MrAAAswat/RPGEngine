@@ -378,15 +378,15 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
         m_Triggered = true;
         m_State = State::IDLE;
 
-        // Raise the flag so they don't stop the player again, and end the approach.
-        if (!m_InteractFlag.empty() && map->Game()) {
-            map->Game()->SetFlag(m_InteractFlag, true);
-        }
         map->EndNPCApproach();
         // ────────────────────────────────────────────────────────────────
 
         // 3. Hand control over to the dialogue system
         map->TriggerInteraction(shared_from_this());
+
+        // The flag stops them from walking up again. It is set after their words
+        // are chosen: what they say may depend on it.
+        if (!m_InteractFlag.empty() && map->Game()) map->Game()->SetFlag(m_InteractFlag, true);
         return m_Transform.translation;
     }
     // Move one step closer

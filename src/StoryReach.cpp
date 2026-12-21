@@ -1,0 +1,172 @@
+#include "StoryReach.hpp"
+
+#include "ContentTools.hpp"
+#include "MapGrid.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+using json = nlohmann::json;
+
+namespace {
+
+json ReadList(const std::string& root, const std::string& file, const char* key) {   // empty if it can't be read: other checks say why
+    std::ifstream in(std::filesystem::u8path(root + "/data/" + file), std::ios::binary);
+    const json j = in ? json::parse(in, nullptr, false) : json();
+    return j.is_object() && j.contains(key) && j[key].is_array() ? j[key] : json::array();
+}
+
+std::vector<std::string> Names(const json& arg) {
+    std::vector<std::string> names;
+    if (arg.is_string()) names.push_back(arg.get<std::string>());
+    if (arg.is_array())
+        for (const auto& a : arg)
+            if (a.is_string()) names.push_back(a.get<std::string>());
+    if (arg.is_object() && arg.contains("item") && arg["item"].is_string()) names.push_back(arg["item"].get<std::string>());
+    return names;
+}
+
+std::string Text(const json& j) { return j.is_string() ? j.get<std::string>() : j.dump(); }
+
+class Search {
+public:
+    Search(const std::string& root, const Rules& rules) : m_Root(root), m_Rules(rules) {
+        m_Npcs = ReadList(root, "npcs.json", "npcs");
+        m_Dialogues = ReadList(root, "dialogues.json", "dialogues");
+        m_Triggers = ReadList(root, "triggers.json", "triggers");
+        m_Zones = ReadList(root, "zones.json", "zones");
+        m_Items = ReadList(root, "items.json", "items");
+        m_Warps = ContentTools::ReadWarps(root, nullptr);
+    }
+
+    StoryReach Run(const std::string& start) {
+        r.maps.insert(start);
+        for (size_t before = 0; before != Size();) {
+            before = Size();
+            for (const auto& w : m_Warps)
+                if (r.maps.count(w.from)) r.maps.insert(w.to);
+            for (const auto& map : std::set<std::string>(r.maps)) Visit(map);
+            for (const auto& t : m_Triggers)
+                if (t.is_object() && Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
+        }
+        return r;
+    }
+
+private:
+    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Nodes.size(); }
+    bool Holds(const json& j, const char* key) const { return !j.contains(key) || r.Possible(j[key], m_Rules); }
+
+    void Visit(const std::string& map) {
+        const auto it = m_Placed.find(map);
+        if (it == m_Placed.end()) {
+            std::set<int>& ids = m_Placed[map];
+            for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
+        }
+        const std::set<int>& ids = m_Placed[map];
+        for (const auto& item : m_Items)
+            if (ids.count(item.value("id", -1))) r.got.insert({"item", item.value("name", "")});
+        for (const auto& npc : m_Npcs) {
+            if (!npc.is_object() || !ids.count(npc.value("id", -1)) || !Holds(npc, "visibleIf")) continue;
+            r.npcs.insert(npc["id"].get<int>());
+            if (const std::string flag = npc.value("flagOnInteract", ""); !flag.empty() && npc.value("sightRange", 0) > 0) r.got.insert({"flag", flag});
+            if (npc.contains("dialogue") && npc["dialogue"].is_string()) Talk(npc["dialogue"].get<std::string>());
+            Apply(npc.value("then", json()));
+        }
+    }
+
+    void Talk(const std::string& id) {
+        r.dialogues.insert(id);
+        for (const auto& d : m_Dialogues) {
+            if (!d.is_object() || d.value("id", "") != id || !d.contains("nodes")) continue;
+            const json start = d.value("start", json());
+            if (start.is_string()) Node(d, start.get<std::string>());
+            if (start.is_array())
+                for (const auto& s : start)
+                    if (s.is_object() && Holds(s, "if")) Node(d, s.value("node", ""));
+        }
+    }
+
+    void Node(const json& dialogue, const std::string& name) {
+        const std::string id = dialogue.value("id", "") + "/" + name;
+        if (!dialogue["nodes"].contains(name) || !m_Open.insert(id).second) return;   // already on the way
+        m_Nodes.insert(id);
+        const json& node = dialogue["nodes"][name];
+        Apply(node.value("then", json()));
+        for (const auto& c : node.value("choices", json::array()))
+            if (c.is_object() && Holds(c, "if")) Node(dialogue, c.value("goto", ""));
+        const json present = node.value("present", json::object());
+        for (const auto& [thing, to] : present.items())
+            if (thing == "default" || r.Got("clue", thing)) Node(dialogue, Text(to));
+        Node(dialogue, node.value("goto", ""));
+        m_Open.erase(id);
+    }
+
+    void Apply(const json& effects) {
+        if (effects.is_array())
+            for (const auto& e : effects) Apply(e);
+        if (!effects.is_object()) return;
+        if (effects.contains("if")) {
+            if (Holds(effects, "if")) Apply(effects.value("then", json()));
+            Apply(effects.value("else", json()));
+            return;
+        }
+        for (const auto& [kind, arg] : effects.items()) {
+            if (const KindInfo* info = m_Rules.Info(kind); info && info->use == KindInfo::Use::SETS)
+                for (const auto& name : Names(arg)) r.got.insert({info->topic, name});
+            if (kind == "start_dialogue" && arg.is_string() && !r.dialogues.count(arg.get<std::string>())) Talk(arg.get<std::string>());
+            if (kind == "warp" && arg.is_string()) {
+                std::istringstream in(arg.get<std::string>());
+                if (std::string map; in >> map) r.maps.insert(map);
+            }
+        }
+    }
+
+    // Could the event it waits for happen? Fields it doesn't know are taken to match.
+    bool Fires(const json& t) const {
+        for (const auto& [field, value] : t.items()) {
+            const std::string name = Text(value);
+            if (field == "map" && !r.maps.count(name)) return false;
+            if (field == "npc" && !(value.is_number_integer() && r.npcs.count(value.get<int>()))) return false;
+            if (field == "dialogue" && !r.dialogues.count(name)) return false;
+            if ((field == "flag" || field == "item" || field == "clue") && !r.Got(field, name)) return false;
+            if (field == "zone" && std::none_of(m_Zones.begin(), m_Zones.end(), [&](const json& z) {
+                    return z.is_object() && z.value("id", "") == name && r.maps.count(z.value("map", ""));
+                }))
+                return false;
+        }
+        return true;
+    }
+
+    const std::string m_Root;
+    const Rules& m_Rules;
+    json m_Npcs, m_Dialogues, m_Triggers, m_Zones, m_Items;
+    std::vector<ContentTools::Warp> m_Warps;
+    std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
+    std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked
+    StoryReach r;
+};
+
+}  // namespace
+
+StoryReach StoryReach::Find(const std::string& root, const std::string& startMap, const Rules& rules) {
+    return Search(root, rules).Run(startMap);
+}
+
+bool StoryReach::Possible(const json& conditions, const Rules& rules) const {
+    if (conditions.is_array())
+        return std::all_of(conditions.begin(), conditions.end(), [&](const json& c) { return Possible(c, rules); });
+    if (!conditions.is_object()) return true;
+    for (const auto& [kind, arg] : conditions.items()) {
+        if (kind == "all" && !Possible(arg, rules)) return false;
+        if (kind == "any" && arg.is_array() &&
+            std::none_of(arg.begin(), arg.end(), [&](const json& c) { return Possible(c, rules); }))
+            return false;
+        if (kind == "not_flag") continue;   // before it is set
+        if (const KindInfo* info = rules.Info(kind); info && info->use == KindInfo::Use::READS)
+            for (const auto& name : Names(arg))
+                if (!Got(info->topic, name)) return false;
+    }
+    return true;
+}

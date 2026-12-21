@@ -6,6 +6,7 @@
 #include "GameContext.hpp"
 #include "GameScreen.hpp"
 #include "Rules.hpp"
+#include "StoryReach.hpp"
 
 #include <memory>
 #include <string>
@@ -28,6 +29,7 @@ class GameDefinition {
 public:
     virtual ~GameDefinition() = default;
 
+    virtual std::string Title() const = 0;     // for the title screen and the window
     virtual StartPosition Start() const = 0;   // of a new game
     virtual std::vector<ScreenInfo> Screens() const { return {}; }
 
@@ -42,7 +44,7 @@ public:
     // The game's own data files as JSON Schemas (file name, schema), and
     // problems that only the whole story shows.
     virtual std::vector<std::pair<std::string, nlohmann::json>> Schemas() const { return {}; }
-    virtual std::vector<std::string> CheckStory(const Rules&) const { return {}; }
+    virtual std::vector<std::string> CheckStory(const Rules&, const StoryReach&) const { return {}; }
 };
 
 std::unique_ptr<GameDefinition> MakeGame();

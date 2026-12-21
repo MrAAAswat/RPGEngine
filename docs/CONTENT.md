@@ -140,6 +140,10 @@ otherwise the game is over and the title screen comes back. Start an accusation 
 `{ "open_screen": "accusation" }` (the Chief does, in the dialogue `chief_accusation`), and react to a
 failed one with the condition `{ "case_outcome": "weak" }`.
 
+`--check` also works out what a player could ever reach from the start map, and reports a clue nobody can
+find, a culprit who can never be accused and a proof that can't be had. It is generous (it ignores the order
+of things and walls inside a map), so what it reports is really broken.
+
 ### Looking at something
 
 `Z` in front of a prop is the event `PropExamined`, with the fields `map`, `prop` (its id), `x` and `y`:

@@ -408,5 +408,5 @@ void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<s
             const bool ok = std::find(names.begin(), names.end(), a.get<std::string>()) != names.end();
             return ok ? "" : "no screen " + a.dump() + " (" + known + ")";
         });
-    rules.Describe("open_screen", {"opens a screen of the game (" + known + ")", "\"name\"", "", KindInfo::Use::NONE});
+    rules.Describe("open_screen", {"opens a screen of the game (" + known + ")", "\"name\"", "screen", KindInfo::Use::SETS});
 }

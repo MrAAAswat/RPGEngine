@@ -85,6 +85,11 @@
           "if": [
             {
               "not_flag": "met_ta1"
+            },
+            {
+              "not": {
+                "has_item": "StudentCard"
+              }
             }
           ],
           "then": [
@@ -114,6 +119,18 @@
           "lines": [
             "Not bad last time.",
             "Keep your eyes open out there."
+          ]
+        },
+        {
+          "if": [
+            {
+              "has_item": "StudentCard"
+            }
+          ],
+          "lines": [
+            "Hey! You there!",
+            "You have a card, but you're no student.",
+            "Fine. I didn't see you."
           ]
         },
         {
@@ -338,9 +355,22 @@
       },
       "dialogue": [
         {
+          "if": [
+            {
+              "flag": "reported_to_lab_ta"
+            }
+          ],
           "lines": [
-            "Where have you been all week?",
-            "Let's see what you've found."
+            "Eleven o'clock. I know what I saw.",
+            "I was marking. I'm always marking."
+          ]
+        },
+        {
+          "lines": [
+            "Bill? In the lab all night, yes. Asleep on the keyboard.",
+            "I was here too. Nobody asks where I was.",
+            "The professor came up at eleven. For a pen, he said.",
+            "He left with a full bag."
           ]
         }
       ]
@@ -607,10 +637,24 @@
       "dynamicZ": true,
       "then": [
         {
-          "set_flag": "received_notebook"
+          "if": [
+            {
+              "flag": "took_case_file"
+            },
+            {
+              "not_flag": "received_notebook"
+            }
+          ],
+          "then": [
+            {
+              "give_item": "StudentCard"
+            },
+            {
+              "set_flag": "received_notebook"
+            }
+          ]
         }
       ],
-      "flagOnInteract": "received_notebook",
       "movement": {
         "type": "STILL",
         "moveInterval": 0,
@@ -625,7 +669,7 @@
             }
           ],
           "lines": [
-            "The town won't investigate itself, rookie.",
+            "The campus is north of the old road, rookie.",
             "Talk to people. Write everything down."
           ]
         },
@@ -636,8 +680,10 @@
             }
           ],
           "lines": [
-            "Good choice.",
-            "Here, take this notebook. Every clue goes in it."
+            "That one can wait. NTUT called this morning.",
+            "Take this notebook. Every clue goes in it.",
+            "And this student card. It gets you past their guard.",
+            "The road there is overgrown. Somebody left an axe out on the route."
           ]
         },
         {
@@ -1117,11 +1163,6 @@
       "visualOffsetY": -8.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "then": [
-        {
-          "set_flag": "questioned_night_student"
-        }
-      ],
       "flagOnInteract": "questioned_night_student",
       "facing": "Right",
       "sightRange": 5,
@@ -1132,15 +1173,7 @@
         "wanderRadius": 1,
         "patrolPoints": []
       },
-      "dialogue": [
-        {
-          "lines": [
-            "Hey, are you new here?",
-            "The exam papers? I was in the lab all night.",
-            "Ask anyone."
-          ]
-        }
-      ]
+      "dialogue": "night_student"
     },
     {
       "id": 138,
@@ -1234,35 +1267,11 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "then": [
-        {
-          "set_flag": "questioned_professor"
-        }
-      ],
       "facing": "Down",
       "movement": {
         "type": "STILL"
       },
-      "dialogue": [
-        {
-          "if": [
-            {
-              "flag": "questioned_professor"
-            }
-          ],
-          "lines": [
-            "Still here?",
-            "I have papers to grade."
-          ]
-        },
-        {
-          "lines": [
-            "So you found me.",
-            "The finals? Terrible business. I was home by nine.",
-            "Ask the clerk. The clerk was the last one in that room."
-          ]
-        }
-      ]
+      "dialogue": "professor"
     },
     {
       "id": 141,
@@ -1369,7 +1378,7 @@
         {
           "lines": [
             "Somebody dragged a cabinet aside to get back here.",
-            "Behind it: one exam paper, every answer filled in.",
+            "Behind it: one exam paper, every answer filled in, in red.",
             "The exam is on Monday."
           ]
         }

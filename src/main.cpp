@@ -10,6 +10,8 @@
 #include "Playtest.hpp"
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
+#include "Util/Input.hpp"
+#include "Util/Time.hpp"
 
 #include <SDL.h>
 
@@ -168,6 +170,15 @@ void WriteReport(const Playtest& playtest, const fs::path& out, const std::strin
 
 }  // namespace
 
+// Core::Context::Update without the wait for the next 1/60 s: a scripted run
+// has its own frame time, so it can go as fast as it draws.
+static void NextFrameAtOnce() {
+    Util::Input::Update();
+    SDL_GL_SwapWindow(SDL_GL_GetCurrentWindow());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    Util::Time::Update();
+}
+
 int main(int argc, char** argv) {
     if (const int code = RunContentTool(argc, argv); code >= 0) return code;
 
@@ -215,10 +226,12 @@ int main(int argc, char** argv) {
     ColorGradePass gradePass(grade);
     app.SetColorGradePass(&gradePass);
 
+    if (playtest) SDL_GL_SetSwapInterval(0);
     while (!context->GetExit()) {
         switch (app.GetCurrentState()) {
             case App::State::START:
                 app.Start();
+                SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), app.Title().c_str());
                 break;
 
             case App::State::UPDATE:
@@ -244,7 +257,8 @@ int main(int argc, char** argv) {
             playtest->EndFrame(app.GetPlaytestHost());
             if (playtest->Finished()) context->SetExit(true);
         }
-        context->Update();
+        if (playtest) NextFrameAtOnce();
+        else context->Update();
     }
 
     if (!playtest) return 0;

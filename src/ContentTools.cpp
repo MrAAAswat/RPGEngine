@@ -199,7 +199,7 @@ std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get()), CheckItems(), CheckIds(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get(), StoryReach::Find(ResourcePaths::Root(), rules.Definition().Start().map, rules.Get())), CheckItems(), CheckIds(),
                       CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);

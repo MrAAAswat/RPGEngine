@@ -369,20 +369,39 @@ the event `ZoneEntered`), shown by the map tools and checked by `--check`. The o
   is obtainable, the case is solvable.
 - Play-test the whole case start to finish.
 
+Done (2026-12-21), on the maps that exist instead of three new ones: **The Finals**. Monday's exam is
+gone from a locked office at NTUT, the folder still sealed.
+
+- *People:* the guard, the clerk, Bill (a student who can't afford to pass), the assistant who never goes
+  home, and the professor, who wrote the exam and sells the answers. The Chief takes the accusation.
+- *Places:* the campus, the exam office and classroom 12F, with the hallway between them.
+- *Trail:* the seal was whole, so the folder was empty when it was sealed; the clerk, shown that, says who
+  sealed it (**proof 1**). The answers are in red ink; the ink stands on the professor's desk (**proof 2**).
+  The assistant breaks the professor's alibi, and Bill, shown the paper, tells what a pass costs: both help
+  the player understand, neither is needed.
+- *Prologue:* a case file from the table, the notebook and student card from the Chief, an axe for the
+  overgrown road. The gang in the old town is a side story now, not a gate.
+
+`RPGEngine --check` and the tests work out what a player can ever reach (`StoryReach`) and fail if a clue
+can't be found or the case can't be solved. `tests/play/first_case.play` walks the whole case on foot,
+with a save, a wrong accusation and the way back. The title screen is new (the old one drew one panel over
+another), and a character who walks up to the player no longer skips their first words.
+Still wanted: a person's play-test, and original art for the old sprites.
+
 ### Phase 10 — Engine/game split
 - Split the code into an `engine/` library and a `games/detective/` folder (code + content), so
   `engine/` builds and tests without any game. Replace `rand()` with a seeded `RandomService`.
 - Remaining sprites, tiles and audio: check where they came from before a public release.
 
-## Open questions (decide by phase 6)
+## Open questions (all decided except the art)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the
 Notebook screen is built.
 
-- Setting and tone: modern, historical, fantasy? A campus mystery would reuse the current maps.
+- Setting and tone: **decided: a campus mystery in noir**, on the current maps.
 - Art: the current sprites are FireRed-style, so they are replaced (see phase 4.6 for candidates). Which source?
-- A wrong accusation: game over, retry, or a "bad ending" that still ends the case?
-- Any pressure (time of day, limited questioning), or none for the first case?
+- A wrong accusation: **decided: a bad ending; the last save is the way back**. Weak proof goes on.
+- Any pressure (time of day, limited questioning): **decided: none in the first case**.
 
 ## Starting a new session
 

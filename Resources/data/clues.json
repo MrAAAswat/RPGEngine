@@ -28,13 +28,8 @@
     },
     {
       "id": "lab_alibi",
-      "name": "In the lab all night",
-      "description": "A student says he was in the lab the whole night. \"Ask anyone.\" I will."
-    },
-    {
-      "id": "ta_saw_the_notes",
-      "name": "The TA read my notes",
-      "description": "The assistant in the lab has seen what I've found so far."
+      "name": "Bill's alibi",
+      "description": "Bill says he was in the lab all night. \"Ask anyone.\" Nobody had asked him."
     },
     {
       "id": "boss_confronted",
@@ -54,7 +49,32 @@
     {
       "id": "answered_paper",
       "name": "An answered exam paper",
-      "description": "Behind a cabinet somebody dragged aside: Monday's exam, every answer filled in."
+      "description": "Behind a cabinet somebody dragged aside: Monday's exam, every answer filled in, in red ink."
+    },
+    {
+      "id": "three_keys",
+      "name": "Three keys",
+      "description": "The guard, the professor and the clerk have a key to the exam office. Nobody else."
+    },
+    {
+      "id": "sealed_by_professor",
+      "name": "Who sealed the folder",
+      "description": "The professor sealed the finals himself, that evening, after he had sent the clerk home early."
+    },
+    {
+      "id": "price_of_a_pass",
+      "name": "The price of a pass",
+      "description": "Five hundred. The answers come under the door at night, in red ink. Bill never saw who brings them."
+    },
+    {
+      "id": "seen_at_eleven",
+      "name": "Seen at eleven",
+      "description": "The assistant saw the professor on the twelfth floor at eleven. He left with a full bag. He says he was home by nine."
+    },
+    {
+      "id": "red_ink",
+      "name": "Red ink",
+      "description": "On the professor's desk: a bottle of red ink, half empty, and a stick of sealing wax. The red is the red of the answers."
     }
   ]
 }

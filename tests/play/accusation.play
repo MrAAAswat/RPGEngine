@@ -1,11 +1,8 @@
 # Accusing somebody: nobody to accuse at first; the right one without proof
 # goes on; the wrong one ends the game and shows the title; proof solves it.
 wait_until state TITLE max 60
-wait 90
-press Right
-press Right
-press Right
-press Z
+wait 5
+press Z                     # no saves: the cursor is on New game
 wait_until state OVERWORLD max 300
 
 warp HallWay12 12 3
@@ -65,21 +62,19 @@ expect screen.title "The wrong one"
 dump wrong
 press Z
 expect state TITLE
-wait 90
+wait 5
 dump title_again
 
 # A new game knows nothing of the old one
-press Right
-press Right
-press Right
-press Z
+press Z                     # no saves: the cursor is on New game
 wait_until state OVERWORLD max 300
 expect map PlayerHouse2F
 expect modules.case.outcome ""
 expect modules.casebook.clues []
 expect flags {}
-do [{"set_flag": "questioned_professor"}, {"add_clue": "unbroken_seal"}, {"add_clue": "answered_paper"}]
-wait 3
+do [{"set_flag": "questioned_professor"}, {"add_clue": "sealed_by_professor"}, {"add_clue": "red_ink"}]
+wait_until state DIALOGUE max 5     # "Noted: ..."
+press Z
 do {"open_screen": "accusation"}
 press Z
 press Z

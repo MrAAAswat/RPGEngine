@@ -45,16 +45,16 @@
   ],
   "culprit": "professor",
   "proof": [
-    "unbroken_seal",
-    "answered_paper"
+    "sealed_by_professor",
+    "red_ink"
   ],
   "maxClues": 3,
   "endings": {
     "solved": {
       "title": "Case closed",
       "lines": [
-        "The professor reads his own handwriting for a long time.",
-        "\"Nobody was ever going to look at the seal,\" he says.",
+        "The professor looks at the ink on his own fingers for a long time.",
+        "\"A month's work,\" he says. \"They pay me for a week.\"",
         "The exam is moved to Friday. Nobody thanks you for it."
       ]
     },
@@ -62,7 +62,8 @@
       "title": "Not enough",
       "lines": [
         "The Chief turns your notes over, looking for the rest of them.",
-        "\"You may be right. A lawyer would laugh at this. Bring me something that holds.\""
+        "\"You may be right. A lawyer would laugh at this.\"",
+        "\"How does paper leave a sealed folder? And whose hand is that? Bring me those two.\""
       ],
       "goOn": true
     },

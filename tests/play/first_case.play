@@ -1,0 +1,364 @@
+# The first case on foot, from the bedroom to the verdict: every clue it needs,
+# a save, a wrong accusation, back to the save, and the right one.
+wait_until state TITLE max 60
+wait 5
+dump title
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+
+# Home, and out
+walk Right 8
+walk Up 4
+walk Left 1
+wait_until map PlayerHouse max 60
+wait_until state DIALOGUE max 5
+press Z
+walk Left 7
+walk Down 7
+walk Down 1
+wait_until map StartTown max 60
+wait 5
+
+# The office: a case file, then the Chief's notebook and student card
+walk Down 1
+walk Right 12
+walk Up 1
+wait_until map StartLab max 60
+wait 5
+walk Up 9
+walk Right 2
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+expect flags.took_case_file true
+walk Down 1
+walk Left 3
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "That one can wait. NTUT called this morning."
+press Z
+press Z
+press Z
+press Z
+expect state OVERWORLD
+expect items.StudentCard 1
+walk Right 1
+walk Down 7
+walk Down 1
+wait_until map StartTown max 60
+wait 5
+
+# The axe, out on the route
+walk Left 7
+walk Down 15
+walk Down 1
+wait_until map FirstRoute max 60
+wait 5
+walk Left 6
+walk Down 8
+walk Right 13
+walk Up 8
+walk Left 3
+press Left
+press Z
+wait_until state DIALOGUE max 5
+press Z
+expect items.Axe_Item 1
+walk Right 3
+walk Down 8
+walk Left 13
+walk Up 7
+walk Right 6
+walk Up 2
+wait_until map StartTown max 60
+wait 5
+
+# By boat to the old road, through the tree, past the guard
+walk Up 22
+walk Right 2
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+wait_until map level max 60
+wait 5
+walk Left 12
+walk Up 6
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect flags.treeblock1_cleared true
+walk Up 10
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+expect flags.roadblock_cleared true
+wait 5
+walk Up 1
+walk Left 1
+wait_until map NTUT max 60
+
+# The campus: the Chief comes over with the case
+wait_until state DIALOGUE max 300
+expect dialogue "Welcome to NTUT."
+press Z
+press Z
+press Z
+press Z
+expect state OVERWORLD
+walk Left 1                 # Bill comes over by himself, too
+walk Up 1
+wait_until state DIALOGUE max 300
+expect dialogue "Hey, are you new here?"
+press Z
+press Z
+press Z
+expect choices ["Who saw you in the lab?", "I didn't ask where you were.", "Go and study."]
+press Down
+press Z
+expect dialogue "No. But you were going to."
+press Z
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Noted: Bill was in the lab all night. He says."
+press Z
+expect state OVERWORLD
+walk Up 1
+walk Left 1
+walk Up 31
+walk Right 22
+walk Up 8
+walk Up 1
+wait_until map TechBuilding max 60
+wait 5
+walk Up 20
+walk Left 6
+walk Left 1
+wait_until map ElevatorU max 60
+wait 5
+walk Right 1
+wait_until map HallWay12 max 60
+wait 5
+
+# The exam office
+walk Up 2
+walk Right 8
+walk Up 1
+wait_until map ExamOffice max 60
+wait_until state DIALOGUE max 10
+press Z
+walk Up 1
+press Right
+press Z                     # the guard
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Noted: the exam office was locked all night."
+press Z
+walk Up 5
+press Up
+press Z                     # the folder
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 5
+press Z
+walk Left 1
+press Left
+press Z                     # the clerk, shown the seal
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+expect choices ["Who has a key to this room?", "What do I look at first?", "Show a clue.", "That's all."]
+press Z
+press Z
+press Z
+press Up
+press Up
+expect choice "Show a clue."
+press Z
+press Down
+press Down
+expect choice "An unbroken seal"
+press Z
+expect dialogue "The seal isn't broken?"
+press Z
+press Z
+press Z
+press Up
+expect choice "That's all."
+press Z
+wait_until state DIALOGUE max 5
+dump noted
+press Z
+press Z
+expect state OVERWORLD
+expect modules.casebook.clues ["lab_alibi", "office_door_locked", "unbroken_seal", "three_keys", "sealed_by_professor"]
+walk Right 3
+walk Up 1
+walk Right 3
+press Up
+press Z                     # the paper behind the cabinet
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 5
+press Z
+walk Left 1
+walk Down 2
+walk Left 4
+walk Down 5
+walk Down 1
+wait_until map HallWay12 max 60
+wait 5
+
+# The classroom: the assistant, the ink on the floor, the desk, the professor
+walk Left 4
+walk Up 1
+wait_until map Class12F max 60
+wait 2
+walk Up 1
+wait_until state DIALOGUE max 200
+expect dialogue "Bill? In the lab all night, yes. Asleep on the keyboard."
+press Z
+press Z
+press Z
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Noted: the professor was here at eleven."
+press Z
+walk Up 4
+wait_until state DIALOGUE max 5
+expect dialogue "Red drops on the floor. Ink, not blood. They stop at the far desk."
+press Z
+walk Up 2
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "The professor's desk."
+press Z
+press Z
+expect state OVERWORLD
+walk Left 1
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "So you found me. I like the back of the room."
+press Z
+press Z
+press Z
+press Down
+expect choice "Show a clue."
+press Z
+dump show_the_professor
+press Up
+press Up
+press Up
+expect choice "Seen at eleven"
+press Z
+expect dialogue "Eleven? Then it was eleven. I'd forgotten my pen."
+press Z
+press Z
+press Up
+press Z
+expect state OVERWORLD
+expect modules.casebook.clues ["lab_alibi", "office_door_locked", "unbroken_seal", "three_keys", "sealed_by_professor", "answered_paper", "seen_at_eleven", "red_ink"]
+walk Right 1
+walk Down 6
+walk Down 1
+wait_until map HallWay12 max 60
+wait 5
+
+# Save before saying a name
+press I
+wait 12
+press Down
+wait 12
+press Down
+wait 12
+press Z
+wait 5
+expect state OVERWORLD
+
+# The wrong one
+walk Down 3
+walk Right 7
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+wait_until state SCREEN max 5
+expect screen.rows ["The guard", "The clerk", "Bill", "The professor"]
+press Down
+press Z
+press Up
+press Z
+expect screen.title "The wrong one"
+press Z
+expect state TITLE
+
+# Back to the save
+wait 5
+dump title_with_a_save
+press Z
+wait_until state OVERWORLD max 300
+expect map HallWay12
+expect items.StudentCard 1
+expect modules.case.outcome ""
+walk Down 3
+walk Right 7
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+wait_until state SCREEN max 5
+press Up
+expect screen.row "The professor"
+press Z
+press Down
+press Down
+press Down
+press Down
+expect screen.row "[  ] Who sealed the folder"
+press Z
+press Down
+press Down
+press Down
+expect screen.row "[  ] Red ink"
+press Z
+press Down
+dump accuse
+press Z
+expect screen.title "Case closed"
+dump solved
+press Z
+expect state TITLE
+
+# Delete the save from the title page
+wait 5
+press X
+dump title_delete
+press Z
+wait 2
+dump title_deleted
+press S
+wait 5
+dump title_settings

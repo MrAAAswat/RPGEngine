@@ -52,6 +52,7 @@ set(SRC_FILES
     UiWidgets.cpp
     GameDefinition.cpp
     Zones.cpp
+    StoryReach.cpp
     DetectiveGame.cpp
     NotebookScreen.cpp
     CaseFile.cpp
@@ -118,6 +119,7 @@ set(INCLUDE_FILES
     UiWidgets.hpp
     GameDefinition.hpp
     Zones.hpp
+    StoryReach.hpp
     GameScreen.hpp
     DetectiveGame.hpp
     NotebookScreen.hpp
@@ -167,6 +169,7 @@ set(TEST_FILES
     CasebookTest.cpp
     CaseTest.cpp
     ZonesTest.cpp
+    StoryReachTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

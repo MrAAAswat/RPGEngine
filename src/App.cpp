@@ -72,11 +72,9 @@ void App::Update() {
 }
 
 void App::ShowTitle() {
-    if (m_TitleScreen) m_Renderer->RemoveChild(m_TitleScreen);   // its pictures are hidden; a new one reads the saves again
     m_Map->ClearMap();
-    m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer);
+    if (!m_TitleScreen) m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer, m_Definition->Title());
     m_TitleScreen->Load();
-    m_Renderer->AddChild(m_TitleScreen);
     m_CurrentState = State::TITLE;
 }
 

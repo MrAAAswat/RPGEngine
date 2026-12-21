@@ -1,11 +1,8 @@
 # Questioning someone sets a flag; a trigger (triggers.json) turns it into a
 # clue and a note on screen, once.
 wait_until state TITLE max 60
-wait 90
-press Right
-press Right
-press Right
-press Z
+wait 5
+press Z                     # no saves: the cursor is on New game
 wait_until state OVERWORLD max 300
 
 flag questioned_librarian       # as NPC 103's "then" does

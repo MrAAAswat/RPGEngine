@@ -1,77 +1,35 @@
 #pragma once
+// The title page: the saves, a new game, and the settings.
+#include "UiWidgets.hpp"
 
 #include <memory>
-#include <vector>
 #include <string>
-#include "Util/Renderer.hpp"
-#include "Util/GameObject.hpp"
-#include "Util/Text.hpp"
+#include <vector>
 
-class TitleScreen : public Util::GameObject {
+class TitleScreen {
 public:
-    explicit TitleScreen(std::shared_ptr<Util::Renderer> renderer);
+    TitleScreen(std::shared_ptr<Util::Renderer> renderer, const std::string& title);
 
-    void Load();    // Scan save files on disk, build card UI
-    void Update();  // Call every frame while State == TITLE
-    void Hide();    // Hide all scene objects when leaving state
+    void Load();     // reads the save files and shows the page
+    void Update();   // once per frame while it is open
+    void Hide();
 
-    bool IsConfirmed()         const { return m_Confirmed; }
-    int  GetSelectedSlot()     const { return m_SelectedSlot; }  // -1 = New Game
-    bool IsDeletionRequested() const { return m_DeletionConfirmed; }
+    bool IsConfirmed() const { return m_Confirmed; }
+    int GetSelectedSlot() const;   // -1 = new game
     bool IsSettingsRequested() const { return m_SettingsRequested; }
 
 private:
-    static constexpr int MAX_SLOTS = 3;
-
-    struct SlotInfo {
-        bool        exists      = false;
-        std::string mapName;
-        int         money       = 0;
-        int         itemCount   = 0;   // different items in the bag
-        std::string savePath;
+    struct Slot {
+        bool exists = false;
+        std::string path, map, about;
     };
+    static Slot Read(const std::string& path);
+    void Show(int selected);
+    void Refresh();   // the texts for the chosen row
 
-    enum class SubState { ANIMATING_IN, IDLE, CONFIRM_DELETE, CONFIRMED };
-
-    void ScanSlots();
-    void BuildUI();
-    void RebuildCards();
-    void DeleteSlot(int index);
-    void HandleInput();
-    void UpdateAnimations(float dt);
-    std::string PrettyMapName(const std::string& path) const;
-
-    std::shared_ptr<Util::Renderer> m_Renderer;
-
-    std::vector<SlotInfo> m_Slots;
-    int m_SelectedIndex = 0;
-    int m_TotalCards    = 0;
-
-    SubState m_SubState          = SubState::ANIMATING_IN;
-    bool     m_Confirmed         = false;
-    bool     m_DeletionConfirmed = false;
-    bool     m_SettingsRequested = false;
-    int      m_SelectedSlot      = -1;
-
-    float m_CardOffsetY = 350.0f;
-    float m_TotalTime   = 0.0f; // Tracked for floating cursor animation
-
-    std::shared_ptr<Util::GameObject> m_Background;
-    std::shared_ptr<Util::GameObject> m_TitleObj;
-    std::shared_ptr<Util::Text>       m_TitleText;
-    std::shared_ptr<Util::GameObject> m_HintObj;
-    std::shared_ptr<Util::Text>       m_HintText;
-    std::shared_ptr<Util::GameObject> m_DeletePromptObj;
-    std::shared_ptr<Util::Text>       m_DeletePromptText;
-    std::shared_ptr<Util::GameObject> m_PlayerCursorObj;
-
-    struct CardUI {
-        std::shared_ptr<Util::GameObject> panel;
-        std::shared_ptr<Util::GameObject> nameObj;
-        std::shared_ptr<Util::Text>       nameText;
-        std::shared_ptr<Util::GameObject> detailObj;
-        std::shared_ptr<Util::Text>       detailText;
-        std::shared_ptr<Util::GameObject> highlightObj;
-    };
-    std::vector<CardUI> m_Cards;
+    std::vector<Slot> m_Slots;
+    bool m_Confirmed = false, m_SettingsRequested = false, m_Deleting = false;
+    std::shared_ptr<Util::GameObject> m_Page;
+    Ui::Label m_Title, m_Name, m_Text, m_Keys;
+    Ui::List m_List;
 };

@@ -13,7 +13,12 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     RegisterCasebookRules(rules, casebook);
     auto& caseFile = game.AddModule(std::make_unique<CaseFile>());
     RegisterCaseRules(rules, caseFile);
-    if (const auto file = LoadDataFile("case.json", errors); !file.is_null()) caseFile.Define(ParseCase(file, rules, casebook, errors));
+    if (const auto file = LoadDataFile("case.json", errors); !file.is_null()) {
+        caseFile.Define(ParseCase(file, rules, casebook, errors));
+        m_Suspects = file.is_object() ? file.value("suspects", nlohmann::json()) : nlohmann::json();
+    }
+    m_Casebook = &casebook;
+    m_Case = &caseFile;
 
     Presentables clues;
     clues.prompt = "Show a clue.";
@@ -24,6 +29,21 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     };
     clues.exists = [&casebook](const std::string& id) { return casebook.Known(id); };
     dialogues.SetPresentables(std::move(clues));
+}
+
+std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const StoryReach& reach) const {
+    std::vector<std::string> problems;
+    for (const auto& clue : m_Casebook->All())
+        if (!reach.Got("clue", clue.id)) problems.push_back("clues.json: clue \"" + clue.id + "\": the player can never get it");
+    const CaseDefinition& c = m_Case->Definition();
+    const auto unsolvable = [&](const std::string& why) { problems.push_back("case.json: the case can't be solved: " + why); };
+    if (!reach.Got("screen", "accusation")) unsolvable("nothing opens the screen \"accusation\"");
+    for (const auto& suspect : m_Suspects)
+        if (suspect.is_object() && suspect.value("id", "") == c.culprit && suspect.contains("if") && !reach.Possible(suspect["if"], rules))
+            unsolvable("the culprit \"" + c.culprit + "\" can never be accused");
+    for (const auto& clue : c.proof)
+        if (!reach.Got("clue", clue)) unsolvable("the player can never get the proof \"" + clue + "\"");
+    return problems;
 }
 
 std::unique_ptr<GameScreen> DetectiveGame::MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,

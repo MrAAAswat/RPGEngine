@@ -55,6 +55,7 @@
           ],
           "present": {
             "unbroken_seal": "seal",
+            "answered_paper": "paper",
             "default": "shrug"
           }
         },
@@ -62,6 +63,11 @@
           "lines": [
             "The guard. The professor. Me.",
             "If I wanted the finals, I would not need to make a mess."
+          ],
+          "then": [
+            {
+              "add_clue": "three_keys"
+            }
           ],
           "goto": "ask"
         },
@@ -75,13 +81,26 @@
         "seal": {
           "lines": [
             "The seal isn't broken?",
-            "Then it was empty when somebody sealed it.",
-            "I'd like to sit down now."
-          ]
+            "Then it was empty when it was sealed.",
+            "I didn't seal it. The professor did, that evening. He told me to go home early."
+          ],
+          "then": [
+            {
+              "add_clue": "sealed_by_professor"
+            }
+          ],
+          "goto": "ask"
         },
         "shrug": {
           "lines": [
             "I file things. I don't explain them."
+          ],
+          "goto": "ask"
+        },
+        "paper": {
+          "lines": [
+            "That's the final. That is Monday's final.",
+            "Put it away. I can't have read that."
           ],
           "goto": "ask"
         }
@@ -140,6 +159,201 @@
               "open_screen": "accusation"
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "night_student",
+      "start": [
+        {
+          "if": [
+            {
+              "has_clue": "price_of_a_pass"
+            }
+          ],
+          "node": "done"
+        },
+        {
+          "if": [
+            {
+              "flag": "questioned_night_student"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "first"
+        }
+      ],
+      "nodes": {
+        "first": {
+          "lines": [
+            "Hey, are you new here?",
+            "The exam papers? I was in the lab all night.",
+            "Ask anyone."
+          ],
+          "then": [
+            {
+              "set_flag": "questioned_night_student"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "I told you. The lab. All night."
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "Anything else? I have to study."
+          ],
+          "choices": [
+            {
+              "text": "Who saw you in the lab?",
+              "goto": "saw"
+            },
+            {
+              "text": "I didn't ask where you were.",
+              "goto": "early"
+            },
+            {
+              "text": "Go and study."
+            }
+          ],
+          "present": {
+            "answered_paper": "paper",
+            "default": "no"
+          }
+        },
+        "saw": {
+          "lines": [
+            "The assistant. Twelfth floor. Never goes home."
+          ],
+          "goto": "ask"
+        },
+        "early": {
+          "lines": [
+            "No. But you were going to."
+          ],
+          "goto": "ask"
+        },
+        "no": {
+          "lines": [
+            "What's that to me?"
+          ],
+          "goto": "ask"
+        },
+        "paper": {
+          "lines": [
+            "Where did you...",
+            "Five hundred. That's what a pass costs here.",
+            "The answers come under the door, in red ink. I never saw who.",
+            "I didn't buy this one. I couldn't afford this one."
+          ],
+          "then": [
+            {
+              "add_clue": "price_of_a_pass"
+            }
+          ]
+        },
+        "done": {
+          "lines": [
+            "You won't tell anyone about the money.",
+            "Will you?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "professor",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "questioned_professor"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "first"
+        }
+      ],
+      "nodes": {
+        "first": {
+          "lines": [
+            "So you found me. I like the back of the room.",
+            "The finals? Terrible business. I was home by nine.",
+            "Ask the clerk. The clerk was the last one in that office."
+          ],
+          "then": [
+            {
+              "set_flag": "questioned_professor"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "Still here? I have papers to grade."
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "Well?"
+          ],
+          "choices": [
+            {
+              "text": "Who wrote the exam?",
+              "goto": "wrote"
+            },
+            {
+              "text": "Good night, professor."
+            }
+          ],
+          "present": {
+            "seen_at_eleven": "eleven",
+            "sealed_by_professor": "sealed",
+            "answered_paper": "paper",
+            "default": "no"
+          }
+        },
+        "wrote": {
+          "lines": [
+            "I did. Every question. Every answer.",
+            "It takes me a month. They pay me for a week."
+          ],
+          "goto": "ask"
+        },
+        "eleven": {
+          "lines": [
+            "Eleven? Then it was eleven. I'd forgotten my pen.",
+            "Nine, eleven. An old man loses track."
+          ],
+          "goto": "ask"
+        },
+        "sealed": {
+          "lines": [
+            "I seal every exam. It's in the rules.",
+            "I don't look inside. Why would I look inside?"
+          ],
+          "goto": "ask"
+        },
+        "paper": {
+          "lines": [
+            "Good handwriting.",
+            "I wouldn't know whose."
+          ],
+          "goto": "ask"
+        },
+        "no": {
+          "lines": [
+            "Is that going to be on the exam?"
+          ],
+          "goto": "ask"
         }
       }
     }

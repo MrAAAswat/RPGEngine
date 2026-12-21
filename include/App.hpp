@@ -48,6 +48,7 @@ public:
     // check for missing textures in the frame before grading.
     void SetColorGradePass(const ColorGradePass* pass) { m_GradePass = pass; }
 
+    std::string Title() const { return m_Definition->Title(); }   // the game's
     void Start();
     void Update();
     void ProcessTitleState();

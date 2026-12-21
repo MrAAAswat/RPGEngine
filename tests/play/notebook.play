@@ -1,11 +1,8 @@
 # The notebook, from the start menu: empty, then with clues; the cursor starts
 # on the newest and the page shows its description.
 wait_until state TITLE max 60
-wait 90
-press Right
-press Right
-press Right
-press Z
+wait 5
+press Z                     # no saves: the cursor is on New game
 wait_until state OVERWORLD max 300
 
 press I
