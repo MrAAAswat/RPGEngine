@@ -194,6 +194,17 @@
           "say": "Noted: somebody had the answers before the exam."
         }
       ]
+    },
+    {
+      "id": "exam_office_cabinets",
+      "on": "PropExamined",
+      "map": "ExamOffice",
+      "prop": 89,
+      "then": [
+        {
+          "say": "Every drawer is open. Nobody looks for one thing in every drawer."
+        }
+      ]
     }
   ]
 }

@@ -1,5 +1,6 @@
 #include "ContentTools.hpp"
 
+#include "Character.hpp"
 #include "ColorGrade.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
@@ -95,12 +96,21 @@ std::string NpcLabel(const json& npc) {
 
 }  // namespace
 
-GameRuleSet::GameRuleSet() {
-    RegisterEngineRules(m_Rules, m_Screen);
-    RegisterCasebookRules(m_Rules, m_Casebook);
-    RegisterDialogueRules(m_Rules, m_Dialogues, m_Screen);
-    m_Dialogues.ReadIds(LoadJson("data/dialogues.json", nullptr));
+namespace {
+class NoSprites : public Character {
+public:
+    NoSprites() : Character(0.0f, 0.0f) {}
+
+protected:
+    void LoadSprites() override {}
+};
+}  // namespace
+
+GameRuleSet::GameRuleSet()
+    : m_Player(std::make_unique<NoSprites>()), m_Definition(MakeGame()), m_Game(std::make_unique<GameContext>(*m_Player)) {
+    SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, m_Screen, m_Errors);
 }
+GameRuleSet::~GameRuleSet() = default;
 
 // ---- Checks ----
 
@@ -117,13 +127,6 @@ std::vector<std::string> CheckTriggers(const Rules& rules) {
     if (file.is_null()) return errors;
     Triggers triggers;
     triggers.Define(file, rules, errors);
-    return errors;
-}
-
-std::vector<std::string> CheckDialogues(GameRuleSet& rules) {
-    std::vector<std::string> errors;
-    const json file = LoadJson("data/dialogues.json", &errors);
-    if (!file.is_null()) rules.Dialogues().Define(file, rules.Get(), errors);
     return errors;
 }
 
@@ -185,7 +188,7 @@ std::vector<std::string> CheckAll() {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), CheckDialogues(rules), CheckItems(), CheckIds(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get()), CheckItems(), CheckIds(),
                       CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
@@ -333,6 +336,14 @@ json DialoguesSchema(const Rules& rules) {
                    {"properties", {{"$schema", name}, {"dialogues", {{"type", "array"}, {"items", dialogue}}}}}};
     schema["definitions"] = Definitions(rules);
     return schema;
+}
+
+std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
+    std::vector<std::pair<std::string, json>> all = {{"npcs", NpcsSchema(rules.Get())},
+                                                     {"triggers", TriggersSchema(rules.Get())},
+                                                     {"dialogues", DialoguesSchema(rules.Get())}};
+    for (auto& own : rules.Definition().Schemas()) all.push_back(std::move(own));
+    return all;
 }
 
 // ---- Story report ----

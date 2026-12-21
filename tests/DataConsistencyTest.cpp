@@ -54,10 +54,13 @@ std::set<std::string> DataConsistencyTest::s_ItemNames;
 }  // namespace
 
 // The game's rules, as --check has them (App registers the same).
+struct ItemsLoaded {
+    ItemsLoaded() { InitDatabasesOnce(); }
+};
 struct GameRules {
+    ItemsLoaded items;   // first: rules check items against items.json
     ContentTools::GameRuleSet set;
     const Rules& rules = set.Get();
-    GameRules() { InitDatabasesOnce(); }   // items are checked against items.json
 };
 
 TEST_F(DataConsistencyTest, NpcRulesAreValid) {
@@ -73,9 +76,9 @@ TEST_F(DataConsistencyTest, TriggersAreValid) {
     for (const auto& error : errors) ADD_FAILURE() << error;
 }
 
-TEST_F(DataConsistencyTest, DialoguesAreValid) {
+TEST_F(DataConsistencyTest, DialoguesAndTheGamesOwnFilesAreValid) {
     GameRules game;
-    for (const auto& error : ContentTools::CheckDialogues(game.set)) ADD_FAILURE() << error;
+    for (const auto& error : game.set.Errors()) ADD_FAILURE() << error;
 }
 
 TEST_F(DataConsistencyTest, ItemCategoriesAreKnown) {

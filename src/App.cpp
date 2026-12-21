@@ -65,6 +65,7 @@ void App::Update() {
         case State::SETTINGS:
             if (m_SettingsMenu->Update()) ReturnToStartMenu();
             break;
+        case State::SCREEN:           ProcessScreenState();         break;
         case State::END:              break;
     }
 
@@ -148,9 +149,10 @@ void App::InitGameLoad(int slot) {
     } else {
         // New Game defaults
         GameConfig::LootedItems.clear();
-        m_Map->LoadLevel(MAP_DIR + "PlayerHouse2F");
-        m_Character->SetGridPosition(3, 5);
-        m_Map->WarpTo(3, 5);
+        const StartPosition start = m_Definition->Start();
+        m_Map->LoadLevel(MAP_DIR + start.map);
+        m_Character->SetGridPosition(start.x, start.y);
+        m_Map->WarpTo(start.x, start.y);
         m_Game->ResetModules();
         m_ActiveSaveSlot = slot; // could be -1 until the player first saves
     }
@@ -159,7 +161,8 @@ void App::InitGameLoad(int slot) {
 
 void App::InitUI() {
     m_DialogueScreen = std::make_unique<DialogueScreen>(m_Renderer);
-    m_StartMenu = std::make_shared<StartMenu>(m_Renderer);
+    m_StartMenu = std::make_shared<StartMenu>(m_Renderer, m_Definition->Screens());
+    for (const auto& s : m_Definition->Screens()) m_Screens[s.name] = m_Definition->MakeScreen(s.name, m_Renderer, *m_Game);
     
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
 }
@@ -210,6 +213,14 @@ void App::ProcessStartMenuState() {
             LOG_TRACE("Selected: BAG");
             m_StartMenu->SetVisible(false);
             OpenBag();
+            break;
+        }
+
+        case StartMenu::Option::SCREEN: {
+            const std::string name = m_StartMenu->SelectedScreen();
+            m_StartMenu->SetVisible(false);
+            OpenScreen(name);
+            m_ScreenFromMenu = true;
             break;
         }
 
@@ -312,6 +323,9 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
             m_Game->Emit({"ItemObtained", {{"item", collectedItem}, {"count", "1"}}});
             m_Character->StopMoving();
             ShowDialogue({"Obtained 1x " + collectedItem + "!"});
+        } else if (const int prop = m_Map->GetPropType(checkX, checkY); prop > 0) {
+            const std::string map = std::filesystem::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
+            m_Game->Emit({"PropExamined", {{"map", map}, {"prop", std::to_string(prop)}, {"x", std::to_string(checkX)}, {"y", std::to_string(checkY)}}});
         }
     }
 }
@@ -560,6 +574,31 @@ std::string App::GetMapBGM(const std::string& mapPath) {
     
     return RES + "/audio/bgm/Route 1.mp3"; 
 }
+// ==========================================
+// THE GAME'S SCREENS
+// ==========================================
+
+void App::OpenScreen(const std::string& name) {
+    const auto it = m_Screens.find(name);
+    if (it == m_Screens.end() || !it->second) {
+        LOG_ERROR("There is no screen \"{}\"", name);
+        return;
+    }
+    m_Screen = name;
+    m_ScreenFromMenu = false;
+    m_CurrentState = State::SCREEN;
+    it->second->Open();
+}
+
+void App::ProcessScreenState() {
+    GameScreen& screen = *m_Screens.at(m_Screen);
+    if (!screen.Update()) return;
+    screen.Close();
+    m_Screen.clear();
+    if (m_ScreenFromMenu) ReturnToStartMenu();
+    else m_CurrentState = State::UPDATE;
+}
+
 // ==========================================
 // BAG (view only)
 // ==========================================

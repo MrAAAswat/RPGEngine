@@ -1,0 +1,55 @@
+#pragma once
+// What a game adds to the engine: its modules, rules, data files and screens.
+// The game that is linked in defines MakeGame(). The running game (App) and
+// the content tools both set it up with SetUpGame, so they know the same rules.
+#include "Dialogue.hpp"
+#include "GameContext.hpp"
+#include "GameScreen.hpp"
+#include "Rules.hpp"
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Util { class Renderer; }
+
+struct ScreenInfo {
+    std::string name;        // for open_screen
+    std::string menuLabel;   // in the start menu; "" = not there
+};
+
+struct StartPosition {
+    std::string map;
+    int x = 0, y = 0;
+};
+
+class GameDefinition {
+public:
+    virtual ~GameDefinition() = default;
+
+    virtual StartPosition Start() const = 0;   // of a new game
+    virtual std::vector<ScreenInfo> Screens() const { return {}; }
+
+    // Adds the game's modules to `game` and its kinds to `rules`, reads its
+    // data files and says what can be shown in dialogue. No window needed.
+    virtual void SetUp(GameContext& game, Rules& rules, DialogueLibrary& dialogues, std::vector<std::string>& errors) = 0;
+
+    // The screen with this name, after SetUp. Needs a window.
+    virtual std::unique_ptr<GameScreen> MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,
+                                                   GameContext& game) = 0;
+
+    // The game's own data files as JSON Schemas (file name, schema), and
+    // problems that only the whole story shows.
+    virtual std::vector<std::pair<std::string, nlohmann::json>> Schemas() const { return {}; }
+    virtual std::vector<std::string> CheckStory(const Rules&) const { return {}; }
+};
+
+std::unique_ptr<GameDefinition> MakeGame();
+
+// The engine's rules, then the game's, then dialogues.json. Problems go to `errors`.
+void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, DialogueLibrary& dialogues, ActionScreen& screen,
+               std::vector<std::string>& errors);
+
+// Resources/data/<name> as JSON; null, and a message in `errors`, if it is missing or broken.
+nlohmann::json LoadDataFile(const std::string& name, std::vector<std::string>& errors);

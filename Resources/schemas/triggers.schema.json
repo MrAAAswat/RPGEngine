@@ -67,6 +67,9 @@
           "$ref": "#/definitions/conditions",
           "description": "with \"then\" and/or \"else\": runs one of them"
         },
+        "open_screen": {
+          "description": "opens a screen of the game (notebook). Argument: \"name\""
+        },
         "say": {
           "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]"
         },
@@ -325,6 +328,64 @@
                 ]
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "on": {
+                  "const": "PropExamined"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "map": {
+                  "description": "Only when the event's map is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "prop": {
+                  "description": "Only when the event's prop is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "x": {
+                  "description": "Only when the event's x is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "y": {
+                  "description": "Only when the event's y is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              },
+              "propertyNames": {
+                "enum": [
+                  "id",
+                  "on",
+                  "if",
+                  "then",
+                  "once",
+                  "map",
+                  "prop",
+                  "x",
+                  "y"
+                ]
+              }
+            }
           }
         ],
         "properties": {
@@ -343,7 +404,8 @@
               "FlagChanged",
               "ItemObtained",
               "MapEntered",
-              "NpcTalkedTo"
+              "NpcTalkedTo",
+              "PropExamined"
             ]
           },
           "once": {

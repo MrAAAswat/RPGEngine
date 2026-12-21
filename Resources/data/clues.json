@@ -1,0 +1,60 @@
+{
+  "$schema": "../schemas/clues.schema.json",
+  "clues": [
+    {
+      "id": "ta_handed_over_card",
+      "name": "The student card",
+      "description": "A teaching assistant pressed a student card into my hand before I had said a word."
+    },
+    {
+      "id": "torn_newspapers",
+      "name": "Torn newspapers",
+      "description": "Someone in the library has been tearing pages out of the old newspapers."
+    },
+    {
+      "id": "tip_wooden_house",
+      "name": "The wooden house",
+      "description": "A student on the road says the gang meets in the wooden house. I didn't hear it from him."
+    },
+    {
+      "id": "gym_boss_upstairs",
+      "name": "The man upstairs",
+      "description": "The big man on the gym's upper floor doesn't like questions."
+    },
+    {
+      "id": "gym_guard_on_watch",
+      "name": "A guard at the gym",
+      "description": "Nobody gets in there without answering to the guard first. Gyms don't have guards."
+    },
+    {
+      "id": "lab_alibi",
+      "name": "In the lab all night",
+      "description": "A student says he was in the lab the whole night. \"Ask anyone.\" I will."
+    },
+    {
+      "id": "ta_saw_the_notes",
+      "name": "The TA read my notes",
+      "description": "The assistant in the lab has seen what I've found so far."
+    },
+    {
+      "id": "boss_confronted",
+      "name": "The gang's boss",
+      "description": "I told him what I know. He said I had nothing on him. Yet."
+    },
+    {
+      "id": "office_door_locked",
+      "name": "A locked door",
+      "description": "The guard locked the exam office at ten. It was still locked at six, and nobody forced it."
+    },
+    {
+      "id": "unbroken_seal",
+      "name": "An unbroken seal",
+      "description": "The folder marked FINALS is empty, and its wax seal is whole. It was empty when it was sealed."
+    },
+    {
+      "id": "answered_paper",
+      "name": "An answered exam paper",
+      "description": "Behind a cabinet somebody dragged aside: Monday's exam, every answer filled in."
+    }
+  ]
+}

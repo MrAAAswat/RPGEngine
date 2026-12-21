@@ -19,19 +19,20 @@ All of them run without opening the game window.
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
 
-`npcs.json`, `dialogues.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
+`npcs.json`, `dialogues.json`, `clues.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
 JSON Schema) autocompletes condition and effect names, shows what each one does, and underlines
 mistakes as you type.
 
 ## Words
 
 - **Flag**: a named yes/no fact about the story (`took_case_file`). Set by effects, read by conditions.
-- **Clue**: an id in the Casebook (`torn_newspapers`), added once with `add_clue`.
+- **Clue**: an entry of `Resources/data/clues.json` (`id`, `name`, `description`), added once with `add_clue`.
+  The player reads it in the **Notebook** (start menu).
 - **Condition**: a check, such as `{"flag": "met_ta1"}`. A list means all must hold; `any`, `not` combine them.
 - **Effect**: a change, such as `{"set_flag": "x"}`, `{"give_item": "StudentCard"}`, `{"say": "..."}`.
   `{"if": [...], "then": [...], "else": [...]}` picks one branch.
 - **Event**: something that happened (`MapEntered`, `NpcTalkedTo`, `DialogueEnded`, `ItemObtained`,
-  `FlagChanged`, `ClueAdded`). **Triggers** react to events.
+  `FlagChanged`, `PropExamined`, `ClueAdded`). **Triggers** react to events.
 
 The full list, with arguments, is in `Resources/schemas/*.schema.json` (generated from the code).
 
@@ -90,7 +91,22 @@ The conversation is in `Resources/data/dialogues.json`:
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
 `expect choices [...]` and `expect choice "..."` see the menu (`tests/play/exam_office.play`).
 
+### Showing somebody a clue
+
+Give the node `present`: a node for each clue that matters, and `default` for every other one. The
+player gets the choice *Show a clue.* and picks from the clues found so far.
+
+```json
+"ask": {
+  "lines": ["What is it?"],
+  "choices": [{ "text": "Good night." }],
+  "present": { "torn_letter": "caught", "default": "shrug" }
+}
+```
+
 ### Questioning someone gives a clue
+
+First write the clue in `clues.json`: `{ "id": "grey_coat", "name": "A grey coat", "description": "..." }`.
 
 Make the NPC set a flag (above), then turn the flag into a clue in `triggers.json`:
 
@@ -106,6 +122,18 @@ Make the NPC set a flag (above), then turn the flag into a clue in `triggers.jso
 Check: `RPGEngine --story-report` lists `grey_coat` as set by the trigger. To see it in the game,
 a play script can do `flag questioned_witness` and `expect modules.casebook.clues ["grey_coat"]`
 (see `tests/play/clues.play`).
+
+### Looking at something
+
+`Z` in front of a prop is the event `PropExamined`, with the fields `map`, `prop` (its id), `x` and `y`:
+
+```json
+{ "id": "study_desk", "on": "PropExamined", "map": "Study", "x": 3, "y": 2,
+  "then": [{ "start_dialogue": "desk" }] }
+```
+
+`"prop": 89` instead of `x` and `y` means every filing cabinet on that map. Under a big prop the cell in
+front of the player often holds an invisible wall, so `x`, `y` is safer there; the map viewer shows them.
 
 ### Something happens the first time the player enters a place
 

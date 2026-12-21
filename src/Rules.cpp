@@ -394,4 +394,18 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.AddEvent("DialogueEnded", {"npc", "dialogue"});
     rules.AddEvent("ItemObtained", {"item", "count"});
     rules.AddEvent("FlagChanged", {"flag", "value"});
+    rules.AddEvent("PropExamined", {"map", "prop", "x", "y"});
+}
+
+void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<std::string>& names) {
+    std::string known;
+    for (const auto& name : names) known += (known.empty() ? "" : ", ") + name;
+    rules.AddEffect(
+        "open_screen", [&screen](GameContext&, const json& a, EffectResult&) { screen.OpenScreen(a.get<std::string>()); },
+        [names, known](const json& a) -> std::string {
+            if (const std::string p = RuleArgs::CheckName(a); !p.empty()) return p;
+            const bool ok = std::find(names.begin(), names.end(), a.get<std::string>()) != names.end();
+            return ok ? "" : "no screen " + a.dump() + " (" + known + ")";
+        });
+    rules.Describe("open_screen", {"opens a screen of the game (" + known + ")", "\"name\"", "", KindInfo::Use::NONE});
 }

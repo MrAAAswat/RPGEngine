@@ -2,9 +2,8 @@
 // Tools for people and agents who write game content (RPGEngine --check,
 // --schema, --story-report, --map-text). No SDL or GL: they run without a
 // window and are tested headlessly. Everything is read from ResourcePaths::Root().
-#include "Casebook.hpp"
 #include "CommandLine.hpp"
-#include "Dialogue.hpp"
+#include "GameDefinition.hpp"
 #include "Rules.hpp"
 
 #include <nlohmann/json.hpp>
@@ -18,14 +17,16 @@ struct Diagnostic;
 
 namespace ContentTools {
 
-// The rules the game registers (engine + Casebook + dialogues, whose ids it
-// reads from dialogues.json), with a screen that does nothing: for checking
-// and documenting content, not for playing.
+// The game as SetUpGame makes it, with a screen that does nothing: for
+// checking and documenting content, not for playing. Load items.json first.
 class GameRuleSet {
 public:
     GameRuleSet();
+    ~GameRuleSet();
     const Rules& Get() const { return m_Rules; }
-    DialogueLibrary& Dialogues() { return m_Dialogues; }
+    const GameDefinition& Definition() const { return *m_Definition; }
+    // Problems in the files read on the way: dialogues.json and the game's own.
+    const std::vector<std::string>& Errors() const { return m_Errors; }
 
 private:
     class NoScreen : public ActionScreen {
@@ -33,9 +34,13 @@ private:
         void OpenShop(const std::vector<ShopItem>&) override {}
         void Warp(const std::string&, int, int) override {}
         void StartDialogue(const std::string&) override {}
+        void OpenScreen(const std::string&) override {}
     };
     NoScreen m_Screen;
-    Casebook m_Casebook;
+    std::unique_ptr<Character> m_Player;
+    std::unique_ptr<GameDefinition> m_Definition;
+    std::unique_ptr<GameContext> m_Game;
+    std::vector<std::string> m_Errors;
     DialogueLibrary m_Dialogues;
     Rules m_Rules;
 };
@@ -62,7 +67,6 @@ std::vector<Warp> ReadWarps(std::vector<std::string>* errors);   // in ResourceP
 
 std::vector<std::string> CheckNpcs(const Rules& rules);       // npcs.json
 std::vector<std::string> CheckTriggers(const Rules& rules);   // triggers.json
-std::vector<std::string> CheckDialogues(GameRuleSet& rules);  // dialogues.json
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids.
@@ -102,6 +106,8 @@ int MapPaletteCommand(const ParsedArgs& args, std::ostream& out, const std::stri
 nlohmann::json NpcsSchema(const Rules& rules);
 nlohmann::json TriggersSchema(const Rules& rules);
 nlohmann::json DialoguesSchema(const Rules& rules);
+// Every schema, the game's own included, by the name of its data file ("npcs").
+std::vector<std::pair<std::string, nlohmann::json>> AllSchemas(const GameRuleSet& rules);
 
 // ---- --story-report: where each flag, clue and item is set and read ----
 

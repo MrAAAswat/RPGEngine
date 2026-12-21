@@ -4,9 +4,12 @@
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 
-StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
+StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer, const std::vector<ScreenInfo>& screens)
     : m_Renderer(renderer)
 {
+    size_t at = 1;
+    for (const auto& s : screens)
+        if (!s.menuLabel.empty()) m_Items.insert(m_Items.begin() + static_cast<std::ptrdiff_t>(at++), {s.menuLabel, Option::SCREEN, "", s.name});
     // Background box
     m_BoxUI = std::make_shared<Util::GameObject>();
     auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/MenuBoxUI2.png"));

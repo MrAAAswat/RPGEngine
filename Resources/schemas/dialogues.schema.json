@@ -67,6 +67,9 @@
           "$ref": "#/definitions/conditions",
           "description": "with \"then\" and/or \"else\": runs one of them"
         },
+        "open_screen": {
+          "description": "opens a screen of the game (notebook). Argument: \"name\""
+        },
         "say": {
           "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]"
         },

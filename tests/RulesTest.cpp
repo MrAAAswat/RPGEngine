@@ -58,7 +58,7 @@ TEST_F(RulesTest, EngineAndCasebookKindsAreRegistered) {
     EXPECT_EQ(rules.EffectKinds(), (std::vector<std::string>{"add_clue", "clear_flag", "give_item", "if", "say",
                                                              "set_flag", "shop", "take_item", "warp"}));
     EXPECT_EQ(rules.EventTypes(), (std::vector<std::string>{"ClueAdded", "DialogueEnded", "FlagChanged",
-                                                            "ItemObtained", "MapEntered", "NpcTalkedTo"}));
+                                                            "ItemObtained", "MapEntered", "NpcTalkedTo", "PropExamined"}));
     ASSERT_NE(rules.EventFields("MapEntered"), nullptr);
     EXPECT_EQ(*rules.EventFields("MapEntered"), std::vector<std::string>{"map"});
     EXPECT_EQ(rules.EventFields("Nope"), nullptr);
@@ -329,7 +329,7 @@ TEST_F(TriggersTest, ProblemsAreReportedAndBrokenTriggersLeftOut) {
     EXPECT_EQ(errors, (std::vector<std::string>{
                           "triggers.json: triggers[0]: needs an \"id\"",
                           "triggers.json: trigger \"a\": unknown event \"MapEnter\" (ClueAdded, DialogueEnded, "
-                          "FlagChanged, ItemObtained, MapEntered, NpcTalkedTo)",
+                          "FlagChanged, ItemObtained, MapEntered, NpcTalkedTo, PropExamined)",
                           "triggers.json: trigger \"b\": MapEntered has no field \"room\"",
                           "triggers.json: trigger \"c\": needs \"then\": the effects",
                           "triggers.json: trigger \"d\": then[0]: say: expected a line or a list of lines",

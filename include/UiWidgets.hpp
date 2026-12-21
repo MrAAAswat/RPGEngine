@@ -17,20 +17,25 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
 
 class Label {
 public:
-    // Dark text; `width` > 0 wraps it.
-    Label(Util::Renderer& renderer, int fontSize, float z, float width = 0);
+    // Dark text; `width` > 0 wraps it. `lineHeight` 0 = what suits the font size.
+    Label(Util::Renderer& renderer, int fontSize, float z, float width = 0, float lineHeight = 0);
     void Set(const std::string& text);
     void Place(float left, float top);
     void SetVisible(bool visible);
-    float Height() const { return m_Text->GetSize().y; }
+    float Height() const { return m_LineHeight * static_cast<float>(m_Count); }
 
 private:
+    struct Line {
+        std::shared_ptr<Util::GameObject> object;
+        std::shared_ptr<Util::Text> text;
+    };
     void Move();
-    std::shared_ptr<Util::GameObject> m_Object;
-    std::shared_ptr<Util::Text> m_Text;
+    Util::Renderer& m_Renderer;
+    std::vector<Line> m_Lines;   // the first m_Count are in use
+    size_t m_Count = 0;
     std::string m_Content;
     int m_FontSize;
-    float m_Width;
+    float m_Z, m_Width, m_LineHeight;
     float m_Left = 0, m_Top = 0;
     bool m_Visible = false;
 };

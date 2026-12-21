@@ -40,6 +40,7 @@ public:
         calls.push_back("Warp " + mapFile + " " + std::to_string(x) + " " + std::to_string(y));
     }
     void StartDialogue(const std::string& id) override { calls.push_back("StartDialogue " + id); }
+    void OpenScreen(const std::string& name) override { calls.push_back("OpenScreen " + name); }
 };
 
 class GameDataTest : public ::testing::Test {

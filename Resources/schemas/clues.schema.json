@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "clues": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "What the detective wrote down",
+            "type": "string"
+          },
+          "id": {
+            "description": "What add_clue and has_clue name",
+            "type": "string"
+          },
+          "name": {
+            "description": "In the notebook's list; keep it under 34 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "clues"
+  ],
+  "title": "clues.json",
+  "type": "object"
+}

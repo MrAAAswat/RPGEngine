@@ -1,12 +1,10 @@
 // App: overworld dialogue and the NPC actions that run when it closes.
 #include "App.hpp"
-#include "Casebook.hpp"
 #include "GameInput.hpp"
 #include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
-#include <fstream>
 #include <utility>
 #include <nlohmann/json.hpp>
 
@@ -68,27 +66,11 @@ void App::EndDialogue(const std::string& tree) {
 // ==========================================
 
 void App::InitRules() {
-    RegisterEngineRules(m_Rules, *this);
-    // Detective game module (phase 6 moves the game's setup out of App).
-    auto& casebook = m_Game->AddModule(std::make_unique<Casebook>());
-    RegisterCasebookRules(m_Rules, casebook);
-
-    RegisterDialogueRules(m_Rules, m_Dialogues, *this);
-    m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());
-
     std::vector<std::string> errors;
-    auto read = [&errors](const std::string& name) {
-        std::ifstream file(ResourcePath("/data/" + name));
-        try {
-            return nlohmann::json::parse(file);
-        } catch (const nlohmann::json::exception& e) {
-            errors.push_back(name + ": " + e.what());
-            return nlohmann::json();
-        }
-    };
-    m_Dialogues.Define(read("dialogues.json"), m_Rules, errors);
+    SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, *this, errors);
+    m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());
+    m_Triggers->Define(LoadDataFile("triggers.json", errors), m_Rules, errors);
     m_Dialogue = std::make_unique<DialogueRunner>(m_Rules, *m_Game, m_Dialogues);
-    m_Triggers->Define(read("triggers.json"), m_Rules, errors);
     for (const auto& error : errors) LOG_ERROR("{}", error);
     LOG_INFO("Triggers: {} loaded", m_Triggers->All().size());
 

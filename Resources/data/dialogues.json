@@ -50,18 +50,13 @@
               "goto": "look"
             },
             {
-              "text": "The seal isn't broken.",
-              "if": [
-                {
-                  "has_clue": "unbroken_seal"
-                }
-              ],
-              "goto": "seal"
-            },
-            {
               "text": "That's all."
             }
-          ]
+          ],
+          "present": {
+            "unbroken_seal": "seal",
+            "default": "shrug"
+          }
         },
         "key": {
           "lines": [
@@ -79,10 +74,16 @@
         },
         "seal": {
           "lines": [
-            "Not broken?",
+            "The seal isn't broken?",
             "Then it was empty when somebody sealed it.",
             "I'd like to sit down now."
           ]
+        },
+        "shrug": {
+          "lines": [
+            "I file things. I don't explain them."
+          ],
+          "goto": "ask"
         }
       }
     }

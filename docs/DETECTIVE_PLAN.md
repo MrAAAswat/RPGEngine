@@ -327,6 +327,10 @@ used from phase 6) instead of a separate screen.
 - Examining props (desk, footprints) uses the same dialogue system.
 - Tests: adding clues, no duplicates, presenting the right/wrong clue.
 
+Done (2026-12-21). `icon` was left out of `clues.json`: there is no art for it, and the page reads well
+without. What makes this game out of the engine (modules, rules, data, screens) is now one class,
+`DetectiveGame`, behind the interface `GameDefinition`; phase 10 only has to move files.
+
 ### Phase 7 — The case and the accusation
 - `Resources/data/case.json`: suspects, the culprit, which clues prove it, and the endings.
 - `CaseEvaluator` (pure): given a suspect and chosen clues → correct / right person but weak

@@ -60,7 +60,7 @@ press Z
 press Z                     # his questions
 expect flags.questioned_exam_clerk true
 expect dialogue "Well? I have a week of filing to put back."
-expect choices ["Who has a key to this room?", "What do I look at first?", "That's all."]
+expect choices ["Who has a key to this room?", "What do I look at first?", "Show a clue.", "That's all."]
 dump clerk
 press Down
 expect choice "What do I look at first?"
@@ -96,12 +96,21 @@ press Left
 press Z
 expect dialogue "You again. What is it?"
 press Z
+expect choices ["Who has a key to this room?", "What do I look at first?", "Show a clue.", "That's all."]
 press Down
 press Down
-expect choice "The seal isn't broken."
+press Z                     # the clues, by name
+expect choices ["A locked door", "An unbroken seal", "Never mind."]
+press Z
+expect dialogue "I file things. I don't explain them."
+press Z
+press Down
+press Down
+press Z
+press Down
 dump clerk_seal
 press Z
-expect dialogue "Not broken?"
+expect dialogue "The seal isn't broken?"
 press Z
 press Z
 press Z

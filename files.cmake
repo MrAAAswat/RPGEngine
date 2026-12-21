@@ -50,6 +50,9 @@ set(SRC_FILES
     Dialogue.cpp
     DialogueScreen.cpp
     UiWidgets.cpp
+    GameDefinition.cpp
+    DetectiveGame.cpp
+    NotebookScreen.cpp
     TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
@@ -110,6 +113,10 @@ set(INCLUDE_FILES
     Dialogue.hpp
     DialogueScreen.hpp
     UiWidgets.hpp
+    GameDefinition.hpp
+    GameScreen.hpp
+    DetectiveGame.hpp
+    NotebookScreen.hpp
     TextWrap.hpp
     AssetRegistry.hpp
     MapViewerModel.hpp
@@ -151,6 +158,7 @@ set(TEST_FILES
     MapParityTest.cpp
     DialogueTest.cpp
     TextWrapTest.cpp
+    CasebookTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

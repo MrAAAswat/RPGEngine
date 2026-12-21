@@ -115,10 +115,13 @@ int RunContentTool(int argc, char** argv) {
         if (arg.empty()) { Usage(); return 2; }
         std::error_code ec;
         fs::create_directories(fs::u8path(arg), ec);
-        const bool ok = WriteText(fs::u8path(arg) / "npcs.schema.json", ContentTools::NpcsSchema(rules.Get()).dump(2) + "\n") &&
-                        WriteText(fs::u8path(arg) / "triggers.schema.json", ContentTools::TriggersSchema(rules.Get()).dump(2) + "\n") &&
-                        WriteText(fs::u8path(arg) / "dialogues.schema.json", ContentTools::DialoguesSchema(rules.Get()).dump(2) + "\n");
-        std::cout << (ok ? "wrote the npcs, triggers and dialogues schemas to " : "could not write to ") << arg << std::endl;
+        bool ok = true;
+        std::string names;
+        for (const auto& [file, schema] : ContentTools::AllSchemas(rules)) {
+            ok = ok && WriteText(fs::u8path(arg) / fs::u8path(file + ".schema.json"), schema.dump(2) + "\n");
+            names += (names.empty() ? "" : ", ") + file;
+        }
+        std::cout << (ok ? "wrote the schemas (" + names + ") to " : "could not write to ") << arg << std::endl;
         return ok ? 0 : 1;
     }
     if (tool == "--story-report") {
@@ -224,6 +227,7 @@ int main(int argc, char** argv) {
             case App::State::INVENTORY_MENU:
             case App::State::SHOP:
             case App::State::SETTINGS:
+            case App::State::SCREEN:
             case App::State::TITLE:
                 app.Update();
                 break;

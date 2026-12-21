@@ -4,14 +4,28 @@
 //   condition  has_clue: CLUE
 //   effect     add_clue: CLUE     (emits ClueAdded{clue} the first time)
 //   event      ClueAdded{clue}
-// Clue ids aren't checked against a list yet (clues.json comes in phase 6).
+// The clues are defined in Resources/data/clues.json:
+//   { "clues": [ { "id": "torn_letter", "name": "A torn letter", "description": "..." } ] }
 #include "GameContext.hpp"
 #include "Rules.hpp"
 #include <string>
 #include <vector>
 
+struct ClueInfo {
+    std::string id, name, description;
+};
+
 class Casebook : public GameModule {
 public:
+    // Reads clues.json; from then on only its clues are known. Problems go to
+    // `errors` ("clues.json: clue \"x\": ...").
+    void Define(const nlohmann::json& file, std::vector<std::string>& errors);
+    const std::vector<ClueInfo>& All() const { return m_Defined; }
+    // True for every id until Define.
+    bool Known(const std::string& clue) const;
+    // Its entry in clues.json; its id as the name if it has none (an old save).
+    ClueInfo Info(const std::string& clue) const;
+
     // Adds `clue` at the end; false (and nothing changes) if it is already there.
     bool Add(const std::string& clue);
     bool Has(const std::string& clue) const;
@@ -24,6 +38,8 @@ public:
 
 private:
     std::vector<std::string> m_Clues;
+    std::vector<ClueInfo> m_Defined;
+    bool m_HasDefinitions = false;
 };
 
 void RegisterCasebookRules(Rules& rules, Casebook& casebook);

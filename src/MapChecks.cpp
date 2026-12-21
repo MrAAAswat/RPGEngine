@@ -298,7 +298,7 @@ private:
 
 const std::vector<glm::ivec2>& MapSet::EffectLandings(const std::string& map) {
     if (!m_ReadEffects)
-        for (const char* file : {"/data/npcs.json", "/data/triggers.json"})
+        for (const char* file : {"/data/npcs.json", "/data/triggers.json", "/data/dialogues.json"})
             FindWarpEffects(ReadJson(m_Catalog.root + file), m_EffectLandings);
     m_ReadEffects = true;
     return m_EffectLandings[map];
@@ -320,7 +320,7 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
     };
     count(static_cast<size_t>(std::count_if(warps.begin(), warps.end(), [&](const Warp& w) { return w.from == map || w.to == map; })),
           "warp", " in connections.txt");
-    count(maps.EffectLandings(map).size(), "warp effect", " in npcs.json or triggers.json");
+    count(maps.EffectLandings(map).size(), "warp effect", " in the data files");
     std::set<int> placed;
     for (const auto& row : props) placed.insert(row.begin(), row.end());
     const json data = ReadJson(maps.Catalog().root + "/data/npcs.json");

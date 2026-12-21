@@ -55,6 +55,7 @@ public:
     virtual void OpenShop(const std::vector<ShopItem>& items) = 0;
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
     virtual void StartDialogue(const std::string& id) = 0;   // dialogues.json
+    virtual void OpenScreen(const std::string& name) = 0;     // one of the game's screens
 };
 
 // What a kind is for, for people and tools (JSON Schema, the story report).
@@ -155,6 +156,9 @@ std::optional<WarpTarget> ParseWarp(const std::string& data);
 //               shop: [{"itemName": ..., "quantity": N}]   (quantity -1 = unlimited)
 //   events      MapEntered{map}  NpcTalkedTo{npc}  DialogueEnded{npc, dialogue}
 //               ItemObtained{item, count}  FlagChanged{flag, value}
+//               PropExamined{map, prop, x, y}  (Z in front of a prop)
 // Items must exist in items.json (ItemDatabase, loaded first); warp maps must
 // exist in Resources/maps.
 void RegisterEngineRules(Rules& rules, ActionScreen& screen);
+// effect open_screen: NAME, one of `names`.
+void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<std::string>& names);

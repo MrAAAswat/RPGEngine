@@ -25,6 +25,7 @@ const char* StateName(App::State state) {
         case App::State::INVENTORY_MENU: return "INVENTORY_MENU";
         case App::State::SHOP:           return "SHOP";
         case App::State::SETTINGS:       return "SETTINGS";
+        case App::State::SCREEN:         return "SCREEN";
         case App::State::END:            return "END";
     }
     return "?";
@@ -57,6 +58,11 @@ json App::Snapshot() const {
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
     state["dialogue"] = nullptr;
+    state["screen"] = nullptr;
+    if (m_CurrentState == State::SCREEN) {
+        state["screen"] = m_Screens.at(m_Screen)->State();
+        state["screen"]["name"] = m_Screen;
+    }
     state["choices"] = json::array();
     state["choice"] = nullptr;
     if (m_CurrentState == State::DIALOGUE) {

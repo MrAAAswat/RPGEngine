@@ -9,6 +9,7 @@
 #include <SDL_ttf.h>
 #include <algorithm>
 #include <map>
+#include <sstream>
 
 namespace Ui {
 
@@ -38,21 +39,30 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
 
 // ---- Label ----
 
-Label::Label(Util::Renderer& renderer, int fontSize, float z, float width) : m_FontSize(fontSize), m_Width(width) {
-    m_Text = std::make_shared<Util::Text>(ResourcePath(FONT), fontSize, " ", Util::Color(50, 50, 50));
-    m_Object = std::make_shared<Util::GameObject>();
-    m_Object->SetDrawable(m_Text);
-    m_Object->SetZIndex(z);
-    m_Object->SetVisible(false);
-    renderer.AddChild(m_Object);
-}
+Label::Label(Util::Renderer& renderer, int fontSize, float z, float width, float lineHeight)
+    : m_Renderer(renderer), m_FontSize(fontSize), m_Z(z), m_Width(width),
+      m_LineHeight(lineHeight > 0 ? lineHeight : static_cast<float>(fontSize) * 1.2f) {}
 
 void Label::Set(const std::string& text) {
     if (text == m_Content) return;
     m_Content = text;
-    const std::string wrapped =
-        m_Width > 0 ? WrapText(text, m_Width, [this](const std::string& s) { return TextWidth(s, m_FontSize); }) : text;
-    m_Text->SetText(wrapped.empty() ? " " : wrapped);   // SDL_ttf can't draw nothing
+    std::istringstream lines(
+        m_Width > 0 ? WrapText(text, m_Width, [this](const std::string& s) { return TextWidth(s, m_FontSize); }) : text);
+    m_Count = 0;
+    for (std::string line; std::getline(lines, line); ++m_Count) {
+        if (line.empty()) line = " ";   // SDL_ttf can't draw nothing
+        if (m_Count == m_Lines.size()) {
+            Line made;
+            made.text = std::make_shared<Util::Text>(ResourcePath(FONT), m_FontSize, line, Util::Color(50, 50, 50));
+            made.object = std::make_shared<Util::GameObject>();
+            made.object->SetDrawable(made.text);
+            made.object->SetZIndex(m_Z);
+            m_Renderer.AddChild(made.object);
+            m_Lines.push_back(std::move(made));
+        } else {
+            m_Lines[m_Count].text->SetText(line);
+        }
+    }
     Move();
 }
 
@@ -62,12 +72,19 @@ void Label::Place(float left, float top) {
     Move();
 }
 
-void Label::Move() {
-    const glm::vec2 size = m_Text->GetSize();
-    m_Object->m_Transform.translation = {m_Left + size.x / 2.0f, m_Top - size.y / 2.0f};
+void Label::SetVisible(bool visible) {
+    m_Visible = visible;
+    Move();
 }
 
-void Label::SetVisible(bool visible) { m_Object->SetVisible(visible); }
+void Label::Move() {
+    for (size_t i = 0; i < m_Lines.size(); ++i) {
+        const glm::vec2 size = m_Lines[i].text->GetSize();
+        m_Lines[i].object->m_Transform.translation = {m_Left + size.x / 2.0f,
+                                                      m_Top - m_LineHeight * static_cast<float>(i) - size.y / 2.0f};
+        m_Lines[i].object->SetVisible(m_Visible && i < m_Count);
+    }
+}
 
 // ---- List ----
 

@@ -29,7 +29,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
 
-Phases 0 to 5 are done; 6 is next.
+Phases 0 to 6 are done; 7 is next.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -108,6 +108,8 @@ The same tools on the command line:
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
 │   ├── Rules, NpcRules   Conditions, effects and events in JSON (give item, shop, warp, …), testable without a window
 │   ├── Dialogue, DialogueScreen   dialogues.json: conversations with choices; the dialogue box
+│   ├── GameDefinition    What a game adds to the engine; DetectiveGame is this one
+│   ├── NotebookScreen    The clues found so far (start menu)
 │   ├── UiWidgets         Pictures, wrapped text and lists that screens are made of
 │   ├── Triggers, Casebook   triggers.json ("on this event, if …, then …"); the clue list
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)

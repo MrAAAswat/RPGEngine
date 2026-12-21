@@ -1,0 +1,53 @@
+# The notebook, from the start menu: empty, then with clues; the cursor starts
+# on the newest and the page shows its description.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+press I
+expect state START_MENU
+wait 12
+press Down                  # below BAG
+wait 12                     # the menu waits a moment after each step
+dump menu
+press Z
+expect state SCREEN
+expect screen.name notebook
+expect screen.clue ""
+dump empty
+press X
+expect state START_MENU     # back where it was opened
+wait 12
+press X
+expect state OVERWORLD
+
+do [{"add_clue": "torn_newspapers"}, {"add_clue": "office_door_locked"}, {"add_clue": "unbroken_seal"}]
+do {"open_screen": "notebook"}
+expect screen.clue unbroken_seal
+dump clues
+press Up
+expect screen.clue office_door_locked
+press Down
+press Down                  # round the end
+expect screen.clue torn_newspapers
+press Z
+expect state OVERWORLD      # opened by an effect: back to the game
+expect screen null
+
+# Looking at a prop is an event (PropExamined)
+warp ExamOffice 4 1
+wait 5
+press Z                     # the room's own remark
+wait 5
+expect state OVERWORLD
+press Up                    # a filing cabinet
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Every drawer is open. Nobody looks for one thing in every drawer."
+dump examine
+press Z
+expect state OVERWORLD

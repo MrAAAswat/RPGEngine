@@ -9,6 +9,7 @@
 #include "Triggers.hpp"
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
+#include "GameDefinition.hpp"
 #include "InventoryMenu.hpp"
 #include "Item.hpp"
 #include "Map.hpp"
@@ -36,6 +37,7 @@ public:
         INVENTORY_MENU,
         SHOP,
         SETTINGS,
+        SCREEN,     // one of the game's screens (m_Screen)
         END
     };
 
@@ -74,6 +76,11 @@ private:
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;
+    // What the game adds to the engine, and its screens by name.
+    std::unique_ptr<GameDefinition> m_Definition = MakeGame();
+    std::map<std::string, std::unique_ptr<GameScreen>> m_Screens;
+    std::string m_Screen;             // the open one
+    bool m_ScreenFromMenu = false;    // closing it goes back to the start menu
     // Dialogue: the trees of dialogues.json, the one that is open, and its box.
     DialogueLibrary m_Dialogues;
     std::unique_ptr<DialogueRunner> m_Dialogue;
@@ -112,6 +119,7 @@ private:
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;
     void Warp(const std::string& mapFile, int x, int y) override;
+    void OpenScreen(const std::string& name) override;
     void StartDialogue(const std::string& id) override { m_NextDialogue = id; }   // opened when the effects are done
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
@@ -123,6 +131,7 @@ private:
     void ProcessDialogueState();
     void ProcessStartMenuState();
     void ProcessInventoryMenuState();
+    void ProcessScreenState();
 
     // The bag: items by category (view only).
     void OpenBag();

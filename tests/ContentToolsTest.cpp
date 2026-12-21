@@ -79,13 +79,9 @@ TEST_F(ContentToolsTest, EveryRuleKindIsDocumented) {
 // Resources/schemas is generated: regenerate with
 //   RPGEngine --schema Resources/schemas
 TEST_F(ContentToolsTest, CommittedSchemasMatchTheRules) {
-    const std::pair<const char*, json> schemas[] = {
-        {"npcs.schema.json", ContentTools::NpcsSchema(rules.Get())},
-        {"triggers.schema.json", ContentTools::TriggersSchema(rules.Get())},
-        {"dialogues.schema.json", ContentTools::DialoguesSchema(rules.Get())},
-    };
-    for (const auto& [file, generated] : schemas) {
-        std::ifstream f(fs::u8path(ResourcePath(std::string("/schemas/") + file)));
+    for (const auto& [name, generated] : ContentTools::AllSchemas(rules)) {
+        const std::string file = name + ".schema.json";
+        std::ifstream f(fs::u8path(ResourcePath("/schemas/" + file)));
         ASSERT_TRUE(f.is_open()) << file;
         EXPECT_EQ(json::parse(f), generated)
             << "Resources/schemas/" << file << " is out of date: run RPGEngine --schema Resources/schemas";

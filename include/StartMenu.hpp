@@ -1,4 +1,5 @@
 #pragma once
+#include "GameDefinition.hpp"
 #include "Util/GameObject.hpp"
 #include "Util/Text.hpp"
 #include "Util/Renderer.hpp"
@@ -11,6 +12,7 @@ public:
     enum class Option {
         NONE = -1,
         BAG,
+        SCREEN,   // one of the game's own: SelectedScreen()
         SAVE,
         SETTINGS,
         EXIT,
@@ -21,13 +23,16 @@ public:
         std::string label;
         Option      value;
         std::string iconPath = "";
+        std::string screen = "";
     };
 
-    explicit StartMenu(std::shared_ptr<Util::Renderer> renderer);
+    // `screens`: the game's; the ones with a menu label come after BAG.
+    explicit StartMenu(std::shared_ptr<Util::Renderer> renderer, const std::vector<ScreenInfo>& screens = {});
     ~StartMenu() = default;
 
     void SetVisible(bool visible);
     Option Update();
+    const std::string& SelectedScreen() const { return m_Items[static_cast<size_t>(m_CursorIndex)].screen; }
 
     // Call before SetVisible(true) to show player stats
     void SetPlayerInfo(int money);
@@ -55,7 +60,7 @@ private:
     static constexpr int   INPUT_COOLDOWN   = 10;
 
     // Data – edit this to change the menu
-    const std::vector<Item> m_Items = {
+    std::vector<Item> m_Items = {
         {"BAG",     Option::BAG},
         {"SAVE",    Option::SAVE},
         {"SETTINGS", Option::SETTINGS},
