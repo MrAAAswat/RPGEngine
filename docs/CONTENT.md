@@ -17,7 +17,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
-| `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `include/PlayScript.hpp`). |
+| `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
 
 `npcs.json`, `dialogues.json`, `clues.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
 JSON Schema) autocompletes condition and effect names, shows what each one does, and underlines
@@ -388,3 +388,12 @@ RPGEngine --check                      # no problems
 RPGEngine --story-report | grep -A5 "## Problems"   # nothing unreachable
 ctest --test-dir build/tests           # the same checks, plus everything else
 ```
+
+## A new game
+
+Copy `games/sample/`: `SampleGame.cpp` is all the code a game needs (its title, save folder and start
+position), `Resources/` has its data and maps, and `CMakeLists.txt` builds the program
+(`build/games/sample/RPGEngineSample`). Add it to the top `CMakeLists.txt` with `add_subdirectory`.
+The content tools work on it: `RPGEngineSample --check`.
+
+Rules, data files and screens of its own go in `SetUp` and `MakeScreen`; `games/detective/` shows both.

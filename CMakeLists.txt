@@ -40,13 +40,13 @@ FetchContent_Declare(json
 )
 FetchContent_MakeAvailable(json)
 
-include(files.cmake)
-set(SRC_DIR ${CMAKE_SOURCE_DIR}/src)
-set(INCLUDE_DIR ${CMAKE_SOURCE_DIR}/include)
+include(engine/files.cmake)
+set(SRC_DIR ${CMAKE_SOURCE_DIR}/engine/src)
+set(INCLUDE_DIR ${CMAKE_SOURCE_DIR}/engine/include)
 list(TRANSFORM SRC_FILES PREPEND ${SRC_DIR}/)
 list(TRANSFORM INCLUDE_FILES PREPEND ${INCLUDE_DIR}/)
 
-# Game code is built once as a library, linked by the game and by the tests.
+# The engine: a library that names no game. A game (games/<name>/) defines MakeGame().
 add_library(RPGEngineCore STATIC
     ${SRC_FILES}
     ${INCLUDE_FILES}
@@ -66,38 +66,51 @@ if(NOT MSVC)
     endforeach()
 endif()
 
-# Resources/ is found at runtime (include/ResourcePaths.hpp). The source-tree
+# Resources/ is found at runtime (engine/include/ResourcePaths.hpp). The source-tree
 # path is only the last fallback, for running straight from the build folder.
 target_compile_definitions(RPGEngineCore PUBLIC DEV_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
 
 target_include_directories(RPGEngineCore SYSTEM PUBLIC ${DEPENDENCY_INCLUDE_DIRS})
 target_include_directories(RPGEngineCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
-target_include_directories(RPGEngineCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(RPGEngineCore PUBLIC ${INCLUDE_DIR})
 
 target_link_libraries(RPGEngineCore PUBLIC
     PTSD
     nlohmann_json::nlohmann_json
 )
 
-add_executable(${PROJECT_NAME}
-    ${SRC_DIR}/main.cpp
-)
+# A game's code: an object library, so that the engine finds its MakeGame().
+function(rpgengine_link_engine game)
+    target_link_libraries(${game} PUBLIC RPGEngineCore)
+    if(MSVC)
+        target_compile_options(${game} PRIVATE /W4)
+    else()
+        target_compile_options(${game} PRIVATE -Wall -Wextra -pedantic)
+    endif()
+endfunction()
 
-if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE /W4)
-else()
-    target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -pedantic)
-endif()
+# The program for a game: the engine's main.cpp and the game.
+function(rpgengine_add_executable name game)
+    add_executable(${name} ${SRC_DIR}/main.cpp)
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W4)
+    else()
+        target_compile_options(${name} PRIVATE -Wall -Wextra -pedantic)
+    endif()
+    target_link_libraries(${name} SDL2::SDL2main ${game} RPGEngineCore)
+    if(MINGW)
+        # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
+        # runs on machines without MinGW, whatever DLLs are on PATH.
+        target_link_options(${name} PRIVATE -static)
+    endif()
+endfunction()
 
-target_link_libraries(${PROJECT_NAME}
-    SDL2::SDL2main
-    RPGEngineCore
-)
+add_subdirectory(games/detective)
+rpgengine_add_executable(${PROJECT_NAME} DetectiveGame)
 
-if(MINGW)
-    # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
-    # runs on machines without MinGW, whatever DLLs are on PATH.
-    target_link_options(${PROJECT_NAME} PRIVATE -static)
+option(RPGENGINE_BUILD_SAMPLE "Build the sample game (games/sample)" ON)
+if(RPGENGINE_BUILD_SAMPLE)
+    add_subdirectory(games/sample)
 endif()
 
 # ---- Install / package ---------------------------------------------------

@@ -1,0 +1,3 @@
+{ "triggers": [
+  { "id": "corner", "on": "ZoneEntered", "zone": "far_corner", "once": true, "then": [{ "say": "Something shines in the grass." }] }
+] }

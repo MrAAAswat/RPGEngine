@@ -111,7 +111,10 @@ TEST_F(AssetNamesTest, PathsInCodeExist) {
     const std::regex literal(
         R"re((ResourcePath\(|RES \+ |ResourcePaths::Root\(\) \+\s*|TILE_DIR \+ )"(/?[^"]+\.(png|PNG|mp3|wav|ttf|json|csv|txt))")re");
     int paths = 0;
-    for (const auto& entry : fs::directory_iterator(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/src"))) {
+    std::vector<fs::directory_entry> files;
+    for (const char* folder : {"/engine/src", "/games/detective"})
+        for (const auto& entry : fs::directory_iterator(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + folder))) files.push_back(entry);
+    for (const auto& entry : files) {
         std::ifstream f(entry.path());
         const std::string code((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         for (std::sregex_iterator m(code.begin(), code.end(), literal), end; m != end; ++m) {

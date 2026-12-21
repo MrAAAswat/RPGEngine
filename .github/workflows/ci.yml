@@ -65,6 +65,8 @@ jobs:
           for s in tests/play/*.play; do
             xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
+          s=games/sample/two_rooms.play   # another game on the same engine
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           exit $status
 
       - name: Upload play-script results

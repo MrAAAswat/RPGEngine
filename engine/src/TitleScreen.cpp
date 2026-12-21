@@ -106,9 +106,9 @@ void TitleScreen::Refresh() {
         m_Keys.Set("Z: delete it     X: keep it");
         return;
     }
-    m_Name.Set(save ? m_Slots[static_cast<size_t>(slot)].map : "A new case");
+    m_Name.Set(save ? m_Slots[static_cast<size_t>(slot)].map : "New game");
     m_Text.Set(save ? m_Slots[static_cast<size_t>(slot)].about
-                    : slot >= 0 ? "Starts a new game and saves it here." : "Starts a new game. Saving it takes the first empty place.");
+                    : slot >= 0 ? "From the beginning. Saving goes here." : "From the beginning. Saving takes the first empty place.");
     m_Keys.Set(std::string("Up / Down: choose     Z: start     S: settings") + (save ? "     X: delete" : ""));
 }
 

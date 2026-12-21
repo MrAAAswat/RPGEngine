@@ -1,3 +1,4 @@
+# The engine's sources, and the tests'. ADD NEW FILES HERE (a game's own go in its CMakeLists.txt).
 set(SRC_FILES
     App.cpp
     Character.cpp
@@ -23,7 +24,6 @@ set(SRC_FILES
     Rules.cpp
     NpcRules.cpp
     Triggers.cpp
-    Casebook.cpp
     ColorGrade.cpp
     ColorGradePass.cpp
     ContentTools.cpp
@@ -53,10 +53,6 @@ set(SRC_FILES
     GameDefinition.cpp
     Zones.cpp
     StoryReach.cpp
-    DetectiveGame.cpp
-    NotebookScreen.cpp
-    CaseFile.cpp
-    AccusationScreen.cpp
     TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
@@ -94,7 +90,6 @@ set(INCLUDE_FILES
     Rules.hpp
     NpcRules.hpp
     Triggers.hpp
-    Casebook.hpp
     ColorGrade.hpp
     ColorGradePass.hpp
     ContentTools.hpp
@@ -122,10 +117,6 @@ set(INCLUDE_FILES
     Zones.hpp
     StoryReach.hpp
     GameScreen.hpp
-    DetectiveGame.hpp
-    NotebookScreen.hpp
-    CaseFile.hpp
-    AccusationScreen.hpp
     TextWrap.hpp
     AssetRegistry.hpp
     MapViewerModel.hpp

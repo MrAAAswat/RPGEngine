@@ -393,6 +393,13 @@ Still wanted: a person's play-test, and original art for the old sprites.
   `engine/` builds and tests without any game. Replace `rand()` with a seeded `RandomService`.
 - Remaining sprites, tiles and audio: check where they came from before a public release.
 
+Done (2026-12-21). `engine/` names no game; `games/detective/` has the clues, the notebook, the case and
+the accusation; `games/sample/` is a second, tiny game (two rooms, one conversation, an axe) that shares
+only the engine, so CI notices if the engine starts to need the detective. Decided: the detective's content
+stays in `Resources/` at the top, where the map viewer and the VS Code tasks work on it. `RandomService`
+gives the same numbers on every platform. **Still open:** the origin of the old sprites, tiles and audio
+(`docs/ART.md`); they must be replaced or cleared before a public release.
+
 ## Open questions (all decided except the art)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the

@@ -30,6 +30,8 @@ public:
     virtual ~GameDefinition() = default;
 
     virtual std::string Title() const = 0;     // for the title screen and the window
+    // The per-user folder for its saves and settings (%APPDATA%\\<this>, ~/.local/share/<this>).
+    virtual std::string SaveFolder() const = 0;
     virtual StartPosition Start() const = 0;   // of a new game
     virtual std::vector<ScreenInfo> Screens() const { return {}; }
 

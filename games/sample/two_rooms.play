@@ -1,0 +1,52 @@
+# The sample game from start to end: ask, find the axe, bring it back.
+#   build/games/sample/RPGEngineSample --script games/sample/two_rooms.play --hidden
+wait_until state TITLE max 60
+wait 5
+dump title
+press Z
+wait_until state OVERWORLD max 300
+expect map Kitchen
+walk Right 2
+walk Up 1
+press Z
+wait_until state DIALOGUE max 5
+expect choices ["Where is your axe?", "Good luck."]
+dump cook
+press Z
+expect dialogue "In the garden. In the far corner, I think."
+press Z
+expect state OVERWORLD
+walk Down 2
+walk Left 1
+walk Down 1
+wait_until map Garden max 60
+wait 5
+walk Down 2
+walk Right 1
+wait_until state DIALOGUE max 30
+expect dialogue "Something shines in the grass."
+dump garden
+press Z
+walk Right 2
+walk Down 1
+press Down
+press Z
+wait_until state DIALOGUE max 5
+press Z
+expect items.Axe 1
+walk Up 1
+walk Left 3
+walk Up 3
+wait_until map Kitchen max 60
+wait 5
+walk Up 2
+walk Right 1
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "That's the one!"
+press Z
+press Z
+expect state OVERWORLD
+expect flags.helped true
+expect items {}

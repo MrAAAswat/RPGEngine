@@ -20,7 +20,7 @@ changes. Replace file for file:
 - **Same file name and exact pixel size** as the image it replaces (the tables below). Then no
   code, map or data changes, and collision, doors and offsets stay right.
 - Characters: 16×24, frames `_Down`, `_Down2`, `_Down3` (and Up/Left/Right) for NPCs;
-  `character_000`–`011` and `run1`–`12` for the player (order in `src/Player.cpp`).
+  `character_000`–`011` and `run1`–`12` for the player (order in `engine/src/Player.cpp`).
 - Colours are free (the grade turns them gray), but keep value contrast: what reads in gray is
   light against dark. Check with a play-script screenshot, not the raw file.
 - Record each new asset's author/source and licence in `Resources/CREDITS.md`.

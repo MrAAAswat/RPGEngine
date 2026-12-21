@@ -11,7 +11,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const char* APP_NAME = "RPGEngine";
+std::string s_UserFolder = "RPGEngine";
 
 std::string EnvVar(const char* name) {
     const char* value = std::getenv(name);
@@ -72,7 +72,7 @@ std::string FindUserDir() {
     fs::path dir;
     if (std::string env = EnvVar("RPGENGINE_USER_DIR"); !env.empty()) {
         dir = fs::u8path(env);
-    } else if (char* pref = SDL_GetPrefPath("", APP_NAME)) {
+    } else if (char* pref = SDL_GetPrefPath("", s_UserFolder.c_str())) {
         dir = fs::u8path(pref);
         SDL_free(pref);
     } else {
@@ -126,6 +126,8 @@ std::string Get(const std::string& relative) {
     if (relative[0] == '/' || relative[0] == '\\') return Root() + relative;
     return Root() + "/" + relative;
 }
+
+void SetUserFolder(const std::string& name) { s_UserFolder = name; }
 
 const std::string& UserDir() {
     static const std::string dir = Detail::FindUserDir();

@@ -216,6 +216,7 @@ int main(int argc, char** argv) {
     if (hidden) SDL_HideWindow(SDL_GL_GetCurrentWindow());
     Util::Logger::Init();
     Util::Logger::SetLevel(Util::Logger::Level::INFO);
+    ResourcePaths::SetUserFolder(MakeGame()->SaveFolder());   // before anything reads a save or a setting
     App app;
 
     // The whole-screen colour grade (data/display.json), drawn after the game.

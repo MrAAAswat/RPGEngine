@@ -1,0 +1,10 @@
+{ "dialogues": [
+  { "id": "cook",
+    "start": [ { "if": [{ "flag": "helped" }], "node": "thanks" }, { "if": [{ "has_item": "Axe" }], "node": "back" }, { "node": "ask" } ],
+    "nodes": {
+      "ask": { "lines": ["No wood, no soup."],
+               "choices": [ { "text": "Where is your axe?", "goto": "where" }, { "text": "Good luck." } ] },
+      "where": { "lines": ["In the garden. In the far corner, I think."] },
+      "back": { "lines": ["That's the one!", "Soup at eight."], "then": [{ "take_item": "Axe" }, { "set_flag": "helped" }] },
+      "thanks": { "lines": ["Soup at eight."] } } }
+] }

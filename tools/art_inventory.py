@@ -28,7 +28,7 @@ for n in load('npcs.json')['npcs']:
         add('NPCs', f[len(R)+1:].replace('\\', '/'), used_on[('p', n['id'])], f"NPC {n['id']}")
 for f in sorted(glob.glob(f'{R}/player/*.png')): add('Player', f[len(R)+1:].replace('\\', '/'), {'all'})
 for i in load('items.json')['items']: add('Items', f"items/{i['texture']}", used_on[('p', i['id'])], i['name'])
-code = ' '.join(open(f, encoding='utf-8', errors='ignore').read() for f in glob.glob('src/*.cpp'))
+code = ' '.join(open(f, encoding='utf-8', errors='ignore').read() for f in glob.glob('engine/src/*.cpp') + glob.glob('games/detective/*.cpp'))
 for f in sorted(set(re.findall(r'UI/[\w./-]+\.png', code))): add('Screens (UI)', f, {'—'})
 # one row per file (an NPC sprite can be shared)
 seen = {}

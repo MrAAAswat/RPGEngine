@@ -1,0 +1,4 @@
+{ "npcs": [
+  { "id": 101, "texture": "ShopKeeper", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down",
+    "movement": { "type": "STILL" }, "dialogue": "cook" }
+] }

@@ -8,6 +8,7 @@ class CaseFile;
 class DetectiveGame : public GameDefinition {
 public:
     std::string Title() const override { return "The Finals"; }
+    std::string SaveFolder() const override { return "RPGEngine"; }
     StartPosition Start() const override { return {"PlayerHouse2F", 3, 5}; }
     std::vector<ScreenInfo> Screens() const override { return {{"notebook", "NOTEBOOK"}, {"accusation", ""}}; }
     void SetUp(GameContext& game, Rules& rules, DialogueLibrary& dialogues, std::vector<std::string>& errors) override;

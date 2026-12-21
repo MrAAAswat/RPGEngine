@@ -504,6 +504,11 @@ void App::ProcessTitleState() {
 
 void App::PlayBGM(const std::string& path, bool loop) {
     if (m_CurrentBGMPath == path) return;
+    if (path.empty()) {   // a map without music
+        m_CurrentBGMPath.clear();
+        Mix_HaltMusic();
+        return;
+    }
 
     std::ifstream testFile(path);
     if (!testFile.is_open()) {
@@ -571,12 +576,12 @@ std::string App::GetMapBGM(const std::string& mapPath) {
 
     // 3. Direct Key Lookup (highly reliable and case-sensitive matching)
     if (s_MapBGM.find(cleanKey) != s_MapBGM.end()) {
-        return RES + s_MapBGM[cleanKey];
+        return s_MapBGM[cleanKey].empty() ? "" : RES + s_MapBGM[cleanKey];   // "" = silence
     }
 
     // 4. Fallback sequence if no specific match is found
     if (s_MapBGM.find("DEFAULT") != s_MapBGM.end()) {
-        return RES + s_MapBGM["DEFAULT"];
+        return s_MapBGM["DEFAULT"].empty() ? "" : RES + s_MapBGM["DEFAULT"];
     }
     
     return RES + "/audio/bgm/Route 1.mp3"; 

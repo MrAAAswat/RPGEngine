@@ -29,7 +29,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
 | 10 | Split engine and game |
 
-Phases 0 to 9 are done; 10 is next. The first case, *The Finals*, can be played from start to finish.
+All ten phases are done. The first case, *The Finals*, can be played from start to finish.
 
 The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
 
@@ -56,7 +56,7 @@ ctest --test-dir build/tests --output-on-failure   # headless game-logic tests
 ./build/RPGEngine --script tests/play/new_game.play  # scripted run: PASSED/FAILED, dumps in playtest/
 ```
 
-Play scripts (`tests/play/*.play`) drive the real game with scripted key presses and check its state, so screens and input can be tested without a person at the keyboard. Each `dump` writes the game state as JSON and a screenshot; the commands are listed in [`include/PlayScript.hpp`](include/PlayScript.hpp). A scripted run uses its own save folder and never touches your saves.
+Play scripts (`tests/play/*.play`) drive the real game with scripted key presses and check its state, so screens and input can be tested without a person at the keyboard. Each `dump` writes the game state as JSON and a screenshot; the commands are listed in [`engine/include/PlayScript.hpp`](include/PlayScript.hpp). A scripted run uses its own save folder and never touches your saves.
 
 Release build that runs from any folder:
 
@@ -102,7 +102,9 @@ The same tools on the command line:
 
 ```text
 ├── PTSD/                 Framework: rendering, input, audio (vendored, locally modified)
-├── include/, src/        Game code, one .hpp/.cpp pair per class
+├── engine/               The engine, one .hpp/.cpp pair per class; names no game
+├── games/detective/      This game: clues, notebook, case, accusation
+├── games/sample/         The smallest game on the engine: start here for a new one
 │   ├── App*              Top-level state machine; dialogue in AppDialogue.cpp
 │   ├── Map, NPC, Player  Overworld: CSV maps, warps, NPC movement and dialogue
 │   ├── GameContext       Game state for rules: flags, items, money, game modules (saved per module)
@@ -131,7 +133,7 @@ The same tools on the command line:
 │   └── play/             Play scripts for the running game
 ├── docs/                 DETECTIVE_PLAN.md: the roadmap; CONTENT.md: making NPCs, clues, triggers, maps; ART.md: replacing the art
 ├── CMakeLists.txt        Build, install and packaging
-└── files.cmake           List of source, header and test files (add new files here)
+└── engine/files.cmake    List of the engine's and the tests' files (add new files here)
 ```
 
 Maps are two CSV layers: ground tiles, and props/NPCs placed by ID (`props.json`, `npcs.json`). What NPCs say and do is data, with conditions and effects:

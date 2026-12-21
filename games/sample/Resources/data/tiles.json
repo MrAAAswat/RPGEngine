@@ -1,0 +1,5 @@
+{ "tiles": [
+  { "id": 0,  "texture": "Grass1.png",     "zIndex": 0.0, "yOffset": 0.0, "walkable": true },
+  { "id": 11, "texture": "PCWall1.png",    "zIndex": 0.1, "yOffset": 0.0, "walkable": false },
+  { "id": 19, "texture": "HouseFloor.png", "zIndex": 0.1, "yOffset": 0.0, "walkable": true }
+] }

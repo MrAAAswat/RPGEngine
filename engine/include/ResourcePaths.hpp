@@ -26,6 +26,8 @@ namespace ResourcePaths {
 
     // Folder for saves and settings (created if missing), without a trailing slash.
     const std::string& UserDir();
+    // Which folder that is under SDL's per-user folder: the game's. Call before UserDir.
+    void SetUserFolder(const std::string& name);
 
     // UserDir() + "/" + fileName.
     std::string UserFile(const std::string& fileName);
