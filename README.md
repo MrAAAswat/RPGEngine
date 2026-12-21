@@ -1,12 +1,24 @@
 # RPGEngine
 
-A top-down 2D RPG engine in **C++17**, built on the **PTSD (Practical Tools for Simple Design)** framework from NTUT's OOPL course, being turned into a **detective game**: explore a few locations, question people, collect clues, and accuse the culprit with evidence. No battles.
+A top-down 2D RPG engine in **C++17**, built on the **PTSD (Practical Tools for Simple Design)** framework from NTUT's OOPL course, and a **detective game** made with it: explore, question people, collect clues, and accuse the culprit with evidence. No battles.
+
+![The exam office: somebody has been through every drawer](ScreenShots/exam-office.png)
 
 **Members:** Abdulahad Aswat ([MrAAAswat](https://github.com/MrAAAswat)), G.Amarjargal Eddie ([UncleAmra](https://github.com/UncleAmra))
 
+## The game: *The Finals*
+
+Monday's exam is gone from a locked office at NTUT, and the folder it was in is still sealed. The Chief gives you a notebook and a student card. The rest is up to you.
+
+- **Look and ask.** Talk to people and examine objects. What matters goes in your notebook.
+- **Show what you found.** Some people only talk when they see a clue.
+- **Accuse.** When you know who did it, go to the Chief in the hallway on the 12th floor: name a suspect and choose up to three clues. The right name without enough proof doesn't close the case, and the wrong one ends it, so save first.
+
+![The notebook, with three clues](ScreenShots/notebook.png)
+
 ## Status
 
-RPGEngine starts from [PokemonLikeEngine](https://github.com/MrAAAswat/PokemonLikeEngine), a Pokémon-style RPG, and keeps its engine: maps, warps, NPCs with flag-based dialogue, inventory, saves, packaging and a headless test suite. The Pokémon game (battles, catching, the party) has been removed; the last version with it is the tag `pokemon-final`. Until the first case is written, the old maps and characters remain as a walkable test world.
+RPGEngine starts from [PokemonLikeEngine](https://github.com/MrAAAswat/PokemonLikeEngine), a Pokémon-style RPG, and keeps its engine: maps, warps, NPCs with flag-based dialogue, inventory, saves, packaging and a headless test suite. The Pokémon game (battles, catching, the party) has been removed; the last version with it is the tag `pokemon-final`. The case is played on the old maps, in black and white; many of the old sprites are still in use and are being replaced ([`docs/ART.md`](docs/ART.md)).
 
 The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 
@@ -26,21 +38,24 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 6 | Clues, the Notebook screen, presenting clues in dialogue |
 | 7 | The case, the accusation and its endings |
 | 8 | Areas of a map that react when the player walks in |
-| 9 | The first case: 3 locations, 4–5 characters, about 6 clues |
-| 10 | Split engine and game |
+| 9 | The first case, *The Finals*, with a check that it can always be solved |
+| 10 | Split engine and game, with a second, tiny game as proof |
 
-All ten phases are done. The first case, *The Finals*, can be played from start to finish.
+All of them are done, and the case can be played from start to finish. Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
-The engine grows with the game: each system is built because the first case needs it, and kept free of detective-specific code so another game could reuse it. The first milestone is one complete case that can be played start to finish.
+The engine grows with the game: each system is built because the case needs it, and kept free of detective-specific code so another game can use it.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| Arrow keys | Move |
+| Arrow keys or `W` `A` `S` `D` | Move |
+| `Shift` | Run (hold while moving) |
 | `Z` | Interact / confirm, next line, pick a choice |
 | Up, Down | Move the cursor in menus and choices |
-| `I` | Open the start menu (overworld only) |
+| `X` | Close, go back |
+| `I` | Open the start menu while walking: notebook, bag, save, settings |
+| `F` | Quick save, while walking |
 
 ## Building
 
@@ -56,7 +71,7 @@ ctest --test-dir build/tests --output-on-failure   # headless game-logic tests
 ./build/RPGEngine --script tests/play/new_game.play  # scripted run: PASSED/FAILED, dumps in playtest/
 ```
 
-Play scripts (`tests/play/*.play`) drive the real game with scripted key presses and check its state, so screens and input can be tested without a person at the keyboard. Each `dump` writes the game state as JSON and a screenshot; the commands are listed in [`engine/include/PlayScript.hpp`](include/PlayScript.hpp). A scripted run uses its own save folder and never touches your saves.
+Play scripts (`tests/play/*.play`) drive the real game with scripted key presses and check its state, so screens and input can be tested without a person at the keyboard. Each `dump` writes the game state as JSON and a screenshot; the commands are listed in [`engine/include/PlayScript.hpp`](engine/include/PlayScript.hpp). A scripted run uses its own save folder and never touches your saves.
 
 Release build that runs from any folder:
 
@@ -97,6 +112,16 @@ The same tools on the command line:
 ```
 
 [`docs/CONTENT.md`](docs/CONTENT.md) has the recipes: a new room, doors between maps, invisible walls, things to examine, NPCs and clues.
+
+## Making another game
+
+`games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. Its code is one short class; the rest is JSON and CSV files. It is built with the main game:
+
+```sh
+./build/games/sample/RPGEngineSample
+```
+
+To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md`](docs/CONTENT.md).
 
 ## Project layout
 

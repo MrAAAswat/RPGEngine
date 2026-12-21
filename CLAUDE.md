@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 4.9, merged into `main` on 2026-12-19. If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 10, merged into `main` on 2026-12-21. If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -216,13 +216,13 @@ Verified on Windows (MinGW) at phase 10: 386 tests pass with `ctest`, `RPGEngine
 | 4.6 — Noir look: `display.json` colour grade drawn over every frame; art and content-tool decisions | `phase4.6/noir-look` | merged (art replacement continues) |
 | 4.7 — Map preview: `--map-image`, `--map-palette`, VS Code tasks, `--map-view` window (`docs/superpowers/specs/2026-12-14-map-editing-design.md`; plan in `docs/superpowers/plans/`) | `phase4.7/map-preview`, then `phase4.7/map-tools` (fixes after two people used it: warp checks, footprints, warnings) | merged |
 | 4.9 — Map editor: A, ground tiles, props and walls in the viewer; B, new maps and forms for new props and tiles (before 4.8) | `phase4.9/map-editor` | merged |
-| 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | `phase4.8/map-parity` | done, not merged |
-| 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | `phase5/dialogue-trees` | done, not merged |
-| 6 — Clues, Notebook screen, presenting clues | `phase6/notebook` | done, not merged |
-| 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | `phase7/accusation` | done, not merged |
-| 8 — Trigger zones (`zones.json`); the Tiled loader is deferred, the map editor does its job | `phase8/zones` | done, not merged |
-| 9 — The first case, *The Finals*: content, `StoryReach`, title page, a script that plays it all | `phase9/first-case` | done, not merged |
-| 10 — `engine/` and `games/` split, a sample game, seeded `RandomService` | `phase10/engine-split` | done, not merged |
+| 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | `phase4.8/map-parity` | merged |
+| 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | `phase5/dialogue-trees` | merged |
+| 6 — Clues, Notebook screen, presenting clues | `phase6/notebook` | merged |
+| 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | `phase7/accusation` | merged |
+| 8 — Trigger zones (`zones.json`); the Tiled loader is deferred, the map editor does its job | `phase8/zones` | merged |
+| 9 — The first case, *The Finals*: content, `StoryReach`, title page, a script that plays it all | `phase9/first-case` | merged |
+| 10 — `engine/` and `games/` split, a sample game, seeded `RandomService` | `phase10/engine-split` | merged |
 
 Update this table when a phase starts or merges.
 
