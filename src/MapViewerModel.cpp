@@ -144,6 +144,7 @@ void MapViewerModel::Rebuild() {
     }
     MapChecks::MapSet maps(catalog);
     m_NamedBy = MapChecks::NamesOfCells(m_Map, scene.props, warps, maps);
+    m_Warps = warps;
     m_Catalog = std::move(catalog);
     m_Grade = grade;
     m_Scene = std::move(scene);
@@ -477,10 +478,20 @@ bool MapViewerModel::Create(const NewMap& map) {
     return true;
 }
 
+bool MapViewerModel::MayShift(size_t first, size_t last) {
+    const Edits& edits = m_Edits[m_Map];
+    bool shifts = false;
+    for (size_t i = first; i < last; ++i) shifts |= edits.order[i].shift != glm::ivec2(0, 0);
+    if (!shifts || m_NamedBy.empty()) return true;
+    statusLine = "not done: it would give every cell of the map a new number, and these use them now: " + m_NamedBy;
+    return false;
+}
+
 bool MapViewerModel::Undo() {
     if (!CanUndo() || !WhyNotEditable().empty()) return false;
     std::string what, error;
     Edits& edits = m_Edits[m_Map];
+    if (!MayShift(edits.done - 1, edits.done)) return false;
     const Turn turn = edits.order[edits.done - 1];
     const auto result = turn.both ? StepBoth(edits, true, what, error) : edits.Layer(turn.ground).Undo(what, error);
     if (result == SafeFile::Result::DONE) {
@@ -494,6 +505,7 @@ bool MapViewerModel::Redo() {
     if (!CanRedo() || !WhyNotEditable().empty()) return false;
     std::string what, error;
     Edits& edits = m_Edits[m_Map];
+    if (!MayShift(edits.done, edits.done + 1)) return false;
     const Turn turn = edits.order[edits.done];
     const auto result = turn.both ? StepBoth(edits, false, what, error) : edits.Layer(turn.ground).Redo(what, error);
     if (result == SafeFile::Result::DONE) {
@@ -506,6 +518,7 @@ bool MapViewerModel::Redo() {
 bool MapViewerModel::UndoAll() {
     if (!CanUndo() || !WhyNotEditable().empty()) return false;
     Edits& edits = m_Edits[m_Map];
+    if (!MayShift(0, edits.done)) return false;
     const std::string all = "undone: every change since the map was read; Redo brings them back";
     const auto end = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
     if (std::any_of(edits.order.begin(), end, [](const Turn& t) { return t.both; })) {
@@ -535,6 +548,79 @@ bool MapViewerModel::UndoAll() {
         edits.done = static_cast<size_t>(undone - edits.order.begin());
     }
     return AfterWrite(SafeFile::Result::DONE, false, all, "");
+}
+
+// ---- Warps ----
+
+WarpEnd MapViewerModel::WarpEndAt(glm::ivec2 cell, bool landing) const {
+    MapPreview::MapLayers layers;   // as drawn, which is as the files are
+    layers.ground.cells = m_Scene.ground;
+    layers.props.cells = m_Scene.props;
+    return landing ? WarpEditor::LandingAt(m_Map, layers, m_Catalog, cell) : WarpEditor::EndAt(m_Map, layers, m_Catalog, m_Warps, cell);
+}
+
+bool MapViewerModel::StartWarp(glm::ivec2 cell) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    const WarpEnd end = WarpEndAt(cell, false);
+    if (!end.problem.empty()) {
+        statusLine = end.problem;
+        return false;
+    }
+    if (end.newDoor && !Do({{{end.door.x, end.door.y, GameConfig::PROP_INVISIBLE_DOOR}}, "a door", false, {}})) return false;
+    m_WarpFrom = end;
+    m_WarpFrom.newDoor = false;
+    statusLine = "from " + end.map + " " + std::to_string(end.stand.x) + "," + std::to_string(end.stand.y) + "; now open the other map and click where it leads";
+    return true;
+}
+
+bool MapViewerModel::FinishWarp(glm::ivec2 cell, bool back) {
+    statusLine = m_WarpFrom.map.empty() ? "click where the warp starts first" : WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    const WarpEnd end = WarpEndAt(cell, !back), from = m_WarpFrom;
+    if (!end.problem.empty()) statusLine = end.problem;
+    else if (end.map == from.map && end.stand == from.stand) statusLine = "that is where the warp starts";
+    std::string text;
+    if (statusLine.empty() && !SafeFile::Read(m_Root + "/maps/connections.txt", text)) statusLine = "can't read connections.txt";
+    if (!statusLine.empty()) return false;
+    if (end.newDoor && !Do({{{end.door.x, end.door.y, GameConfig::PROP_INVISIBLE_DOOR}}, "a door", false, {}})) return false;
+    auto name = [](const WarpEnd& e) { return e.map + " " + std::to_string(e.stand.x) + "," + std::to_string(e.stand.y); };
+    if (!WriteWarps(text, WarpEditor::Add(text, from, end, back), "joined " + name(from) + " to " + name(end) + (back ? ", both ways" : ", one way")))
+        return false;
+    CancelWarp();
+    return true;
+}
+
+std::vector<ContentTools::Warp> MapViewerModel::WarpsHere() const {
+    std::vector<ContentTools::Warp> here;
+    for (const auto& w : m_Warps)
+        if (w.from == m_Map || w.to == m_Map) here.push_back(w);
+    return here;
+}
+
+bool MapViewerModel::RemoveWarp(const ContentTools::Warp& warp) {
+    std::string text, now;
+    if (!SafeFile::Read(m_Root + "/maps/connections.txt", text) || !WarpEditor::Remove(text, warp, now)) {
+        Rebuild();
+        statusLine = "connections.txt was changed outside; nothing was removed";
+        return false;
+    }
+    return WriteWarps(text, now, "removed the warp from " + warp.from + " to " + warp.to + "; its door (990) is still there");
+}
+
+bool MapViewerModel::WriteWarps(const std::string& text, const std::string& now, const std::string& done) {
+    std::string copy, error;
+    if (!m_CopiedData.count("connections.txt") && !KeepCopy("connections", ".txt", text, copy)) {
+        statusLine = "nothing was changed: can't keep a copy of connections.txt in " + copy;
+        return false;
+    }
+    m_CopiedData.insert("connections.txt");
+    const auto result = SafeFile::Replace(m_Root + "/maps/connections.txt", text, now, error);
+    Rebuild();
+    statusLine = result == SafeFile::Result::DONE      ? done
+                 : result == SafeFile::Result::CHANGED ? "connections.txt was changed outside; nothing was written"
+                                                       : "nothing was changed: " + error;
+    return result == SafeFile::Result::DONE;
 }
 
 Footprint MapViewerModel::IfPlaced(int id, int x, int y) {

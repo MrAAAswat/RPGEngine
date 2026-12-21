@@ -208,7 +208,7 @@ void MapViewer::DrawFrame() {
     }
     if (m_Editing) changed |= m_Panel.DrawForms(m_Model);
     if (changed) Upload();
-    if (const std::string made = m_Panel.TakeNewMap(); !made.empty()) {
+    if (const std::string made = m_Panel.TakeMapToOpen(); !made.empty()) {
         const std::string status = m_Model.statusLine;
         Show(made);
         m_Model.statusLine = status;
@@ -439,6 +439,18 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
                 ImGui::EndTooltip();
             }
         }
+    } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WARP) {
+        const bool landing = !m_Model.WarpFrom().map.empty() && m_Panel.LandingOnly();
+        if (onMap && ImGui::IsItemHovered()) {
+            const WarpEnd end = m_Model.WarpEndAt({x, y}, landing);
+            if (!end.problem.empty()) ImGui::SetTooltip("%s", end.problem.c_str());
+            else {
+                if (end.door.x >= 0) fill(end.door, IM_COL32(60, 120, 255, 150));
+                fill(end.stand, IM_COL32(60, 255, 130, 130));
+                ImGui::SetTooltip("%s", landing ? "the player lands here" : end.newDoor ? "a new door (blue); the player stands on green" : "this door (blue); the player stands on green");
+            }
+        }
+        if (m_Model.WarpFrom().map == scene.map) fill(m_Model.WarpFrom().stand, IM_COL32(255, 216, 0, 130));
     } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WALLS) {
         for (const auto& c : m_Panel.Stroke())
             if (c.x >= 0 && c.y >= 0 && c.x < scene.w && c.y < scene.h) fill(c, IM_COL32(255, 60, 40, 130));

@@ -32,6 +32,7 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     tool("Select", Tool::SELECT, "Click a prop; click again for the one behind it");
     tool("Place", Tool::PLACE, "Choose a prop in the list, then click cells");
     tool("Walls", Tool::WALLS, "Drag to block empty cells (999); start on a wall to remove walls");
+    tool("Warp", Tool::WARP, "Click a door, open the other map, click the door it leads to");
 
     bool changed = false;
     auto button = [&](const char* label, bool enabled, bool (MapViewerModel::*action)()) {
@@ -130,6 +131,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         }
         return false;
     }
+    if (m_Tool == Tool::WARP) return DrawWarps(model);
     if (m_Tool == Tool::WALLS) {
         ImGui::TextWrapped("Drag over empty cells to block them.\n\nStart on a wall to remove walls.");
         return false;
@@ -177,7 +179,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
 bool MapEditPanel::DrawForms(MapViewerModel& model) {
     const auto done = m_Forms.Draw(model);
     if (done == MapForms::Done::MAP) {
-        m_NewMap = m_Forms.MapName();
+        m_MapToOpen = m_Forms.MapName();
         m_Tool = Tool::GROUND;
     }
     if (done != MapForms::Done::ASSET) return false;
@@ -188,7 +190,49 @@ bool MapEditPanel::DrawForms(MapViewerModel& model) {
     return true;
 }
 
-std::string MapEditPanel::TakeNewMap() { return std::exchange(m_NewMap, ""); }
+std::string MapEditPanel::TakeMapToOpen() { return std::exchange(m_MapToOpen, ""); }
+
+bool MapEditPanel::DrawWarps(MapViewerModel& model) {
+    const WarpEnd& from = model.WarpFrom();
+    const std::string here = model.CurrentScene().map;
+    if (from.map.empty()) {
+        ImGui::TextWrapped("Click a door, or a wall or edge cell where a door should be. The warp starts in front of it.");
+    } else {
+        ImGui::TextWrapped("From %s %d,%d.", from.map.c_str(), from.stand.x, from.stand.y);
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::BeginCombo("##other", "open the other map...", ImGuiComboFlags_HeightLarge)) {
+            if (ImGui::IsWindowAppearing()) m_Maps = model.Maps();
+            for (const auto& name : m_Maps)
+                if (ImGui::Selectable(name.c_str(), name == here)) m_MapToOpen = name;
+            ImGui::EndCombo();
+        }
+        ImGui::Checkbox("both ways", &m_BothWays);
+        ImGui::TextWrapped(m_BothWays ? "Then click the door it leads to." : "Then click the cell where the player lands.");
+        ImGui::Spacing();
+        if (ImGui::Button("Cancel")) model.CancelWarp();
+    }
+    ImGui::Spacing();
+    ImGui::Separator();
+    bool changed = false;
+    const auto warps = model.WarpsHere();
+    if (warps.empty()) ImGui::TextColored(DIM, "No warp joins this map yet.");
+    ImGui::BeginDisabled(!model.WhyNotEditable().empty());
+    for (size_t i = 0; i < warps.size() && !changed; ++i) {
+        const auto& w = warps[i];
+        const bool out = w.from == here;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextWrapped("%s %s", out ? "to" : "from", (out ? w.to : w.from).c_str());
+        ImGui::TextColored(DIM, "%d,%d -> %d,%d", w.fx, w.fy, w.tx, w.ty);
+        if (ImGui::SmallButton("Open")) m_MapToOpen = out ? w.to : w.from;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) changed = model.RemoveWarp(w);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Also removes the way back. The doors (990) stay.");
+        ImGui::PopID();
+    }
+    ImGui::EndDisabled();
+    return changed;
+}
 
 bool MapEditPanel::Keys(MapViewerModel& model) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -196,6 +240,7 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         m_Stroke.clear();
         m_Selected = {-1, -1};
+        model.CancelWarp();
         m_Tool = Tool::SELECT;
     }
     if (!m_Stroke.empty()) return false;
@@ -210,6 +255,8 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
     if (m_Tool == Tool::SELECT) {
         m_Clicked = cell;
         Select(model, cell);
+    } else if (m_Tool == Tool::WARP) {
+        return model.WarpFrom().map.empty() ? model.StartWarp(cell) : model.FinishWarp(cell, m_BothWays);
     } else if (m_Tool == Tool::WALLS) {
         m_Stroke = {cell};
     } else if (m_Tool == Tool::GROUND) {

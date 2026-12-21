@@ -202,13 +202,16 @@ the map, the wheel zooms.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
 saved. If the file was changed outside since the viewer read it, your click is not applied and the map
-is read again. New NPCs and items, and warps, are still typed by hand.
+is read again. New NPCs and items are still typed by hand.
 
 **A new map.** **New map...** asks for a name, a size and a floor tile, makes both CSVs and opens the
-map. Then paint it, place props, and connect it: the player gets there only through a warp. With
-**Select**, click the cell in front of a door and use **Copy "Map x y"**; paste two of those into
-`Resources/maps/connections.txt` as `From x y -> To x y`, and add the way back. Put the invisible
-door (`990`, in the prop list) next to the cell. Music goes in `bgm_mapping.json`.
+map. Then paint it, place props, and connect it: the player gets there only through a warp. Music goes in `bgm_mapping.json`.
+
+**Warps.** With **Warp**, click a door, or the wall or edge cell where a door should be (blue; the
+player stands on the green cell and walks into it). Then open the other map from the list on the right
+and click the door it leads to. That writes both lines of `connections.txt` and any missing invisible
+door (`990`). Untick **both ways** for a warp that only lands somewhere. The list on the right shows this
+map's warps, with **Open** and **Remove**. Undo covers the doors, not the warps: use Remove.
 
 **Your own props and tiles.**
 1. Copy the PNG into `Resources/props/` (or `Resources/tiles/`; a tile is 16 x 16 pixels).

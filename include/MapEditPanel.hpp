@@ -13,15 +13,16 @@
 
 class MapEditPanel {
 public:
-    enum class Tool { SELECT, PLACE, WALLS, GROUND };
+    enum class Tool { SELECT, PLACE, WALLS, GROUND, WARP };
 
     // All of these return true if the map changed and has to be shown again.
     bool DrawTools(MapViewerModel& model);       // one row
     void DrawList(MapViewerModel& model);        // search and props, or ground tiles
     bool DrawSelection(MapViewerModel& model);   // what is selected and its buttons
     bool DrawForms(MapViewerModel& model);       // the open form, if any
-    // A map was made and the window has to open it: its name, once; "" if none.
-    std::string TakeNewMap();
+    // A map the window has to open (one was made, or a warp leads there): its name, once; "" if none.
+    std::string TakeMapToOpen();
+    bool LandingOnly() const { return !m_BothWays; }   // the Warp tool's second click is only a landing
     bool Keys(MapViewerModel& model);            // Ctrl+Z, Ctrl+Y, Delete, Esc; not while a form is open
     // The left mouse button on the map.
     bool Press(MapViewerModel& model, glm::ivec2 cell);
@@ -60,6 +61,9 @@ private:
     char m_Search[64] = "";
     glm::ivec2 m_Clicked{-1, -1};   // the last cell clicked with Select
     MapForms m_Forms;
-    std::string m_NewMap;
+    std::string m_MapToOpen;
+    bool m_BothWays = true;
+    std::vector<std::string> m_Maps;   // for the Warp tool's list
+    bool DrawWarps(MapViewerModel& model);
     std::map<std::pair<bool, int>, ViewerTexture> m_Thumbnails, m_Art;   // by (ground, id): tiles have their own ids
 };

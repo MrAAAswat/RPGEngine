@@ -7,6 +7,7 @@
 #include "MapEditor.hpp"
 #include "MapPreview.hpp"
 #include "NewMap.hpp"
+#include "WarpEditor.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -71,6 +72,21 @@ public:
     // Makes a map's two CSVs; Open shows it.
     bool Create(const NewMap& map);
 
+    // ---- Warps: one end is clicked, then the other, perhaps in another map ----
+
+    // The end a click on this map's cell means.
+    WarpEnd WarpEndAt(glm::ivec2 cell, bool landing) const;
+    // The first end. Puts a door there if it has none (undo takes it away again).
+    bool StartWarp(glm::ivec2 cell);
+    // The other end: writes connections.txt. With `back` it is a door too and the
+    // warp goes both ways; else it is where the player lands.
+    bool FinishWarp(glm::ivec2 cell, bool back);
+    void CancelWarp() { m_WarpFrom = {}; }
+    const WarpEnd& WarpFrom() const { return m_WarpFrom; }   // map "" if none was started
+    // Those that start or land in this map.
+    std::vector<ContentTools::Warp> WarpsHere() const;
+    bool RemoveWarp(const ContentTools::Warp& warp);   // and its way back
+
     // What names this map's cells by number, so that it can't grow to the left or the top; "" if nothing.
     const std::string& NamedBy() const { return m_NamedBy; }
     // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
@@ -115,6 +131,11 @@ private:
         size_t done = 0;
         MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
     };
+    // Changes connections.txt from `text`, which was read from it, to `now`.
+    bool WriteWarps(const std::string& text, const std::string& now, const std::string& done);
+    // False, with the status, if a step can't be taken back or again because the
+    // cells' numbers are used by now.
+    bool MayShift(size_t first, size_t last);
     bool DoBigger(Edits& edits, const MapEdit& edit, const std::string& done);
     // Undoes or redoes a step of both layers, or neither.
     SafeFile::Result StepBoth(Edits& edits, bool undo, std::string& what, std::string& error);
@@ -138,6 +159,8 @@ private:
     std::string m_OldPicture;                         // the file that keeps the picture from being current; "" if it is
     std::set<std::string> m_CopiedData;               // the data files copied since the window opened
     std::string m_NamedBy;
+    std::vector<ContentTools::Warp> m_Warps;          // all of connections.txt
+    WarpEnd m_WarpFrom;
     glm::ivec2 m_Shift{0, 0};
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced

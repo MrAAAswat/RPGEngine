@@ -674,3 +674,49 @@ TEST_F(MapViewerModelTest, WhatNamesTheCellsIsFound) {
     EXPECT_NE(Model("E").NamedBy().find("patrol points of NPC 103"), std::string::npos) << Model("E").NamedBy();
     EXPECT_EQ(Model("W").NamedBy(), "");   // it isn't on this map
 }
+
+TEST_F(MapViewerModelTest, AWarpIsMadeWithTwoClicksInTwoMaps) {
+    f.Map("P", "0,0,0\n0,0,0\n", "-1,-1,-1\n-1,-1,-1\n");
+    f.Map("Q", "0,0,0\n0,0,0\n", "-1,990,-1\n-1,-1,-1\n");
+    f.Connections("");
+    MapViewerModel m = Model("P");
+    EXPECT_FALSE(m.FinishWarp({1, 1}, true));   // nothing started
+    ASSERT_TRUE(m.StartWarp({1, 0})) << m.statusLine;
+    EXPECT_EQ(m.WarpFrom().map, "P");
+    EXPECT_EQ(m.CurrentScene().props[0][1], 990);   // the new door
+    m.Open("Q");
+    ASSERT_TRUE(m.FinishWarp({1, 0}, true)) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 1 1 -> Q 1 1\nQ 1 1 -> P 1 1\n");
+    EXPECT_EQ(m.WarpFrom().map, "");
+    ASSERT_EQ(m.WarpsHere().size(), 2u);
+    EXPECT_TRUE(m.Problems().empty() || Texts(m).find("990") == std::string::npos) << Texts(m);
+
+    EXPECT_FALSE(m.StartWarp({1, 0}));   // one starts there already
+    ASSERT_TRUE(m.RemoveWarp(m.WarpsHere()[0])) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "");
+    EXPECT_TRUE(m.WarpsHere().empty());
+}
+
+TEST_F(MapViewerModelTest, AOneWayWarpLandsAnywhereAndNeedsNoDoor) {
+    f.Map("P", "0,0,0\n0,0,0\n", "-1,-1,-1\n-1,-1,-1\n");
+    f.Connections("");
+    MapViewerModel m = Model("P");
+    ASSERT_TRUE(m.StartWarp({0, 0}));
+    ASSERT_TRUE(m.FinishWarp({2, 1}, false)) << m.statusLine;   // in the same map
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 0 1 -> P 2 1\n");
+    EXPECT_EQ(m.CurrentScene().props[1][2], -1);
+}
+
+TEST_F(MapViewerModelTest, UndoDoesntRenumberCellsThatAreNamedNow) {
+    MapViewerModel m = Model();
+    f.Connections("");
+    ASSERT_TRUE(m.Do(Grow({1, 0, 0, 0}, {{0, 0, 0}})));
+    f.Connections("E 0 0 -> W 0 0\n");
+    Touch("maps/connections.txt");
+    ASSERT_TRUE(m.Poll());
+    EXPECT_FALSE(m.Undo());
+    EXPECT_NE(m.statusLine.find("connections.txt"), std::string::npos) << m.statusLine;
+    EXPECT_FALSE(m.UndoAll());
+    EXPECT_EQ(m.CurrentScene().w, 4);
+    EXPECT_TRUE(m.CanUndo());
+}
