@@ -44,19 +44,20 @@ std::vector<ImageProblem> FindImageProblems(const MapCatalog& catalog, ImageSour
         if (e.kind == EntryKind::NPC) {
             if (!e.npcVisible || e.images.empty()) continue;   // NPC::LoadSprites loads nothing
             // Its walk cycles: base, 2 and 3 in four directions, as far as they exist.
-            bool any = false;
-            for (const char* direction : {"_Down", "_Up", "_Left", "_Right"}) {
-                const std::string base = e.images[0] + direction;
-                if (!exists(images.Load(base + ".png"))) continue;
-                any = true;
-                for (const char* frame : {".png", "2.png", "3.png"}) {
-                    const LoadedImage& img = images.Load(base + frame);
-                    if (exists(img) && !img.problem.empty())
-                        found.push_back({&e, where + "texture \"" + FileName(base + frame) + "\": " + img.problem});
+            for (const auto& look : e.images) {
+                bool any = false;
+                for (const char* direction : {"_Down", "_Up", "_Left", "_Right"}) {
+                    const std::string base = look + direction;
+                    if (!exists(images.Load(base + ".png"))) continue;
+                    any = true;
+                    for (const char* frame : {".png", "2.png", "3.png"}) {
+                        const LoadedImage& img = images.Load(base + frame);
+                        if (exists(img) && !img.problem.empty())
+                            found.push_back({&e, where + "texture \"" + FileName(base + frame) + "\": " + img.problem});
+                    }
                 }
+                if (!any) found.push_back({&e, where + "no sprite for texture \"" + FileName(look) + "\" (the game draws Grant)"});
             }
-            if (!any)
-                found.push_back({&e, where + "no sprite for texture \"" + FileName(e.images[0]) + "\" (the game draws Grant)"});
             continue;
         }
         for (size_t i = 0; i < e.images.size(); ++i) {

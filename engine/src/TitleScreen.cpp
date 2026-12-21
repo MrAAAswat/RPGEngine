@@ -30,8 +30,9 @@ std::string PrettyMapName(const std::string& path) {
 
 }  // namespace
 
-TitleScreen::TitleScreen(std::shared_ptr<Util::Renderer> renderer, const std::string& title)
-    : m_Page(Ui::Picture(*renderer, "/UI/PaperPage.png", 0, 0, Z)),
+TitleScreen::TitleScreen(std::shared_ptr<Util::Renderer> renderer, const GameDefinition& game)
+    : m_Game(game),
+      m_Page(Ui::Picture(*renderer, "/UI/PaperPage.png", 0, 0, Z)),
       m_Title(*renderer, 44, Z + 1),
       m_Name(*renderer, 34, Z + 1, 500),
       m_Text(*renderer, 28, Z + 1, 500, 40),
@@ -42,10 +43,10 @@ TitleScreen::TitleScreen(std::shared_ptr<Util::Renderer> renderer, const std::st
     m_Text.Place(RIGHT, TOP - 114);
     m_Keys.Place(LEFT, -288);
     m_List.Place(LEFT + 34, TOP - 74);
-    m_Title.Set(title);
+    m_Title.Set(game.Title());
 }
 
-TitleScreen::Slot TitleScreen::Read(const std::string& path) {
+TitleScreen::Slot TitleScreen::Read(const std::string& path) const {
     Slot slot;
     slot.path = path;
     std::ifstream file(fs::u8path(path));
@@ -58,9 +59,7 @@ TitleScreen::Slot TitleScreen::Read(const std::string& path) {
         return slot;
     }
     slot.map = PrettyMapName(save.value("mapPath", ""));
-    const size_t items = save.contains("inventory") && save["inventory"].is_object() ? save["inventory"].size() : 0;
-    slot.about = "Money: " + std::to_string(save.value("money", 0)) + ". " +
-                 (items == 0 ? "Nothing in the bag." : std::to_string(items) + (items == 1 ? " thing" : " things") + " in the bag.");
+    slot.about = m_Game.AboutSave(save);
     return slot;
 }
 

@@ -32,6 +32,10 @@ void ItemDatabase::Load(const std::string& jsonPath) {
         props.buyPrice    = entry.value("buyPrice", 0);
         props.sellPrice   = entry.value("sellPrice", 0);
 
+        if (entry.contains("found") && entry["found"].is_array())
+            for (const auto& line : entry["found"])
+                if (line.is_string()) props.found.push_back(line.get<std::string>());
+
         s_Database[props.name] = props;
     }
     LOG_INFO("ItemDatabase loaded {} items", s_Database.size());

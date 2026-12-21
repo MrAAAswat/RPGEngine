@@ -240,6 +240,28 @@ TEST_F(RulesTest, NpcWithoutAMatchingLineSaysNothing) {
     EXPECT_TRUE(ChooseSpeech(r, rules, game).lines.empty());
 }
 
+TEST_F(RulesTest, NpcLooksChangeWithTheFirstThatHolds) {
+    std::vector<std::string> errors;
+    const NpcRules r = ParseNpcRules(json::parse(R"({"texture": "Boy", "looks": [
+        {"if": {"flag": "wet"}, "texture": "Boy_Wet"}, {"if": {"flag": "warm"}, "texture": "Boy_Warm"}]})"), rules, "n", errors);
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    EXPECT_EQ(LookNow(r, rules, game), "");   // its own texture
+    game.SetFlag("warm");
+    EXPECT_EQ(LookNow(r, rules, game), "Boy_Warm");
+    game.SetFlag("wet");
+    EXPECT_EQ(LookNow(r, rules, game), "Boy_Wet");
+}
+
+TEST_F(RulesTest, NpcLooksAreChecked) {
+    std::vector<std::string> errors;
+    ParseNpcRules(json::parse(R"({"looks": [{"texture": ""}, {"if": {"flg": "x"}, "texture": "A"}]})"), rules, "n", errors);
+    EXPECT_EQ(errors, (std::vector<std::string>{"n: looks[0]: expected {\"if\": [...], \"texture\": \"Name\"}",
+                                                "n: looks[1].if: unknown condition \"flg\""}));
+    errors.clear();
+    ParseNpcRules(json::parse(R"({"looks": "A"})"), rules, "n", errors);
+    EXPECT_EQ(errors, std::vector<std::string>{"n: looks: expected a list of {\"if\": [...], \"texture\": \"Name\"}"});
+}
+
 TEST_F(RulesTest, NpcProblemsNameTheNpcAndField) {
     const json file = json::parse(R"({ "npcs": [
         { "id": 101, "action": "GIVE_ITEM", "flagToHide": "x" },

@@ -19,6 +19,12 @@ nlohmann::json LoadDataFile(const std::string& name, std::vector<std::string>& e
     }
 }
 
+std::string GameDefinition::AboutSave(const nlohmann::json& save) const {
+    const size_t items = save.contains("inventory") && save["inventory"].is_object() ? save["inventory"].size() : 0;
+    const std::string bag = items == 0 ? "Nothing in the bag." : std::to_string(items) + (items == 1 ? " thing" : " things") + " in the bag.";
+    return HasMoney() ? "Money: " + std::to_string(save.value("money", 0)) + ". " + bag : bag;
+}
+
 void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, DialogueLibrary& dialogues, ActionScreen& screen,
                std::vector<std::string>& errors) {
     const nlohmann::json dialogueFile = LoadDataFile("dialogues.json", errors);

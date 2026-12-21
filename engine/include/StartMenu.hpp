@@ -26,8 +26,8 @@ public:
         std::string screen = "";
     };
 
-    // `screens`: the game's; the ones with a menu label come after BAG.
-    explicit StartMenu(std::shared_ptr<Util::Renderer> renderer, const std::vector<ScreenInfo>& screens = {});
+    // The game's screens with a menu label come after BAG; no BAG or money if it has none.
+    StartMenu(std::shared_ptr<Util::Renderer> renderer, const GameDefinition& game);
     ~StartMenu() = default;
 
     void SetVisible(bool visible);
@@ -79,6 +79,7 @@ private:
     // Player info (static text)
     std::shared_ptr<Util::GameObject> m_MoneyTextObj;
     std::shared_ptr<Util::Text>       m_MoneyText;
+    bool m_HasMoney;
 
     void BuildInfoDisplay();
     void ClearAll();

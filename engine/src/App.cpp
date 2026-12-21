@@ -73,7 +73,7 @@ void App::Update() {
 
 void App::ShowTitle() {
     m_Map->ClearMap();
-    if (!m_TitleScreen) m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer, m_Definition->Title());
+    if (!m_TitleScreen) m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer, *m_Definition);
     m_TitleScreen->Load();
     m_CurrentState = State::TITLE;
 }
@@ -167,7 +167,7 @@ void App::InitGameLoad(int slot) {
 
 void App::InitUI() {
     m_DialogueScreen = std::make_unique<DialogueScreen>(m_Renderer);
-    m_StartMenu = std::make_shared<StartMenu>(m_Renderer, m_Definition->Screens());
+    m_StartMenu = std::make_shared<StartMenu>(m_Renderer, *m_Definition);
     for (const auto& s : m_Definition->Screens()) m_Screens[s.name] = m_Definition->MakeScreen(s.name, m_Renderer, m_Rules, *m_Game);
     
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
@@ -330,7 +330,7 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
         if (!collectedItem.empty()) {
             m_Game->Emit({"ItemObtained", {{"item", collectedItem}, {"count", "1"}}});
             m_Character->StopMoving();
-            ShowDialogue({"Obtained 1x " + collectedItem + "!"});
+            ShowDialogue(ItemDatabase::GetProperties(collectedItem).FoundLines());
         } else if (const int prop = m_Map->GetPropType(checkX, checkY); prop > 0) {
             m_Game->Emit({"PropExamined", {{"map", m_Map->Name()}, {"prop", std::to_string(prop)}, {"x", std::to_string(checkX)}, {"y", std::to_string(checkY)}}});
         }

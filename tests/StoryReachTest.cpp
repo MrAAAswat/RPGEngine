@@ -61,6 +61,15 @@ TEST_F(StoryReachTest, WhatNothingLeadsToIsOutOfReach) {
     EXPECT_TRUE(r.Possible({{{"not_flag", "met"}}}, rules));
 }
 
+TEST_F(StoryReachTest, PickingAChoiceHasEffectsToo) {
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "d", "start": "a", "nodes": {"a": {"lines": "Well?", "choices": [
+        {"text": "Yes.", "then": [{"set_flag": "agreed"}]}, {"text": "No.", "if": {"flag": "never"}, "then": [{"set_flag": "refused"}]}]}}}]})");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d"}]})");
+    const StoryReach r = Find();
+    EXPECT_TRUE(r.Got("flag", "agreed"));
+    EXPECT_FALSE(r.Got("flag", "refused"));
+}
+
 TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
     f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "met", "then": [{"warp": "Far 1 0"}]}]})");
     const StoryReach r = Find();

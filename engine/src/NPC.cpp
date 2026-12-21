@@ -30,6 +30,7 @@ Character::Direction NPC::StringToDirection(const std::string& s) {
 NPC::NPC(float x, float y, const std::string& spritePath, bool visible)
     : Character(x, y)
     , m_SpritePath(spritePath)
+    , m_OwnSprite(spritePath)
     , m_IsVisibleFromConfig(visible)
 {
     m_Speed = 100.0f;
@@ -53,11 +54,23 @@ void NPC::RefreshActive(const Map& map) {
     m_Active = !m_Rules || map.Holds(m_Rules->visibleIf);
 }
 
+void NPC::RefreshLook(const Map& map) {
+    if (!m_Rules || m_Rules->looks.empty()) return;
+    const std::string look = map.Look(*m_Rules);
+    const std::string sprite = look.empty() ? m_OwnSprite : m_OwnSprite.substr(0, m_OwnSprite.find_last_of("/\\") + 1) + look;
+    if (sprite == m_SpritePath) return;
+    m_SpritePath = sprite;
+    m_AnimDown = m_AnimUp = m_AnimLeft = m_AnimRight = nullptr;
+    LoadSprites();
+    UpdateSprite();
+}
+
 // ============================================================
 //  Update
 // ============================================================
 glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
     RefreshActive(*map);
+    RefreshLook(*map);
 
     // 1. Locked NPCs do nothing
     if (m_Locked) return glm::vec2(0.0f, 0.0f);

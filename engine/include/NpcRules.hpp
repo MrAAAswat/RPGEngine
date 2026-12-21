@@ -5,6 +5,8 @@
 //   "dialogue":  [ { "if": [conditions], "lines": ["..."] }, ..., { "lines": ["..."] } ]
 //                                  the first entry whose "if" holds (none = always)
 //   "dialogue":  "porter"         or a dialogue tree of dialogues.json
+//   "looks":     [ { "if": [conditions], "texture": "Boy_Wet" }, ... ]
+//                                  drawn as the first that holds, else as "texture"
 //   "then":      [effects]         run when the dialogue closes
 //
 // (Before phase 4 these were action/actionData/itemCategory/shopItems,
@@ -20,8 +22,14 @@ struct NpcDialogueEntry {
     std::vector<std::string> lines;
 };
 
+struct NpcLook {
+    Conditions when;
+    std::string texture;
+};
+
 struct NpcRules {
     Conditions visibleIf;
+    std::vector<NpcLook> looks;
     std::vector<NpcDialogueEntry> dialogue;
     std::string tree;   // instead of `dialogue`
     Effects then;
@@ -43,3 +51,6 @@ struct NpcSpeech {
     std::vector<std::string> lines;
 };
 NpcSpeech ChooseSpeech(const NpcRules& npc, const Rules& rules, const GameContext& game);
+
+// The texture of the first look that holds; "" = its own.
+std::string LookNow(const NpcRules& npc, const Rules& rules, const GameContext& game);

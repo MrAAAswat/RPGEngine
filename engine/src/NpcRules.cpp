@@ -18,6 +18,23 @@ NpcRules ParseNpcRules(const json& npc, const Rules& rules, const std::string& w
             errors.push_back(where + ": \"" + field[0] + "\" was replaced by " + field[1]);
 
     if (npc.contains("visibleIf")) out.visibleIf = rules.ParseConditions(npc["visibleIf"], where + ": visibleIf", errors);
+    if (npc.contains("looks")) {
+        const std::string expected = "expected {\"if\": [...], \"texture\": \"Name\"}";
+        if (!npc["looks"].is_array()) errors.push_back(where + ": looks: expected a list of {\"if\": [...], \"texture\": \"Name\"}");
+        else
+            for (size_t i = 0; i < npc["looks"].size(); ++i) {
+                const json& look = npc["looks"][i];
+                const std::string here = where + ": looks[" + std::to_string(i) + "]";
+                if (!look.is_object() || !look.contains("texture") || !look["texture"].is_string() || look["texture"].get<std::string>().empty()) {
+                    errors.push_back(here + ": " + expected);
+                    continue;
+                }
+                NpcLook l;
+                l.texture = look["texture"].get<std::string>();
+                if (look.contains("if")) l.when = rules.ParseConditions(look["if"], here + ".if", errors);
+                out.looks.push_back(std::move(l));
+            }
+    }
     if (npc.contains("then")) out.then = rules.ParseEffects(npc["then"], where + ": then", errors);
 
     if (!npc.contains("dialogue")) return out;
@@ -66,6 +83,12 @@ std::vector<std::string> CheckNpcs(const json& npcsFile, const Rules& rules, con
         ParseNpcRules(npc, rules, fileName + ": NPC " + id, errors);
     }
     return errors;
+}
+
+std::string LookNow(const NpcRules& npc, const Rules& rules, const GameContext& game) {
+    for (const auto& look : npc.looks)
+        if (rules.Holds(look.when, game)) return look.texture;
+    return "";
 }
 
 NpcSpeech ChooseSpeech(const NpcRules& npc, const Rules& rules, const GameContext& game) {

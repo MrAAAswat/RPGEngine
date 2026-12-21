@@ -34,6 +34,11 @@ public:
     virtual std::string SaveFolder() const = 0;
     virtual StartPosition Start() const = 0;   // of a new game
     virtual std::vector<ScreenInfo> Screens() const { return {}; }
+    // Whether the start menu shows them.
+    virtual bool HasBag() const { return true; }
+    virtual bool HasMoney() const { return true; }
+    // About a save (its JSON), on the title page: the money and the bag, if the game doesn't say.
+    virtual std::string AboutSave(const nlohmann::json& save) const;
 
     // Adds the game's modules to `game` and its kinds to `rules`, reads its
     // data files and says what can be shown in dialogue. No window needed.

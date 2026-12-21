@@ -260,14 +260,15 @@ static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
 
 void Map::SpawnTilesAndProps() {
     // ── Prepare water animation ──────────────────────────────────────
-    std::vector<std::string> waterPaths = {
+    std::vector<std::string> waterPaths;
+    if (m_Catalog.Find(GameConfig::TILE_WATER_SOLID, true)) waterPaths = {   // a game may have no water
         TILE_DIR + "/Water1.png", TILE_DIR + "/Water2.png", TILE_DIR + "/Water3.png",
         TILE_DIR + "/Water4.png", TILE_DIR + "/Water5.png", TILE_DIR + "/Water6.png",
         TILE_DIR + "/Water7.png"
     };
 
     // The follower is what every water tile will actually draw.
-    m_FollowerWater = std::make_shared<Util::Animation>(waterPaths, false, 500, true, 0);
+    if (!waterPaths.empty()) m_FollowerWater = std::make_shared<Util::Animation>(waterPaths, false, 500, true, 0);
 
     // Controller data – completely independent of any tile’s visibility.
     m_WaterFrameCount = static_cast<int>(waterPaths.size());

@@ -96,7 +96,10 @@ private:
         const json& node = dialogue["nodes"][name];
         Apply(node.value("then", json()));
         for (const auto& c : node.value("choices", json::array()))
-            if (c.is_object() && Holds(c, "if")) Node(dialogue, c.value("goto", ""));
+            if (c.is_object() && Holds(c, "if")) {
+                Apply(c.value("then", json()));
+                Node(dialogue, c.value("goto", ""));
+            }
         const json present = node.value("present", json::object());
         for (const auto& [thing, to] : present.items())
             if (thing == "default" || r.Got(m_PresentTopic, thing)) Node(dialogue, Text(to));

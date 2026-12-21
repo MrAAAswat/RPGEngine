@@ -4,12 +4,13 @@
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 
-StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer, const std::vector<ScreenInfo>& screens)
-    : m_Renderer(renderer)
+StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer, const GameDefinition& game)
+    : m_Renderer(renderer), m_HasMoney(game.HasMoney())
 {
     size_t at = 1;
-    for (const auto& s : screens)
+    for (const auto& s : game.Screens())
         if (!s.menuLabel.empty()) m_Items.insert(m_Items.begin() + static_cast<std::ptrdiff_t>(at++), {s.menuLabel, Option::SCREEN, "", s.name});
+    if (!game.HasBag()) m_Items.erase(m_Items.begin());
     // Background box
     m_BoxUI = std::make_shared<Util::GameObject>();
     auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/MenuBoxUI2.png"));
@@ -94,7 +95,7 @@ void StartMenu::BuildMenuGraphics() {
 void StartMenu::BuildInfoDisplay() {
     // Position the info lines at the top of the menu
     m_MoneyTextObj->m_Transform.translation = {TEXT_LEFT_MARGIN + 100.0f, INFO_START_Y};
-    m_MoneyTextObj->SetVisible(true);
+    m_MoneyTextObj->SetVisible(m_HasMoney);
 }
 
 void StartMenu::SetPlayerInfo(int money) {
@@ -110,7 +111,7 @@ void StartMenu::SetVisible(bool visible) {
     for (auto& go : m_ItemTexts)   go->SetVisible(visible);
     for (auto& go : m_ItemSprites) go->SetVisible(visible);
     m_CursorUI->SetVisible(visible);
-    m_MoneyTextObj->SetVisible(visible);
+    m_MoneyTextObj->SetVisible(visible && m_HasMoney);
 
     if (visible) {
         m_CursorIndex = 0;

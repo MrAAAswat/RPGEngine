@@ -60,6 +60,11 @@ struct ItemProperties {
     ItemCategory category;
     int          buyPrice  = 0;   
     int          sellPrice = 0;  
+    std::vector<std::string> found = {};   // items.json "found": said when it is picked up
+
+    std::vector<std::string> FoundLines() const {
+        return found.empty() ? std::vector<std::string>{"Obtained 1x " + name + "!"} : found;
+    }
 };
 
 class Item;
@@ -77,6 +82,7 @@ public:
     RandomService& Random() { return m_Game ? m_Game->Random() : m_OwnRandom; }
     // Conditions against the game state (true when empty or before SetGame).
     bool Holds(const Conditions& conditions) const;
+    std::string Look(const NpcRules& npc) const { return m_Rules && m_Game ? LookNow(npc, *m_Rules, *m_Game) : ""; }
     void WarpTo(int gridX, int gridY);
     int GetPropType(int gridX, int gridY);
     // The "interaction" field of the prop at this tile in props.json, or "".

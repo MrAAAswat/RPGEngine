@@ -75,6 +75,7 @@ public:
     // Shown and talkable: its visibleIf holds (updated every frame by Update).
     bool IsActive() const { return m_Active; }
     void RefreshActive(const Map& map);
+    void RefreshLook(const Map& map);   // npcs.json "looks"
     bool IsVisibleFromConfig() const { return m_IsVisibleFromConfig; }   // npcs.json "visible"
     void SetAlwaysVisible(bool visible) { m_IsVisibleFromConfig = visible; }
 
@@ -93,7 +94,8 @@ protected:
     int  m_PlayerTargetY = -1;
 
 private:
-    std::string m_SpritePath;
+    std::string m_SpritePath;   // what it is drawn as now
+    std::string m_OwnSprite;    // npcs.json "texture"
     bool        m_IsVisibleFromConfig = true;
     int         m_Id = 0;
     std::shared_ptr<const NpcRules> m_Rules;

@@ -152,6 +152,25 @@
             "description": "Unique across props, NPCs and items; placed in a _props.csv",
             "type": "integer"
           },
+          "looks": {
+            "description": "Drawn as the first whose \"if\" holds, else as \"texture\"",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "if": {
+                  "$ref": "#/definitions/conditions"
+                },
+                "texture": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "texture"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "texture": {
             "description": "Sprite name in Resources/npcs (<texture>_Down.png)",
             "type": "string"

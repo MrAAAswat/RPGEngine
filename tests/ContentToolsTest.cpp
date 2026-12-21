@@ -139,6 +139,23 @@ TEST_F(ContentToolsTest, CheckMapsAgreesWithTheMapPreview) {
     EXPECT_EQ(found, expected);
 }
 
+TEST_F(ContentToolsTest, CheckImagesLooksAtEveryLookOfAnNpc) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "looks": [{"texture": "Chief_Wet"}]}]})");
+    std::vector<std::string> errors;
+    EXPECT_EQ(ContentTools::CheckImages(MapCatalog::Load(f.Root(), errors), f.images),
+              std::vector<std::string>{"npcs.json: NPC 103: no sprite for texture \"Chief_Wet\" (the game draws Grant)"});
+}
+
+TEST_F(ContentToolsTest, ItemsCanHaveTheirOwnWordsWhenFound) {
+    const auto file = std::filesystem::temp_directory_path() / "rpgengine_items_found.json";
+    std::ofstream(file) << R"({"items": [{"id": 1, "name": "Test shell", "found": ["A shell.", "It hums."]}, {"id": 2, "name": "Test stone"}]})";
+    ItemDatabase::Load(file.u8string());
+    std::filesystem::remove(file);
+    EXPECT_EQ(ItemDatabase::GetProperties("Test shell").FoundLines(), (std::vector<std::string>{"A shell.", "It hums."}));
+    EXPECT_EQ(ItemDatabase::GetProperties("Test stone").FoundLines(), std::vector<std::string>{"Obtained 1x Test stone!"});
+}
+
 TEST_F(ContentToolsTest, CheckImagesReportsCorruptNpcImages) {
     Fixture f;
     const std::string npcs = f.Root() + "/npcs/";
