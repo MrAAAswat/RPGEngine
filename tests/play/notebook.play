@@ -17,7 +17,7 @@ dump menu
 press Z
 expect state SCREEN
 expect screen.name notebook
-expect screen.clue ""
+expect screen.entry ""
 dump empty
 press X
 expect state START_MENU     # back where it was opened
@@ -27,13 +27,18 @@ expect state OVERWORLD
 
 do [{"add_clue": "torn_newspapers"}, {"add_clue": "office_door_locked"}, {"add_clue": "unbroken_seal"}]
 do {"open_screen": "notebook"}
-expect screen.clue unbroken_seal
+expect screen.entry unbroken_seal
 dump clues
 press Up
-expect screen.clue office_door_locked
-press Down
+expect screen.entry office_door_locked
+press Right                 # the people, and back
+expect screen.page people
+dump people
+press Left
+expect screen.page clues
+expect screen.entry unbroken_seal
 press Down                  # round the end
-expect screen.clue torn_newspapers
+expect screen.entry torn_newspapers
 press Z
 expect state OVERWORLD      # opened by an effect: back to the game
 expect screen null

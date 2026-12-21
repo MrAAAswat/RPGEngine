@@ -1066,8 +1066,9 @@
         {
           "lines": [
             "Welcome to NTUT.",
-            "Someone has been stealing exam papers from the Tech building.",
-            "Find out who."
+            "Someone stole the final exam from the Tech building.",
+            "Twelfth floor. Talk to everyone. Look at everything.",
+            "I'll be in the hallway when you have a name."
           ]
         }
       ]
@@ -1233,27 +1234,32 @@
       "visualOffsetY": -12.0,
       "zIndex": 0.8,
       "dynamicZ": true,
-      "visibleIf": [
-        {
-          "not_flag": "confronted_professor"
-        }
-      ],
       "then": [
         {
-          "set_flag": "confronted_professor"
+          "set_flag": "questioned_professor"
         }
       ],
       "facing": "Down",
-      "flagOnInteract": "confronted_professor",
       "movement": {
         "type": "STILL"
       },
       "dialogue": [
         {
+          "if": [
+            {
+              "flag": "questioned_professor"
+            }
+          ],
+          "lines": [
+            "Still here?",
+            "I have papers to grade."
+          ]
+        },
+        {
           "lines": [
             "So you found me.",
-            "Yes, I took the papers.",
-            "Someone had to find out whether you'd notice."
+            "The finals? Terrible business. I was home by nine.",
+            "Ask the clerk. The clerk was the last one in that room."
           ]
         }
       ]
@@ -1391,6 +1397,18 @@
           ]
         }
       ]
+    },
+    {
+      "id": 146,
+      "texture": "Chief",
+      "visualOffsetY": -12.0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "chief_accusation"
     }
   ]
 }

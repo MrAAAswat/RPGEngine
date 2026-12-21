@@ -31,13 +31,9 @@ void App::Start() {
     InitSystems();
     InitUI();
 
-    // 2. Create and show the title / load-game screen
-    m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer);
-    m_TitleScreen->Load();
-    m_Renderer->AddChild(m_TitleScreen);
-
-    // 3. Start in TITLE state – InitGameLoad() will be called later after the player chooses a slot
-    m_CurrentState = State::TITLE;
+    // 2. The title / load-game screen; InitGameLoad() comes when the player has chosen a slot
+    m_StartMoney = m_Character->GetMoney();
+    ShowTitle();
 }
 
 void App::Update() {
@@ -73,6 +69,15 @@ void App::Update() {
         m_Map->Update();
     }
     m_Renderer->Update();
+}
+
+void App::ShowTitle() {
+    if (m_TitleScreen) m_Renderer->RemoveChild(m_TitleScreen);   // its pictures are hidden; a new one reads the saves again
+    m_Map->ClearMap();
+    m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer);
+    m_TitleScreen->Load();
+    m_Renderer->AddChild(m_TitleScreen);
+    m_CurrentState = State::TITLE;
 }
 
 void App::End() {
@@ -118,6 +123,9 @@ void App::InitSystems() {
 void App::InitGameLoad(int slot) {
     // Start from a clean slate; LoadGame fills these back in from the save.
     m_Game->ClearFlags();
+    m_Game->TakeEvents();
+    m_Character->SetInventory({});
+    m_Character->SetMoney(m_StartMoney);
 
     m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
 
@@ -162,7 +170,7 @@ void App::InitGameLoad(int slot) {
 void App::InitUI() {
     m_DialogueScreen = std::make_unique<DialogueScreen>(m_Renderer);
     m_StartMenu = std::make_shared<StartMenu>(m_Renderer, m_Definition->Screens());
-    for (const auto& s : m_Definition->Screens()) m_Screens[s.name] = m_Definition->MakeScreen(s.name, m_Renderer, *m_Game);
+    for (const auto& s : m_Definition->Screens()) m_Screens[s.name] = m_Definition->MakeScreen(s.name, m_Renderer, m_Rules, *m_Game);
     
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
 }
@@ -593,8 +601,13 @@ void App::OpenScreen(const std::string& name) {
 void App::ProcessScreenState() {
     GameScreen& screen = *m_Screens.at(m_Screen);
     if (!screen.Update()) return;
+    const bool over = screen.EndsGame();
     screen.Close();
     m_Screen.clear();
+    if (over) {
+        ShowTitle();
+        return;
+    }
     if (m_ScreenFromMenu) ReturnToStartMenu();
     else m_CurrentState = State::UPDATE;
 }

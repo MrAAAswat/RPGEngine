@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "ending": {
+      "additionalProperties": false,
+      "properties": {
+        "goOn": {
+          "description": "true: back into the game; otherwise the game is over",
+          "type": "boolean"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "lines"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "culprit": {
+      "description": "The id of a suspect",
+      "type": "string"
+    },
+    "endings": {
+      "additionalProperties": false,
+      "description": "solved: the culprit, proved. weak: the culprit, not proved. wrong: someone else",
+      "properties": {
+        "solved": {
+          "$ref": "#/definitions/ending"
+        },
+        "weak": {
+          "$ref": "#/definitions/ending"
+        },
+        "wrong": {
+          "$ref": "#/definitions/ending"
+        }
+      },
+      "required": [
+        "solved",
+        "weak",
+        "wrong"
+      ],
+      "type": "object"
+    },
+    "maxClues": {
+      "description": "How many clues can be shown (3)",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "proof": {
+      "description": "Clue ids that all have to be shown",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "suspects": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "if": {
+            "description": "Conditions, as in triggers.json: can be accused only while they hold"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "suspects",
+    "culprit",
+    "proof",
+    "endings"
+  ],
+  "title": "case.json",
+  "type": "object"
+}

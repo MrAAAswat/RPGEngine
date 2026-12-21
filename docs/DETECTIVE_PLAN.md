@@ -338,6 +338,11 @@ without. What makes this game out of the engine (modules, rules, data, screens) 
 - An **Accusation** screen (pick a suspect, then up to 3 clues) and an ending screen.
 - Tests: every outcome; the data's required clues all exist in `clues.json`.
 
+Done (2026-12-21). `AccusationScreen` shows the verdict itself, so there is no separate ending
+screen. Decided: the right person without proof is sent back to look further (`"goOn": true` in
+`case.json`); a wrong accusation is a bad ending that ends the game, and the last save is the way back.
+Both are data. After an ending the title screen comes back.
+
 ### Phase 8 — Maps from Tiled
 - Load Tiled JSON maps (`.tmj`, orthogonal, CSV-encoded layers, external `.tsj` tilesets):
   a ground layer, a props layer, and an **object layer** for NPCs (by string id, not numeric),

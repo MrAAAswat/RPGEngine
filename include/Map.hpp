@@ -98,6 +98,7 @@ public:
     bool SomeoneAt(int gridX, int gridY) const;
 
     void SetVisible(bool visible);
+    void ClearMap();   // no map: nothing is drawn
     void LoadConnections(const std::string& filepath);
     void LoadGeneratedLevel(const std::string& mapName,
                             std::vector<std::vector<int>> groundData,
@@ -178,7 +179,6 @@ private:
     float m_WaterFrameDelay   = 500.0f; // milliseconds between frames
 
     // --- HELPER FUNCTIONS ---
-    void ClearMap();
 
     int m_OutOfBoundsPropID = -1;
     std::vector<bool> m_TileVisible; // parallel to m_Tiles

@@ -1,0 +1,93 @@
+# Accusing somebody: nobody to accuse at first; the right one without proof
+# goes on; the wrong one ends the game and shows the title; proof solves it.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+warp HallWay12 12 3
+wait 5
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Well, rookie? Do you have a name for me?"
+expect choices ["I know who did it.", "Not yet."]
+press Z
+press Z
+wait_until state SCREEN max 5
+expect screen.name accusation
+expect screen.rows []
+dump nobody
+press X
+expect state OVERWORLD
+
+# The right one, not proved
+do [{"set_flag": "questioned_office_guard"}, {"set_flag": "questioned_professor"}, {"set_flag": "examined_exam_folder"}, {"set_flag": "found_answered_paper"}]
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+expect state OVERWORLD
+do {"open_screen": "accusation"}
+expect screen.rows ["The guard", "The professor"]
+dump suspects
+press Down
+press Z
+expect screen.step clues
+expect screen.row "[  ] A locked door"
+press Z
+expect screen.row "[x] A locked door"
+dump evidence
+press Up
+expect screen.row "Accuse. This is what I have."
+press Z
+expect screen.title "Not enough"
+dump weak
+press Z
+expect state OVERWORLD
+expect modules.case.outcome weak
+press Up
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Did you find something that holds up?"
+
+# The wrong one: the game is over
+press Z
+press Z
+wait_until state SCREEN max 5
+press Z
+press Up
+press Z
+expect screen.title "The wrong one"
+dump wrong
+press Z
+expect state TITLE
+wait 90
+dump title_again
+
+# A new game knows nothing of the old one
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+expect map PlayerHouse2F
+expect modules.case.outcome ""
+expect modules.casebook.clues []
+expect flags {}
+do [{"set_flag": "questioned_professor"}, {"add_clue": "unbroken_seal"}, {"add_clue": "answered_paper"}]
+wait 3
+do {"open_screen": "accusation"}
+press Z
+press Z
+press Down
+press Z
+press Down
+press Z
+expect screen.title "Case closed"
+dump solved
+press Z
+expect state TITLE

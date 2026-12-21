@@ -35,9 +35,9 @@ public:
     // data files and says what can be shown in dialogue. No window needed.
     virtual void SetUp(GameContext& game, Rules& rules, DialogueLibrary& dialogues, std::vector<std::string>& errors) = 0;
 
-    // The screen with this name, after SetUp. Needs a window.
+    // The screen with this name, after SetUp. Needs a window. `rules` and `game` outlive it.
     virtual std::unique_ptr<GameScreen> MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,
-                                                   GameContext& game) = 0;
+                                                   const Rules& rules, GameContext& game) = 0;
 
     // The game's own data files as JSON Schemas (file name, schema), and
     // problems that only the whole story shows.

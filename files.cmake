@@ -53,6 +53,8 @@ set(SRC_FILES
     GameDefinition.cpp
     DetectiveGame.cpp
     NotebookScreen.cpp
+    CaseFile.cpp
+    AccusationScreen.cpp
     TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
@@ -117,6 +119,8 @@ set(INCLUDE_FILES
     GameScreen.hpp
     DetectiveGame.hpp
     NotebookScreen.hpp
+    CaseFile.hpp
+    AccusationScreen.hpp
     TextWrap.hpp
     AssetRegistry.hpp
     MapViewerModel.hpp
@@ -159,6 +163,7 @@ set(TEST_FILES
     DialogueTest.cpp
     TextWrapTest.cpp
     CasebookTest.cpp
+    CaseTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

@@ -1,0 +1,78 @@
+{
+  "$schema": "../schemas/case.schema.json",
+  "title": "The Finals",
+  "suspects": [
+    {
+      "id": "guard",
+      "name": "The guard",
+      "description": "Locked the office at ten, opened it at six. Checks things twice and says so. Has a key.",
+      "if": [
+        {
+          "flag": "questioned_office_guard"
+        }
+      ]
+    },
+    {
+      "id": "clerk",
+      "name": "The clerk",
+      "description": "Files the exams and doesn't read them. Was the last to leave the office. Has a key.",
+      "if": [
+        {
+          "flag": "questioned_exam_clerk"
+        }
+      ]
+    },
+    {
+      "id": "student",
+      "name": "Bill",
+      "description": "A student who needs to pass. Says he was in the lab all night, before anybody asked.",
+      "if": [
+        {
+          "flag": "questioned_night_student"
+        }
+      ]
+    },
+    {
+      "id": "professor",
+      "name": "The professor",
+      "description": "Wrote the exam. Says he was home by nine. Points at the clerk. Has a key.",
+      "if": [
+        {
+          "flag": "questioned_professor"
+        }
+      ]
+    }
+  ],
+  "culprit": "professor",
+  "proof": [
+    "unbroken_seal",
+    "answered_paper"
+  ],
+  "maxClues": 3,
+  "endings": {
+    "solved": {
+      "title": "Case closed",
+      "lines": [
+        "The professor reads his own handwriting for a long time.",
+        "\"Nobody was ever going to look at the seal,\" he says.",
+        "The exam is moved to Friday. Nobody thanks you for it."
+      ]
+    },
+    "weak": {
+      "title": "Not enough",
+      "lines": [
+        "The Chief turns your notes over, looking for the rest of them.",
+        "\"You may be right. A lawyer would laugh at this. Bring me something that holds.\""
+      ],
+      "goOn": true
+    },
+    "wrong": {
+      "title": "The wrong one",
+      "lines": [
+        "The door closes behind somebody who didn't do it.",
+        "On Monday the finals are sold again, for twice the price.",
+        "Upstairs, a light stays on late."
+      ]
+    }
+  }
+}

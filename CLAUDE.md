@@ -13,7 +13,7 @@ This file describes the repo as of phase 4.9, merged into `main` on 2026-12-19. 
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
 - New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `Rules` conditions and effects do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.
-- New content is data-first, and **`docs/CONTENT.md` is the how-to** (recipes plus the content tools `--check`, `--story-report`, `--map-text`, `--schema`): `Resources/data/*.json` (`triggers.json`, `dialogues.json` and `clues.json` exist; `case.json` is planned; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
+- New content is data-first, and **`docs/CONTENT.md` is the how-to** (recipes plus the content tools `--check`, `--story-report`, `--map-text`, `--schema`): `Resources/data/*.json` (`triggers.json`, `dialogues.json`, `clues.json` and `case.json` exist; maps move to Tiled `.tmj` in phase 8), checked by `DataConsistencyTest`.
 
 ---
 
@@ -84,7 +84,7 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 `App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `INVENTORY_MENU`, `SHOP`, `SETTINGS`, `SCREEN`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
 
 - `App::Start()` copies saves/settings from older versions into the user folder (`ResourcePaths::MigrateLegacyUserFiles`), then loads `ItemDatabase`, settings and the title screen.
-- `App::InitGameLoad(slot)` clears the flags, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
+- `App::InitGameLoad(slot)` clears the flags, then loads a save slot (or starts a new game) — called for every game started from the title, which comes back after an ending.
 - Overworld: `HandleOverworldInteraction` (NPCs, props, items on the ground), `HandleOverworldWarping` (doors).
 - **NPC lifetime:** `Map` owns NPCs (`std::vector<std::shared_ptr<NPC>>`) and destroys them when a level loads. NPCs pass themselves on with `shared_from_this()` (`NPC` derives from `std::enable_shared_from_this`, so create them with `make_shared`). Anything that keeps an NPC beyond the current frame holds a `std::weak_ptr<NPC>`: `App::m_ActiveNPC` (open dialogue) and `Map::m_ApproachNPC` (an NPC walking up). Don't store raw `NPC*`.
 - **Line of sight:** an NPC with `sight` in `npcs.json` that sees the player walks up (`Map::StartNPCApproach`) and starts its dialogue; its `flagOnInteract` is set so it doesn't do it again.
@@ -95,8 +95,9 @@ Everything under `src/` is engine or test-world code: the Pokémon game was remo
 - **NPC rules** (`include/NpcRules.hpp`, parsed by `Map::LoadNPCsFromJSON`): `visibleIf` (conditions; checked every frame), `dialogue` (a list of `{"if": [...], "lines": [...]}`, the first match is said; no `if` = always; or the id of a dialogue tree) and `then` (effects run when the dialogue closes). The pre-phase-4 fields (`action`, `actionData`, `flagToShow`, …) are errors that name their replacement. `flagOnInteract` remains only for line-of-sight NPCs. When it ends, `App::EndDialogue` copies the NPC's `then`, releases `m_ActiveNPC`, emits `DialogueEnded` and calls `RunEffects`.
 - **Triggers** (`include/Triggers.hpp`, a `GameModule`, `Resources/data/triggers.json`): `{"id", "on": EVENT, <field>: value, "if": [...], "then": [...], "once": true}`; fields must belong to the event (`"map": "Study"`). `App::ProcessEvents` runs them at the start of an overworld frame only (events from dialogue and menus wait until they close), for up to 8 rounds of follow-up events; `say` lines are shown in one dialogue. Fired `once` triggers are saved (`modules.triggers.fired`).
 - **`GameDefinition`** (`include/GameDefinition.hpp`): what a game adds to the engine: start position, modules, rules, data files (`LoadDataFile`), its schemas, what can be shown in dialogue, and its screens. `DetectiveGame` is this game; `MakeGame()` makes it. `App` and `ContentTools::GameRuleSet` both call `SetUpGame`, so the tools always know the game's rules. **Detective things go in `DetectiveGame` and its modules, never in `App`.**
-- **`GameScreen`** (`include/GameScreen.hpp`): a full screen of the game's own, by name (`Open`, `Close`, `Update`, `State` for play scripts: `screen.name`, `screen.<field>`). Opened from the start menu (`ScreenInfo::menuLabel`) or by the effect `open_screen`; `App::State::SCREEN`. The notebook is the first.
+- **`GameScreen`** (`include/GameScreen.hpp`): a full screen of the game's own, by name (`Open`, `Close`, `Update`, `State` for play scripts: `screen.name`, `screen.<field>`). Opened from the start menu (`ScreenInfo::menuLabel`) or by the effect `open_screen`; `App::State::SCREEN`. The notebook (clues, people) and the accusation are the two.
 - **`Casebook`** (`include/Casebook.hpp`, a `GameModule`, saved as `modules.casebook.clues`): ordered clue ids without duplicates, defined in `clues.json` (id, name, description); `RegisterCasebookRules` adds `has_clue`, `add_clue` (both check the id) and the event `ClueAdded{clue}`.
+- **`CaseFile`** (`include/CaseFile.hpp`, a `GameModule`, saved as `modules.case.outcome`): `case.json` (suspects with `if`, culprit, proof, endings), the pure `CaseEvaluator::Evaluate`, the condition `case_outcome` and the event `Accused{suspect,outcome}`. `Accusation` (`include/AccusationScreen.hpp`) is the steps without SDL; `AccusationScreen` draws them. A screen whose `EndsGame()` is true sends `App` back to the title (`App::ShowTitle`), and `InitGameLoad` resets everything a new game needs.
 
 ### Input and scripted runs
 
@@ -168,6 +169,7 @@ The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpower
 | An item | `Resources/data/items.json` (`id` unique across props/NPCs/items, `name`, `category` `GENERAL` or `KEY_ITEMS`, `texture`) |
 | A conversation with choices | `dialogues.json`; the NPC's `"dialogue": "id"`, or the effect `start_dialogue` |
 | A clue | `Resources/data/clues.json`, then `add_clue` somewhere |
+| The suspects, the solution, the endings | `Resources/data/case.json` |
 | A screen | a `GameScreen` made by `DetectiveGame::MakeScreen` and listed in `Screens()` |
 | An NPC | `npcs.json` (`dialogue`, `visibleIf`, `then`; + a `GameConfig::NPC_*` constant if code needs it), place its ID in a `_props.csv` |
 | Something that happens on an event | a trigger in `triggers.json` (`on`, event fields, `if`, `then`, `once`) |
@@ -193,7 +195,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) at phase 6: 371 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook` and `map_parity` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
+Verified on Windows (MinGW) at phase 7: 376 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation` and `map_parity` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: line of sight / walk-up, the shop, saving and loading a slot, settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -211,7 +213,7 @@ Verified on Windows (MinGW) at phase 6: 371 tests pass with `ctest`, `RPGEngine 
 | 4.8 — Map parity: play-script check that the preview matches the running game, then `Map` on the shared placement code | `phase4.8/map-parity` | done, not merged |
 | 5 — Dialogue trees with choices (`dialogues.json`, `DialogueRunner`, dialogue screen out of `App`) | `phase5/dialogue-trees` | done, not merged |
 | 6 — Clues, Notebook screen, presenting clues | `phase6/notebook` | done, not merged |
-| 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | | not started |
+| 7 — `case.json`, `CaseEvaluator`, accusation and ending screens | `phase7/accusation` | done, not merged |
 | 8 — Tiled (`.tmj`) maps with object layers for NPCs, props, warps, triggers | | not started |
 | 9 — The first case (content, 3 maps, play-test) | | not started |
 | 10 — `engine/` vs `games/detective/` split, seeded `RandomService` | | not started |

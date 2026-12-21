@@ -95,6 +95,7 @@ private:
 
     std::shared_ptr<TitleScreen> m_TitleScreen;
     int m_ActiveSaveSlot = -1;
+    int m_StartMoney = 0;   // what a new player has
 
 
     // ==========================================
@@ -132,6 +133,8 @@ private:
     void ProcessStartMenuState();
     void ProcessInventoryMenuState();
     void ProcessScreenState();
+    // The game is over: forgets the map and shows the title screen again.
+    void ShowTitle();
 
     // The bag: items by category (view only).
     void OpenBag();

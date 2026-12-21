@@ -14,6 +14,9 @@
           "$ref": "#/definitions/conditions",
           "description": "true if at least one condition holds"
         },
+        "case_outcome": {
+          "description": "true if the last accusation ended like this. Argument: \"solved\", \"weak\" or \"wrong\""
+        },
         "flag": {
           "description": "true if the flag is set. Argument: \"flag_name\""
         },
@@ -68,7 +71,7 @@
           "description": "with \"then\" and/or \"else\": runs one of them"
         },
         "open_screen": {
-          "description": "opens a screen of the game (notebook). Argument: \"name\""
+          "description": "opens a screen of the game (notebook, accusation). Argument: \"name\""
         },
         "say": {
           "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]"
@@ -116,6 +119,46 @@
     "triggers": {
       "items": {
         "allOf": [
+          {
+            "if": {
+              "properties": {
+                "on": {
+                  "const": "Accused"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outcome": {
+                  "description": "Only when the event's outcome is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "suspect": {
+                  "description": "Only when the event's suspect is this",
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              },
+              "propertyNames": {
+                "enum": [
+                  "id",
+                  "on",
+                  "if",
+                  "then",
+                  "once",
+                  "suspect",
+                  "outcome"
+                ]
+              }
+            }
+          },
           {
             "if": {
               "properties": {
@@ -399,6 +442,7 @@
           "on": {
             "description": "The event that runs it",
             "enum": [
+              "Accused",
               "ClueAdded",
               "DialogueEnded",
               "FlagChanged",

@@ -1,6 +1,8 @@
 #include "DetectiveGame.hpp"
 
+#include "AccusationScreen.hpp"
 #include "Casebook.hpp"
+#include "CaseFile.hpp"
 #include "NotebookScreen.hpp"
 
 std::unique_ptr<GameDefinition> MakeGame() { return std::make_unique<DetectiveGame>(); }
@@ -9,6 +11,9 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     auto& casebook = game.AddModule(std::make_unique<Casebook>());
     casebook.Define(LoadDataFile("clues.json", errors), errors);
     RegisterCasebookRules(rules, casebook);
+    auto& caseFile = game.AddModule(std::make_unique<CaseFile>());
+    RegisterCaseRules(rules, caseFile);
+    if (const auto file = LoadDataFile("case.json", errors); !file.is_null()) caseFile.Define(ParseCase(file, rules, casebook, errors));
 
     Presentables clues;
     clues.prompt = "Show a clue.";
@@ -22,13 +27,16 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
 }
 
 std::unique_ptr<GameScreen> DetectiveGame::MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,
-                                                      GameContext& game) {
-    if (name == "notebook") return std::make_unique<NotebookScreen>(renderer, *game.GetModule<Casebook>());
+                                                      const Rules& rules, GameContext& game) {
+    Casebook& casebook = *game.GetModule<Casebook>();
+    CaseFile& caseFile = *game.GetModule<CaseFile>();
+    if (name == "notebook") return std::make_unique<NotebookScreen>(renderer, casebook, caseFile, rules, game);
+    if (name == "accusation") return std::make_unique<AccusationScreen>(renderer, caseFile, casebook, rules, game);
     return nullptr;
 }
 
 std::vector<std::pair<std::string, nlohmann::json>> DetectiveGame::Schemas() const {
-    return {{"clues", nlohmann::json::parse(R"({
+    const auto clues = nlohmann::json::parse(R"({
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "clues.json", "type": "object", "required": ["clues"],
       "properties": {
@@ -38,5 +46,30 @@ std::vector<std::pair<std::string, nlohmann::json>> DetectiveGame::Schemas() con
           "properties": {
             "id": {"type": "string", "description": "What add_clue and has_clue name"},
             "name": {"type": "string", "description": "In the notebook's list; keep it under 34 characters"},
-            "description": {"type": "string", "description": "What the detective wrote down"}}}}}})")}};
+            "description": {"type": "string", "description": "What the detective wrote down"}}}}}})");
+    const auto caseFile = nlohmann::json::parse(R"JSON({
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "case.json", "type": "object", "additionalProperties": false,
+      "required": ["title", "suspects", "culprit", "proof", "endings"],
+      "properties": {
+        "$schema": {"type": "string"},
+        "title": {"type": "string"},
+        "suspects": {"type": "array", "items": {
+          "type": "object", "required": ["id", "name", "description"], "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"},
+            "if": {"description": "Conditions, as in triggers.json: can be accused only while they hold"}}}},
+        "culprit": {"type": "string", "description": "The id of a suspect"},
+        "proof": {"type": "array", "items": {"type": "string"}, "description": "Clue ids that all have to be shown"},
+        "maxClues": {"type": "integer", "minimum": 1, "description": "How many clues can be shown (3)"},
+        "endings": {
+          "type": "object", "required": ["solved", "weak", "wrong"], "additionalProperties": false,
+          "description": "solved: the culprit, proved. weak: the culprit, not proved. wrong: someone else",
+          "properties": {"solved": {"$ref": "#/definitions/ending"}, "weak": {"$ref": "#/definitions/ending"}, "wrong": {"$ref": "#/definitions/ending"}}}},
+      "definitions": {"ending": {
+        "type": "object", "required": ["title", "lines"], "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string"}, "lines": {"type": "array", "items": {"type": "string"}},
+          "goOn": {"type": "boolean", "description": "true: back into the game; otherwise the game is over"}}}}})JSON");
+    return {{"clues", clues}, {"case", caseFile}};
 }

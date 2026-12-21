@@ -10,6 +10,8 @@ public:
     virtual void Close() = 0;   // hides everything
     // Reads the keys, once per frame while it is open. True = it is done and gets closed.
     virtual bool Update() = 0;
+    // Asked when it is done: is the game over? Then the title screen comes back.
+    virtual bool EndsGame() const { return false; }
     // What a play script can check ("screen.<field>").
     virtual nlohmann::json State() const { return nlohmann::json::object(); }
 };

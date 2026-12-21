@@ -123,6 +123,23 @@ Check: `RPGEngine --story-report` lists `grey_coat` as set by the trigger. To se
 a play script can do `flag questioned_witness` and `expect modules.casebook.clues ["grey_coat"]`
 (see `tests/play/clues.play`).
 
+### The case: suspects, proof and endings
+
+`Resources/data/case.json` holds the whole solution. A suspect's `if` says when they can be accused (and
+when they appear on the notebook's people page). `proof` lists the clues that all have to be shown;
+`maxClues` is how many the player may show.
+
+| Outcome | When |
+| --- | --- |
+| `solved` | the culprit, and every clue of `proof` was shown |
+| `weak` | the culprit, but some proof is missing |
+| `wrong` | anyone else |
+
+Each has a `title` and `lines` under `endings`. `"goOn": true` sends the player back into the game;
+otherwise the game is over and the title screen comes back. Start an accusation with
+`{ "open_screen": "accusation" }` (the Chief does, in the dialogue `chief_accusation`), and react to a
+failed one with the condition `{ "case_outcome": "weak" }`.
+
 ### Looking at something
 
 `Z` in front of a prop is the event `PropExamined`, with the fields `map`, `prop` (its id), `x` and `y`:

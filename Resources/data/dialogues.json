@@ -86,6 +86,62 @@
           "goto": "ask"
         }
       }
+    },
+    {
+      "id": "chief_accusation",
+      "start": [
+        {
+          "if": [
+            {
+              "case_outcome": "weak"
+            }
+          ],
+          "node": "more"
+        },
+        {
+          "node": "ask"
+        }
+      ],
+      "nodes": {
+        "ask": {
+          "lines": [
+            "Well, rookie? Do you have a name for me?"
+          ],
+          "choices": [
+            {
+              "text": "I know who did it.",
+              "goto": "accuse"
+            },
+            {
+              "text": "Not yet."
+            }
+          ]
+        },
+        "more": {
+          "lines": [
+            "Did you find something that holds up?"
+          ],
+          "choices": [
+            {
+              "text": "I know who did it.",
+              "goto": "accuse"
+            },
+            {
+              "text": "Not yet."
+            }
+          ]
+        },
+        "accuse": {
+          "lines": [
+            "Be sure. I only arrest people once."
+          ],
+          "then": [
+            {
+              "open_screen": "accusation"
+            }
+          ]
+        }
+      }
     }
   ]
 }
