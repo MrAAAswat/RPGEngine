@@ -20,6 +20,9 @@ public:
     // Runs effects (JSON as in npcs.json "then"). Returns an error message
     // (bad effects, or not possible now), or "" when done.
     virtual std::string Do(const nlohmann::json& effects) = 0;
+    // Loads a map ("all": each one) and returns how it differs from the map
+    // preview, one message per map; empty if it doesn't.
+    virtual std::vector<std::string> CheckMap(const std::string& map) = 0;
 };
 
 // Pixels in the pink of PTSD's missing-texture checkerboard (255, 0, 220 and

@@ -1,0 +1,12 @@
+# Every map in the running game against the map preview: where each thing is
+# drawn, its size and depth, and where the player can go.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+check_map all
+expect map PlayerHouse2F
+expect state OVERWORLD

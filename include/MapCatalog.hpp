@@ -1,8 +1,8 @@
 #pragma once
 // The map-facing fields of tiles.json, props.json, npcs.json and items.json,
 // read once and without a window: what each id looks like, where the game
-// draws it, its draw depth and whether it blocks. The map preview uses it;
-// placement and z rules here mirror Map.cpp, Item.cpp and NPC.cpp.
+// draws it, its draw depth and whether it blocks. The game (Map)
+// and the map preview both use it.
 #include <functional>
 #include <map>
 #include <nlohmann/json.hpp>

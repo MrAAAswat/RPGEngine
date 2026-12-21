@@ -1,4 +1,5 @@
 #include "Character.hpp"
+#include "DepthOrder.hpp"
 #include "GameInput.hpp"
 #include "Map.hpp"
 
@@ -62,38 +63,12 @@ glm::vec2 Character::Update(std::shared_ptr<Map> map) {
     // GetDeltaTime() that already returns seconds, you don't need the / 1000.0f)
     float dt = GameInput::DeltaMs() / 1000.0f; 
 
-    // 1. Z-SORTING FIX
+    // 1. Depth follows the height on the screen
     if (m_UseDynamicZ) {
-    float footY = m_Transform.translation.y;
-
-    // Y-based sort within the layer — scaled small enough to never 
-    // cross into an adjacent layer (layers spaced ~0.1f apart)
-    float yOffset = footY / 1000.0f;
-
-    // Unique tiebreak for objects at same footY and same layer.
-    // Uses gridY (if valid) as a coarse discriminator, plus the continuous
-    // world X position to separate different columns within the same row.
-    float spriteHeight = m_Drawable ? (m_Drawable->GetSize().y * GameConfig::SCALE) : 0.0f;
-    float heightWeight = spriteHeight * 0.00002f;
-
-    float tiebreak;
-    if (m_GridY >= 0) {
-        // Use gridY as the primary tiebreak (gives stable per-row sorting)
-        // Scale it tiny so it never overrides Y order or layer.
-        float gridYContribution = (m_GridY % 1000) * 0.000001f; // very small range
-        // Add a microscopically smaller X-based term to separate objects in the same row+gridY cell.
-        float xContribution = fmod(m_Transform.translation.x * 0.0000001f, 0.00000001f);
-        tiebreak = gridYContribution + xContribution + heightWeight;
-    } else {
-        // Fallback when gridY is invalid: use continuous X+Y hash (like the old fallback)
-        float posKey = m_Transform.translation.x + m_Transform.translation.y * 1000.0f;
-        tiebreak = fmod(posKey * 0.0001f, 1.0f) + heightWeight;
+        const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
+        SetZIndex(DepthOrder::CharacterZ(m_BaseZIndex, m_Transform.translation.y, m_Transform.translation.x, m_GridY, spriteHeight));
     }
 
-    // Priority: m_BaseZIndex (layer) > yOffset (row) > tiebreak (gridY + X + height)
-    SetZIndex(m_BaseZIndex - yOffset + tiebreak);
-}
-    
     //map->UpdatePropOverlap(m_GridX, m_GridY, m_Transform.translation.y - (GameConfig::SCALED_TILE_SIZE * 0.5f));
 
     if (m_IsMoving) {

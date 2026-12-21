@@ -17,6 +17,8 @@
 //   flag NAME               same as do {"set_flag": NAME}
 //   give ITEM [N]           same as do {"give_item": {"item": ITEM, "count": N}}
 //   warp MAP X Y            same as do {"warp": "MAP X Y"}
+//   check_map MAP|all       load the map (or each one) and compare everything on it
+//                           with the map preview; each map with differences fails
 //   quit                    end the run (also at the end of the file)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
@@ -30,7 +32,7 @@
 #include <vector>
 
 struct PlayCommand {
-    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, QUIT };
+    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, CHECK_MAP, QUIT };
 
     Kind kind = Kind::WAIT;
     int line = 0;                      // 1-based line in the script
@@ -39,7 +41,7 @@ struct PlayCommand {
     std::vector<Util::Keycode> keys;   // PRESS, HOLD, WALK (one key)
     std::string path;                  // EXPECT, WAIT_UNTIL
     nlohmann::json value;              // EXPECT, WAIT_UNTIL; DO: the effects
-    std::string name;                  // DUMP
+    std::string name;                  // DUMP, CHECK_MAP
 };
 
 struct PlayScript {

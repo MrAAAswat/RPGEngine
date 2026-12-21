@@ -1,6 +1,6 @@
 #pragma once
-// Where the game draws things on a map, as pure maths (Map.cpp:345-382,
-// 422-449): every sprite is centred on its cell's centre plus its offset, Y up,
+// Where the game draws things on a map, as pure maths (used by Map
+// and the map preview): every sprite is centred on its cell's centre plus its offset, Y up,
 // at image size times its draw scale.
 #include "GameConfig.hpp"
 #include "MapCatalog.hpp"

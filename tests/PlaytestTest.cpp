@@ -150,6 +150,11 @@ public:
         done.push_back(effects);
         return doError;
     }
+    std::vector<std::string> CheckMap(const std::string& map) override {
+        checkedMaps.push_back(map);
+        return mapProblems;
+    }
+    std::vector<std::string> checkedMaps, mapProblems;
 };
 
 class PlaytestTest : public ::testing::Test {

@@ -124,6 +124,7 @@ private:
     nlohmann::json Snapshot() const override;
     bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;
     std::string Do(const nlohmann::json& effects) override;
+    std::vector<std::string> CheckMap(const std::string& map) override;
 
     // State Processing Delegates
     void ProcessDialogueState();

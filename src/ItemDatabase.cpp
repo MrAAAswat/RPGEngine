@@ -26,11 +26,9 @@ void ItemDatabase::Load(const std::string& jsonPath) {
 
     for (const auto& entry : root["items"]) {
         ItemProperties props;
-        props.texturePath = PROP_DIR + entry["texture"].get<std::string>();
         props.shopTexturePath = PROP_DIR + entry.value("shopTexture", ""); 
         props.name        = entry["name"].get<std::string>();
         props.category    = Map::StringToCategory(entry.value("category", "GENERAL"));
-        props.zIndex      = entry.value("zIndex", 0.5f);
         props.buyPrice    = entry.value("buyPrice", 0);
         props.sellPrice   = entry.value("sellPrice", 0);
 

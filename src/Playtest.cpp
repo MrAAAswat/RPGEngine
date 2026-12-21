@@ -116,6 +116,7 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
 
         case Kind::EXPECT:
         case Kind::DUMP:
+        case Kind::CHECK_MAP:
         case Kind::QUIT:
             RunInstant(cmd, host);
             return true;
@@ -154,6 +155,12 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
                               pngPath + ")");
             else
                 Note(cmd, "wrote " + jsonPath + " and .png");
+            break;
+        }
+        case Kind::CHECK_MAP: {
+            const auto problems = host.CheckMap(cmd.name);
+            for (const auto& problem : problems) Fail(cmd, "FAILED: " + problem);
+            if (problems.empty()) Note(cmd, "OK");
             break;
         }
         case Kind::DO:

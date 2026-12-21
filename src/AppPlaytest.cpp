@@ -2,6 +2,9 @@
 // script's debug commands (flag, give, warp, action).
 #include "App.hpp"
 #include "Core/Context.hpp"
+#include "ContentTools.hpp"
+#include "MapParity.hpp"
+#include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include <SDL_image.h>
 #include <cstring>
@@ -105,4 +108,36 @@ std::string App::Do(const json& effects) {
     if (!errors.empty()) return errors.front();
     RunEffects(parsed);
     return "";
+}
+
+std::vector<std::string> App::CheckMap(const std::string& name) {
+    std::vector<std::string> errors, found;
+    if (m_CurrentState != State::UPDATE) return {std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")"};
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    if (!errors.empty()) return errors;
+    const auto names = ContentTools::MapNames();
+    if (name != "all" && std::find(names.begin(), names.end(), name) == names.end()) return {"there is no map \"" + name + "\""};
+    static PngIO images;
+    const auto warps = ContentTools::ReadWarps(nullptr);
+    const std::string before = fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
+    const int x = m_Character->GetGridX(), y = m_Character->GetGridY();
+    for (const auto& map : names) {
+        if ((name != "all" && map != name) || map.rfind("GENERATED_", 0) == 0) continue;
+        const Scene scene = MapPreview::Build(map, catalog, images, warps);
+        Warp(map, scene.w / 2, scene.h / 2);
+        m_Map->SetPlayerGridPosition(-1, -1);   // out of the way
+        // Positions as placed; depths after a frame, when they follow the height on the screen.
+        auto placed = m_Map->Placed();
+        m_Map->Update();
+        const auto drawn = m_Map->Placed();
+        for (size_t i = 0; i < placed.size(); ++i) placed[i].z = drawn[i].z;
+        auto problems = MapParity::Differences(
+            scene, placed, [&](int cx, int cy) { return m_Map->IsWalkable(cx, cy); },
+            [&](int cx, int cy) { return m_Map->SomeoneAt(cx, cy); });
+        if (problems.size() > 5) problems.resize(5);
+        found.insert(found.end(), problems.begin(), problems.end());
+    }
+    Warp(before, x, y);
+    m_Game->TakeEvents();   // looking at maps isn't entering them
+    return found;
 }

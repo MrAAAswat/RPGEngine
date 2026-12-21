@@ -7,6 +7,8 @@
 #include "NPC.hpp"
 #include "Character.hpp"
 #include "Item.hpp"
+#include "MapCatalog.hpp"
+#include "MapParity.hpp"
 #include "Util/Renderer.hpp"
 #include "Util/GameObject.hpp"
 #include "Util/Image.hpp"
@@ -18,27 +20,14 @@
 #include <memory>
 #include <unordered_map> 
 
-// Blueprint for every tile
-struct TileProperties {
-    std::shared_ptr<Util::Image> texture;
-    float zIndex = 0.0f;
-    float yOffset = 0.0f;
-    bool isWalkable = false; 
-};
-
 enum class PropAnimMode {
     STATIC,       // Default — never changes frame automatically
     LOOP,         // Cycles through all frames continuously  
     PING_PONG     // Plays forward then backward
 };
 
+// What only the game needs of an entry; the rest is in MapCatalog.
 struct PropProperties {
-    std::vector<std::string> texturePaths;
-    float zIndex = 0.8f;
-    bool dynamicZ = true; 
-    bool isWalkable = false;
-    float visualOffsetX = 0.0f; 
-    float visualOffsetY = 0.0f; 
     PropAnimMode animMode = PropAnimMode::STATIC;  
     int animFrameDelay = 8; 
     std::string interaction;   // props.json "interaction" (unused by the engine now); empty if none
@@ -51,10 +40,6 @@ struct PatrolPoint {
 
 
 struct NPCProperties {
-    std::string  texturePath;
-    float        visualOffsetY;
-    float        zIndex;
-    bool         dynamicZ;
     std::string  flagOnInteract;   // set when it walks up to the player
     bool         visible = true;
     std::string initialFacing = "Down";
@@ -70,11 +55,9 @@ struct NPCProperties {
 };
 
 struct ItemProperties {
-    std::string  texturePath;
     std::string  shopTexturePath;
     std::string  name;
     ItemCategory category;
-    float        zIndex;
     int          buyPrice  = 0;   
     int          sellPrice = 0;  
 };
@@ -108,6 +91,11 @@ public:
     std::string CollectItemAt(int gridX, int gridY, Character& player);
     void SetRenderer(std::weak_ptr<Util::Renderer> renderer);
     void UpdateSteppedProps(int playerGridX, int playerGridY);
+
+    // Everything on the map as it is drawn now, for check_map.
+    std::vector<PlacedObject> Placed() const;
+    // Is there something here that isn't always: an NPC or a vehicle?
+    bool SomeoneAt(int gridX, int gridY) const;
 
     void SetVisible(bool visible);
     void LoadConnections(const std::string& filepath);
@@ -170,12 +158,13 @@ private:
     bool m_Paused      = false;
     std::weak_ptr<NPC> m_ApproachNPC;   // empty once its level is unloaded
     // --- THE REGISTRY ---
-    std::unordered_map<int, TileProperties> m_TileRegistry;
+    MapCatalog m_Catalog;   // looks, placement, what blocks
+    std::unordered_map<int, std::shared_ptr<Util::Image>> m_TileImages;
     std::unordered_map<int, NPCProperties> m_NPCRegistry;
     std::unordered_map<int, PropProperties> m_PropRegistry; 
     std::unordered_map<int, ItemProperties> m_ItemRegistry;
     
-    void InitTileRegistry(); 
+    void LoadCatalog();
     void InitPropRegistry();
     void InitItemRegistry();
     void AddToRenderer(std::shared_ptr<Util::GameObject> obj);
@@ -196,7 +185,6 @@ private:
     
     std::vector<std::string> LoadNPCsFromJSON(const std::string& path);
     void EmitMapEntered();
-    void LoadTilesFromJSON(const std::string& path);
     void LoadPropsFromJSON(const std::string& path);
     void LoadItemsFromJSON(const std::string& path);
 };

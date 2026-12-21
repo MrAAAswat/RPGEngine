@@ -1,6 +1,7 @@
 #include "Prop.hpp" 
 #include "ResourceManager.hpp" 
 #include "GameConfig.hpp"
+#include "DepthOrder.hpp"
 
 // NEW CONSTRUCTOR: Uses the vector list of image paths
 Prop::Prop(const std::vector<std::string>& imagePaths, const glm::vec2& startPosition, float scale, float zIndex, int gridX, int gridY) {
@@ -60,32 +61,9 @@ void Prop::SetAnimMode(PropAnimMode mode, int frameDelay) {
 // RESTORED LOGIC: Your original dynamic Z-sorting math!
 void Prop::Update() {
     // --- 1. DYNAMIC Z-SORTING ---
-    // In Prop::Update(), account for sprite height when computing footY:
-if (m_UseDynamicZ) {
-    float footY = m_Transform.translation.y;
-
-    // Y-based sort within the layer — scaled small enough to never 
-    // cross into an adjacent layer (layers spaced ~0.1f apart)
-    float yOffset = footY / 1000.0f;
-
-    // Unique tiebreak for objects at same footY and same layer.
-    // Uses gridY (if valid) as a coarse discriminator, plus the continuous
-    // world X position to separate different columns within the same row.
-    float spriteHeight = m_Drawable ? (m_Drawable->GetSize().y * GameConfig::SCALE) : 0.0f;
-    float heightWeight = spriteHeight * 0.00002f;
-
-    float tiebreak = 0.0f;
-    if (m_GridY >= 0 && m_GridX >=0) {
-        // Use gridY as the primary tiebreak (gives stable per-row sorting)
-        // Scale it tiny so it never overrides Y order or layer.
-        int cantorKey = (m_GridX >= 0 && m_GridY >= 0)
-              ? ((m_GridX + m_GridY) * (m_GridX + m_GridY + 1) / 2 + m_GridY)
-              : (int)(m_Transform.translation.x + m_Transform.translation.y * 1000);
-        tiebreak = cantorKey * 0.000001f + heightWeight;
-    }
-
-    // Priority: m_BaseZIndex (layer) > yOffset (row) > tiebreak (gridY + X + height)
-        SetZIndex(m_BaseZIndex - yOffset + tiebreak);
+    if (m_UseDynamicZ) {
+        const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
+        SetZIndex(DepthOrder::PropZ(m_BaseZIndex, m_Transform.translation.y, m_GridX, m_GridY, spriteHeight));
     }
 
     // --- 2. PLAYER-TRIGGERED ANIMATION (existing tall grass logic) ---

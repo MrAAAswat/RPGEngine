@@ -303,8 +303,9 @@ real room needs them; after that room, decide between this and Tiled (phase 8).
 ### Phase 4.8 — Map parity
 A play-script check that compares the preview's positions, sizes, depth and walkability with the
 running game on every map; then `Map`, `Prop` and `Character` use the shared placement code
-(design §9). Until then the preview repeats the game's rules, so **a change to how `Map` or
-`Character` places or sorts things must also be made in `MapCatalog`/`MapLayout`/`DepthOrder`**.
+(design §9). Done: `check_map all` in `tests/play/map_parity.play` found no differences on any map, first
+on the old code and then on the shared code. How things are placed, sorted and blocked is now written once, in
+`MapCatalog`/`MapLayout`/`DepthOrder`.
 
 ### Phase 5 — Dialogue trees with choices
 - `Resources/data/dialogues.json`: nodes with lines, optional `if`, `then` effects and **choices**

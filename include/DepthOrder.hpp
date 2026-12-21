@@ -28,8 +28,7 @@ struct PairWarning {
 };
 
 namespace DepthOrder {
-// The game's formulas, word for word: Prop::Update (Prop.cpp:63-88) and
-// Character::Update (Character.cpp:66-94). footY and worldX are relative to
+// The depths Prop::Update and Character::Update set. footY and worldX are relative to
 // the camera; spriteH is the image height times GameConfig::SCALE.
 float PropZ(float base, float footY, int gridX, int gridY, float spriteH);
 float CharacterZ(float base, float footY, float worldX, int gridY, float spriteH);

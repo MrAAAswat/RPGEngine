@@ -1,7 +1,10 @@
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include "ResourcePaths.hpp"
 #include "Map.hpp"
 #include "MapGrid.hpp"
+#include "MapLayout.hpp"
 #include "Prop.hpp"
 #include "GameConfig.hpp" 
 #include <cstdio> 
@@ -18,9 +21,6 @@ using json = nlohmann::json;
 const std::string RES        = ResourcePaths::Root();
 const std::string TILE_DIR   = RES + "/tiles/";
 const std::string MAP_DIR    = RES + "/maps/";
-const std::string PROP_DIR   = RES + "/props/";
-const std::string NPC_DIR    = RES + "/npcs/";
-const std::string DIALOGUE_DIR = RES + "/dialogue/";
 const std::string DATA_DIR   = RES + "/data/";
 
 static constexpr float HALF_W = 640.0f;
@@ -51,72 +51,17 @@ ItemCategory Map::StringToCategory(const std::string& s) {
     return ItemCategory::GENERAL;
 }
 
-static std::vector<std::string> ParseTextureList(const json& entry, const std::string& baseDir) {
-    std::vector<std::string> paths;
-    if (!entry.contains("textures")) return paths;
-
-    const json& tex = entry["textures"];
-    if (tex.is_string()) {
-        paths.push_back(baseDir + tex.get<std::string>());
-    }
-    else if (tex.is_array()) {
-        for (const auto& t : tex)
-            paths.push_back(baseDir + t.get<std::string>());
-    }
-    else if (tex.is_object()) {
-        if (tex.value("type", "") == "sequence") {
-            std::string prefix = tex["prefix"];
-            int count = tex["count"];
-            for (int i = 1; i <= count; ++i)
-                paths.push_back(baseDir + prefix + std::to_string(i) + ".png");
-        }
-        else {
-            LOG_ERROR("PropRegistry: unknown textures object type '{}'", tex["type"]);
-        }
-    }
-    return paths;
-}
-
 // ──────────────────────────── JSON LOADERS ─────────────────────────────────────
 
-void Map::LoadTilesFromJSON(const std::string& path) {
-    std::ifstream file(path);
-    if (!file.is_open()) {
-        LOG_ERROR("TileRegistry: could not open '{}'", path);
-        return;
-    }
-    json root;
-    try { file >> root; }
-    catch (const json::parse_error& e) {
-        LOG_ERROR("TileRegistry: JSON parse error in '{}': {}", path, e.what());
-        return;
-    }
-
-    if (!root.contains("tiles") || !root["tiles"].is_array()) {
-        LOG_ERROR("TileRegistry: '{}' missing \"tiles\" array", path);
-        return;
-    }
-
-    int loaded = 0;
-    for (const auto& entry : root["tiles"]) {
-        if (!entry.contains("id")) { LOG_WARN("TileRegistry: entry missing id"); continue; }
-        const int id = entry["id"];
-
-        std::string texName = entry.value("texture", "");
-        std::shared_ptr<Util::Image> texture = nullptr;
-        if (!texName.empty() && texName != "null") {
-            texture = ResourceManager::GetImageStore().Get(TILE_DIR + texName);
-        }
-
-        m_TileRegistry[id] = {
-            texture,
-            entry.value("zIndex", 0.0f),
-            entry.value("yOffset", 0.0f),
-            entry.value("walkable", true)
-        };
-        ++loaded;
-    }
-    LOG_INFO("TileRegistry: loaded {} tiles from '{}'", loaded, path);
+// What each id looks like, where it is drawn and whether it blocks comes from
+// MapCatalog, which the map preview uses too; this adds what only the game needs.
+void Map::LoadCatalog() {
+    std::vector<std::string> errors;
+    m_Catalog = MapCatalog::Load(RES, errors);
+    for (const auto& error : errors) LOG_ERROR("{}", error);
+    for (const auto& e : m_Catalog.Entries())
+        if (e.kind == EntryKind::TILE && !e.images.empty())
+            m_TileImages[e.id] = ResourceManager::GetImageStore().Get(e.images[0]);
 }
 
 void Map::LoadPropsFromJSON(const std::string& path) {
@@ -143,12 +88,6 @@ void Map::LoadPropsFromJSON(const std::string& path) {
         const int id = entry["id"];
 
         PropProperties props;
-        props.texturePaths   = ParseTextureList(entry, PROP_DIR);
-        props.zIndex         = entry.value("zIndex", 0.0f);
-        props.dynamicZ       = entry.value("dynamicZ", true);
-        props.isWalkable     = entry.value("walkable", true);
-        props.visualOffsetX  = entry.value("offsetX", 0.0f);
-        props.visualOffsetY  = entry.value("offsetY", 0.0f);
         props.animMode       = ParseAnimMode(entry.value("animMode", "STATIC"));
         props.animFrameDelay = entry.value("frameDelay", 100);
         props.interaction    = entry.value("interaction", "");
@@ -183,11 +122,9 @@ void Map::LoadItemsFromJSON(const std::string& path) {
         const int id = entry["id"];
 
         m_ItemRegistry[id] = {
-            PROP_DIR + entry["texture"].get<std::string>(),
             RES + "/items/" + entry.value("shopTexture", ""),
             entry["name"].get<std::string>(),
             StringToCategory(entry.value("category", "GENERAL")),
-            entry.value("zIndex", 0.5f),
             entry.value("buyPrice", 0),         
             entry.value("sellPrice", 0)        
         };
@@ -196,7 +133,6 @@ void Map::LoadItemsFromJSON(const std::string& path) {
     LOG_INFO("ItemRegistry: loaded {} items from '{}'", loaded, path);
 }
 
-void Map::InitTileRegistry()   { LoadTilesFromJSON(DATA_DIR + "tiles.json"); }
 
 std::vector<std::string> Map::SetGame(const Rules& rules, GameContext& game) {
     m_Rules = &rules;
@@ -219,7 +155,7 @@ void Map::InitPropRegistry()   { LoadPropsFromJSON(DATA_DIR + "props.json"); }
 void Map::InitItemRegistry()   { LoadItemsFromJSON(DATA_DIR + "items.json"); }
 
 Map::Map() { 
-    InitTileRegistry();   // NPCs: SetGame
+    LoadCatalog();   // NPCs: SetGame
     InitPropRegistry();
     InitItemRegistry();
 }
@@ -259,10 +195,6 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
         const int id = entry["id"].get<int>();
         NPCProperties props;
 
-        props.texturePath    = NPC_DIR + entry.value("texture",      "");
-        props.visualOffsetY  = entry.value("visualOffsetY", 0.0f);
-        props.zIndex         = entry.value("zIndex",        0.5f);
-        props.dynamicZ       = entry.value("dynamicZ",      true);
         props.flagOnInteract = entry.value("flagOnInteract","");
         props.rules = std::make_shared<const NpcRules>(
             ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(id), errors));
@@ -318,6 +250,11 @@ void Map::LoadConnections(const std::string& filepath) {
     }
 }
 
+static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
+    const WorldRect r = MapLayout::Place(e, x, y, 0, 0);
+    return {r.cx, r.cy};
+}
+
 void Map::SpawnTilesAndProps() {
     // ── Prepare water animation ──────────────────────────────────────
     std::vector<std::string> waterPaths = {
@@ -339,21 +276,19 @@ void Map::SpawnTilesAndProps() {
     for (size_t y = 0; y < m_LevelData.size(); y++) {
         for (size_t x = 0; x < m_LevelData[y].size(); x++) {
             int tileID = m_LevelData[y][x];
-            if (m_TileRegistry.count(tileID) == 0) continue;
-
-            const TileProperties& props = m_TileRegistry[tileID];
+            const CatalogEntry* tile = m_Catalog.Find(tileID, true);
+            if (!tile) continue;
             auto newTile = std::make_shared<Util::GameObject>();
 
             newTile->m_Transform.scale         = { GameConfig::SCALE, GameConfig::SCALE };
-            newTile->m_Transform.translation.x = GameConfig::CAMERA_START_X + (x * GameConfig::EFFECTIVE_TILE_SIZE);
-            newTile->m_Transform.translation.y = GameConfig::CAMERA_START_Y - (y * GameConfig::EFFECTIVE_TILE_SIZE) + props.yOffset;
-            newTile->SetZIndex(props.zIndex);
+            newTile->m_Transform.translation = DrawnAt(*tile, static_cast<int>(x), static_cast<int>(y));
+            newTile->SetZIndex(tile->baseZ);
 
             // All water tiles share the same follower animation.
             if (tileID == GameConfig::TILE_WATER_SOLID) {
                 newTile->SetDrawable(m_FollowerWater);
             } else {
-                newTile->SetDrawable(props.texture);
+                newTile->SetDrawable(m_TileImages[tileID]);
             }
 
             m_Tiles.push_back(newTile);
@@ -369,22 +304,19 @@ void Map::SpawnTilesAndProps() {
         for (size_t x = 0; x < m_PropData[y].size(); x++) {
             int propID = m_PropData[y][x];
             if (propID <= 0) continue;
-            float worldX = GameConfig::CAMERA_START_X + (x * GameConfig::EFFECTIVE_TILE_SIZE);
-            float worldY = GameConfig::CAMERA_START_Y - (y * GameConfig::EFFECTIVE_TILE_SIZE);
+            const CatalogEntry* entry = m_Catalog.Find(propID, false);
+            if (!entry) continue;
+            const glm::vec2 at = DrawnAt(*entry, static_cast<int>(x), static_cast<int>(y));
+            const std::string image = entry->images.empty() ? "" : entry->images[0];
 
             // ── NPC spawning ──────────────────────────────────────────
             if (m_NPCRegistry.count(propID) > 0) {
                 const NPCProperties& npcProps = m_NPCRegistry[propID];
 
-                auto npc = std::make_shared<NPC>(
-                    worldX, worldY + npcProps.visualOffsetY * GameConfig::SCALE / 3.0f,
-                    npcProps.texturePath,
-                    npcProps.visible
-                );
+                auto npc = std::make_shared<NPC>(at.x, at.y - MapLayout::CHARACTER_LIFT, image, npcProps.visible);
 
                 npc->SetGridPosition(x, y);
                 npc->SetSpawnPoint(x, y);
-                npc->SetVisualOffsetY(npcProps.visualOffsetY);
                 static const std::unordered_map<std::string, Character::Direction> facingMap = {
                     {"Down",  Character::Direction::DOWN},
                     {"Up",    Character::Direction::UP},
@@ -393,9 +325,9 @@ void Map::SpawnTilesAndProps() {
                 };
                 auto it = facingMap.find(npcProps.initialFacing);
                 if (it != facingMap.end()) npc->SetDirection(it->second);
-                npc->SetZIndex(npcProps.zIndex);
-                npc->SetBaseZIndex(npcProps.zIndex);
-                npc->SetDynamicZ(npcProps.dynamicZ);
+                npc->SetZIndex(entry->baseZ);
+                npc->SetBaseZIndex(entry->baseZ);
+                npc->SetDynamicZ(entry->dynamicZ);
             
                 if (npcProps.sightRange > 0) {
                     npc->SetSight(npcProps.sightRange, npcProps.sightDirection);
@@ -420,19 +352,12 @@ void Map::SpawnTilesAndProps() {
             }
 
             if (propID == GameConfig::PROP_CAR_MOVE) {
-                const PropProperties& props = m_PropRegistry[propID];
-                std::string tex = props.texturePaths.empty() ? "" : props.texturePaths[0];
-
-                auto vehicle = std::make_shared<Vehicle>(
-                    worldX + (props.visualOffsetX * GameConfig::SCALE/3.0f),
-                    worldY + (props.visualOffsetY * GameConfig::SCALE/3.0f),
-                    tex
-                );
+                auto vehicle = std::make_shared<Vehicle>(at.x, at.y - MapLayout::CHARACTER_LIFT, image);
                 vehicle->SetGridPosition(x, y);
                 vehicle->SetSpawnPoint(x, y);
                 vehicle->SetResetY(-1);
-                vehicle->SetZIndex(props.zIndex);
-                vehicle->SetBaseZIndex(props.zIndex);
+                vehicle->SetZIndex(entry->baseZ);
+                vehicle->SetBaseZIndex(entry->baseZ);
 
                 m_Vehicles.push_back(vehicle);
                 AddToRenderer(vehicle);
@@ -440,18 +365,11 @@ void Map::SpawnTilesAndProps() {
 
             if (m_PropRegistry.count(propID) > 0 && propID != GameConfig::PROP_CAR_MOVE) {
                 const PropProperties& props = m_PropRegistry[propID];
-                glm::vec2 spawnPos(
-                    worldX + (props.visualOffsetX * GameConfig::SCALE/3.0f),
-                    worldY + (props.visualOffsetY * GameConfig::SCALE/3.0f)
-                );
-                auto prop = std::make_shared<Prop>(
-                    props.texturePaths, spawnPos, GameConfig::SCALE, props.zIndex, x, y
-                );
-                prop->SetDynamicZ(props.dynamicZ);
-                prop->SetZIndex(props.zIndex);
+                auto prop = std::make_shared<Prop>(entry->images, at, GameConfig::SCALE, entry->baseZ, x, y);
+                prop->SetDynamicZ(entry->dynamicZ);
                 prop->SetAnimMode(props.animMode, props.animFrameDelay);
                 m_Props.push_back(prop);
-                if (!props.texturePaths.empty()) AddToRenderer(prop);
+                if (!entry->images.empty()) AddToRenderer(prop);
                 continue;
             }
 
@@ -462,9 +380,9 @@ void Map::SpawnTilesAndProps() {
                     m_PropData[y][x] = 0;
                 } else {
                     const ItemProperties& itemProps = m_ItemRegistry[propID];
-                    if (!itemProps.texturePath.empty()) {
+                    if (!image.empty()) {
                         auto item = std::make_shared<Item>(
-                            itemProps.texturePath, glm::vec2(worldX, worldY),
+                            image, at,
                             itemProps.name, itemProps.category, x, y
                         );
                         m_Items.push_back(item);
@@ -581,28 +499,9 @@ bool Map::IsWalkable(int x, int y) {
     // 1. Bounds (the ground layer decides what is inside the map)
     if (MapGrid::CellAt(m_LevelData, x, y, -1) == -1) return false;
 
-    // 2. Ground tile
-    int tileID = m_LevelData[y][x];
-    if (m_TileRegistry.count(tileID) == 0) {
-        //printf("WALK FAILED: Ground Tile ID %d is missing from registry!\n", tileID);
-        return false;
-    }
-    if (!m_TileRegistry[tileID].isWalkable) {
-        //printf("WALK FAILED: Ground Tile ID %d is marked as solid!\n", tileID);
-        return false;
-    }
- 
-    // 3. Props and items (a props layer smaller than the ground has none there)
-    int propID = GetPropType(x, y);
-    if (m_PropRegistry.count(propID) > 0 && !m_PropRegistry[propID].isWalkable) {
-        //printf("WALK FAILED: Blocked by solid Prop ID %d!\n", propID);
-        return false;
-    }
-    if (m_ItemRegistry.count(propID) > 0) {
-        //printf("WALK FAILED: Blocked by unpicked Item ID %d!\n", propID);
-        return false;
-    }
- 
+    // 2, 3. The tile, the prop and an item lying here (a props layer smaller than the ground has none there)
+    if (m_Catalog.StaticSolid(m_LevelData[y][x], GetPropType(x, y))) return false;
+
     // 4. Active NPCs — inactive NPCs (hidden by flag)
     //    are skipped so the player and other NPCs can pass through them.
     for (const auto& npc : m_NPCs) {
@@ -644,6 +543,40 @@ int Map::GetPropType(int gridX, int gridY) {
 std::string Map::GetPropInteraction(int gridX, int gridY) {
     auto it = m_PropRegistry.find(GetPropType(gridX, gridY));
     return (it != m_PropRegistry.end()) ? it->second.interaction : "";
+}
+
+std::vector<PlacedObject> Map::Placed() const {
+    std::vector<PlacedObject> placed;
+    auto add = [&](EntryKind kind, int id, int x, int y, const Util::GameObject& o, bool active = true) {
+        const glm::vec2 at = o.m_Transform.translation;
+        const glm::vec2 size = o.GetScaledSize();
+        placed.push_back({kind, id, x, y, at.x - m_WorldOffsetX, at.y - m_WorldOffsetY, size.x, size.y,
+                          active && std::fabs(at.x) < HALF_W && std::fabs(at.y) < HALF_H ? o.GetZIndex() : std::numeric_limits<float>::quiet_NaN(),
+                          at.y, at.x});
+    };
+    size_t next = 0;   // tiles are in the order SpawnTilesAndProps made them
+    for (size_t y = 0; y < m_LevelData.size(); ++y)
+        for (size_t x = 0; x < m_LevelData[y].size(); ++x)
+            if (m_Catalog.Find(m_LevelData[y][x], true) && next < m_Tiles.size())
+                add(EntryKind::TILE, m_LevelData[y][x], static_cast<int>(x), static_cast<int>(y), *m_Tiles[next++]);
+    for (const auto& p : m_Props) {
+        const int id = MapGrid::CellAt(m_PropData, p->GetGridX(), p->GetGridY(), 0);
+        const CatalogEntry* e = m_Catalog.Find(id, false);
+        if (e && !e->images.empty())   // walls and doors have no image
+            add(EntryKind::PROP, id, p->GetGridX(), p->GetGridY(), *p);
+    }
+    for (const auto& v : m_Vehicles)
+        add(EntryKind::PROP, GameConfig::PROP_CAR_MOVE, v->GetGridX(), v->GetGridY(), *v);
+    for (const auto& n : m_NPCs)
+        if (n->IsVisibleFromConfig()) add(EntryKind::NPC, n->GetId(), n->GetGridX(), n->GetGridY(), *n, n->IsActive());
+    for (const auto& i : m_Items)
+        add(EntryKind::ITEM, MapGrid::CellAt(m_PropData, i->GetGridX(), i->GetGridY(), 0), i->GetGridX(), i->GetGridY(), *i);
+    return placed;
+}
+
+bool Map::SomeoneAt(int gridX, int gridY) const {
+    auto at = [&](const auto& who) { return who->GetGridX() == gridX && who->GetGridY() == gridY; };
+    return std::any_of(m_NPCs.begin(), m_NPCs.end(), at) || std::any_of(m_Vehicles.begin(), m_Vehicles.end(), at);
 }
 
 std::shared_ptr<NPC> Map::GetNPCAt(int x, int y) {

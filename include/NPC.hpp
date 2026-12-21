@@ -75,8 +75,8 @@ public:
     // Shown and talkable: its visibleIf holds (updated every frame by Update).
     bool IsActive() const { return m_Active; }
     void RefreshActive(const Map& map);
+    bool IsVisibleFromConfig() const { return m_IsVisibleFromConfig; }   // npcs.json "visible"
     void SetAlwaysVisible(bool visible) { m_IsVisibleFromConfig = visible; }
-    void SetVisualOffsetY(float offset) { m_VisualOffsetY = offset; }
 
 protected:
     void LoadSprites() override;
@@ -104,7 +104,6 @@ private:
     bool         m_Locked       = false;
     float        m_MoveTimer    = 0.0f;
     float        m_MoveInterval = 2.0f;
-    float m_VisualOffsetY = 0.0f;
 
     int m_SpawnGridX = 0, m_SpawnGridY = 0;
     int m_WanderRadius = 3;

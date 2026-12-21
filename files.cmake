@@ -46,6 +46,7 @@ set(SRC_FILES
     MapEditor.cpp
     NewMap.cpp
     WarpEditor.cpp
+    MapParity.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
     ViewerTexture.cpp
@@ -101,6 +102,7 @@ set(INCLUDE_FILES
     MapEditor.hpp
     NewMap.hpp
     WarpEditor.hpp
+    MapParity.hpp
     AssetRegistry.hpp
     MapViewerModel.hpp
     ViewerTexture.hpp
@@ -138,6 +140,7 @@ set(TEST_FILES
     MapEditorTest.cpp
     NewMapTest.cpp
     WarpEditorTest.cpp
+    MapParityTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
 )

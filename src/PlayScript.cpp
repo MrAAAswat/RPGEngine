@@ -150,6 +150,10 @@ PlayScript ParsePlayScript(const std::string& text, const std::string& file) {
             cmd.kind = Kind::DUMP;
             if (words.size() != 2) error = "expected: dump NAME";
             else cmd.name = words[1];
+        } else if (verb == "CHECK_MAP") {
+            cmd.kind = Kind::CHECK_MAP;
+            if (words.size() != 2) error = "expected: check_map MAP|all";
+            else cmd.name = words[1];
         } else if (verb == "FLAG") {
             cmd.kind = Kind::DO;
             if (words.size() != 2) error = "expected: flag NAME";
