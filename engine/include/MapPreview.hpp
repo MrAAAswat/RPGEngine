@@ -114,6 +114,8 @@ std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 
 // The cells the visible pixels of `e` cover when its id is in cell (0, 0); itself if it has no image.
 std::vector<glm::ivec2> CoveredCells(const CatalogEntry& e, ImageSource& images);
+// The image the game draws for `e` (an NPC's for the way it faces); "" if it draws none.
+std::string ImageOf(const CatalogEntry& e, ImageSource& images);
 // The sprites of the props layer that are in cell (x, y) or whose art covers it, front first (indexes into s.sprites).
 std::vector<size_t> ArtAt(const Scene& s, int x, int y);
 Footprint FootprintOf(const Scene& s, size_t sprite);

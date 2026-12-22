@@ -92,6 +92,9 @@ public:
     // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
     glm::ivec2 TakeShift() { return std::exchange(m_Shift, {0, 0}); }
 
+    // Where else `id` is in a props layer, in every map, as "NTUT 12,54": not
+    // cell `except` of this map. By map, then row and column.
+    std::vector<std::string> PlacesOf(int id, glm::ivec2 except) const;
     // What prop `id` would cover in cell (x, y); id 0 outside the map.
     Footprint IfPlaced(int id, int x, int y);
     const MapCatalog& Catalog() const { return m_Catalog; }

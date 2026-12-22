@@ -61,11 +61,11 @@ std::string Name(const MapCatalog& catalog, int id) {
 }
 
 namespace {
-std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, EntryKind kind, const std::string& search) {
+std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, bool tiles, const std::string& search) {
     std::vector<const CatalogEntry*> found;
     const std::string wanted = Lower(search);
     for (const CatalogEntry& e : catalog.Entries()) {
-        if (e.kind != kind || (kind == EntryKind::PROP && e.id == WALL)) continue;
+        if ((e.kind == EntryKind::TILE) != tiles || e.id == WALL) continue;
         std::string text = std::to_string(e.id) + "\n" + e.label;
         if (!e.images.empty()) text += "\n" + std::filesystem::u8path(e.images[0]).filename().u8string();
         if (Lower(text).find(wanted) != std::string::npos) found.push_back(&e);
@@ -76,10 +76,10 @@ std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, EntryKind k
 }  // namespace
 
 std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search) {
-    return Matching(catalog, EntryKind::PROP, search);
+    return Matching(catalog, false, search);
 }
 std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::string& search) {
-    return Matching(catalog, EntryKind::TILE, search);
+    return Matching(catalog, true, search);
 }
 
 namespace {
@@ -157,13 +157,78 @@ std::vector<glm::ivec2> SameGround(const Scene& s, int x, int y) {
 MapEdit Place(const Scene& s, const MapCatalog& catalog, int id, int x, int y) {
     if (!OnMap(s, x, y)) return {{}, "that is outside the map"};
     const CatalogEntry* e = catalog.Find(id, false);
-    if (!e || e->kind != EntryKind::PROP) return {{}, std::to_string(id) + " isn't a prop"};
+    if (!e || e->kind == EntryKind::TILE) return {{}, std::to_string(id) + " isn't a prop, an NPC or an item"};
     const int there = IdAt(s, x, y);
     if (!IsEmpty(s, x, y) && !(there == WALL && !e->walkable))
         return {{}, At(x, y) + " holds " + Name(catalog, there) + " (delete it first)"};
     if (!e->walkable && HasWarp(s, x, y))
         return {{}, "a warp uses " + At(x, y) + ", and " + Name(catalog, id) + " would block it"};
     return {{{x, y, id}}, "placed " + Name(catalog, id) + " at " + At(x, y)};
+}
+
+MapEdit Move(const Scene& s, const MapCatalog& catalog, glm::ivec2 from, glm::ivec2 to, bool withWalls) {
+    if (!OnMap(s, from.x, from.y) || IsEmpty(s, from.x, from.y)) return {{}, "there is nothing to move"};
+    if (to == from) return {};
+    if (!OnMap(s, to.x, to.y)) return {{}, "that is outside the map"};
+    const int id = IdAt(s, from.x, from.y);
+    const CatalogEntry* e = catalog.Find(id, false);
+    const bool solid = e ? !e->walkable : id == WALL;
+    const glm::ivec2 step = to - from;
+    std::vector<glm::ivec2> walls;
+    if (withWalls && id != WALL) walls = WallsUnder(s, from.x, from.y).own;
+    std::vector<glm::ivec2> leaving = walls;
+    leaving.push_back(from);
+    // Free once what moves has left: empty, or one of the cells it leaves.
+    auto free = [&](glm::ivec2 c) { return IsEmpty(s, c.x, c.y) || Contains(leaving, c); };
+
+    const std::string name = Name(catalog, id);
+    const int there = IdAt(s, to.x, to.y);
+    if (!free(to) && !(there == WALL && solid)) return {{}, At(to.x, to.y) + " holds " + Name(catalog, there)};
+    if (solid && HasWarp(s, to.x, to.y)) return {{}, "a warp uses " + At(to.x, to.y) + ", and " + name + " would block it"};
+    std::vector<glm::ivec2> landing, open;
+    for (const auto& w : walls) {
+        const glm::ivec2 c = w + step;
+        if (!OnMap(s, c.x, c.y)) return {{}, "its wall at " + At(w.x, w.y) + " would go outside the map"};
+        if (HasWarp(s, c.x, c.y)) open.push_back(c);
+        else if (!free(c) && IdAt(s, c.x, c.y) != WALL)
+            return {{}, "its wall at " + At(w.x, w.y) + " would land on " + Name(catalog, IdAt(s, c.x, c.y)) + " at " + At(c.x, c.y) +
+                            " (move it without its walls, or move that first)"};
+        else landing.push_back(c);
+    }
+
+    // The cells as they end up; only the ones that change are written.
+    std::vector<CellChange> after;
+    auto set = [&](glm::ivec2 c, int value) {
+        for (auto& a : after)
+            if (a.x == c.x && a.y == c.y) {
+                a.id = value;
+                return;
+            }
+        after.push_back({c.x, c.y, value});
+    };
+    for (const auto& c : leaving) set(c, EMPTY);
+    for (const auto& c : landing) set(c, WALL);
+    set(to, id);
+    MapEdit edit;
+    for (const auto& a : after)
+        if (IdAt(s, a.x, a.y) != a.id) edit.cells.push_back(a);
+    edit.message = "moved " + name + " from " + At(from.x, from.y) + " to " + At(to.x, to.y);
+    if (walls.size() == 1) edit.message += " with its wall";
+    else if (!walls.empty()) edit.message += " with its " + Count(walls.size(), "wall");
+    edit.message += LeftOpen(open);
+    if (e && e->patrols) edit.message += "; its patrol cells in npcs.json stay where they were";
+    return edit;
+}
+
+std::string NpcNote(const CatalogEntry* e, const std::vector<std::string>& elsewhere, bool deleting) {
+    if (!e || e->kind != EntryKind::NPC) return "";
+    if (elsewhere.empty())
+        return deleting ? "; it stood nowhere else, so it is gone from the game (Ctrl+Z puts it back)" : "";
+    if (deleting) return "";
+    std::string places;
+    for (size_t i = 0; i < elsewhere.size(); ++i)
+        places += (i == 0 ? "" : i + 1 == elsewhere.size() ? " and " : ", ") + elsewhere[i];
+    return "; it also stands at " + places + ": the same person, in " + std::to_string(elsewhere.size() + 1) + " places";
 }
 
 MapEdit PaintWalls(const Scene& s, const std::vector<glm::ivec2>& stroke) {

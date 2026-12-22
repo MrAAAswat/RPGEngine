@@ -50,8 +50,10 @@ std::vector<int> Ids(const std::vector<const CatalogEntry*>& entries) {
 
 }  // namespace
 
-TEST_F(MapEditorTest, TheListHasThePropsButNotTheWall) {
-    EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "")), (std::vector<int>{20, 21, 22, 24, 990}));
+TEST_F(MapEditorTest, TheListHasThePropsNpcsAndItemsButNotTheWall) {
+    EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "")), (std::vector<int>{20, 21, 22, 24, 103, 104, 105, 300, 990}));
+    EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "chief")), (std::vector<int>{103, 104}));   // the NPCs' image
+    EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "card")), (std::vector<int>{300}));
     EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "TREE")), (std::vector<int>{21}));
     EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "big")), (std::vector<int>{20, 21}));   // the image's name
     EXPECT_EQ(Ids(MapEditor::Placeable(f.catalog, "99")), (std::vector<int>{990}));
@@ -62,6 +64,14 @@ TEST_F(MapEditorTest, PlacesOnAnEmptyCell) {
     const MapEdit edit = MapEditor::Place(scene, f.catalog, 20, 6, 0);
     EXPECT_EQ(edit.cells, (Changes{{6, 0, 20}}));
     Says(edit, "20 TABLE at 6,0");
+}
+
+TEST_F(MapEditorTest, NpcsAndItemsArePlacedLikeProps) {
+    EXPECT_EQ(MapEditor::Place(scene, f.catalog, 103, 6, 0).cells, (Changes{{6, 0, 103}}));
+    EXPECT_EQ(MapEditor::Place(scene, f.catalog, 300, 6, 0).cells, (Changes{{6, 0, 300}}));
+    Refuses(MapEditor::Place(scene, f.catalog, 103, 1, 3), "warp");   // an NPC blocks its cell
+    Refuses(MapEditor::Place(scene, f.catalog, 103, 2, 3), "2,3 holds 300 Card");
+    Refuses(MapEditor::Place(scene, f.catalog, 0, 6, 0), "isn't a prop, an NPC or an item");   // a ground tile's id
 }
 
 TEST_F(MapEditorTest, PlacingNeverReplacesSomething) {
@@ -145,6 +155,61 @@ TEST_F(MapEditorTest, DeletingSaysIfACellUnderAnotherPropOpens) {
     Says(MapEditor::Delete(scene, f.catalog, 2, 2, true), "2,2, under 21 Tall tree, can now be walked on");
     EXPECT_EQ(MapEditor::Delete(Props("-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,20,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n"),
                                 f.catalog, 2, 2, true).message.find("walked on"), std::string::npos);
+}
+
+// ---- Moving ----
+
+TEST_F(MapEditorTest, MovingTakesItsOwnWallsByTheSameStep) {
+    // 20's own wall at 1,1 lands on 2,2, the cell 20 leaves.
+    const MapEdit edit = MapEditor::Move(scene, f.catalog, {2, 2}, {3, 3}, true);
+    EXPECT_EQ(edit.cells, (Changes{{1, 1, -1}, {2, 2, 999}, {3, 3, 20}}));
+    Says(edit, "moved 20 TABLE from 2,2 to 3,3 with its wall");
+    EXPECT_EQ(MapEditor::Move(scene, f.catalog, {2, 2}, {3, 3}, false).cells, (Changes{{2, 2, -1}, {3, 3, 20}}));
+}
+
+TEST_F(MapEditorTest, MovingFollowsTheRulesOfPlacing) {
+    Refuses(MapEditor::Move(scene, f.catalog, {2, 2}, {2, 3}, true), "2,3 holds 300 Card");
+    Refuses(MapEditor::Move(scene, f.catalog, {2, 2}, {7, 2}, true), "outside");
+    Refuses(MapEditor::Move(scene, f.catalog, {2, 2}, {1, 3}, false), "a warp uses 1,3");
+    Refuses(MapEditor::Move(scene, f.catalog, {0, 0}, {0, 1}, true), "nothing to move");
+    EXPECT_EQ(MapEditor::Move(scene, f.catalog, {4, 2}, {1, 0}, true).cells, (Changes{{4, 2, -1}, {1, 0, 21}}));   // solid, onto a wall
+    EXPECT_EQ(MapEditor::Move(scene, f.catalog, {2, 3}, {0, 4}, true).cells, (Changes{{2, 3, -1}, {0, 4, 300}}));   // an item
+    const MapEdit same = MapEditor::Move(scene, f.catalog, {2, 2}, {2, 2}, true);
+    EXPECT_TRUE(same.cells.empty());
+    EXPECT_TRUE(same.message.empty());
+}
+
+TEST_F(MapEditorTest, MovingWallsStayOffPropsAndWarps) {
+    Refuses(MapEditor::Move(scene, f.catalog, {2, 2}, {3, 4}, true), "its wall at 1,1 would land on 300 Card at 2,3");
+    Refuses(MapEditor::Move(scene, f.catalog, {2, 2}, {0, 2}, true), "its wall at 1,1 would go outside the map");
+    const MapEdit edit = MapEditor::Move(scene, f.catalog, {2, 2}, {2, 4}, true);   // the wall would be on the warp at 1,3
+    EXPECT_EQ(edit.cells, (Changes{{1, 1, -1}, {2, 2, -1}, {2, 4, 20}}));
+    Says(edit, "1,3 left open for a warp");
+}
+
+TEST_F(MapEditorTest, APatrollingNpcsCellsDontMoveWithIt) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 105, "texture": "Chief", "movement": {"type": "PATROL", "patrolPoints": [{"x": 0, "y": 0}, {"x": 0, "y": 4}]}},
+        {"id": 106, "texture": "Chief", "movement": {"type": "WANDER"}}]})");
+    scene = Props("105,106,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1\n");
+    const MapEdit patrol = MapEditor::Move(scene, f.catalog, {0, 0}, {0, 1}, true);
+    EXPECT_EQ(patrol.cells, (Changes{{0, 0, -1}, {0, 1, 105}}));
+    Says(patrol, "its patrol cells in npcs.json stay where they were");
+    EXPECT_EQ(MapEditor::Move(scene, f.catalog, {1, 0}, {1, 1}, true).message.find("patrol"), std::string::npos);
+}
+
+TEST_F(MapEditorTest, NpcNotesSayWhereElseThePersonStands) {
+    const CatalogEntry* npc = f.catalog.Find(103, false);
+    const std::string twice = MapEditor::NpcNote(npc, {"NTUT 12,54"}, false);
+    EXPECT_NE(twice.find("also stands at NTUT 12,54"), std::string::npos) << twice;
+    EXPECT_NE(twice.find("in 2 places"), std::string::npos) << twice;
+    const std::string three = MapEditor::NpcNote(npc, {"A 1,1", "B 2,2"}, false);
+    EXPECT_NE(three.find("A 1,1 and B 2,2"), std::string::npos) << three;
+    EXPECT_EQ(MapEditor::NpcNote(npc, {}, false), "");
+    EXPECT_NE(MapEditor::NpcNote(npc, {}, true).find("gone from the game"), std::string::npos);
+    EXPECT_EQ(MapEditor::NpcNote(npc, {"NTUT 12,54"}, true), "");   // it still stands there
+    EXPECT_EQ(MapEditor::NpcNote(f.catalog.Find(20, false), {}, true), "");   // not an NPC
+    EXPECT_EQ(MapEditor::NpcNote(nullptr, {}, true), "");
 }
 
 // ---- Ground ----

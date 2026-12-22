@@ -626,6 +626,19 @@ bool MapViewerModel::WriteWarps(const std::string& text, const std::string& now,
     return result == SafeFile::Result::DONE;
 }
 
+std::vector<std::string> MapViewerModel::PlacesOf(int id, glm::ivec2 except) const {
+    std::vector<std::string> places;
+    for (const auto& name : Maps()) {
+        const bool here = name == m_Map;
+        const MapLayer layer = here ? m_Scene.props : MapGrid::LoadCsv(m_Root + "/maps/" + name + "_props.csv");
+        for (int y = 0; y < static_cast<int>(layer.size()); ++y)
+            for (int x = 0; x < static_cast<int>(layer[y].size()); ++x)
+                if (layer[y][x] == id && !(here && glm::ivec2(x, y) == except))
+                    places.push_back(name + " " + std::to_string(x) + "," + std::to_string(y));
+    }
+    return places;
+}
+
 Footprint MapViewerModel::IfPlaced(int id, int x, int y) {
     const CatalogEntry* e = m_Catalog.Find(id, false);
     if (!e || x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return {};
@@ -649,8 +662,9 @@ Rgba MapViewerModel::Thumbnail(const CatalogEntry& e, int size) {
 }
 
 Rgba MapViewerModel::Art(const CatalogEntry& e) {
-    if (e.images.empty()) return {};
-    const LoadedImage& img = m_Images.Load(e.images[0]);
+    const std::string image = MapPreview::ImageOf(e, m_Images);
+    if (image.empty()) return {};
+    const LoadedImage& img = m_Images.Load(image);
     Rgba art = img.ok ? img.rgba : Rgba::Blank(16, 16, 0xFFFF00FF);
     if (options.grade) Raster::ApplyGrade(art, m_Grade);
     return art;

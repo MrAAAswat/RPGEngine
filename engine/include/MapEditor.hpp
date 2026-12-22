@@ -17,8 +17,9 @@ struct MapEdit {
 };
 
 namespace MapEditor {
-// The props that can be placed and match `search` (part of the id, the name or
-// the image's file name, in any case), by id. Invisible walls have their own tool.
+// What can be placed and matches `search` (part of the id, the name or the
+// image's file name, in any case): props, NPCs and items on the ground, by id.
+// Invisible walls have their own tool.
 std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search);
 // "308 LabTable"
 std::string Name(const MapCatalog& catalog, int id);
@@ -35,8 +36,17 @@ MapEdit PaintGround(const Scene& s, const MapCatalog& catalog, int id, const std
 // The cells joined to (x, y), side by side, that have the same ground tile.
 std::vector<glm::ivec2> SameGround(const Scene& s, int x, int y);
 
-// Puts prop `id` in a cell that is empty or, if the prop is solid, holds a wall.
+// Puts prop, NPC or item `id` in a cell that is empty or, if it is solid, holds a wall.
 MapEdit Place(const Scene& s, const MapCatalog& catalog, int id, int x, int y);
+// Moves what is in cell `from` to `to`, by the same rules as Place; with
+// `withWalls`, its own walls (WallsUnder) go with it, by the same step. One
+// edit, so one undo. Nothing to do if `to` is `from`.
+MapEdit Move(const Scene& s, const MapCatalog& catalog, glm::ivec2 from, glm::ivec2 to, bool withWalls);
+// What to add to the message of an edit that places, moves or deletes NPC `e`
+// (nothing for anything else): `elsewhere` are the other places it stands,
+// "NTUT 12,54". The same NPC in two places is two copies of one person; one
+// deleted from its only place is gone from the game.
+std::string NpcNote(const CatalogEntry* e, const std::vector<std::string>& elsewhere, bool deleting);
 // One stroke of the wall tool: writes 999 to its empty cells, or removes its
 // 999s if it starts on one.
 MapEdit PaintWalls(const Scene& s, const std::vector<glm::ivec2>& stroke);

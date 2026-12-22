@@ -238,6 +238,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 if (entry.contains("movement") && entry["movement"].is_object()) {
                     const json type = entry["movement"].value("type", json());
                     e.moves = type == "WANDER" || type == "PATROL";   // Map::StringToMovement
+                    e.patrols = type == "PATROL";
                 }
                 e.drawScale = GameConfig::SCALE;
                 e.offsetY = f.Number("visualOffsetY", 0.0f) * toWorld + MapLayout::CHARACTER_LIFT;

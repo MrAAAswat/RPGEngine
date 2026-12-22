@@ -54,7 +54,8 @@ In `Resources/data/npcs.json` (the first `dialogue` entry whose `if` holds is sa
 }
 ```
 
-Then place `141` in a map's `_props.csv` at the spot where the NPC stands. Check:
+Then place `141` where the NPC stands: in the map editor (**Place**, search `141`, click the cell), or in a
+map's `_props.csv`. Check:
 `RPGEngine --check` and `RPGEngine --map-text <Map>` (the NPC shows as `N` with its id).
 
 ### An NPC who looks different as the story moves on
@@ -298,13 +299,18 @@ the map, the wheel zooms.
    no floor (dark red), which *fill the area* can fill. To the left and the top this only works while
    no warp, warp effect or patrol point uses the map's cell numbers, as those would all change; so
    make a map big enough there before connecting it. Undo makes it small again; nothing else does.
-2. **Place:** search the list on the left, click a prop, click cells. The prop stays in hand, so ten
+2. **Place:** search the list on the left (props, NPCs and items on the ground), click one, click cells. It stays in hand, so ten
    trees are ten clicks; Esc puts it away. It is drawn where the game will draw it, and the green cells
    are the ones it covers but the player could still walk on. It goes only on an empty cell (a solid prop
-   may replace a `999`), and a solid one never on a warp.
+   may replace a `999`), and a solid one (an NPC is solid) never on a warp. An NPC's id is one person:
+   placed where it already stands somewhere, the line at the bottom says where, as it is now in two places.
 3. **Walls:** drag over empty cells to write `999`. Start on a wall to remove walls.
-4. **Select:** click a prop, NPC or item; click again for the one behind it. **Delete** (or the Delete
-   key) removes it, with the walls that only it needed (orange) if the box is ticked. **Wall green**
+4. **Select:** click a prop, NPC or item; click again for the one behind it. **Drag** it to move it, with
+   the walls that only it needed (orange) if the box is ticked; it is drawn where it would go, red where it
+   can't (same rules as Place), and one Ctrl+Z puts it back. A patrolling NPC's patrol cells are in
+   `npcs.json` and don't move with it. **Delete** (or the Delete
+   key) removes it, with its own walls if the box is ticked; deleting an NPC from the only place it stands
+   says so, as it is then gone from the game. **Wall green**
    blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which
    the player walks behind.
 5. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the

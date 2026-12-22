@@ -401,9 +401,16 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
     return out;
 }
 
+std::string ImageOf(const CatalogEntry& e, ImageSource& images) {
+    if (e.images.empty() || (e.kind == EntryKind::NPC && !e.npcVisible)) return "";
+    if (e.kind != EntryKind::NPC) return e.images[0];
+    return MapCatalog::NpcSprite(e.images[0], e.facing, [&](const std::string& p) { return !images.Load(p).missing; });
+}
+
 std::vector<glm::ivec2> CoveredCells(const CatalogEntry& e, ImageSource& images) {
-    if (e.images.empty()) return {{0, 0}};
-    const LoadedImage& img = images.Load(e.images[0]);
+    const std::string image = ImageOf(e, images);
+    if (image.empty()) return {{0, 0}};
+    const LoadedImage& img = images.Load(image);
     return CoveredCells(img, MapLayout::Place(e, 0, 0, img.ok ? img.rgba.w : 16, img.ok ? img.rgba.h : 16));
 }
 

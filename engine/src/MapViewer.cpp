@@ -405,9 +405,37 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
     };
     auto fill = [&](glm::ivec2 c, ImU32 colour) { draw->AddRectFilled(corner(c.x, c.y), corner(c.x + 1, c.y + 1), colour); };
     const bool onMap = x >= 0 && y >= 0 && x < scene.w && y < scene.h;
+    // `e`'s art as it would stand in (gx, gy), and what it would cover; red if `edit` is refused.
+    auto ghost = [&](const CatalogEntry& e, int gx, int gy, const MapEdit& edit) {
+        const bool refused = edit.cells.empty();
+        if (const auto art = m_Panel.Art(m_Model, e.id, false); art.id != 0) {
+            const WorldRect r = MapLayout::Place(e, gx, gy, art.w, art.h);
+            const glm::vec2 centre = MapLayout::CellCentre(gx, gy);
+            const float unit = pixel / GameConfig::SCALE;
+            const ImVec2 c = corner(gx, gy);
+            const ImVec2 mid(c.x + cell / 2 + (r.cx - centre.x) * unit, c.y + cell / 2 - (r.cy - centre.y) * unit);
+            const ImVec2 half(r.w * unit / 2, r.h * unit / 2);
+            draw->AddImage(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(art.id)), ImVec2(mid.x - half.x, mid.y - half.y),
+                           ImVec2(mid.x + half.x, mid.y + half.y), ImVec2(0, 0), ImVec2(1, 1),
+                           refused ? IM_COL32(255, 90, 80, 150) : IM_COL32(255, 255, 255, 215));
+        }
+        Footprint covers = m_Model.IfPlaced(e.id, gx, gy);
+        if (refused) covers.walkable.clear();   // green would look like a yes
+        DrawFootprint(originX, originY, covers);
+        if (refused && !edit.message.empty()) ImGui::SetTooltip("%s", edit.message.c_str());
+    };
 
     if (m_Panel.CurrentTool() == MapEditPanel::Tool::SELECT) {
         const glm::ivec2 selected = m_Panel.Selected();
+        if (m_Panel.Moving()) {
+            const glm::ivec2 to = m_Panel.MoveTo();
+            const MapEdit edit = MapEditor::Move(scene, m_Model.Catalog(), selected, to, m_Panel.WithWalls());
+            const int id = MapGrid::CellAt(scene.props, selected.x, selected.y, -1);
+            if (const CatalogEntry* e = m_Model.Catalog().Find(id, false)) ghost(*e, to.x, to.y, edit);
+            else if (edit.cells.empty()) ImGui::SetTooltip("%s", edit.message.c_str());
+            draw->AddRect(corner(to.x, to.y), corner(to.x + 1, to.y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
+            return;
+        }
         DrawFootprint(originX, originY, MapEditor::FootprintIn(scene, selected.x, selected.y));
         for (const auto& c : MapEditor::WallsUnder(scene, selected.x, selected.y).own) fill(c, IM_COL32(255, 150, 0, 110));
         if (onMap && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m_Model.HoverText(x, y).c_str());
@@ -455,23 +483,7 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
         for (const auto& c : m_Panel.Stroke())
             if (c.x >= 0 && c.y >= 0 && c.x < scene.w && c.y < scene.h) fill(c, IM_COL32(255, 60, 40, 130));
     } else if (const CatalogEntry* e = m_Model.Catalog().Find(m_Panel.Prop(), false); e && onMap) {
-        const MapEdit edit = MapEditor::Place(scene, m_Model.Catalog(), e->id, x, y);
-        const bool refused = edit.cells.empty();
-        if (const auto art = m_Panel.Art(m_Model, e->id, false); art.id != 0) {
-            const WorldRect r = MapLayout::Place(*e, x, y, art.w, art.h);
-            const glm::vec2 centre = MapLayout::CellCentre(x, y);
-            const float unit = pixel / GameConfig::SCALE;
-            const ImVec2 c = corner(x, y);
-            const ImVec2 mid(c.x + cell / 2 + (r.cx - centre.x) * unit, c.y + cell / 2 - (r.cy - centre.y) * unit);
-            const ImVec2 half(r.w * unit / 2, r.h * unit / 2);
-            draw->AddImage(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(art.id)), ImVec2(mid.x - half.x, mid.y - half.y),
-                           ImVec2(mid.x + half.x, mid.y + half.y), ImVec2(0, 0), ImVec2(1, 1),
-                           refused ? IM_COL32(255, 90, 80, 150) : IM_COL32(255, 255, 255, 215));
-        }
-        Footprint covers = m_Model.IfPlaced(e->id, x, y);
-        if (refused) covers.walkable.clear();   // green would look like a yes
-        DrawFootprint(originX, originY, covers);
-        if (refused) ImGui::SetTooltip("%s", edit.message.c_str());
+        ghost(*e, x, y, MapEditor::Place(scene, m_Model.Catalog(), e->id, x, y));
     }
     if (onMap) draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
 }

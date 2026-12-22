@@ -483,6 +483,32 @@ TEST_F(MapViewerModelTest, UndoOutlivesOtherMapsAndOtherFiles) {
     EXPECT_NE(m.statusLine.find("undo"), std::string::npos) << m.statusLine;
 }
 
+TEST_F(MapViewerModelTest, PlacesOfFindsAnIdInEveryMap) {
+    f.Map("N", "0,0\n0,0\n", "-1,103\n103,-1\n");
+    MapViewerModel m = Model();
+    EXPECT_EQ(m.PlacesOf(103, {0, 1}), (std::vector<std::string>{"N 1,0", "N 0,1", "T 0,2"}));   // T: the fixture's own map
+    EXPECT_EQ(m.PlacesOf(103, {-1, -1}), (std::vector<std::string>{"E 0,1", "N 1,0", "N 0,1", "T 0,2"}));
+    EXPECT_TRUE(m.PlacesOf(42, {-1, -1}).empty());
+}
+
+TEST_F(MapViewerModelTest, AMoveIsOneStepAndPlacesOfSeesIt) {
+    MapViewerModel m = Model();
+    ASSERT_TRUE(m.Do(MapEditor::Move(m.CurrentScene(), m.Catalog(), {0, 1}, {2, 1}, true)));
+    EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {-1, 300, 103}}));
+    EXPECT_EQ(m.PlacesOf(103, {-1, -1}), (std::vector<std::string>{"E 2,1", "T 0,2"}));
+    ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {103, 300, -1}}));
+    EXPECT_FALSE(m.CanUndo());
+}
+
+TEST_F(MapViewerModelTest, AnNpcInHandIsDrawnAsItsSprite) {
+    MapViewerModel m = Model();
+    const Rgba art = m.Art(*m.Catalog().Find(103, false));   // npcs/Chief, drawn as Chief_Down.png
+    EXPECT_EQ(art.w, 16);
+    EXPECT_EQ(art.h, 24);
+    EXPECT_EQ(m.Art(*m.Catalog().Find(104, false)).w, 0);    // "visible": false: the game draws nothing
+}
+
 TEST_F(MapViewerModelTest, APropInHandShowsWhatItWouldCover) {
     MapViewerModel m = Model();
     const Footprint tower = m.IfPlaced(8, 0, 1);   // not on this map yet

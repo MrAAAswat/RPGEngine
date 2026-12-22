@@ -177,14 +177,8 @@ void DrawInvisible(Rgba& img, const PixelRect& r, const CatalogEntry& e, int sca
                   std::to_string(e.id), scale);
 }
 
-bool DrawsNothing(const CatalogEntry& e) { return e.images.empty() || (e.kind == EntryKind::NPC && !e.npcVisible); }
-
 // The image that stands for an entry; "" if the game draws nothing for it.
-std::string EntryImage(const CatalogEntry& e, ImageSource& images) {
-    if (DrawsNothing(e)) return "";
-    if (e.kind != EntryKind::NPC) return e.images[0];
-    return MapCatalog::NpcSprite(e.images[0], e.facing, [&](const std::string& p) { return !images.Load(p).missing; });
-}
+std::string EntryImage(const CatalogEntry& e, ImageSource& images) { return MapPreview::ImageOf(e, images); }
 
 // ---- The map ----
 

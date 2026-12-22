@@ -29,8 +29,8 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
         ImGui::SameLine();
     };
     tool("Ground", Tool::GROUND, "Choose a floor tile in the list, then drag over cells");
-    tool("Select", Tool::SELECT, "Click a prop; click again for the one behind it");
-    tool("Place", Tool::PLACE, "Choose a prop in the list, then click cells");
+    tool("Select", Tool::SELECT, "Click a prop, NPC or item; click again for the one behind it; drag it to move it");
+    tool("Place", Tool::PLACE, "Choose a prop, NPC or item in the list, then click cells");
     tool("Walls", Tool::WALLS, "Drag to block empty cells (999); start on a wall to remove walls");
     tool("Warp", Tool::WARP, "Click a door, open the other map, click the door it leads to");
 
@@ -86,7 +86,8 @@ void MapEditPanel::DrawList(MapViewerModel& model) {
             draw->AddImage(ImGuiTexture(it->second.id), ImVec2(at.x + 2, at.y), ImVec2(at.x + 2 + THUMBNAIL, at.y + THUMBNAIL));
             const std::string id = std::to_string(e.id) + (ground && !e.walkable ? "  blocks" : "");
             draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 3), IM_COL32_WHITE, id.c_str());
-            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(190, 190, 190, 255), e.label.c_str());
+            const std::string label = (e.kind == EntryKind::NPC ? "NPC: " : e.kind == EntryKind::ITEM ? "item: " : "") + e.label;
+            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(190, 190, 190, 255), label.c_str());
             ImGui::PopID();
         }
     ImGui::EndChild();
@@ -104,7 +105,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         ImGui::EndDisabled();
     };
     if (m_Tool == Tool::PLACE) {
-        if (m_Prop == 0) ImGui::TextWrapped("Choose a prop in the list.");
+        if (m_Prop == 0) ImGui::TextWrapped("Choose a prop, NPC or item in the list.");
         else ImGui::TextWrapped("In hand:\n%s\n\nClick a cell to place it. Esc puts it away.", MapEditor::Name(catalog, m_Prop).c_str());
         change(m_Prop, false);
         return false;
@@ -147,15 +148,18 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
     const Footprint art = MapEditor::FootprintIn(scene, m_Selected.x, m_Selected.y);
     if (art.id == 0) {
         m_Selected = {-1, -1};
-        ImGui::TextWrapped("Click a prop on the map to select it.");
+        ImGui::TextWrapped("Click a prop, NPC or item on the map to select it. Drag it to move it.");
         return false;
     }
     const auto walls = MapEditor::WallsUnder(scene, m_Selected.x, m_Selected.y);
     ImGui::TextWrapped("%s", MapEditor::Name(catalog, art.id).c_str());
     ImGui::TextColored(DIM, "id in cell %d,%d", m_Selected.x, m_Selected.y);
     const CatalogEntry* entry = catalog.Find(art.id, false);
-    if (entry && entry->kind == EntryKind::NPC && entry->moves)
-        ImGui::TextWrapped("It walks: its patrol cells are in npcs.json.");
+    if (entry && entry->kind == EntryKind::NPC && entry->patrols)
+        ImGui::TextWrapped("It patrols: its patrol cells are in npcs.json, and don't move with it.");
+    else if (entry && entry->kind == EntryKind::NPC && entry->moves)
+        ImGui::TextWrapped("It wanders around where it stands.");
+    ImGui::TextColored(DIM, "Drag it to move it.");
     if (art.cells.size() > 1)
         ImGui::TextWrapped("covers %d cells, %d can be walked on", static_cast<int>(art.cells.size()), static_cast<int>(art.walkable.size()));
     if (!walls.own.empty() || !walls.shared.empty())
@@ -164,7 +168,8 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
     const bool editable = model.WhyNotEditable().empty();
     bool changed = false;
     ImGui::BeginDisabled(!editable);
-    if (ImGui::Button("Delete")) changed = model.Do(MapEditor::Delete(scene, catalog, m_Selected.x, m_Selected.y, m_WithWalls));
+    if (ImGui::Button("Delete"))
+        changed = model.Do(WithNote(model, MapEditor::Delete(scene, catalog, m_Selected.x, m_Selected.y, m_WithWalls), art.id, m_Selected, true));
     if (!changed && !walls.own.empty()) ImGui::Checkbox("with its own walls", &m_WithWalls);
     if (!changed && entry && entry->kind == EntryKind::PROP && art.cells.size() > 1) {
         ImGui::Spacing();
@@ -239,6 +244,7 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
     if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) return false;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         m_Stroke.clear();
+        m_Grab = {-1, -1};
         m_Selected = {-1, -1};
         model.CancelWarp();
         m_Tool = Tool::SELECT;
@@ -246,15 +252,30 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
     if (!m_Stroke.empty()) return false;
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z)) return io.KeyShift ? model.Redo() : model.Undo();
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y)) return model.Redo();
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && m_Tool == Tool::SELECT && m_Selected.x >= 0)
-        return model.Do(MapEditor::Delete(model.CurrentScene(), model.Catalog(), m_Selected.x, m_Selected.y, m_WithWalls));
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && m_Tool == Tool::SELECT && m_Selected.x >= 0 && m_Grab.x < 0) {
+        const int id = MapGrid::CellAt(model.CurrentScene().props, m_Selected.x, m_Selected.y, -1);
+        return model.Do(WithNote(model, MapEditor::Delete(model.CurrentScene(), model.Catalog(), m_Selected.x, m_Selected.y, m_WithWalls),
+                                 id, m_Selected, true));
+    }
     return false;
+}
+
+MapEdit MapEditPanel::WithNote(const MapViewerModel& model, MapEdit edit, int id, glm::ivec2 cell, bool deleting) {
+    const CatalogEntry* e = model.Catalog().Find(id, false);
+    if (edit.cells.empty() || !e || e->kind != EntryKind::NPC) return edit;
+    edit.message += MapEditor::NpcNote(e, model.PlacesOf(id, cell), deleting);
+    return edit;
 }
 
 bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
     if (m_Tool == Tool::SELECT) {
         m_Clicked = cell;
-        Select(model, cell);
+        const auto there = MapEditor::Pick(model.CurrentScene(), cell.x, cell.y);
+        // On what is selected: it may be dragged; if it isn't, the click selects the one behind it.
+        m_Cycle = std::find(there.begin(), there.end(), m_Selected) != there.end();
+        if (!m_Cycle) Select(model, cell);
+        m_Grab = m_Selected.x >= 0 ? cell : glm::ivec2(-1, -1);
+        m_MoveTo = m_Selected;
     } else if (m_Tool == Tool::WARP) {
         return model.WarpFrom().map.empty() ? model.StartWarp(cell) : model.FinishWarp(cell, m_BothWays);
     } else if (m_Tool == Tool::WALLS) {
@@ -274,12 +295,16 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
     } else if (m_Prop == 0) {
         model.statusLine = "choose a prop in the list first";
     } else {
-        return model.Do(MapEditor::Place(model.CurrentScene(), model.Catalog(), m_Prop, cell.x, cell.y));
+        return model.Do(WithNote(model, MapEditor::Place(model.CurrentScene(), model.Catalog(), m_Prop, cell.x, cell.y), m_Prop, cell, false));
     }
     return false;
 }
 
 void MapEditPanel::Drag(glm::ivec2 cell) {
+    if (m_Grab.x >= 0) {   // the selection follows the mouse, by whole cells
+        m_MoveTo = m_Selected + (cell - m_Grab);
+        return;
+    }
     if (m_Stroke.empty() || cell == m_Stroke.back()) return;
     // A fast mouse skips cells: fill in the line between.
     const glm::ivec2 from = m_Stroke.back(), step = cell - from;
@@ -291,6 +316,16 @@ void MapEditPanel::Drag(glm::ivec2 cell) {
 }
 
 bool MapEditPanel::Release(MapViewerModel& model) {
+    if (m_Grab.x >= 0) {
+        m_Grab = {-1, -1};
+        if (m_MoveTo == m_Selected) {   // a click, not a drag
+            if (m_Cycle) Select(model, m_Clicked);
+            return false;
+        }
+        const bool moved = model.Do(MapEditor::Move(model.CurrentScene(), model.Catalog(), m_Selected, m_MoveTo, m_WithWalls));
+        if (moved) m_Selected = m_Clicked = m_MoveTo;
+        return moved;
+    }
     if (m_Stroke.empty()) return false;
     const MapEdit edit = m_Tool == Tool::GROUND
                              ? MapEditor::PaintGround(model.CurrentScene(), model.Catalog(), m_Tile, m_Stroke, model.NamedBy())
@@ -319,7 +354,7 @@ void MapEditPanel::Shift(glm::ivec2 by) {
 }
 
 void MapEditPanel::NewMap() {
-    m_Selected = m_Clicked = {-1, -1};
+    m_Selected = m_Clicked = m_Grab = {-1, -1};
     m_Stroke.clear();
 }
 

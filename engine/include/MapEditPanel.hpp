@@ -38,6 +38,10 @@ public:
     glm::ivec2 under{-1, -1};   // the cell the mouse is on, set by the window
     glm::ivec2 Selected() const { return m_Selected; }
     const std::vector<glm::ivec2>& Stroke() const { return m_Stroke; }
+    // While the Select tool drags what is selected: where it was and where it would go.
+    bool Moving() const { return m_Grab.x >= 0 && m_MoveTo != m_Selected; }
+    glm::ivec2 MoveTo() const { return m_MoveTo; }
+    bool WithWalls() const { return m_WithWalls; }
 
     // The art of a prop or ground tile at full size, to draw under the mouse.
     ViewerTexture Art(MapViewerModel& model, int id, bool ground);
@@ -60,6 +64,11 @@ private:
     bool m_WithWalls = true;
     char m_Search[64] = "";
     glm::ivec2 m_Clicked{-1, -1};   // the last cell clicked with Select
+    glm::ivec2 m_Grab{-1, -1};      // where the Select tool's drag started; (-1, -1) if it isn't dragging
+    glm::ivec2 m_MoveTo{-1, -1};    // where the selection would go
+    bool m_Cycle = false;           // the press was on the selection: if it doesn't move, select the one behind
+    // `edit` with what to say about the NPC `id` in it, if it is one (MapEditor::NpcNote).
+    static MapEdit WithNote(const MapViewerModel& model, MapEdit edit, int id, glm::ivec2 cell, bool deleting);
     MapForms m_Forms;
     std::string m_MapToOpen;
     bool m_BothWays = true;
