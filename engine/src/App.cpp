@@ -2,6 +2,7 @@
 #include "GameInput.hpp"
 #include "GameConfig.hpp"
 #include "GameSettings.hpp"
+#include "GeneratedMaps.hpp"
 #include "InventoryMenu.hpp"
 #include "ItemDatabase.hpp"
 #include "MapGenerator.hpp"
@@ -14,6 +15,7 @@
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include "Util/Text.hpp"
+#include <climits>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -121,6 +123,7 @@ void App::InitGameLoad(int slot) {
     m_Game->ClearFlags();
     m_Game->TakeEvents();
     m_Zones.Leave();
+    m_CameFrom.reset();
     m_Character->SetInventory({});
     m_Character->SetMoney(m_StartMoney);
 
@@ -138,6 +141,17 @@ void App::InitGameLoad(int slot) {
 
     if (!savePath.empty()) {
         loaded = SaveSystem::LoadGame(loadedState, savePath);
+    }
+
+    if (loaded && GeneratedMaps::IsGenerated(loadedState.mapPath)) {
+        // Saved inside a generated map by an older version: it wasn't kept, so
+        // the player starts at its way out, or else where a new game starts.
+        const auto place = GeneratedMaps::SafePlace(GameConfig::DoorRouting, loadedState.mapPath, std::nullopt);
+        const StartPosition start = m_Definition->Start();
+        loadedState.mapPath = place ? place->levelPath : MAP_DIR + start.map;
+        loadedState.gridX   = place ? place->spawnX : start.x;
+        loadedState.gridY   = place ? place->spawnY : start.y;
+        LOG_WARN("The save was made in a generated map; starting at {} {} {}", loadedState.mapPath, loadedState.gridX, loadedState.gridY);
     }
 
     if (loaded) {
@@ -201,6 +215,14 @@ bool App::PerformQuickSave() {
     current.inventory       = m_Character->GetInventory();
     current.lootedItems     = GameConfig::LootedItems;
     current.modules         = m_Game->SaveModules();
+    // A generated map isn't kept: save the player at the door they came in by.
+    if (GeneratedMaps::IsGenerated(current.mapPath)) {
+        if (const auto place = GeneratedMaps::SafePlace(GameConfig::DoorRouting, current.mapPath, m_CameFrom)) {
+            current.mapPath = place->levelPath;
+            current.gridX   = place->spawnX;
+            current.gridY   = place->spawnY;
+        }
+    }
 
     if (!SaveSystem::SaveGame(current, savePath)) return false;
     LOG_INFO("Game saved to slot {} → {}", m_ActiveSaveSlot, savePath);
@@ -350,11 +372,13 @@ void App::HandleOverworldWarping() {
     
     GameConfig::WarpDestination dest = it->second;
     
-    if (dest.levelPath.find("GENERATED_CAVE") != std::string::npos) {
-        auto generated = MapGenerator::GenerateCave(40, 40);
+    if (GeneratedMaps::IsGenerated(dest.levelPath)) {
+        // The seed comes from the game's random numbers, so a scripted run makes the same cave every time.
+        auto generated = MapGenerator::GenerateCave(40, 40, m_Game->Random().Below(INT_MAX));
         std::string exitKey = "GENERATED_CAVE_" + std::to_string(generated.spawnX) + "_" + std::to_string(generated.spawnY);
         
         GameConfig::DoorRouting[exitKey] = { m_Map->GetCurrentLevelPath(), m_Character->GetGridX(), m_Character->GetGridY() };
+        m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
         m_Character->SetGridPosition(generated.spawnX, generated.spawnY);

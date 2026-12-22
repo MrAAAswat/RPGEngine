@@ -2,6 +2,7 @@
 #define APP_HPP
 
 #include "pch.hpp"
+#include <optional>
 #include "Rules.hpp"
 #include "ColorGradePass.hpp"
 #include "Dialogue.hpp"
@@ -98,6 +99,8 @@ private:
 
     std::shared_ptr<TitleScreen> m_TitleScreen;
     int m_ActiveSaveSlot = -1;
+    // The door the player went into a generated map by (GeneratedMaps::SafePlace).
+    std::optional<GameConfig::WarpDestination> m_CameFrom;
     int m_StartMoney = 0;   // what a new player has
 
 

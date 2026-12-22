@@ -12,6 +12,7 @@ set(SRC_FILES
     StartMenu.cpp
     InventoryMenu.cpp
     MapGenerator.cpp
+    GeneratedMaps.cpp
     ShopMenu.cpp
     ShopData.cpp
     ItemDatabase.cpp
@@ -78,6 +79,7 @@ set(INCLUDE_FILES
     StartMenu.hpp
     InventoryMenu.hpp
     MapGenerator.hpp
+    GeneratedMaps.hpp
     ShopMenu.hpp
     ShopData.hpp
     ItemDatabase.hpp
@@ -165,4 +167,5 @@ set(TEST_FILES
     RandomServiceTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
+    GeneratedMapsTest.cpp
 )

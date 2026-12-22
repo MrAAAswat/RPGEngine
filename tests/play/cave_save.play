@@ -1,0 +1,42 @@
+# Saving in the generated cave: the cave isn't kept, so the save puts the
+# player back at the door they went in by (level 49 13), where they can walk.
+wait_until state TITLE max 60
+wait 5
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+
+warp level 49 13
+wait 5
+hold Right 20               # through the cave door
+wait 10
+expect map GENERATED_CAVE
+press F                     # quick save
+wait 5
+expect state OVERWORLD
+
+# End the game with a wrong accusation, to get back to the title
+do [{"set_flag": "questioned_office_guard"}]
+wait 3
+press Z
+press Z
+press Z
+wait_until state OVERWORLD max 30
+do {"open_screen": "accusation"}
+press Z
+press Up
+press Z
+wait 3
+press Z
+wait 10
+expect state TITLE
+
+# Load the save: outside the cave, at its door
+press Z
+wait_until state OVERWORLD max 300
+wait 5
+expect map level
+expect x 49
+expect y 13
+dump loaded
+walk Left 1
+expect x 48

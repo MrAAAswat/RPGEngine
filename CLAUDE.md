@@ -164,7 +164,7 @@ The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpower
 - Each map is `Resources/maps/<Name>_ground.csv` (tile IDs, see `GameConfig::TILE_*` and `tiles.json`) and `<Name>_props.csv` (`-1` = empty; otherwise an ID from `props.json`, `npcs.json` (100+, mirrored as `GameConfig::NPC_*`) or `items.json` (an item lying on the ground)). The three share one ID space; `DataConsistencyTest` checks IDs are unique and that every props layer uses only known ones. **Both layers must be the same rectangle** (pad with `-1`: no tile, no prop); `MapGrid` (`engine/include/MapGrid.hpp`) reads layers and bounds-checks every cell read (`MapGrid::CellAt`).
 - `connections.txt` — warps, one per line: `srcMap srcX srcY -> destMap dstX dstY`. Add both directions.
 - `bgm_mapping.json` — map name → music file.
-- `GENERATED_CAVE` is produced by `MapGenerator`.
+- `GENERATED_CAVE` is produced by `MapGenerator` when the player goes through its door, from a seed drawn from `GameContext::Random()` (so a scripted run makes the same cave each time). It has no files and isn't kept: a save made inside it stores the door the player came in by, and an older save that names it starts at the cave's way out in `connections.txt` (`GeneratedMaps::SafePlace`, `engine/include/GeneratedMaps.hpp`; `cave_save.play`).
 
 ---
 
@@ -192,7 +192,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 - C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. Format new and changed code with the root `.clang-format`; existing files haven't been reformatted, so don't reformat lines you aren't changing.
 - Prefer moving hard-coded data into `Resources/data/*.json` over adding constants to code.
-- Randomness comes from `GameContext::Random()` (`RandomService`: the same seed gives the same numbers on every platform; seed 1 in scripted runs), never `rand()`. Only `MapGenerator` has its own generator.
+- Randomness comes from `GameContext::Random()` (`RandomService`: the same seed gives the same numbers on every platform; seed 1 in scripted runs), never `rand()`. Only `MapGenerator` has its own generator, seeded from `GameContext::Random()`.
 - Keyboard and frame time come from `GameInput`, not `Util::Input` / `Util::Time` (see §3).
 - Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
 - Don't edit `PTSD/` for game features.
