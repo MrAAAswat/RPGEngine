@@ -4,6 +4,7 @@
 #include "Dialogue.hpp"
 #include "GameDefinition.hpp"
 #include "LostProperty.hpp"
+#include "RuleForm.hpp"
 #include "TestHelpers.hpp"
 
 #include <algorithm>
@@ -183,4 +184,19 @@ TEST_F(LostPropertyTest, PersonNamesComeFromLostJson) {
     ASSERT_EQ(holds.type, ArgSpec::Type::OBJECT);
     EXPECT_EQ(holds.fields[0].key, "item");
     EXPECT_EQ(holds.fields[0].names, "thing");
+}
+
+// The form's pickers offer Lost Property's own names: who holds what.
+TEST_F(LostPropertyTest, HoldsOffersPersonsInLostProperty) {
+    KindCatalog catalog(rules);
+    const ArgSpec& holds = catalog.Info("holds")->spec;
+    ASSERT_EQ(holds.fields.size(), 2u);
+    EXPECT_EQ(catalog.Choices(holds.fields[1]), rules.Names("person"));
+    EXPECT_EQ(catalog.Choices(holds.fields[0]), rules.Names("thing"));
+    EXPECT_EQ(catalog.Names("person").size(), 4u);
+    RuleForm form(rules, RuleForm::Mode::CONDITIONS, nullptr, "test");
+    ASSERT_TRUE(form.Add("", "holds"));
+    EXPECT_EQ(form.Value()[0]["holds"], nlohmann::ordered_json::parse(R"({"item": "", "person": ""})"));
+    ASSERT_TRUE(form.Add("", "served"));
+    EXPECT_EQ(form.Value()[1]["served"], 1);
 }

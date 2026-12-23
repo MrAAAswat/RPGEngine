@@ -53,6 +53,8 @@ set(SRC_FILES
     NewMap.cpp
     WarpEditor.cpp
     NpcEditor.cpp
+    RuleForm.cpp
+    RuleFormWidget.cpp
     MapParity.cpp
     Dialogue.cpp
     DialogueScreen.cpp
@@ -124,6 +126,8 @@ set(INCLUDE_FILES
     NewMap.hpp
     WarpEditor.hpp
     NpcEditor.hpp
+    RuleForm.hpp
+    RuleFormWidget.hpp
     MapParity.hpp
     Dialogue.hpp
     DialogueScreen.hpp
@@ -173,6 +177,7 @@ set(TEST_FILES
     NewMapTest.cpp
     WarpEditorTest.cpp
     NpcEditorTest.cpp
+    RuleFormTest.cpp
     MapParityTest.cpp
     DialogueTest.cpp
     TextWrapTest.cpp

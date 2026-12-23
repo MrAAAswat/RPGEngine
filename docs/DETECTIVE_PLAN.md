@@ -455,6 +455,15 @@ Each phase is one branch with tests, as before.
   where else it stands, and what is wrong with it (fields the game doesn't read, a `flagOnInteract` that is
   never set, missing walk pictures). The rules are `NpcEditor` (pure, tested). Changing an NPC's fields in
   the editor is phase 19.
+- **Phase 18 — Rule form** (`phase18/rule-form`, done). `RuleForm` (pure) shows one conditions or effects
+  value as rows (kind, argument, depth; groups `all`/`any`/`not` and an effect's `if`/`then`/`else`) and
+  changes it: add with the kind's default argument, change the kind (keeping the argument when it fits),
+  set the argument, remove, move, wrap in `not`/`any`/`all` or `if`. Unchanged, it gives back its input to
+  the byte's worth of JSON (key order kept); every one of *The Finals*' 89 rule values is also rebuilt
+  through its own Add and SetArg. Its errors are the loader's words. `KindCatalog` lists the kinds for a
+  place (built-ins first, then by topic) and the names each argument can take (`Rules::Names` plus names a
+  tool adds, such as every flag). `RuleFormWidget::Draw` draws it with ImGui: a text box counts when it
+  loses focus, so one edit is one undo step. It is first shown in phase 19's NPC panel.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
