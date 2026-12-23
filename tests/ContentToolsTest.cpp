@@ -113,6 +113,82 @@ TEST_F(ContentToolsTest, StoryReportFollowsFlagsAndClues) {
     EXPECT_NE(report.find("```mermaid"), std::string::npos);
 }
 
+// The lines of a report's section, from its heading to the next.
+static std::vector<std::string> Section(const std::string& report, const std::string& heading) {
+    std::vector<std::string> lines;
+    auto at = report.find("\n## " + heading + "\n");
+    if (at == std::string::npos) return lines;
+    std::istringstream in(report.substr(at + 1));
+    std::string line;
+    std::getline(in, line);
+    while (std::getline(in, line) && line.rfind("## ", 0) != 0) lines.push_back(line);
+    return lines;
+}
+
+static std::string Row(const std::string& report, const std::string& name) {
+    const auto row = report.find("| `" + name + "` |");
+    return row == std::string::npos ? "" : report.substr(row, report.find('\n', row) - row);
+}
+
+TEST_F(ContentToolsTest, StoryReportCountsFlagOnInteractOnlyWithSight) {
+    const std::string report = ContentTools::StoryReport(rules);
+    // NPC 101 has no sightRange: its flagOnInteract never happens, so it isn't a setter...
+    EXPECT_EQ(Row(report, "met_ta1").find("flagOnInteract"), std::string::npos) << Row(report, "met_ta1");
+    // ...and is listed as doing nothing.
+    bool listed = false;
+    for (const auto& line : Section(report, "Does nothing"))
+        listed = listed || (line.find("NPC 101 (TA0)") != std::string::npos && line.find("met_ta1") != std::string::npos);
+    EXPECT_TRUE(listed) << report;
+    // An NPC that can see sets it when it walks up.
+    size_t setters = 0;
+    for (const auto& line : Section(report, "Flags"))
+        for (size_t at = line.find(" flagOnInteract"); at != std::string::npos; at = line.find(" flagOnInteract", at + 1)) ++setters;
+    EXPECT_EQ(setters, 6u);
+}
+
+TEST_F(ContentToolsTest, StoryReportLinksNpcToItsDialogueTree) {
+    const std::string report = ContentTools::StoryReport(rules);
+    const std::string row = Row(report, "professor");
+    EXPECT_NE(row.find("NPC 140 (Professor)"), std::string::npos) << row;
+    EXPECT_NE(report.find("NPC_140__Professor__on_"), std::string::npos);   // and an edge in the graph
+}
+
+TEST_F(ContentToolsTest, StoryReportReadsTheCaseProof) {
+    const std::string report = ContentTools::StoryReport(rules);
+    EXPECT_NE(Row(report, "red_ink").find("case.json proof"), std::string::npos) << Row(report, "red_ink");
+    EXPECT_NE(Row(report, "questioned_professor").find("case.json suspect \"professor\" if"), std::string::npos);
+    for (const auto& line : Section(report, "Set but never read")) {
+        EXPECT_EQ(line.find("red_ink"), std::string::npos) << line;
+        EXPECT_EQ(line.find("screen `"), std::string::npos) << line;   // nothing reads screens
+    }
+}
+
+TEST_F(ContentToolsTest, StoryReportShowsEveryTrigger) {
+    const std::string report = ContentTools::StoryReport(rules);
+    size_t rows = 0;
+    for (const auto& line : Section(report, "Triggers")) rows += line.rfind("| `", 0) == 0;
+    EXPECT_EQ(rows, 19u);
+    EXPECT_NE(Row(report, "first_clue").find("DialogueEnded | npc 101"), std::string::npos) << Row(report, "first_clue");
+    EXPECT_NE(Row(report, "exam_office_cabinets"), "");   // only says something
+}
+
+TEST_F(ContentToolsTest, StoryReportMermaidHasNoInnerQuotes) {
+    const std::string report = ContentTools::StoryReport(rules);
+    const auto start = report.find("```mermaid");
+    ASSERT_NE(start, std::string::npos);
+    std::istringstream in(report.substr(start, report.find("```", start + 3) - start));
+    std::string line;
+    int labels = 0;
+    while (std::getline(in, line))
+        for (size_t open = line.find("[\""); open != std::string::npos; open = line.find("[\"", open + 1)) {
+            const auto close = line.find("\"]", open + 2);
+            ASSERT_NE(close, std::string::npos) << line;
+            EXPECT_EQ(line.substr(open + 2, close - open - 2).find('"'), std::string::npos) << line;
+            ++labels;
+        }
+    EXPECT_GT(labels, 20);
+}
+
 TEST_F(ContentToolsTest, MapTextShowsNpcsAndWarps) {
     std::string error;
     const std::string text = ContentTools::MapText("StartLab", error);

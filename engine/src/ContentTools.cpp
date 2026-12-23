@@ -114,6 +114,12 @@ GameRuleSet::GameRuleSet()
 GameRuleSet::~GameRuleSet() = default;
 StoryReach GameRuleSet::Reach() const { return StoryReach::Find(ResourcePaths::Root(), m_Definition->Start().map, m_Rules, PresentTopic()); }
 
+StoryIndex GameRuleSet::Story() const {
+    StoryIndex index(m_Rules, PresentTopic());
+    index.Read(ResourcePaths::Root(), m_Definition.get());
+    return index;
+}
+
 // ---- Checks ----
 
 std::vector<std::string> CheckNpcs(const Rules& rules) {
@@ -392,50 +398,14 @@ std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
 
 namespace {
 
-struct Uses {
-    std::vector<std::string> sets, reads, clears;
-};
-using Story = std::map<std::pair<std::string, std::string>, Uses>;   // (topic, name)
-
-std::vector<std::string> NamesIn(const json& arg) {
-    std::vector<std::string> names;
-    if (arg.is_string()) names.push_back(arg.get<std::string>());
-    else if (arg.is_array())
-        for (const auto& a : arg) {
-            if (a.is_string()) names.push_back(a.get<std::string>());
-        }
-    else if (arg.is_object() && arg.contains("item") && arg["item"].is_string())
-        names.push_back(arg["item"].get<std::string>());
-    return names;
-}
-
-void Walk(const json& j, const std::string& where, const GameRuleSet& set, Story& story) {
-    const Rules& rules = set.Get();
-    if (j.is_array()) {
-        for (const auto& e : j) Walk(e, where, set, story);
-        return;
-    }
-    if (!j.is_object()) return;
-    for (const auto& [key, value] : j.items()) {
-        if (const KindInfo* info = rules.Info(key); info && !info->topic.empty()) {
-            for (const auto& name : NamesIn(value)) {
-                auto& uses = story[{info->topic, name}];
-                if (info->use == KindInfo::Use::READS) uses.reads.push_back(where);
-                else if (info->use == KindInfo::Use::SETS) uses.sets.push_back(where);
-                else if (info->use == KindInfo::Use::CLEARS) uses.clears.push_back(where);
-            }
-        }
-        if (key == "present" && value.is_object())
-            for (const auto& [thing, node] : value.items())
-                if (thing != "default") story[{set.PresentTopic(), thing}].reads.push_back(where);
-        Walk(value, where, set, story);
-    }
-}
-
+// Each label once, in the order first seen.
 std::string Join(const std::vector<std::string>& v) {
-    if (v.empty()) return "—";
+    std::vector<std::string> seen;
+    for (const auto& e : v)
+        if (std::find(seen.begin(), seen.end(), e) == seen.end()) seen.push_back(e);
+    if (seen.empty()) return "—";
     std::string s;
-    for (const auto& e : v) s += (s.empty() ? "" : "; ") + e;
+    for (const auto& e : seen) s += (s.empty() ? "" : "; ") + e;
     return s;
 }
 
@@ -445,83 +415,85 @@ std::string MermaidId(const std::string& s) {
     return id;
 }
 
+// A node's text: Mermaid ends a label at a quote, so quotes become #quot;.
+std::string MermaidText(const std::string& s) {
+    std::string out;
+    for (char c : s) out += c == '"' ? std::string("#quot;") : std::string(1, c);
+    return "\"" + out + "\"";
+}
+
 }  // namespace
 
 std::string StoryReport(const GameRuleSet& rules) {
-    const auto topics = rules.Get().Topics();
-    Story story;
-    // Where each NPC stands, for labels.
-    std::map<int, std::vector<std::string>> placed;
-    const json items = LoadJson("data/items.json", nullptr);
-    std::map<int, std::string> itemIds;
-    for (const auto& item : List(items, "items")) itemIds[item.value("id", 0)] = item.value("name", "?");
-    for (const auto& map : MapNames()) {
-        const MapLayer props = Layer(map, "props");
-        for (size_t y = 0; y < props.size(); ++y)
-            for (size_t x = 0; x < props[y].size(); ++x) {
-                placed[props[y][x]].push_back(map);
-                if (itemIds.count(props[y][x]))
-                    story[{"item", itemIds[props[y][x]]}].sets.push_back(
-                        "lying on " + map + " (" + std::to_string(x) + ", " + std::to_string(y) + ")");
-            }
-    }
-
-    for (const auto& npc : List(LoadJson("data/npcs.json", nullptr), "npcs")) {
-        std::string label = NpcLabel(npc);
-        auto& maps = placed[npc.value("id", 0)];
-        std::sort(maps.begin(), maps.end());
-        maps.erase(std::unique(maps.begin(), maps.end()), maps.end());
-        label += maps.empty() ? " [not on any map]" : " on " + Join(maps);
-        if (npc.contains("visibleIf")) Walk(npc["visibleIf"], label + " visibleIf", rules, story);
-        if (npc.contains("dialogue")) Walk(npc["dialogue"], label + " dialogue", rules, story);
-        if (npc.contains("then")) Walk(npc["then"], label + " then", rules, story);
-        const std::string walkUp = npc.value("flagOnInteract", "");
-        if (!walkUp.empty()) story[{"flag", walkUp}].sets.push_back(label + " flagOnInteract");
-    }
-    for (const auto& dialogue : List(LoadJson("data/dialogues.json", nullptr), "dialogues"))
-        Walk(dialogue, "dialogue \"" + dialogue.value("id", "?") + "\"", rules, story);
-    for (const auto& trigger : List(LoadJson("data/triggers.json", nullptr), "triggers")) {
-        const std::string label = "trigger \"" + trigger.value("id", "?") + "\"";
-        const std::string on = trigger.value("on", "");
-        for (const auto& field : topics)   // "on": "FlagChanged", "flag": "x"
-            if (trigger.contains(field) && trigger[field].is_string())
-                story[{field, trigger[field].get<std::string>()}].reads.push_back(label + " on " + on);
-        if (trigger.contains("if")) Walk(trigger["if"], label + " if", rules, story);
-        if (trigger.contains("then")) Walk(trigger["then"], label + " then", rules, story);
-    }
+    const StoryIndex story = rules.Story();
+    using Use = StoryIndex::Use;
 
     std::ostringstream out;
     out << "# Story report\n\nWhere each thing is set and read, from npcs.json, dialogues.json, "
-           "triggers.json and the maps.\n";
+           "triggers.json, the maps and the game's own files.\n";
     std::vector<std::string> warnings, unused;
-    for (const std::string& topic : topics) {
+    for (const std::string& topic : story.Topics()) {
         out << "\n## " << static_cast<char>(std::toupper(static_cast<unsigned char>(topic[0]))) << topic.substr(1) << "s\n\n| " << topic
             << " | set by | read by | cleared by |\n| --- | --- | --- | --- |\n";
-        for (const auto& [key, uses] : story) {
+        for (const auto& [key, entries] : story.Things()) {
             if (key.first != topic) continue;
-            out << "| `" << key.second << "` | " << Join(uses.sets) << " | " << Join(uses.reads) << " | "
-                << Join(uses.clears) << " |\n";
-            if (!uses.reads.empty() && uses.sets.empty())
-                warnings.push_back(topic + " `" + key.second +
-                                   "` is read but nothing sets it: " + Join(uses.reads));
-            if (uses.reads.empty() && !uses.sets.empty())
-                unused.push_back(topic + " `" + key.second + "`");
+            std::vector<std::string> sets, reads, clears;
+            bool liveSet = false, liveRead = false;
+            for (const auto& e : entries) {
+                (e.use == Use::SETS ? sets : e.use == Use::READS ? reads : clears).push_back(e.label);
+                liveSet = liveSet || (e.use == Use::SETS && e.live);
+                liveRead = liveRead || (e.use == Use::READS && e.live);
+            }
+            out << "| `" << key.second << "` | " << Join(sets) << " | " << Join(reads) << " | " << Join(clears) << " |\n";
+            if (liveRead && !liveSet)
+                warnings.push_back(topic + " `" + key.second + "` is read but nothing sets it" +
+                                   (sets.empty() ? "" : " on a map") + ": " + Join(reads));
+            if (liveSet && !liveRead && story.Readable(topic)) unused.push_back(topic + " `" + key.second + "`");
         }
     }
+
+    out << "\n## Dialogues\n\n| dialogue | started by |\n| --- | --- |\n";
+    std::map<std::string, std::vector<std::string>> starts;
+    for (const auto& s : story.Starts()) starts[s.dialogue].push_back(s.label);
+    for (const auto& [dialogue, by] : starts) out << "| `" << dialogue << "` | " << Join(by) << " |\n";
+
+    out << "\n## Triggers\n\n| trigger | on | when | once |\n| --- | --- | --- | --- |\n";
+    for (const auto& t : story.Triggers()) {
+        std::string when;
+        for (const auto& [field, value] : t.fields) when += (when.empty() ? "" : ", ") + field + " " + value;
+        out << "| `" << t.id << "` | " << t.on << " | " << (when.empty() ? "—" : when) << " | " << (t.once ? "yes" : "no") << " |\n";
+    }
+
     out << "\n## Problems\n\n";
     if (warnings.empty()) out << "None: everything that is read is set somewhere.\n";
     for (const auto& w : warnings) out << "- " << w << "\n";
     out << "\n## Set but never read\n\nNot errors (they may be for later), but nothing reacts to them yet.\n\n";
     if (unused.empty()) out << "None.\n";
     for (const auto& u : unused) out << "- " << u << "\n";
+    out << "\n## Does nothing\n\nFields the game never acts on.\n\n";
+    if (story.DoesNothing().empty()) out << "None.\n";
+    for (const auto& idle : story.DoesNothing()) out << "- " << idle.label << ": " << idle.why << " (`" << idle.where.Text() << "`)\n";
 
     out << "\n## Graph\n\n```mermaid\nflowchart LR\n";
-    for (const auto& [key, uses] : story) {
+    for (const auto& [key, entries] : story.Things()) {
         if (key.first == "item") continue;
         const std::string node = MermaidId(key.first + "_" + key.second);
-        out << "  " << node << "{{\"" << key.first << ": " << key.second << "\"}}\n";
-        for (const auto& s : uses.sets) out << "  " << MermaidId(s) << "[\"" << s << "\"] --> " << node << "\n";
-        for (const auto& r : uses.reads) out << "  " << node << " --> " << MermaidId(r) << "[\"" << r << "\"]\n";
+        out << "  " << node << "{{" << MermaidText(key.first + ": " + key.second) << "}}\n";
+        std::vector<std::string> done;
+        for (const auto& e : entries) {
+            if (e.use == Use::CLEARS) continue;
+            const std::string edge = (e.use == Use::SETS ? "s" : "r") + e.label;
+            if (std::find(done.begin(), done.end(), edge) != done.end()) continue;
+            done.push_back(edge);
+            if (e.use == Use::SETS) out << "  " << MermaidId(e.label) << "[" << MermaidText(e.label) << "] --> " << node << "\n";
+            else out << "  " << node << " --> " << MermaidId(e.label) << "[" << MermaidText(e.label) << "]\n";
+        }
+    }
+    for (const auto& [dialogue, by] : starts) {
+        const std::string node = MermaidId("dialogue \"" + dialogue + "\"");
+        for (const auto& label : by)
+            out << "  " << MermaidId(label) << "[" << MermaidText(label) << "] --> " << node << "["
+                << MermaidText("dialogue \"" + dialogue + "\"") << "]\n";
     }
     out << "```\n";
     return out.str();

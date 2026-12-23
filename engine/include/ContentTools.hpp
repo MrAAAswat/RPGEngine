@@ -5,6 +5,7 @@
 #include "CommandLine.hpp"
 #include "GameDefinition.hpp"
 #include "Rules.hpp"
+#include "StoryIndex.hpp"
 
 #include <nlohmann/json.hpp>
 #include <iosfwd>
@@ -28,6 +29,7 @@ public:
     // What "present" in a dialogue asks for ("clue"); "" if the game has nothing to show.
     const std::string& PresentTopic() const { return m_Dialogues.Presentable().topic; }
     StoryReach Reach() const;   // from the game's start
+    StoryIndex Story() const;   // where everything is set and read, the game's own files included
     // Problems in the files read on the way: dialogues.json and the game's own.
     const std::vector<std::string>& Errors() const { return m_Errors; }
 

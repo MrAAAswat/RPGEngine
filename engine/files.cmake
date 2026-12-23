@@ -56,7 +56,9 @@ set(SRC_FILES
     UiWidgets.cpp
     GameDefinition.cpp
     Zones.cpp
+    StoryIndex.cpp
     StoryReach.cpp
+    StoryRef.cpp
     TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
@@ -122,7 +124,9 @@ set(INCLUDE_FILES
     UiWidgets.hpp
     GameDefinition.hpp
     Zones.hpp
+    StoryIndex.hpp
     StoryReach.hpp
+    StoryRef.hpp
     GameScreen.hpp
     TextWrap.hpp
     AssetRegistry.hpp
@@ -168,6 +172,7 @@ set(TEST_FILES
     CasebookTest.cpp
     CaseTest.cpp
     ZonesTest.cpp
+    StoryIndexTest.cpp
     StoryReachTest.cpp
     RandomServiceTest.cpp
     AssetRegistryTest.cpp

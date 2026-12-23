@@ -4,6 +4,7 @@
 #include "Casebook.hpp"
 #include "CaseFile.hpp"
 #include "NotebookScreen.hpp"
+#include "StoryIndex.hpp"
 
 std::unique_ptr<GameDefinition> MakeGame() { return std::make_unique<DetectiveGame>(); }
 
@@ -45,6 +46,18 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
     for (const auto& clue : c.proof)
         if (!reach.Got("clue", clue)) unsolvable("the player can never get the proof \"" + clue + "\"");
     return problems;
+}
+
+// case.json: who can be accused (each suspect's "if") and the proof.
+void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index) const {
+    const StoryRef file{"data", "case.json", ""};
+    for (size_t i = 0; i < m_Suspects.size(); ++i)
+        if (m_Suspects[i].is_object() && m_Suspects[i].contains("if"))
+            index.Walk(m_Suspects[i]["if"], file.Child("suspects").Child(i).Child("if"),
+                       "case.json suspect \"" + m_Suspects[i].value("id", "?") + "\" if");
+    const auto& proof = m_Case->Definition().proof;
+    for (size_t i = 0; i < proof.size(); ++i)
+        index.Add("clue", proof[i], StoryIndex::Use::READS, file.Child("proof").Child(i), "case.json proof");
 }
 
 std::unique_ptr<GameScreen> DetectiveGame::MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,

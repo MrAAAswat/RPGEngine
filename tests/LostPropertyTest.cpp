@@ -156,3 +156,14 @@ TEST_F(LostPropertyTest, MistakesInTheDataNameThePlace) {
                                                "t[1]: take_back: expected the id of a person in lost.json, got 3",
                                                "t[0]: served: expected a number from 1 to 4"}));
 }
+
+// Whoever holds a thing looks it: the story report reads each NPC's "looks".
+TEST_F(LostPropertyTest, StoryReportReadsLooks) {
+    ContentTools::GameRuleSet set;
+    const StoryIndex story = set.Story();
+    const auto uses = story.Of("item", "A shadow");
+    const bool readByLooks = std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) {
+        return e.use == StoryIndex::Use::READS && e.label.find("looks") != std::string::npos && e.where.pointer.rfind("/looks/", 0) == 0;
+    });
+    EXPECT_TRUE(readByLooks);
+}

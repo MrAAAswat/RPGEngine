@@ -424,7 +424,14 @@ Each phase is one branch with tests, as before.
   `main`, for information only. Found with it: two runs of the same build differ around the player in dumps
   taken just after a walk (`exam_office`: up to 2,752 pixels), because the walk animation's frame comes from
   the real clock. The analysis had thought dumps of a standing player safe; phase 33 (the animation clock)
-  makes them exact. Next on the roadmap: phase 14, the story index.
+  makes them exact.
+- **Phase 14 — Story index** (`phase14/story-index`, done). `StoryIndex` records every place a flag,
+  clue, item or screen is set and read, as a `StoryRef` (`npc:101#/then/0`) that resolves to a file and a
+  JSON pointer: the base for the story graph and for the editors' name lists. The story report is drawn
+  from it and fixed: `flagOnInteract` counts only on NPCs with `sightRange` (6 of 19; the other 13 are
+  listed under "Does nothing"), NPC `looks` and case.json (`GameDefinition::AddStoryUses`) are read, an
+  NPC's dialogue tree is linked, every trigger is shown, and Mermaid labels escape quotes. `red_ink` and the
+  screen `accusation` are no longer "set but never read". Next: phase 15, JSON edits and undo across files.
 
 ## Open questions (all decided except the art)
 
