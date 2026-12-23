@@ -1,5 +1,7 @@
 #include "MapViewerModel.hpp"
 
+#include "JsonEdit.hpp"
+
 #include "GameConfig.hpp"
 #include "MapChecks.hpp"
 
@@ -118,6 +120,7 @@ MapViewerModel::FileTimes MapViewerModel::ReadTimes(const std::vector<std::strin
 }
 
 void MapViewerModel::Rebuild() {
+    ++m_Generation;
     m_Covers.clear();
     // Times are taken before reading, so a save during the rebuild is noticed next time.
     m_Times = ReadTimes(Dependencies());
@@ -302,7 +305,9 @@ void MapViewerModel::SyncLayer(Edits& edits, bool ground) {
         const bool both = std::any_of(edits.order.begin(), edits.order.end(), [](const Turn& t) { return t.both; });
         // The other layer can't go back to another size alone, so with a step of both its steps end too.
         if (both) edits.Layer(!ground).ForgetSteps();
-        auto inIt = [&](const Turn& t) { return t.journal == 0 && (both || t.ground == ground); };
+        auto inIt = [&](const Turn& t) { return (t.journal == 0 || t.cell) && (both || t.ground == ground); };
+        for (const Turn& t : edits.order)
+            if (t.cell && inIt(t)) m_Journal.Forget(t.journal);   // half of it can't come back
         edits.done -= static_cast<size_t>(std::count_if(edits.order.begin(), applied, inIt));
         edits.order.erase(std::remove_if(edits.order.begin(), edits.order.end(), inIt), edits.order.end());
         m_StepsLost |= edits.order.size() != before;
@@ -629,15 +634,98 @@ bool MapViewerModel::StepJournal(const Turn& turn, bool undo) {
                      ": a change to the same kind of file made in another map comes first; open that map to undo it";
         return false;
     }
-    std::string status;
-    const auto result = undo ? m_Journal.Undo(status) : m_Journal.Redo(status);
-    if (result == SafeFile::Result::DONE) {
-        Edits& edits = m_Edits[m_Map];
-        undo ? --edits.done : ++edits.done;
+    std::string status, what, error;
+    Edits& edits = m_Edits[m_Map];
+    MapDocument& layer = edits.Layer(false);
+    SafeFile::Result result = SafeFile::Result::DONE;
+    if (turn.cell && undo) {   // the cell, then the file; both or neither
+        result = layer.Undo(what, error);
+        if (result == SafeFile::Result::DONE && (result = m_Journal.Undo(status)) != SafeFile::Result::DONE) layer.Redo(what, error);
+    } else if (turn.cell) {
+        result = m_Journal.Redo(status);
+        if (result == SafeFile::Result::DONE && (result = layer.Redo(what, error)) != SafeFile::Result::DONE) {
+            std::string ignored;
+            m_Journal.Undo(ignored);
+            status = error;
+        }
+    } else {
+        result = undo ? m_Journal.Undo(status) : m_Journal.Redo(status);
     }
+    if (result == SafeFile::Result::DONE) undo ? --edits.done : ++edits.done;
+    else if (status.empty()) status = "nothing was changed: " + error;
     Rebuild();
     statusLine = status;
     return result == SafeFile::Result::DONE;
+}
+
+// ---- People ----
+
+bool MapViewerModel::PlacePerson(const nlohmann::ordered_json& entry, glm::ivec2 cell, int* placed) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    const int id = NpcEditor::FreeId(m_Catalog);
+    const std::string path = m_Root + "/data/npcs.json";
+    std::string out, error, ignored;
+    if (id == 0) statusLine = "every NPC id is used";
+    else if (cell.x < 0 || cell.y < 0 || cell.x >= m_Scene.w || cell.y >= m_Scene.h) statusLine = "that cell is outside the map";
+    else if (!SafeFile::Read(path, ignored)) statusLine = "nothing was changed: can't read npcs.json";
+    else if (!JsonEdit::Apply(m_Journal.Text(path), {JsonEdit::Change::Insert("npcs", NpcEditor::WithId(entry, id))}, out, error))
+        statusLine = "nothing was changed: npcs.json: " + error;
+    if (!statusLine.empty()) return false;
+
+    const std::string name = entry.contains("name") && entry["name"].is_string() ? " " + entry["name"].get<std::string>() : "";
+    std::string done = "a new person, NPC " + std::to_string(id) + name + ", in " + std::to_string(cell.x) + "," + std::to_string(cell.y);
+    Edits& edits = m_Edits[m_Map];
+    if (!CopyFirst(edits, false, done)) return false;
+    std::string status;
+    int step = 0;
+    if (m_Journal.Do({{path, out}}, done, status, &step) != SafeFile::Result::DONE) {
+        Rebuild();
+        statusLine = status;
+        return false;
+    }
+    Rebuild();   // the catalog knows the new id now
+    const MapEdit edit = MapEditor::Place(m_Scene, m_Catalog, id, cell.x, cell.y);
+    MapDocument& layer = edits.Layer(false);
+    const size_t steps = layer.Done();
+    const auto result = edit.cells.empty() ? SafeFile::Result::FAILED : layer.Apply(edit.cells, done, error);
+    if (result != SafeFile::Result::DONE || layer.Done() == steps) {   // the entry goes again
+        m_Journal.Undo(ignored);
+        m_Journal.ForgetRedo();
+        Rebuild();
+        statusLine = "nothing was changed: " + (edit.cells.empty() ? edit.message : error);
+        return false;
+    }
+    edits.Layer(true).ForgetRedo();
+    ForgetRedo(edits);
+    edits.order.push_back({false, false, {0, 0}, step, true});
+    ++edits.done;
+    if (placed) *placed = id;
+    return AfterWrite(result, false, status, error);
+}
+
+nlohmann::ordered_json MapViewerModel::NpcEntry(int id) {
+    const auto file = nlohmann::ordered_json::parse(m_Journal.Text(m_Root + "/data/npcs.json"), nullptr, false);
+    if (file.is_object() && file.contains("npcs") && file["npcs"].is_array())
+        for (const auto& e : file["npcs"])
+            if (e.is_object() && e.value("id", -1) == id) return e;
+    return nullptr;
+}
+
+std::vector<std::string> MapViewerModel::NpcWarnings(int id) {
+    const nlohmann::json entry = nlohmann::json::parse(NpcEntry(id).dump());
+    return NpcEditor::Warnings(entry, [this](const std::string& file) {
+        std::error_code ec;
+        return fs::exists(fs::u8path(m_Root + "/" + file), ec) ||
+               (!m_Images.From().empty() && fs::exists(fs::u8path(m_Images.From() + "/" + file), ec));
+    });
+}
+
+std::vector<std::string> MapViewerModel::Sprites() const {
+    std::vector<std::string> roots = {m_Root};
+    if (!m_Images.From().empty()) roots.push_back(m_Images.From());
+    return NpcEditor::Sprites(roots);
 }
 
 void MapViewerModel::ForgetRedo(Edits& edits) {
@@ -650,6 +738,8 @@ void MapViewerModel::SyncJournal() {
     if (!m_Journal.Sync().empty()) m_StepsLost = true;
     // Turns whose step is gone: a file it changed was changed outside, or another map's step replaced its redo.
     for (auto& [map, edits] : m_Edits) {
+        for (Turn& t : edits.order)   // a new person's cell stays a step of the map
+            if (t.cell && !m_Journal.Has(t.journal)) t = Turn{false, false, {0, 0}, 0, false};
         auto gone = [&](const Turn& t) { return t.journal != 0 && !m_Journal.Has(t.journal); };
         const auto applied = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
         edits.done -= static_cast<size_t>(std::count_if(edits.order.begin(), applied, gone));

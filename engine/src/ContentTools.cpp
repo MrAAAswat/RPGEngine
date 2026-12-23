@@ -92,7 +92,8 @@ MapLayer Layer(const std::string& map, const char* which) {
 }
 
 std::string NpcLabel(const json& npc) {
-    return "NPC " + std::to_string(npc.value("id", 0)) + " (" + npc.value("texture", "?") + ")";
+    const std::string name = npc.is_object() && npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
+    return "NPC " + std::to_string(npc.value("id", 0)) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
 }
 
 }  // namespace
@@ -313,6 +314,7 @@ json NpcsSchema(const Rules& rules) {
     json npc = {{"type", "object"}, {"required", {"id"}}};
     npc["properties"] = {
         {"id", {{"type", "integer"}, {"description", "Unique across props, NPCs and items; placed in a _props.csv"}}},
+        {"name", {{"type", "string"}, {"description", "Who this is, for people and the editor (optional); the game doesn't show it"}}},
         {"texture", {{"type", "string"}, {"description", "Sprite name in Resources/npcs (<texture>_Down.png)"}}},
         {"visibleIf", {{"description", "Shown only while these hold"}, {"$ref", "#/definitions/conditions"}}},
         {"looks",

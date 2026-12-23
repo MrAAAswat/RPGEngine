@@ -12,7 +12,8 @@
 
 namespace {
 
-constexpr const char *MAP_FORM = "New map", *ASSET_FORM = "###asset";
+constexpr const char *MAP_FORM = "New map", *ASSET_FORM = "###asset", *PERSON_FORM = "New person";
+const char* const FACINGS[] = {"Down", "Up", "Left", "Right"};
 const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), YELLOW(1.0f, 0.85f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
 
 ImTextureID ImGuiTexture(unsigned int id) { return reinterpret_cast<ImTextureID>(static_cast<intptr_t>(id)); }
@@ -57,12 +58,93 @@ void MapForms::OpenAsset(const MapViewerModel& model, const AssetForm& form) {
     m_OpenAsset = true;
 }
 
+void MapForms::OpenPerson(const MapViewerModel& model) {
+    m_PersonForm = PersonForm{};
+    m_Name[0] = m_Search[0] = m_Lines[0] = '\0';
+    m_Sprites = model.Sprites();
+    ForgetTextures();
+    m_OpenPerson = true;
+}
+
 MapForms::Done MapForms::Draw(MapViewerModel& model) {
     if (m_OpenMap) ImGui::OpenPopup(MAP_FORM);
     if (m_OpenAsset) ImGui::OpenPopup(ASSET_FORM);
-    m_OpenMap = m_OpenAsset = false;
+    if (m_OpenPerson) ImGui::OpenPopup(PERSON_FORM);
+    m_OpenMap = m_OpenAsset = m_OpenPerson = false;
     if (const Done done = DrawNewMap(model); done != Done::NOTHING) return done;
+    if (const Done done = DrawPerson(model); done != Done::NOTHING) return done;
     return DrawAsset(model);
+}
+
+MapForms::Done MapForms::DrawPerson(MapViewerModel& model) {
+    CentreNextWindow();
+    if (!ImGui::BeginPopupModal(PERSON_FORM, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return Done::NOTHING;
+    Done done = Done::NOTHING;
+    // Left: the pictures; right: who they are.
+    ImGui::BeginChild("sprites", ImVec2(220, 360));
+    ImGui::TextWrapped("Looks: a picture in Resources/npcs (NAME_Down.png, and _Up, _Left, _Right to walk).");
+    if (ImGui::Button("Refresh")) m_Sprites = model.Sprites();
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##find", "search", m_Search, sizeof(m_Search));
+    ImGui::BeginChild("list");
+    for (const auto& sprite : m_Sprites)
+        if (Lower(sprite).find(Lower(m_Search)) != std::string::npos && ImGui::Selectable(sprite.c_str(), sprite == m_PersonForm.texture))
+            m_PersonForm.texture = sprite;
+    ImGui::EndChild();
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(240);
+    ImGui::InputText("name", m_Name, sizeof(m_Name));
+    m_PersonForm.name = m_Name;
+    ImGui::TextColored(DIM, "For you and the editor; the game doesn't show it.");
+    ImGui::SetNextItemWidth(120);
+    if (ImGui::BeginCombo("faces", m_PersonForm.facing.c_str())) {
+        for (const char* f : FACINGS)
+            if (ImGui::Selectable(f, m_PersonForm.facing == f)) m_PersonForm.facing = f;
+        ImGui::EndCombo();
+    }
+    ImGui::Checkbox("walks around where they stand", &m_PersonForm.wanders);
+    ImGui::TextUnformatted("What they say (a line each; may be empty):");
+    ImGui::InputTextMultiline("##lines", m_Lines, sizeof(m_Lines), ImVec2(320, 90));
+    m_PersonForm.lines.clear();
+    for (std::string rest = m_Lines; !rest.empty();) {
+        const size_t end = rest.find('\n');
+        std::string line = rest.substr(0, end);
+        if (line.find_first_not_of(" \r") != std::string::npos) m_PersonForm.lines.push_back(line);
+        rest = end == std::string::npos ? "" : rest.substr(end + 1);
+    }
+    // The picture, facing as chosen.
+    const std::string shown = m_PersonForm.texture + "_" + m_PersonForm.facing;
+    if (m_Shown != shown) {
+        m_Picture.Free();
+        m_Shown = shown;
+        if (!m_PersonForm.texture.empty()) {   // as the game picks it (NpcSprite); the sprite's Down picture if the facing has none
+            std::error_code ec;
+            CatalogEntry e;
+            e.images = {MapCatalog::NpcSprite(model.Catalog().root + "/npcs/" + m_PersonForm.texture, m_PersonForm.facing,
+                                              [&ec](const std::string& path) { return std::filesystem::exists(std::filesystem::u8path(path), ec); })};
+            if (e.images[0].empty()) e.images[0] = model.Catalog().root + "/npcs/" + m_PersonForm.texture + "_Down.png";
+            m_Picture = ViewerTexture::Make(model.Art(e));
+        }
+    }
+    if (m_Picture.id != 0) {
+        const float zoom = 3.0f;
+        ImGui::Image(ImGuiTexture(m_Picture.id), ImVec2(static_cast<float>(m_Picture.w) * zoom, static_cast<float>(m_Picture.h) * zoom));
+    } else {
+        ImGui::Dummy(ImVec2(48, 72));
+    }
+    ImGui::TextColored(DIM, "Quest flags, looks and conversations come after,\nwhen you select them on the map.");
+    ImGui::EndGroup();
+    if (SaveOrCancel(NpcEditor::Problem(m_PersonForm, model.Catalog(), m_Sprites), "Place them...")) {
+        done = Done::PERSON;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+    return done;
 }
 
 MapForms::Done MapForms::DrawNewMap(MapViewerModel& model) {

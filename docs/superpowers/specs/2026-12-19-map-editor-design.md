@@ -22,7 +22,8 @@ until one real room has been made with this.
 - Placing, deleting and walling a prop without typing an id. The CSVs stay the only truth.
 - It never destroys work silently: nothing is overwritten that the user didn't select.
 - Not here: new NPCs or items, removing rows or columns, animation. (Later: placing NPCs and items that
-  are already in npcs.json and items.json came with the Select tool's drag, branch `editor/move-and-npcs`.)
+  are already in npcs.json and items.json came with the Select tool's drag, branch `editor/move-and-npcs`;
+  new NPCs came in phase 17, decided by the owner on 2026-12-23: the **+ New person...** form, `NpcEditor`.)
 
 ## Step A: place (this pull request)
 

@@ -312,6 +312,10 @@
             },
             "type": "array"
           },
+          "name": {
+            "description": "Who this is, for people and the editor (optional); the game doesn't show it",
+            "type": "string"
+          },
           "texture": {
             "description": "Sprite name in Resources/npcs (<texture>_Down.png)",
             "type": "string"

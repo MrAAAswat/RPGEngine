@@ -79,7 +79,8 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
         if (!npc.is_object()) continue;
         const int id = npc.value("id", 0);
         const StoryRef ref{"npc", std::to_string(id), ""};
-        std::string label = "NPC " + std::to_string(id) + " (" + npc.value("texture", "?") + ")";
+        const std::string name = npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
+        std::string label = "NPC " + std::to_string(id) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
         const auto where = placed.find(id);
         const bool live = where != placed.end();
         label += live ? " on " + Joined(where->second) : " [not on any map]";

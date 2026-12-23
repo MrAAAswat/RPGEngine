@@ -807,6 +807,40 @@ TEST_F(MapViewerModelTest, UndoTakesBackANewProp) {
     EXPECT_EQ(Bytes(path), edited);
 }
 
+TEST_F(MapViewerModelTest, NewPersonIsPlacedInOneStep) {
+    MapViewerModel m = Model();
+    const std::string npcs = f.Root() + "/data/npcs.json", props = f.Root() + "/maps/E_props.csv";
+    const std::string npcsBefore = Bytes(npcs), propsBefore = Bytes(props);
+    PersonForm form;
+    form.name = "Janitor";
+    form.texture = "Chief";
+    int id = 0;
+    ASSERT_TRUE(m.PlacePerson(NpcEditor::NewEntry(form), {2, 0}, &id)) << m.statusLine;
+    EXPECT_EQ(id, 100);
+    EXPECT_EQ(m.CurrentScene().props[0][2], 100);
+    EXPECT_EQ(m.Catalog().Find(100, false)->label, "Janitor");
+    EXPECT_EQ(m.NpcEntry(100)["name"], "Janitor");
+    EXPECT_NE(m.statusLine.find("a new person, NPC 100 Janitor"), std::string::npos) << m.statusLine;
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // one step takes back both files
+    EXPECT_EQ(Bytes(npcs), npcsBefore);
+    EXPECT_EQ(Bytes(props), propsBefore);
+    EXPECT_FALSE(m.CanUndo());
+    ASSERT_TRUE(m.Redo()) << m.statusLine;
+    EXPECT_EQ(m.CurrentScene().props[0][2], 100);
+    EXPECT_TRUE(m.NpcEntry(100).is_object());
+
+    // Like this one: a copy with its own id and name; a cell that is taken writes nothing.
+    const std::string now = Bytes(npcs);
+    EXPECT_FALSE(m.PlacePerson(NpcEditor::LikeThis(m.NpcEntry(100), "Second janitor"), {1, 0}));   // the box is there
+    EXPECT_EQ(Bytes(npcs), now);
+    ASSERT_TRUE(m.PlacePerson(NpcEditor::LikeThis(m.NpcEntry(100), "Second janitor"), {2, 1}, &id)) << m.statusLine;
+    EXPECT_EQ(id, 101);
+    EXPECT_EQ(m.NpcEntry(101)["texture"], "Chief");
+    EXPECT_TRUE(m.UndoAll()) << m.statusLine;
+    EXPECT_EQ(Bytes(npcs), npcsBefore);
+    EXPECT_EQ(Bytes(props), propsBefore);
+}
+
 TEST_F(MapViewerModelTest, UndoDoesntRenumberCellsThatAreNamedNow) {
     MapViewerModel m = Model();
     f.Connections("");

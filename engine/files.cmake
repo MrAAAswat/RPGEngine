@@ -52,6 +52,7 @@ set(SRC_FILES
     MapEditor.cpp
     NewMap.cpp
     WarpEditor.cpp
+    NpcEditor.cpp
     MapParity.cpp
     Dialogue.cpp
     DialogueScreen.cpp
@@ -122,6 +123,7 @@ set(INCLUDE_FILES
     MapEditor.hpp
     NewMap.hpp
     WarpEditor.hpp
+    NpcEditor.hpp
     MapParity.hpp
     Dialogue.hpp
     DialogueScreen.hpp
@@ -170,6 +172,7 @@ set(TEST_FILES
     MapEditorTest.cpp
     NewMapTest.cpp
     WarpEditorTest.cpp
+    NpcEditorTest.cpp
     MapParityTest.cpp
     DialogueTest.cpp
     TextWrapTest.cpp

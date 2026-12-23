@@ -10,7 +10,7 @@
 namespace {
 
 constexpr int THUMBNAIL = 40;
-const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
+const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f), YELLOW(1.0f, 0.85f, 0.4f, 1.0f);
 
 ImTextureID ImGuiTexture(unsigned int id) { return reinterpret_cast<ImTextureID>(static_cast<intptr_t>(id)); }
 
@@ -60,6 +60,7 @@ void MapEditPanel::DrawList(MapViewerModel& model) {
         if (ground) form.kind = AssetForm::FLAT;
         m_Forms.OpenAsset(model, form);
     }
+    if (!ground && ImGui::Button("+ New person...", ImVec2(-1, 0))) m_Forms.OpenPerson(model);
     ImGui::EndDisabled();
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##search", "search: name or id", m_Search, sizeof(m_Search));
@@ -105,8 +106,27 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         ImGui::EndDisabled();
     };
     if (m_Tool == Tool::PLACE) {
+        if (!m_NewPerson.is_null()) {
+            ImGui::TextWrapped("In hand: a new person,\n%s\n\nClick a cell to place them. Esc puts them away.",
+                               m_NewPerson.value("name", std::string()).c_str());
+            return false;
+        }
         if (m_Prop == 0) ImGui::TextWrapped("Choose a prop, NPC or item in the list.");
         else ImGui::TextWrapped("In hand:\n%s\n\nClick a cell to place it. Esc puts it away.", MapEditor::Name(catalog, m_Prop).c_str());
+        const CatalogEntry* held = catalog.Find(m_Prop, false);
+        if (held && held->kind == EntryKind::NPC) {
+            ImGui::Spacing();
+            int like = m_LikeThis ? 1 : 0;
+            ImGui::RadioButton("Same person", &like, 0);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("They stand in one more place: one person, the same words and quest flags");
+            ImGui::RadioButton("New person like this", &like, 1);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("A copy with its own id: the same looks, words and quest flags, to change after");
+            m_LikeThis = like == 1;
+            if (m_LikeThis) {
+                ImGui::SetNextItemWidth(-1);
+                ImGui::InputTextWithHint("##likename", "their name", m_LikeName, sizeof(m_LikeName));
+            }
+        }
         change(m_Prop, false);
         return false;
     }
@@ -155,6 +175,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
     ImGui::TextWrapped("%s", MapEditor::Name(catalog, art.id).c_str());
     ImGui::TextColored(DIM, "id in cell %d,%d", m_Selected.x, m_Selected.y);
     const CatalogEntry* entry = catalog.Find(art.id, false);
+    if (entry && entry->kind == EntryKind::NPC) DrawPerson(model, art.id, m_Selected);
     if (entry && entry->kind == EntryKind::NPC && entry->patrols)
         ImGui::TextWrapped("It patrols: its patrol cells are in npcs.json, and don't move with it.");
     else if (entry && entry->kind == EntryKind::NPC && entry->moves)
@@ -183,6 +204,13 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
 
 bool MapEditPanel::DrawForms(MapViewerModel& model) {
     const auto done = m_Forms.Draw(model);
+    if (done == MapForms::Done::PERSON) {
+        m_NewPerson = NpcEditor::NewEntry(m_Forms.Person());
+        m_Tool = Tool::PLACE;
+        m_Prop = 0;
+        model.statusLine = "click a cell to place " + m_Forms.Person().name;
+        return false;
+    }
     if (done == MapForms::Done::MAP) {
         m_MapToOpen = m_Forms.MapName();
         m_Tool = Tool::GROUND;
@@ -247,6 +275,7 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
         m_Grab = {-1, -1};
         m_Selected = {-1, -1};
         model.CancelWarp();
+        m_NewPerson = nullptr;
         m_Tool = Tool::SELECT;
     }
     if (!m_Stroke.empty()) return false;
@@ -258,6 +287,31 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
                                  id, m_Selected, true));
     }
     return false;
+}
+
+// What an NPC is, read-only: their entry in a few lines, where they stand, and what is wrong with it.
+void MapEditPanel::DrawPerson(MapViewerModel& model, int id, glm::ivec2 cell) {
+    if (m_InspectedId != id || m_InspectedGeneration != model.Generation()) {
+        m_InspectedId = id;
+        m_InspectedGeneration = model.Generation();
+        m_Summary = NpcEditor::Summary(nlohmann::json::parse(model.NpcEntry(id).dump()));
+        m_Warnings = model.NpcWarnings(id);
+    }
+    for (const auto& [what, value] : m_Summary) {
+        ImGui::TextColored(DIM, "%s:", what.c_str());
+        ImGui::SameLine();
+        ImGui::TextWrapped("%s", value.c_str());
+    }
+    const auto elsewhere = model.PlacesOf(id, cell);
+    if (elsewhere.empty()) {
+        ImGui::TextColored(DIM, "Stands only here.");
+    } else {
+        std::string places;
+        for (const auto& p : elsewhere) places += "\n  " + p;
+        ImGui::TextWrapped("Stands in %d places; also:%s", static_cast<int>(elsewhere.size()) + 1, places.c_str());
+    }
+    for (const auto& w : m_Warnings) ImGui::TextColored(YELLOW, "%s", w.c_str());
+    ImGui::Spacing();
 }
 
 MapEdit MapEditPanel::WithNote(const MapViewerModel& model, MapEdit edit, int id, glm::ivec2 cell, bool deleting) {
@@ -292,8 +346,25 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
         } else {
             m_Stroke = {cell};
         }
+    } else if (!m_NewPerson.is_null()) {
+        int id = 0;
+        if (!model.PlacePerson(m_NewPerson, cell, &id)) return true;   // the files were read again
+        m_NewPerson = nullptr;
+        Hold(id);
+        return true;
     } else if (m_Prop == 0) {
         model.statusLine = "choose a prop in the list first";
+    } else if (const CatalogEntry* e = model.Catalog().Find(m_Prop, false); m_LikeThis && e && e->kind == EntryKind::NPC) {
+        if (std::string(m_LikeName).find_first_not_of(' ') == std::string::npos) {
+            model.statusLine = "give the new person a name first";
+            return false;
+        }
+        int id = 0;
+        if (!model.PlacePerson(NpcEditor::LikeThis(model.NpcEntry(m_Prop), m_LikeName), cell, &id)) return true;
+        m_LikeThis = false;
+        m_LikeName[0] = '\0';
+        Hold(id);
+        return true;
     } else {
         return model.Do(WithNote(model, MapEditor::Place(model.CurrentScene(), model.Catalog(), m_Prop, cell.x, cell.y), m_Prop, cell, false));
     }
@@ -340,6 +411,7 @@ void MapEditPanel::Select(const MapViewerModel& model, glm::ivec2 cell) {
 
 void MapEditPanel::Hold(int prop) {
     m_Prop = prop;
+    m_NewPerson = nullptr;
     m_Tool = Tool::PLACE;
 }
 

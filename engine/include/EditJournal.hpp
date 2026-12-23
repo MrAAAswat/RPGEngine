@@ -29,6 +29,8 @@ public:
     int NextRedo() const { return CanRedo() ? m_Steps[m_Done].id : 0; }
     bool Has(int id) const;
     void ForgetRedo() { m_Steps.resize(m_Done); }
+    // Drops a step from the history without writing anything (its files stay as they are).
+    void Forget(int id);
     // What each step did, oldest first; the ones after Done() are undone.
     std::vector<std::string> History() const;
     size_t Done() const { return m_Done; }

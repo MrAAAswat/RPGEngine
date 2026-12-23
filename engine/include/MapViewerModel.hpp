@@ -9,6 +9,7 @@
 #include "MapEditor.hpp"
 #include "MapPreview.hpp"
 #include "NewMap.hpp"
+#include "NpcEditor.hpp"
 #include "WarpEditor.hpp"
 
 #include <filesystem>
@@ -38,6 +39,7 @@ public:
 
     const Rgba& Picture() const { return m_Picture; }
     const Scene& CurrentScene() const { return m_Scene; }
+    int Generation() const { return m_Generation; }   // goes up each time the files are read again
     const std::vector<Diagnostic>& Problems() const { return m_Problems; }
     // The map's two CSVs, the data files, and every image on the map; sorted.
     std::vector<std::string> Dependencies() const;
@@ -76,6 +78,16 @@ public:
     std::string Problem(const AssetForm& form) { return AssetRegistry::Problem(form, m_Catalog, m_Images); }
     // Makes a map's two CSVs; Open shows it.
     bool Create(const NewMap& map);
+
+    // ---- People (npcs.json) ----
+
+    // Adds `entry` (an npcs.json entry without an id: NpcEditor::NewEntry or LikeThis) with a
+    // free id and places it in `cell`: both files in one undo step. Its id goes to `id`.
+    bool PlacePerson(const nlohmann::ordered_json& entry, glm::ivec2 cell, int* id = nullptr);
+    // NPC `id`'s entry in npcs.json as it is now; null if there is none.
+    nlohmann::ordered_json NpcEntry(int id);
+    std::vector<std::string> NpcWarnings(int id);   // NpcEditor::Warnings, with this game's pictures
+    std::vector<std::string> Sprites() const;       // what a person can look like
 
     // ---- Warps: one end is clicked, then the other, perhaps in another map ----
 
@@ -140,6 +152,7 @@ private:
         bool ground = false, both = false;
         glm::ivec2 shift{0, 0};
         int journal = 0;
+        bool cell = false;   // a journal step that also changed the props layer (a new person placed)
     };
     struct Edits {
         MapDocument props, ground;
@@ -186,5 +199,6 @@ private:
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced
     int m_LockPid = 0;
+    int m_Generation = 0;
     bool m_BuildCopy = false;                         // the root has a .copied-by-build file
 };

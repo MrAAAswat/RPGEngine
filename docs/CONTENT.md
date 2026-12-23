@@ -305,13 +305,22 @@ the map, the wheel zooms.
    are the ones it covers but the player could still walk on. It goes only on an empty cell (a solid prop
    may replace a `999`), and a solid one (an NPC is solid) never on a warp. An NPC's id is one person:
    placed where it already stands somewhere, the line at the bottom says where, as it is now in two places.
+   With an NPC in hand you can choose **Same person** (that) or **New person like this**: give a name,
+   click a cell, and a copy with its own id (the same looks, words and quest flags) is added to
+   `npcs.json` and placed there.
+   **A new person:** **+ New person...** asks for a name (for you and the editor; the game doesn't show
+   it), a picture from `Resources/npcs` (`NAME_Down.png`; `_Up`, `_Left` and `_Right` too for one who walks
+   around), the facing, whether they walk around, and what they say. Then click a cell. Their entry in
+   `npcs.json` and the cell are one change: one Ctrl+Z takes back both.
 3. **Walls:** drag over empty cells to write `999`. Start on a wall to remove walls.
 4. **Select:** click a prop, NPC or item; click again for the one behind it. **Drag** it to move it, with
    the walls that only it needed (orange) if the box is ticked; it is drawn where it would go, red where it
    can't (same rules as Place), and one Ctrl+Z puts it back. A patrolling NPC's patrol cells are in
    `npcs.json` and don't move with it. **Delete** (or the Delete
    key) removes it, with its own walls if the box is ticked; deleting an NPC from the only place it stands
-   says so, as it is then gone from the game. **Wall green**
+   says so, as it is then gone from the game. A selected NPC's panel says what they do (looks, moves,
+   says, when they appear, what happens after talking), where else they stand, and in yellow what is
+   wrong with their entry. **Wall green**
    blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which
    the player walks behind.
 5. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the

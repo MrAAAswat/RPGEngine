@@ -445,6 +445,16 @@ Each phase is one branch with tests, as before.
   schemas are typed from it, so VS Code now flags `{"case_outcome": "maybe"}` or a trigger's `"value": "yes"`;
   the three games' data validate. This is what phase 18's condition picker reads. Next: phase 17, NPC names
   and New person.
+- **Phase 17 — NPC names and New person** (`phase17/npc-names`, done). `npcs.json` entries may have a
+  `"name"` (optional; the editor's list, hover, `--map-text` and the story report call the NPC by it). The
+  editor's **+ New person...** form asks for a name, a picture from `Resources/npcs`, the facing, whether
+  they walk around and their lines; the next click places them, and the new `npcs.json` entry (with a free
+  id: 100-199, then 1000-1999) and the map cell are **one** undo step. Holding an NPC in the Place tool
+  offers *Same person* (one more place) or *New person like this* (a copy with its own id and name).
+  Selecting an NPC shows what it does, in words (looks, moves, sees, appears when, says, after talking),
+  where else it stands, and what is wrong with it (fields the game doesn't read, a `flagOnInteract` that is
+  never set, missing walk pictures). The rules are `NpcEditor` (pure, tested). Changing an NPC's fields in
+  the editor is phase 19.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

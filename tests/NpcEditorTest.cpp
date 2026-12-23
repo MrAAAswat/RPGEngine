@@ -1,0 +1,74 @@
+// NpcEditor: new people for npcs.json, free ids, and what an entry gets wrong.
+#include "MapFixture.hpp"
+#include "NpcEditor.hpp"
+
+#include <gtest/gtest.h>
+
+#include <set>
+
+using nlohmann::json;
+using nlohmann::ordered_json;
+
+TEST(NpcEditorTest, NewPersonGetsAFreeIdOutsideOtherKinds) {
+    Fixture f;   // NPCs 103-105, props 7, 8, 990, 999, item 300
+    std::vector<std::string> errors;
+    EXPECT_EQ(NpcEditor::FreeId(MapCatalog::Load(f.Root(), errors)), 100);
+    // A prop or an item with an id in 100-199 takes it too; then 1000 and up.
+    std::string props = R"({"props": [)";
+    for (int id = 100; id <= 199; ++id) props += (id > 100 ? "," : "") + std::string(R"({"id": )") + std::to_string(id) + "}";
+    f.Data("props.json", props + "]}");
+    f.Data("npcs.json", R"({"npcs": [{"id": 1000, "texture": "Chief"}]})");
+    EXPECT_EQ(NpcEditor::FreeId(MapCatalog::Load(f.Root(), errors)), 1001);
+
+    // The form's entry: what the game reads, and no id until it is placed.
+    PersonForm form;
+    form.name = "Janitor";
+    form.texture = "Chief";
+    form.lines = {"Mind the floor."};
+    const ordered_json entry = NpcEditor::NewEntry(form);
+    EXPECT_FALSE(entry.contains("id"));
+    EXPECT_EQ(entry["dialogue"][0]["lines"][0], "Mind the floor.");
+    EXPECT_EQ(entry["movement"]["type"], "STILL");
+    EXPECT_EQ(NpcEditor::WithId(entry, 1001).begin().key(), "id");
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    EXPECT_EQ(NpcEditor::Problem(form, catalog, {"Chief"}), "");
+    EXPECT_EQ(NpcEditor::Problem(form, catalog, {"Grant"}), "there is no picture npcs/Chief_Down.png");
+    form.name = " ";
+    EXPECT_EQ(NpcEditor::Problem(form, catalog, {"Chief"}), "give the person a name");
+}
+
+TEST(NpcEditorTest, LikeThisCopiesEverythingButIdAndName) {
+    const ordered_json chief = ordered_json::parse(R"({"id": 119, "name": "The Chief", "texture": "Chief", "facing": "Left",
+        "dialogue": [{"lines": ["Sit."]}], "then": [{"set_flag": "met_chief"}], "visibleIf": [{"flag": "x"}]})");
+    const ordered_json copy = NpcEditor::LikeThis(chief, "The Deputy");
+    EXPECT_FALSE(copy.contains("id"));
+    EXPECT_EQ(copy["name"], "The Deputy");
+    for (const char* field : {"texture", "facing", "dialogue", "then", "visibleIf"}) EXPECT_EQ(copy[field], chief[field]) << field;
+    EXPECT_EQ(copy.size(), chief.size() - 1);
+    EXPECT_FALSE(NpcEditor::LikeThis(chief, "").contains("name"));
+}
+
+TEST(NpcEditorTest, WarnsAboutAFlagOnInteractWithoutSight) {
+    const auto all = [](const std::string&) { return true; };
+    const auto warnings = NpcEditor::Warnings(json::parse(R"({"id": 101, "texture": "TA0", "flagOnInteract": "met_ta1"})"), all);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("flagOnInteract \"met_ta1\" is never set"), std::string::npos) << warnings[0];
+    EXPECT_TRUE(NpcEditor::Warnings(json::parse(R"({"id": 111, "texture": "TA0", "sightRange": 4, "flagOnInteract": "seen"})"), all).empty());
+}
+
+TEST(NpcEditorTest, WarnsAboutUnknownFields) {
+    const auto all = [](const std::string&) { return true; };
+    auto warnings = NpcEditor::Warnings(json::parse(R"({"id": 114, "name": "x", "texture": "Grunt", "flags": ["a"], "colour": 3})"), all);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings[0], "the game doesn't read: colour, flags");
+    // And a walker without the pictures to walk in.
+    const std::set<std::string> files = {"npcs/Clerk_Down.png", "npcs/Clerk_Up.png"};
+    const auto some = [&files](const std::string& file) { return files.count(file) > 0; };
+    warnings = NpcEditor::Warnings(json::parse(R"({"id": 142, "texture": "Clerk", "movement": {"type": "WANDER"}})"), some);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings[0].rfind("missing walk directions: Left, Right", 0), 0u) << warnings[0];
+    warnings = NpcEditor::Warnings(json::parse(R"({"id": 142, "texture": "Clerk", "facing": "Left"})"), some);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings[0].rfind("no picture facing Left", 0), 0u) << warnings[0];
+    EXPECT_TRUE(NpcEditor::Warnings(json::parse(R"({"id": 142, "texture": "Clerk", "facing": "Up"})"), some).empty());
+}

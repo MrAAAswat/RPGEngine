@@ -1,6 +1,7 @@
 // MapCatalog: the map-facing fields of tiles/props/npcs/items.json, read
 // without a window, on the real Resources/ and on small fixture folders.
 #include "MapCatalog.hpp"
+#include "MapFixture.hpp"
 #include "TestHelpers.hpp"
 #include "GameConfig.hpp"
 #include "ResourcePaths.hpp"
@@ -306,4 +307,17 @@ TEST(MapCatalogTest, AnNpcsLabelIsItsOpeningLine) {
     std::vector<std::string> errors;
     const MapCatalog real = MapCatalog::Load(ResourcePaths::Root(), errors);
     EXPECT_EQ(real.Find(141, false)->label, "Exam office. Mind the mess, it's evidence.");
+}
+
+// A person's name is what the editor's list and hover call them; without one, their first words.
+TEST(MapCatalogTest, ANameIsTheLabel) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "name": "The Chief", "texture": "Chief", "dialogue": [{"lines": ["Sit."]}]},
+                                     {"id": 104, "texture": "Chief", "dialogue": [{"lines": ["Hello."]}]}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    EXPECT_TRUE(errors.empty());
+    EXPECT_EQ(catalog.Find(103, false)->label, "The Chief");
+    EXPECT_TRUE(catalog.Find(103, false)->talks);
+    EXPECT_EQ(catalog.Find(104, false)->label, "Hello.");
 }

@@ -70,6 +70,14 @@ private:
     // `edit` with what to say about the NPC `id` in it, if it is one (MapEditor::NpcNote).
     static MapEdit WithNote(const MapViewerModel& model, MapEdit edit, int id, glm::ivec2 cell, bool deleting);
     MapForms m_Forms;
+    nlohmann::ordered_json m_NewPerson;   // made with the New person form, placed with the next click; null if none
+    bool m_LikeThis = false;              // placing an NPC makes a new person like it, named m_LikeName
+    char m_LikeName[64] = "";
+    // The selected NPC's entry, read again when it or the files change.
+    int m_InspectedId = 0, m_InspectedGeneration = -1;
+    std::vector<std::pair<std::string, std::string>> m_Summary;
+    std::vector<std::string> m_Warnings;
+    void DrawPerson(MapViewerModel& model, int id, glm::ivec2 cell);
     std::string m_MapToOpen;
     bool m_BothWays = true;
     std::vector<std::string> m_Maps;   // for the Warp tool's list

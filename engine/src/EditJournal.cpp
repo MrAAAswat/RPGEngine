@@ -46,6 +46,15 @@ bool EditJournal::Has(int id) const {
     return std::any_of(m_Steps.begin(), m_Steps.end(), [id](const Step& s) { return s.id == id; });
 }
 
+void EditJournal::Forget(int id) {
+    for (size_t i = 0; i < m_Steps.size(); ++i)
+        if (m_Steps[i].id == id) {
+            if (i < m_Done) --m_Done;
+            m_Steps.erase(m_Steps.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+}
+
 std::vector<std::string> EditJournal::History() const {
     std::vector<std::string> what;
     for (const auto& s : m_Steps) what.push_back(s.what);
