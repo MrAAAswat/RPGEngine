@@ -33,6 +33,7 @@ set(SRC_FILES
     AppPlaytest.cpp
     Raster.cpp
     PngIO.cpp
+    FallbackImages.cpp
     MapCatalog.cpp
     MapLayout.cpp
     DepthOrder.cpp
@@ -98,6 +99,7 @@ set(INCLUDE_FILES
     Playtest.hpp
     Raster.hpp
     PngIO.hpp
+    FallbackImages.hpp
     MapCatalog.hpp
     MapLayout.hpp
     DepthOrder.hpp
@@ -165,4 +167,5 @@ set(TEST_FILES
     RandomServiceTest.cpp
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
+    FallbackImagesTest.cpp
 )

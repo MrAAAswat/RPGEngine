@@ -62,7 +62,10 @@ std::string CellRanges(const std::vector<glm::ivec2>& cells) {
 }  // namespace
 
 MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
-    : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)) {}
+    : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)), m_Images(m_Root) {
+    std::error_code ec;
+    m_BuildCopy = fs::exists(fs::u8path(m_Root) / ".copied-by-build", ec);
+}
 
 std::vector<std::string> MapViewerModel::Maps() const {
     std::vector<std::string> maps;
@@ -270,6 +273,9 @@ std::string MapViewerModel::HoverText(int x, int y) const {
 // ---- Editing ----
 
 std::string MapViewerModel::WhyNotEditable() const {
+    if (m_BuildCopy && !editCopy)
+        return "this is the build folder's copy of Resources, which the next build overwrites: point "
+               "RPGENGINE_RESOURCE_DIR at the game's own Resources folder to edit it (or pass --edit-copy)";
     if (m_OldPicture.empty()) return "";
     return "editing is off until " + m_OldPicture + " can be read (see Problems)";
 }
@@ -672,13 +678,68 @@ Rgba MapViewerModel::Art(const CatalogEntry& e) {
 
 // ---- One window ----
 
-bool MapViewerModel::ClaimLock(int pid, const std::function<bool(int)>& processAlive) {
+namespace {
+
+// The program running as `pid`, without its folder and ".exe"; "" if it isn't running,
+// "?" if it runs but the system doesn't say as what.
+std::string ProcessName(int pid) {
+    if (pid <= 0) return "";
+    std::string name;
+#ifdef _WIN32
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process) return "";
+    DWORD code = 0;
+    char path[MAX_PATH * 4] = "";
+    DWORD size = sizeof(path);
+    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    if (running && QueryFullProcessImageNameA(process, 0, path, &size)) name.assign(path, size);
+    CloseHandle(process);
+    name = name.substr(name.find_last_of("/\\") + 1);
+    if (name.size() > 4 && _stricmp(name.c_str() + name.size() - 4, ".exe") == 0) name.resize(name.size() - 4);
+#else
+    if (kill(pid, 0) != 0) return "";
+    std::ifstream comm("/proc/" + std::to_string(pid) + "/comm");
+    if (!comm) return "?";   // not Linux: the id is all we have
+    std::getline(comm, name);
+#endif
+    return name;
+}
+
+bool SameName(const std::string& a, const std::string& b) {
+#ifdef _WIN32
+    return _stricmp(a.c_str(), b.c_str()) == 0;
+#else
+    // Linux keeps only the first 15 characters of a program's name.
+    return a.substr(0, 15) == b.substr(0, 15);
+#endif
+}
+
+struct Lock {
+    int pid = 0;
+    std::string name, root;
+};
+
+Lock ReadLock(const fs::path& file) {
+    Lock lock;
+    std::ifstream in(file);
+    std::string line;
+    if (!std::getline(in, line)) return lock;
+    try { lock.pid = std::stoi(line); } catch (...) { return Lock{}; }
+    std::getline(in, lock.name);
+    std::getline(in, lock.root);
+    return lock;
+}
+
+}  // namespace
+
+bool MapViewerModel::ClaimLock(int pid, const std::string& name, const ProcessCheck& processAlive) {
     const fs::path lock = fs::u8path(m_Dir) / "viewer.lock";
-    int holder = 0;
-    if (std::ifstream in(lock); in >> holder && holder > 0 && holder != pid && processAlive(holder)) return false;
+    const Lock holder = ReadLock(lock);
+    const bool sameRoot = holder.root.empty() || holder.root == m_Root;   // no root: written before roots were kept
+    if (holder.pid > 0 && holder.pid != pid && sameRoot && processAlive(holder.pid, holder.name)) return false;
     std::error_code ec;
     fs::create_directories(lock.parent_path(), ec);
-    std::ofstream(lock) << pid << '\n';
+    std::ofstream(lock) << pid << '\n' << name << '\n' << m_Root << '\n';
     m_LockPid = pid;
     TakeRequest();   // one left from an earlier run
     return true;
@@ -686,8 +747,11 @@ bool MapViewerModel::ClaimLock(int pid, const std::function<bool(int)>& processA
 
 void MapViewerModel::ReleaseLock() {
     if (m_LockPid == 0) return;
-    std::error_code ec;
-    fs::remove(fs::u8path(m_Dir) / "viewer.lock", ec);
+    const fs::path lock = fs::u8path(m_Dir) / "viewer.lock";
+    if (ReadLock(lock).pid == m_LockPid) {   // another game's viewer may have it by now
+        std::error_code ec;
+        fs::remove(lock, ec);
+    }
     m_LockPid = 0;
 }
 
@@ -696,7 +760,7 @@ void MapViewerModel::WriteRequest(const std::string& map) const {
     const fs::path request = fs::u8path(m_Dir) / "viewer.request", tmp = fs::u8path(m_Dir) / "viewer.request.tmp";
     std::error_code ec;
     fs::create_directories(request.parent_path(), ec);
-    std::ofstream(tmp) << map << '\n';
+    std::ofstream(tmp) << map << '\n' << m_Root << '\n';
     fs::rename(tmp, request, ec);
 }
 
@@ -707,35 +771,28 @@ bool MapViewerModel::RequestPending() const {
 
 std::string MapViewerModel::TakeRequest() {
     const fs::path request = fs::u8path(m_Dir) / "viewer.request";
-    std::string map;
-    if (std::ifstream in(request); in) std::getline(in, map);
-    else return "";
+    std::string map, root;
+    if (std::ifstream in(request); in) {
+        std::getline(in, map);
+        std::getline(in, root);
+    } else {
+        return "";
+    }
+    if (!root.empty() && root != m_Root) return "";   // for another game's viewer
     std::error_code ec;
     fs::remove(request, ec);
     return map;
 }
 
-bool MapViewerModel::ViewerProcessAlive(int pid) {
-    if (pid <= 0) return false;
-    std::string name;
-#ifdef _WIN32
-    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-    if (!process) return false;
-    DWORD code = 0;
-    char path[MAX_PATH * 4] = "";
-    DWORD size = sizeof(path);
-    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-    if (running && QueryFullProcessImageNameA(process, 0, path, &size)) name.assign(path, size);
-    CloseHandle(process);
-    name = name.substr(name.find_last_of("/\\") + 1);
-#else
-    if (kill(pid, 0) != 0) return false;
-    std::ifstream comm("/proc/" + std::to_string(pid) + "/comm");
-    if (!comm) return true;   // not Linux: the id is all we have
-    std::getline(comm, name);
-#endif
-    return name.rfind("RPGEngine", 0) == 0;
+bool MapViewerModel::ViewerProcessAlive(int pid, const std::string& name) {
+    const std::string running = ProcessName(pid);
+    if (running.empty()) return false;
+    if (running == "?") return true;
+    if (name.empty()) return running.rfind("RPGEngine", 0) == 0;
+    return SameName(running, name);
 }
+
+std::string MapViewerModel::CurrentProcessName() { return ProcessName(CurrentProcessId()); }
 
 int MapViewerModel::CurrentProcessId() {
 #ifdef _WIN32

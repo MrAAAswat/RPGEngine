@@ -1,0 +1,23 @@
+#pragma once
+// Images for the map viewer of a game whose Resources folder doesn't hold all
+// of its pictures (the sample game uses the main game's; its build copies them
+// in). `<root>/assets-from.txt` names that other folder on its first line,
+// relative to the root or absolute; an image missing under the root is read
+// from there instead, read-only. Without the file, it is the images as they are.
+#include "PngIO.hpp"
+
+#include <memory>
+#include <string>
+
+class FallbackImages : public ImageSource {
+public:
+    explicit FallbackImages(std::string root, std::unique_ptr<ImageSource> inner = std::make_unique<PngIO>());
+
+    const LoadedImage& Load(const std::string& absPath) override;
+    // The folder missing images come from; "" if there is none.
+    const std::string& From() const { return m_From; }
+
+private:
+    std::string m_Root, m_From;
+    std::unique_ptr<ImageSource> m_Inner;
+};

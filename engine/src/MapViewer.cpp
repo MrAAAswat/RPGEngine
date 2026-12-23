@@ -40,12 +40,14 @@ bool SaveBackBuffer(const std::string& path) {
 
 }  // namespace
 
-int MapViewer::Run(const std::string& map, const Shot& shot, bool edit) {
+int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool editCopy) {
     const bool hidden = !shot.file.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
 
-    if (!hidden && !m_Model.ClaimLock(MapViewerModel::CurrentProcessId(), MapViewerModel::ViewerProcessAlive)) {
+    m_Model.editCopy = editCopy;
+    if (!hidden && !m_Model.ClaimLock(MapViewerModel::CurrentProcessId(), MapViewerModel::CurrentProcessName(),
+                                      MapViewerModel::ViewerProcessAlive)) {
         m_Model.WriteRequest(map);
         // The open viewer looks every 300 ms, but may be busy drawing a big map.
         for (int waited = 0; waited < 5000 && m_Model.RequestPending(); waited += 50)
@@ -527,7 +529,7 @@ void MapViewer::CentreOn(int x, int y) {
     m_MarkedY = m_CentreY = y;
 }
 
-int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit) {
+int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit, bool editCopy) {
     const auto names = ContentTools::MapNames();
     const std::string map = ContentTools::MapTargetName(target, names);
     if (map.empty() || map.rfind("GENERATED_", 0) == 0) {
@@ -536,5 +538,5 @@ int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool ed
                   << std::endl;
         return 2;
     }
-    return MapViewer().Run(map, shot, edit);
+    return MapViewer().Run(map, shot, edit, editCopy);
 }

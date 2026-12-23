@@ -6,7 +6,8 @@ rpgengine_link_engine(SampleGame)
 rpgengine_add_executable(RPGEngineSample SampleGame)
 
 # Its folder: the engine's own pictures and fonts and the few images it uses
-# from the main game, then its own data and maps.
+# from the main game, then its own data and maps. The map viewer, run on the
+# folder here, takes those images from the main game's (Resources/assets-from.txt).
 set(OUT ${CMAKE_CURRENT_BINARY_DIR}/Resources)
 set(MAIN ${CMAKE_SOURCE_DIR}/Resources)
 add_custom_command(TARGET RPGEngineSample POST_BUILD
@@ -18,5 +19,7 @@ add_custom_command(TARGET RPGEngineSample POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MAIN}/npcs ${OUT}/npcs
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MAIN}/items ${OUT}/items
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/Resources ${OUT}
+    # The map editor won't edit a copy (MapViewerModel::WhyNotEditable).
+    COMMAND ${CMAKE_COMMAND} -E touch ${OUT}/.copied-by-build
     COMMENT "The sample game's Resources"
     VERBATIM)

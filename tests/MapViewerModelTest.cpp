@@ -191,7 +191,7 @@ TEST_F(MapViewerModelTest, StaleLockIsIgnored) {
     fs::create_directories(folder);
     std::ofstream(folder / "viewer.lock") << 999999;
     MapViewerModel m(f.Root(), folder.generic_u8string());
-    EXPECT_TRUE(m.ClaimLock(42, [](int) { return false; }));
+    EXPECT_TRUE(m.ClaimLock(42, "RPGEngine", [](int, const std::string&) { return false; }));
     std::ifstream in(folder / "viewer.lock");
     int pid = 0;
     in >> pid;
@@ -200,20 +200,20 @@ TEST_F(MapViewerModelTest, StaleLockIsIgnored) {
 
 TEST_F(MapViewerModelTest, LiveLockRefuses) {
     MapViewerModel first(f.Root(), folder.generic_u8string()), second(f.Root(), folder.generic_u8string());
-    auto alive = [](int pid) { return pid == 42; };
-    EXPECT_TRUE(first.ClaimLock(42, alive));
-    EXPECT_FALSE(second.ClaimLock(43, alive));
+    auto alive = [](int pid, const std::string&) { return pid == 42; };
+    EXPECT_TRUE(first.ClaimLock(42, "RPGEngine", alive));
+    EXPECT_FALSE(second.ClaimLock(43, "RPGEngine", alive));
     second.ReleaseLock();   // not its lock
     EXPECT_TRUE(fs::exists(folder / "viewer.lock"));
     first.ReleaseLock();
-    EXPECT_TRUE(second.ClaimLock(43, alive));
+    EXPECT_TRUE(second.ClaimLock(43, "RPGEngine", alive));
 }
 
 TEST_F(MapViewerModelTest, GarbageInTheLockIsIgnored) {
     fs::create_directories(folder);
     std::ofstream(folder / "viewer.lock") << "not a pid";
     MapViewerModel m(f.Root(), folder.generic_u8string());
-    EXPECT_TRUE(m.ClaimLock(42, [](int) { return true; }));
+    EXPECT_TRUE(m.ClaimLock(42, "RPGEngine", [](int, const std::string&) { return true; }));
 }
 
 TEST_F(MapViewerModelTest, RequestIsConsumedOnce) {
@@ -227,10 +227,36 @@ TEST_F(MapViewerModelTest, RequestIsConsumedOnce) {
 }
 
 TEST_F(MapViewerModelTest, OnlyOurProgramsCountAsAnOpenViewer) {
-    EXPECT_TRUE(MapViewerModel::ViewerProcessAlive(MapViewerModel::CurrentProcessId()));   // RPGEngineTests
-    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(0));
-    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(-1));
-    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(999999999));
+    const int self = MapViewerModel::CurrentProcessId();
+    EXPECT_TRUE(MapViewerModel::ViewerProcessAlive(self, MapViewerModel::CurrentProcessName()));
+    EXPECT_TRUE(MapViewerModel::ViewerProcessAlive(self, ""));   // an old lock: RPGEngineTests starts with RPGEngine
+    for (int pid : {0, -1, 999999999}) EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(pid, "RPGEngine")) << pid;
+}
+
+TEST_F(MapViewerModelTest, AViewerOfAnyOfOurGamesHoldsTheLock) {
+    // Lost Property's viewer is called LostProperty, not RPGEngine-something.
+    const std::string self = MapViewerModel::CurrentProcessName();
+    EXPECT_NE(self.find("RPGEngineTests"), std::string::npos) << self;
+    EXPECT_FALSE(MapViewerModel::ViewerProcessAlive(MapViewerModel::CurrentProcessId(), "LostProperty"));
+
+    auto alive = [](int pid, const std::string& name) { return pid == 42 && name == "LostProperty"; };
+    MapViewerModel first(f.Root(), folder.generic_u8string()), second(f.Root(), folder.generic_u8string());
+    EXPECT_TRUE(first.ClaimLock(42, "LostProperty", alive));
+    EXPECT_FALSE(second.ClaimLock(43, "LostProperty", alive));
+    second.WriteRequest("W");
+    EXPECT_EQ(first.TakeRequest(), "W");
+
+    // Another game's folder has a viewer of its own; the requests and the lock stay apart.
+    const std::string otherRoot = f.Root() + "/../another_game/Resources";   // never read
+    MapViewerModel elsewhere(otherRoot, folder.generic_u8string());
+    EXPECT_TRUE(elsewhere.ClaimLock(44, "RPGEngine", alive));
+    elsewhere.WriteRequest("X");
+    EXPECT_EQ(first.TakeRequest(), "");
+    EXPECT_EQ(elsewhere.TakeRequest(), "X");
+    first.ReleaseLock();   // the lock is the other viewer's by now
+    EXPECT_TRUE(fs::exists(folder / "viewer.lock"));
+    elsewhere.ReleaseLock();
+    EXPECT_FALSE(fs::exists(folder / "viewer.lock"));
 }
 
 TEST_F(MapViewerModelTest, AMapMadeWhileTheViewerIsOpenCanBeOpened) {
@@ -745,4 +771,16 @@ TEST_F(MapViewerModelTest, UndoDoesntRenumberCellsThatAreNamedNow) {
     EXPECT_FALSE(m.UndoAll());
     EXPECT_EQ(m.CurrentScene().w, 4);
     EXPECT_TRUE(m.CanUndo());
+}
+
+TEST_F(MapViewerModelTest, ABuildCopyIsNotEditable) {
+    std::ofstream(fs::u8path(f.Root()) / ".copied-by-build");
+    MapViewerModel copy = Model();
+    EXPECT_NE(copy.WhyNotEditable().find("build folder's copy"), std::string::npos) << copy.WhyNotEditable();
+    EXPECT_NE(copy.WhyNotEditable().find("RPGENGINE_RESOURCE_DIR"), std::string::npos);
+    const std::string before = Bytes(f.PropsCsv("E"));
+    EXPECT_FALSE(copy.Do({{{2, 1, 7}}, "placed it"}));
+    EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
+    copy.editCopy = true;   // --edit-copy
+    EXPECT_EQ(copy.WhyNotEditable(), "");
 }

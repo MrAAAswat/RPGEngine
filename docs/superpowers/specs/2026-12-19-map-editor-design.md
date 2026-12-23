@@ -21,7 +21,8 @@ until one real room has been made with this.
 
 - Placing, deleting and walling a prop without typing an id. The CSVs stay the only truth.
 - It never destroys work silently: nothing is overwritten that the user didn't select.
-- Not here: new NPCs or items, removing rows or columns, animation.
+- Not here: new NPCs or items, removing rows or columns, animation. (Later: placing NPCs and items that
+  are already in npcs.json and items.json came with the Select tool's drag, branch `editor/move-and-npcs`.)
 
 ## Step A: place (this pull request)
 
@@ -74,7 +75,7 @@ Built 2026-12-19, on the same branch, after the owner asked for ground tiles and
   Writes both directions at the end of `connections.txt`. Not in undo (it is another file); **Remove**
   takes both lines out. Undo refuses to renumber a map's cells while warps name them.
 - **New tile:** the same form without a name or a position; the picture must be 16 x 16.
-- **Not built:** Move and Swap; delete and place again does it.
+- **Not built:** Swap. (Move came later: the Select tool drags a prop, NPC or item with its own walls.)
 
 The form for props, as designed:
 

@@ -3,6 +3,7 @@
 // of one map, redrawn when a file it depends on changes; what is under the
 // mouse; and the two small files that keep it to one window.
 #include "AssetRegistry.hpp"
+#include "FallbackImages.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
 #include "MapPreview.hpp"
@@ -55,8 +56,11 @@ public:
     // ---- Editing ----
 
     // "" if it can be edited; else why not. The picture must show the files as
-    // they are: while one is half-written, the last good picture stays up.
+    // they are: while one is half-written, the last good picture stays up. A
+    // Resources folder that a build copied (it has a .copied-by-build file) is
+    // not edited unless editCopy is set: the next build would overwrite it.
     std::string WhyNotEditable() const;
+    bool editCopy = false;
     // Writes `edit` to its layer's CSV and draws it. False, with the reason in
     // statusLine, if nothing was written.
     bool Do(const MapEdit& edit);
@@ -105,16 +109,22 @@ public:
 
     // ---- One window ----
 
-    // Writes viewer.lock with `pid`; false if a viewer that is still running has it.
-    bool ClaimLock(int pid, const std::function<bool(int)>& processAlive);
-    void ReleaseLock();   // only if this object claimed it
-    // Asks the open viewer to show `map`.
+    // Is process `pid` running, as the program `name`? (Process ids are reused,
+    // so the name is checked too.) Name "", from a lock written before names
+    // were kept: any program whose name starts with RPGEngine.
+    using ProcessCheck = std::function<bool(int pid, const std::string& name)>;
+    // Writes viewer.lock with `pid`, the program's name and this Resources
+    // folder; false if a viewer of the same folder that is still running has it.
+    // A viewer of another game's folder doesn't stop this one.
+    bool ClaimLock(int pid, const std::string& name, const ProcessCheck& processAlive);
+    void ReleaseLock();   // only if the lock is still this object's
+    // Asks the open viewer of this Resources folder to show `map`.
     void WriteRequest(const std::string& map) const;
     bool RequestPending() const;
-    std::string TakeRequest();   // the requested map, once; "" if none
-    // Is `pid` a running RPGEngine program? (Process ids are reused, so the name is checked too.)
-    static bool ViewerProcessAlive(int pid);
+    std::string TakeRequest();   // the map requested of this folder's viewer, once; "" if none
+    static bool ViewerProcessAlive(int pid, const std::string& name);
     static int CurrentProcessId();
+    static std::string CurrentProcessName();   // as ViewerProcessAlive compares it
 
 private:
     using FileTimes = std::map<std::string, std::filesystem::file_time_type>;
@@ -153,7 +163,7 @@ private:
     std::string m_Root, m_Dir, m_Map;
     MapCatalog m_Catalog;
     ColorGrade m_Grade;
-    PngIO m_Images;
+    FallbackImages m_Images;
     Scene m_Scene;
     Rgba m_Picture;
     std::vector<Diagnostic> m_Problems;
@@ -168,4 +178,5 @@ private:
     bool m_StepsLost = false;                         // an outside change ended a map's undo steps
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced
     int m_LockPid = 0;
+    bool m_BuildCopy = false;                         // the root has a .copied-by-build file
 };

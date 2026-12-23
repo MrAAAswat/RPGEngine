@@ -19,7 +19,8 @@ public:
         int prop = 0;          // this prop in hand, over that cell
         int tile = -1;         // or this ground tile
     };
-    int Run(const std::string& map, const Shot& shot, bool edit);
+    // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
+    int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
 
 private:
     void Show(const std::string& map);
@@ -57,4 +58,4 @@ private:
 
 // What --map-view does: shows `map`, in the viewer that is already open if
 // there is one. Returns the exit code.
-int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit);
+int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit, bool editCopy = false);
