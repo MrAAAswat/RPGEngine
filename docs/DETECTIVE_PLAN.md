@@ -444,7 +444,19 @@ Each phase is one branch with tests, as before.
   (`Rules::AddNames`: items, dialogues, screens, clues, suspects, Lost Property's people and things). The
   schemas are typed from it, so VS Code now flags `{"case_outcome": "maybe"}` or a trigger's `"value": "yes"`;
   the three games' data validate. This is what phase 18's condition picker reads. Next: phase 17, NPC names
-  and New person (which needs the owner's answer on whether the editor may add NPC entries).
+  and New person.
+
+**Decided by the owner, 2026-12-23** (the questions after phase 16):
+
+1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs
+   is needed (phase 17). This overturns the map-editor spec's "no new NPCs".
+2. **The TA clue's new wording (phase 12) is approved.**
+3. **Anyone who uses the engine authors stories**, through the editor's interface or by editing the JSON
+   by hand. So: the JSON stays the one truth, and the editor writes it through `JsonEdit` (hand edits and
+   editor edits never fight); the interface must be complete without JSON, so phases 34 (non-programmer
+   pack) and 35 (dialogue canvas) join the core; nothing the interface asks for becomes required in the
+   JSON (`name` is optional in `npcs.json` but the New person form asks for one; declaring flags stays an
+   option, not the default). These last two are the implementer's calls, for the owner to correct.
 
 ## Open questions (all decided except the art)
 
