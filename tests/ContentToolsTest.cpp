@@ -77,6 +77,58 @@ TEST_F(ContentToolsTest, EveryRuleKindIsDocumented) {
         }
 }
 
+// Forms and the schema take each argument's type from its ArgSpec.
+TEST_F(ContentToolsTest, EveryKindHasATypedArgument) {
+    for (const auto& kinds : {rules.Get().ConditionKinds(), rules.Get().EffectKinds()})
+        for (const auto& kind : kinds) {
+            if (kind == "all" || kind == "any" || kind == "not" || kind == "if") continue;   // built in
+            const KindInfo* info = rules.Get().Info(kind);
+            ASSERT_NE(info, nullptr) << kind;
+            EXPECT_NE(info->spec.type, ArgSpec::Type::JSON) << kind << " has no typed argument";
+            if (info->spec.type == ArgSpec::Type::NAME || info->spec.type == ArgSpec::Type::NAMES) {
+                EXPECT_FALSE(info->spec.names.empty()) << kind << " doesn't say where its names come from";
+            }
+        }
+}
+
+TEST_F(ContentToolsTest, EveryEventIsDescribed) {
+    for (const auto& type : rules.Get().EventTypes()) {
+        const EventInfo* info = rules.Get().Event(type);
+        ASSERT_NE(info, nullptr) << type << " has no DescribeEvent() call";
+        EXPECT_FALSE(info->summary.empty()) << type;
+        std::vector<std::string> keys;
+        for (const auto& field : info->fields) {
+            keys.push_back(field.key);
+            EXPECT_NE(field.type, ArgSpec::Type::JSON) << type << "." << field.key;
+        }
+        EXPECT_EQ(keys, *rules.Get().EventFields(type)) << type;
+    }
+}
+
+TEST_F(ContentToolsTest, SchemaTypesFollowArgSpec) {
+    const json triggers = ContentTools::TriggersSchema(rules.Get());
+    const json& conditions = triggers["definitions"]["condition"]["properties"];
+    EXPECT_TRUE(conditions["has_item"].contains("anyOf"));
+    EXPECT_EQ(conditions["case_outcome"]["enum"], json({"solved", "weak", "wrong"}));
+    EXPECT_EQ(conditions["flag"]["type"], "string");
+    EXPECT_EQ(triggers["definitions"]["effect"]["properties"]["shop"]["items"]["required"], json({"itemName"}));
+    // A FlagChanged trigger's "value" is a boolean, its "flag" a name.
+    bool typed = false;
+    for (const auto& rule : triggers["properties"]["triggers"]["items"]["allOf"])
+        if (rule["if"]["properties"]["on"]["const"] == "FlagChanged") {
+            EXPECT_EQ(rule["then"]["properties"]["value"]["type"], "boolean");
+            EXPECT_EQ(rule["then"]["properties"]["flag"]["type"], "string");
+            typed = true;
+        }
+    EXPECT_TRUE(typed);
+    // No names from the data files: they would make the committed schemas stale.
+    for (const auto& [name, schema] : ContentTools::AllSchemas(rules)) {
+        const std::string text = schema.dump();
+        for (const char* data : {"red_ink", "met_ta1", "professor\"", "StudentCard"})
+            EXPECT_EQ(text.find(data), std::string::npos) << name << " names " << data;
+    }
+}
+
 // Resources/schemas is generated: regenerate with
 //   RPGEngine --schema Resources/schemas
 TEST_F(ContentToolsTest, CommittedSchemasMatchTheRules) {

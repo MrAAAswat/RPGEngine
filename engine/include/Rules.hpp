@@ -58,13 +58,58 @@ public:
     virtual void OpenScreen(const std::string& name) = 0;     // one of the game's screens
 };
 
-// What a kind is for, for people and tools (JSON Schema, the story report).
+// The shape of a kind's argument (or of an event's field), for tools: the
+// JSON Schema types it, and a form can offer the right input for it.
+struct ArgSpec {
+    enum class Type {
+        JSON,       // anything: a text box
+        NAME,       // a name from `names`
+        NAMES,      // one name or a list of them
+        ITEM,       // "Item" or {"item": "Item", "count": N}
+        MAP_CELL,   // "MapName X Y"
+        LINES,      // "line" or ["line", ...]
+        ENUM,       // one of `values`
+        INTEGER,    // a whole number, from min to max
+        BOOL,
+        OBJECT,     // the `fields`, each with its key
+        LIST        // a list of fields[0]
+    };
+    Type type = Type::JSON;
+    std::string key;                   // the field's name, in an OBJECT or an event
+    std::string names;                 // NAME, NAMES: where the names come from (Rules::Names): "flag", "item", "dialogue"...
+    std::vector<std::string> values;   // ENUM: constants of the code, never names from data files
+    std::optional<int> min, max;       // INTEGER
+    std::vector<ArgSpec> fields;       // OBJECT; LIST: fields[0] is the element
+    bool optional = false;             // a field of an OBJECT that may be left out
+
+    static ArgSpec Name(std::string source);
+    static ArgSpec Names(std::string source);
+    static ArgSpec Item(std::string source = "item");
+    static ArgSpec MapCell();
+    static ArgSpec Lines();
+    static ArgSpec Enum(std::vector<std::string> values);
+    static ArgSpec Integer(std::optional<int> min = std::nullopt, std::optional<int> max = std::nullopt);
+    static ArgSpec Bool();
+    static ArgSpec Object(std::vector<ArgSpec> fields);
+    static ArgSpec List(ArgSpec element);
+    ArgSpec Key(std::string name) const;   // this, as the field `name`
+    ArgSpec Optional() const;              // this, as a field that may be left out
+};
+
+// What a kind is for, for people and tools (JSON Schema, the story report, forms).
 struct KindInfo {
     enum class Use { NONE, READS, SETS, CLEARS };
     std::string summary;    // one line, e.g. "true if the flag is set"
     std::string argument;   // the argument's shape, e.g. "\"flag_name\" or [\"a\", \"b\"]"
     std::string topic;      // what its argument names: "flag", "clue", "item", or ""
     Use use = Use::NONE;    // what it does with that
+    ArgSpec spec;           // the argument's shape, typed
+};
+
+// What an event is, for people and tools.
+struct EventInfo {
+    std::string summary;           // when it happens
+    std::vector<ArgSpec> fields;   // each with its key
 };
 
 class Rules {
@@ -79,10 +124,18 @@ public:
     void AddEffect(const std::string& kind, Apply apply, Check check);
     // An event type triggers can react to, and the fields it carries.
     void AddEvent(const std::string& type, std::vector<std::string> fields);
-    // Documents a condition or effect kind (or an event type).
+    // Registers an event type with its documented fields (as AddEvent, with types).
+    void DescribeEvent(const std::string& type, std::string summary, std::vector<ArgSpec> fields);
+    const EventInfo* Event(const std::string& type) const;   // nullptr if it isn't described
+    // Documents a condition or effect kind.
     void Describe(const std::string& kind, KindInfo info);
     // The documentation of a kind, or nullptr.
     const KindInfo* Info(const std::string& kind) const;
+    // Where the names an argument can take come from: AddNames("dialogue", ...)
+    // lists the dialogue ids. Asked when needed, so it sees data read later.
+    void AddNames(const std::string& source, std::function<std::vector<std::string>()> list);
+    std::vector<std::string> Names(const std::string& source) const;   // sorted; empty if the source is unknown
+    std::vector<std::string> NameSources() const;
     std::vector<std::string> Topics() const;   // every topic a kind has, sorted
 
     bool HasCondition(const std::string& kind) const;
@@ -124,6 +177,8 @@ private:
     std::map<std::string, EffectKind> m_Effects;
     std::map<std::string, std::vector<std::string>> m_Events;
     std::map<std::string, KindInfo> m_Info;
+    std::map<std::string, EventInfo> m_EventInfo;
+    std::map<std::string, std::function<std::vector<std::string>()>> m_Names;
 };
 
 // Argument checks and readers shared by rule kinds.

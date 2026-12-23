@@ -127,21 +127,34 @@ void RegisterLostPropertyRules(Rules& rules, LostProperty& lost) {
     const auto text = [](const json& a, const char* key) { return a.at(key).get<std::string>(); };
 
     rules.AddCondition("holds", [&lost, text](const GameContext&, const json& a) { return lost.HeldBy(text(a, "person")) == text(a, "item"); }, both);
-    rules.Describe("holds", {"true if this person was given this thing", "{\"item\": \"Thing\", \"person\": \"id\"}", "item", Use::READS});
+    const ArgSpec thingAndPerson = ArgSpec::Object({ArgSpec::Name("thing").Key("item"), ArgSpec::Name("person").Key("person")});
+    rules.Describe("holds", {"true if this person was given this thing", "{\"item\": \"Thing\", \"person\": \"id\"}", "item", Use::READS,
+                             thingAndPerson});
     rules.AddCondition("has_something", [&lost](const GameContext&, const json& a) { return !lost.HeldBy(a.get<std::string>()).empty(); }, person);
-    rules.Describe("has_something", {"true if this person was given anything", "\"person_id\"", "", Use::NONE});
+    rules.Describe("has_something", {"true if this person was given anything", "\"person_id\"", "", Use::NONE, ArgSpec::Name("person")});
     rules.AddCondition(
         "served", [&lost](const GameContext&, const json& a) { return lost.Served() >= a.get<int>(); },
         [&lost](const json& a) -> std::string {
             const int most = static_cast<int>(lost.People().size());
             return a.is_number_integer() && a.get<int>() >= 1 && a.get<int>() <= most ? "" : "expected a number from 1 to " + std::to_string(most);
         });
-    rules.Describe("served", {"true if at least this many people hold something", "a number", "", Use::NONE});
+    rules.Describe("served", {"true if at least this many people hold something", "a number", "", Use::NONE, ArgSpec::Integer(1)});
 
     rules.AddEffect("hand_over", [&lost, text](GameContext& g, const json& a, EffectResult&) { lost.HandOver(g, text(a, "item"), text(a, "person")); }, both);
     rules.Describe("hand_over", {"gives a thing the player carries to a person; what they held comes back",
-                                 "{\"item\": \"Thing\", \"person\": \"id\"}", "item", Use::CLEARS});
+                                 "{\"item\": \"Thing\", \"person\": \"id\"}", "item", Use::CLEARS, thingAndPerson});
     rules.AddEffect("take_back", [&lost](GameContext& g, const json& a, EffectResult&) { lost.TakeBack(g, a.get<std::string>()); }, person);
-    rules.Describe("take_back", {"the person gives back what they hold", "\"person_id\"", "", Use::NONE});
-    rules.AddEvent("HandedOver", {"item", "person"});
+    rules.Describe("take_back", {"the person gives back what they hold", "\"person_id\"", "", Use::NONE, ArgSpec::Name("person")});
+    rules.DescribeEvent("HandedOver", "the player gives a person a thing",
+                        {ArgSpec::Name("thing").Key("item"), ArgSpec::Name("person").Key("person")});
+    rules.AddNames("person", [&lost] {
+        std::vector<std::string> ids;
+        for (const auto& p : lost.People()) ids.push_back(p.id);
+        return ids;
+    });
+    rules.AddNames("thing", [&lost] {
+        std::vector<std::string> items;
+        for (const auto& t : lost.Things()) items.push_back(t.item);
+        return items;
+    });
 }

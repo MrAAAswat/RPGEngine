@@ -46,6 +46,104 @@ void Rules::AddEffect(const std::string& kind, Apply apply, Check check) {
 
 void Rules::Describe(const std::string& kind, KindInfo info) { m_Info[kind] = std::move(info); }
 
+void Rules::DescribeEvent(const std::string& type, std::string summary, std::vector<ArgSpec> fields) {
+    std::vector<std::string> keys;
+    for (const auto& f : fields) keys.push_back(f.key);
+    AddEvent(type, std::move(keys));
+    m_EventInfo[type] = {std::move(summary), std::move(fields)};
+}
+
+const EventInfo* Rules::Event(const std::string& type) const {
+    const auto it = m_EventInfo.find(type);
+    return it == m_EventInfo.end() ? nullptr : &it->second;
+}
+
+void Rules::AddNames(const std::string& source, std::function<std::vector<std::string>()> list) { m_Names[source] = std::move(list); }
+
+std::vector<std::string> Rules::Names(const std::string& source) const {
+    const auto it = m_Names.find(source);
+    if (it == m_Names.end() || !it->second) return {};
+    std::vector<std::string> names = it->second();
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    return names;
+}
+
+std::vector<std::string> Rules::NameSources() const {
+    std::vector<std::string> sources;
+    for (const auto& [source, list] : m_Names) sources.push_back(source);
+    return sources;
+}
+
+// ---- ArgSpec ----
+
+ArgSpec ArgSpec::Name(std::string source) {
+    ArgSpec s;
+    s.type = Type::NAME;
+    s.names = std::move(source);
+    return s;
+}
+ArgSpec ArgSpec::Names(std::string source) {
+    ArgSpec s = Name(std::move(source));
+    s.type = Type::NAMES;
+    return s;
+}
+ArgSpec ArgSpec::Item(std::string source) {
+    ArgSpec s = Name(std::move(source));
+    s.type = Type::ITEM;
+    return s;
+}
+ArgSpec ArgSpec::MapCell() {
+    ArgSpec s = Name("map");
+    s.type = Type::MAP_CELL;
+    return s;
+}
+ArgSpec ArgSpec::Lines() {
+    ArgSpec s;
+    s.type = Type::LINES;
+    return s;
+}
+ArgSpec ArgSpec::Enum(std::vector<std::string> values) {
+    ArgSpec s;
+    s.type = Type::ENUM;
+    s.values = std::move(values);
+    return s;
+}
+ArgSpec ArgSpec::Integer(std::optional<int> min, std::optional<int> max) {
+    ArgSpec s;
+    s.type = Type::INTEGER;
+    s.min = min;
+    s.max = max;
+    return s;
+}
+ArgSpec ArgSpec::Bool() {
+    ArgSpec s;
+    s.type = Type::BOOL;
+    return s;
+}
+ArgSpec ArgSpec::Object(std::vector<ArgSpec> fields) {
+    ArgSpec s;
+    s.type = Type::OBJECT;
+    s.fields = std::move(fields);
+    return s;
+}
+ArgSpec ArgSpec::List(ArgSpec element) {
+    ArgSpec s;
+    s.type = Type::LIST;
+    s.fields = {std::move(element)};
+    return s;
+}
+ArgSpec ArgSpec::Key(std::string name) const {
+    ArgSpec s = *this;
+    s.key = std::move(name);
+    return s;
+}
+ArgSpec ArgSpec::Optional() const {
+    ArgSpec s = *this;
+    s.optional = true;
+    return s;
+}
+
 std::vector<std::string> Rules::Topics() const {
     std::set<std::string> topics;
     for (const auto& [kind, info] : m_Info)
@@ -386,24 +484,28 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     using Use = KindInfo::Use;
     const std::string name = "\"name\" or [\"name\", ...]";
     const std::string item = "\"Item\" or {\"item\": \"Item\", \"count\": N}";
-    rules.Describe("flag", {"true if the flag is set", "\"flag_name\"", "flag", Use::READS});
-    rules.Describe("not_flag", {"true if the flag is not set", "\"flag_name\"", "flag", Use::READS});
-    rules.Describe("has_item", {"true if the player has the item (count, default 1)", item, "item", Use::READS});
-    rules.Describe("set_flag", {"sets one or more flags", name, "flag", Use::SETS});
-    rules.Describe("clear_flag", {"clears one or more flags", name, "flag", Use::CLEARS});
-    rules.Describe("give_item", {"gives the player an item from items.json", item, "item", Use::SETS});
-    rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS});
-    rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE});
-    rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE});
-    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "", Use::NONE});
+    rules.Describe("flag", {"true if the flag is set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag")});
+    rules.Describe("not_flag", {"true if the flag is not set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag")});
+    rules.Describe("has_item", {"true if the player has the item (count, default 1)", item, "item", Use::READS, ArgSpec::Item()});
+    rules.Describe("set_flag", {"sets one or more flags", name, "flag", Use::SETS, ArgSpec::Names("flag")});
+    rules.Describe("clear_flag", {"clears one or more flags", name, "flag", Use::CLEARS, ArgSpec::Names("flag")});
+    rules.Describe("give_item", {"gives the player an item from items.json", item, "item", Use::SETS, ArgSpec::Item()});
+    rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS, ArgSpec::Item()});
+    rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE, ArgSpec::Lines()});
+    rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE, ArgSpec::MapCell()});
+    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "", Use::NONE,
+                            ArgSpec::List(ArgSpec::Object({ArgSpec::Name("item").Key("itemName"), ArgSpec::Integer(-1).Key("quantity").Optional()}))});
+    rules.AddNames("item", [] { return ItemDatabase::Names(); });
 
-    rules.AddEvent("MapEntered", {"map"});
-    rules.AddEvent("NpcTalkedTo", {"npc"});
-    rules.AddEvent("DialogueEnded", {"npc", "dialogue"});
-    rules.AddEvent("ItemObtained", {"item", "count"});
-    rules.AddEvent("FlagChanged", {"flag", "value"});
-    rules.AddEvent("PropExamined", {"map", "prop", "x", "y"});
-    rules.AddEvent("ZoneEntered", {"zone", "map"});
+    using A = ArgSpec;
+    rules.DescribeEvent("MapEntered", "the player arrives in a map", {A::Name("map").Key("map")});
+    rules.DescribeEvent("NpcTalkedTo", "the player starts talking to an NPC", {A::Integer(0).Key("npc")});
+    rules.DescribeEvent("DialogueEnded", "a dialogue closes", {A::Integer(0).Key("npc"), A::Name("dialogue").Key("dialogue")});
+    rules.DescribeEvent("ItemObtained", "the player gets an item", {A::Name("item").Key("item"), A::Integer(1).Key("count")});
+    rules.DescribeEvent("FlagChanged", "a flag is set or cleared", {A::Name("flag").Key("flag"), A::Bool().Key("value")});
+    rules.DescribeEvent("PropExamined", "the player examines a prop",
+                        {A::Name("map").Key("map"), A::Integer(0).Key("prop"), A::Integer(0).Key("x"), A::Integer(0).Key("y")});
+    rules.DescribeEvent("ZoneEntered", "the player stands still in a zone of zones.json", {A::Name("zone").Key("zone"), A::Name("map").Key("map")});
 }
 
 void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<std::string>& names) {
@@ -416,5 +518,6 @@ void RegisterScreenRules(Rules& rules, ActionScreen& screen, const std::vector<s
             const bool ok = std::find(names.begin(), names.end(), a.get<std::string>()) != names.end();
             return ok ? "" : "no screen " + a.dump() + " (" + known + ")";
         });
-    rules.Describe("open_screen", {"opens a screen of the game (" + known + ")", "\"name\"", "screen", KindInfo::Use::SETS});
+    rules.Describe("open_screen", {"opens a screen of the game (" + known + ")", "\"name\"", "screen", KindInfo::Use::SETS, ArgSpec::Name("screen")});
+    rules.AddNames("screen", [names] { return names; });
 }

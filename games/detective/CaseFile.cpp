@@ -110,6 +110,14 @@ void RegisterCaseRules(Rules& rules, CaseFile& caseFile) {
             const bool ok = a.is_string() && std::find(std::begin(OUTCOMES), std::end(OUTCOMES), a.get<std::string>()) != std::end(OUTCOMES);
             return ok ? "" : "expected \"solved\", \"weak\" or \"wrong\", got " + a.dump();
         });
-    rules.Describe("case_outcome", {"true if the last accusation ended like this", "\"solved\", \"weak\" or \"wrong\"", "", KindInfo::Use::NONE});
-    rules.AddEvent("Accused", {"suspect", "outcome"});
+    const std::vector<std::string> outcomes(std::begin(OUTCOMES), std::end(OUTCOMES));
+    rules.Describe("case_outcome", {"true if the last accusation ended like this", "\"solved\", \"weak\" or \"wrong\"", "",
+                                    KindInfo::Use::NONE, ArgSpec::Enum(outcomes)});
+    rules.DescribeEvent("Accused", "the player accuses a suspect",
+                        {ArgSpec::Name("suspect").Key("suspect"), ArgSpec::Enum(outcomes).Key("outcome")});
+    rules.AddNames("suspect", [&caseFile] {
+        std::vector<std::string> ids;
+        for (const auto& s : caseFile.Definition().suspects) ids.push_back(s.id);
+        return ids;
+    });
 }

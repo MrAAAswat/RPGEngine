@@ -167,3 +167,20 @@ TEST_F(LostPropertyTest, StoryReportReadsLooks) {
     });
     EXPECT_TRUE(readByLooks);
 }
+
+// A form that asks for a person offers the people of lost.json, and their things.
+TEST_F(LostPropertyTest, PersonNamesComeFromLostJson) {
+    std::vector<std::string> people, things;
+    for (const auto& p : lost->People()) people.push_back(p.id);
+    for (const auto& t : lost->Things()) things.push_back(t.item);
+    std::sort(people.begin(), people.end());
+    std::sort(things.begin(), things.end());
+    EXPECT_EQ(rules.Names("person"), people);
+    EXPECT_EQ(rules.Names("thing"), things);
+    EXPECT_EQ(people.size(), 4u);
+    EXPECT_EQ(rules.Info("take_back")->spec.names, "person");
+    const auto& holds = rules.Info("holds")->spec;
+    ASSERT_EQ(holds.type, ArgSpec::Type::OBJECT);
+    EXPECT_EQ(holds.fields[0].key, "item");
+    EXPECT_EQ(holds.fields[0].names, "thing");
+}

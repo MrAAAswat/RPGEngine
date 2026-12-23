@@ -222,11 +222,55 @@ std::vector<std::string> CheckAll() {
 
 namespace {
 
+// The JSON Schema of an argument. Only types and the code's constants: names
+// from data files would make the committed schemas stale with every new clue.
+json SpecSchema(const ArgSpec& s) {
+    using T = ArgSpec::Type;
+    const json name = {{"type", "string"}, {"minLength", 1}};
+    switch (s.type) {
+    case T::JSON: return json::object();
+    case T::NAME: return name;
+    case T::NAMES: return {{"anyOf", {name, {{"type", "array"}, {"minItems", 1}, {"items", name}}}}};
+    case T::ITEM:
+        return {{"anyOf",
+                 {name,
+                  {{"type", "object"},
+                   {"required", {"item"}},
+                   {"additionalProperties", false},
+                   {"properties", {{"item", name}, {"count", {{"type", "integer"}, {"minimum", 1}}}}}}}}};
+    case T::MAP_CELL: return {{"type", "string"}, {"pattern", "^\\S+ -?[0-9]+ -?[0-9]+$"}};
+    case T::LINES: return {{"type", {"string", "array"}}, {"items", {{"type", "string"}}}};
+    case T::ENUM: return {{"enum", s.values}};
+    case T::INTEGER: {
+        json j = {{"type", "integer"}};
+        if (s.min) j["minimum"] = *s.min;
+        if (s.max) j["maximum"] = *s.max;
+        return j;
+    }
+    case T::BOOL: return {{"type", "boolean"}};
+    case T::OBJECT: {
+        json j = {{"type", "object"}, {"additionalProperties", false}, {"properties", json::object()}};
+        json required = json::array();
+        for (const auto& f : s.fields) {
+            j["properties"][f.key] = SpecSchema(f);
+            if (!f.optional) required.push_back(f.key);
+        }
+        if (!required.empty()) j["required"] = required;
+        return j;
+    }
+    case T::LIST: return {{"type", "array"}, {"items", s.fields.empty() ? json::object() : SpecSchema(s.fields[0])}};
+    }
+    return json::object();
+}
+
 json KindProperties(const Rules& rules, const std::vector<std::string>& kinds) {
     json props = json::object();
     for (const auto& kind : kinds) {
         json p = json::object();
-        if (const KindInfo* info = rules.Info(kind)) p["description"] = info->summary + ". Argument: " + info->argument;
+        if (const KindInfo* info = rules.Info(kind)) {
+            p = SpecSchema(info->spec);
+            p["description"] = info->summary + ". Argument: " + info->argument;
+        }
         props[kind] = p;
     }
     return props;
@@ -312,17 +356,26 @@ json TriggersSchema(const Rules& rules) {
     };
     // Each event allows its own fields as filters ("map": "Study").
     json perEvent = json::array();
+    std::string events;
     for (const auto& type : rules.EventTypes()) {
         json allowed = {"id", "on", "if", "then", "once"};
         json fieldProps = json::object();
+        const EventInfo* info = rules.Event(type);
         for (const auto& field : *rules.EventFields(type)) {
             allowed.push_back(field);
-            fieldProps[field] = {{"type", {"string", "integer", "boolean"}}, {"description", "Only when the event's " + field + " is this"}};
+            json p = {{"type", {"string", "integer", "boolean"}}};
+            if (info)
+                for (const auto& spec : info->fields)
+                    if (spec.key == field) p = SpecSchema(spec);
+            p["description"] = "Only when the event's " + field + " is this";
+            fieldProps[field] = p;
         }
+        if (info) events += (events.empty() ? ": " : "; ") + type + " when " + info->summary;
         perEvent.push_back({{"if", {{"properties", {{"on", {{"const", type}}}}}}},
                             {"then", {{"propertyNames", {{"enum", allowed}}}, {"properties", fieldProps}}}});
     }
     trigger["allOf"] = perEvent;
+    trigger["properties"]["on"]["description"] = "The event that runs it" + events;
     json schema = {{"$schema", "http://json-schema.org/draft-07/schema#"},
                    {"title", "triggers.json"},
                    {"type", "object"},

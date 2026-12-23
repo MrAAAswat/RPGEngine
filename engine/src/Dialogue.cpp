@@ -187,7 +187,8 @@ void RegisterDialogueRules(Rules& rules, const DialogueLibrary& library, ActionS
             return library.Has(id) ? "" : "no dialogue " + Quoted(id) + " in dialogues.json";
         });
     rules.Describe("start_dialogue", {"opens a dialogue from dialogues.json, after any `say` lines", "\"dialogue_id\"", "",
-                                      KindInfo::Use::NONE});
+                                      KindInfo::Use::NONE, ArgSpec::Name("dialogue")});
+    rules.AddNames("dialogue", [&library] { return library.Ids(); });
 }
 
 // ---- Runner ----

@@ -1,5 +1,6 @@
 #include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
+#include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include "Util/Logger.hpp"
@@ -45,4 +46,10 @@ const ItemProperties& ItemDatabase::GetProperties(const std::string& name) {
     static ItemProperties empty;
     auto it = s_Database.find(name);
     return (it != s_Database.end()) ? it->second : empty;
+}
+std::vector<std::string> ItemDatabase::Names() {
+    std::vector<std::string> names;
+    for (const auto& [name, item] : s_Database) names.push_back(name);
+    std::sort(names.begin(), names.end());
+    return names;
 }

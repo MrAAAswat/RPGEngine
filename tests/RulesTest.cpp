@@ -6,6 +6,8 @@
 #include "TestHelpers.hpp"
 #include "Triggers.hpp"
 
+#include <algorithm>
+
 using json = nlohmann::json;
 
 class RulesTest : public GameDataTest {
@@ -400,4 +402,22 @@ TEST_F(RulesTest, ModulesGoThroughTheSaveFile) {
     book.Reset();
     ASSERT_TRUE(game.LoadModules(sections));
     EXPECT_EQ(book.Clues(), std::vector<std::string>{"letter"});
+}
+
+// Forms offer names from these sources; each is asked when needed, so it sees data read later.
+TEST_F(RulesTest, NameSourcesListKnownNames) {
+    const auto items = rules.Names("item");
+    EXPECT_NE(std::find(items.begin(), items.end(), "StudentCard"), items.end());
+    EXPECT_TRUE(std::is_sorted(items.begin(), items.end()));
+    EXPECT_TRUE(rules.Names("clue").empty());   // none defined yet
+    std::vector<std::string> errors;
+    casebook.Define(json::parse(R"({"clues": [{"id": "b", "name": "B", "description": "."}, {"id": "a", "name": "A", "description": "."}]})"),
+                    errors);
+    EXPECT_EQ(rules.Names("clue"), (std::vector<std::string>{"a", "b"}));
+    rules.AddNames("flag", [] { return std::vector<std::string>{"z", "y", "z"}; });
+    EXPECT_EQ(rules.Names("flag"), (std::vector<std::string>{"y", "z"}));
+    EXPECT_TRUE(rules.Names("nothing").empty());
+    // The kind says where its names come from.
+    EXPECT_EQ(rules.Info("add_clue")->spec.names, "clue");
+    EXPECT_EQ(rules.Info("set_flag")->spec.type, ArgSpec::Type::NAMES);
 }

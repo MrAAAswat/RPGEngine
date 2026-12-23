@@ -77,6 +77,7 @@ public:
     void Define(const nlohmann::json& file, const Rules& rules, std::vector<std::string>& errors,
                 const std::string& fileName = "dialogues.json");
     bool Has(const std::string& id) const { return m_Ids.count(id) > 0; }
+    std::vector<std::string> Ids() const { return {m_Ids.begin(), m_Ids.end()}; }
     const DialogueTree* Find(const std::string& id) const;
 
 private:

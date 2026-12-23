@@ -437,7 +437,14 @@ Each phase is one branch with tests, as before.
   games' data files); `EditJournal` makes one user action one undo step over any number of whole files, all
   or none, with a backup before each file's first change. The editor's new props, tiles and warps now go
   through it, so they can be undone like cells. The NPC and story editors of the later phases write through
-  the same two. Next: phase 16, typed kind metadata.
+  the same two.
+- **Phase 16 — Typed kind metadata** (`phase16/kind-metadata`, done). Every condition and effect kind
+  (20) and every event (10) now says what its argument or fields are (`ArgSpec`: a name and where names
+  come from, an item, a map cell, lines, a choice, a number, an object, a list), and modules list their names
+  (`Rules::AddNames`: items, dialogues, screens, clues, suspects, Lost Property's people and things). The
+  schemas are typed from it, so VS Code now flags `{"case_outcome": "maybe"}` or a trigger's `"value": "yes"`;
+  the three games' data validate. This is what phase 18's condition picker reads. Next: phase 17, NPC names
+  and New person (which needs the owner's answer on whether the editor may add NPC entries).
 
 ## Open questions (all decided except the art)
 
