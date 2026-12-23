@@ -1,7 +1,10 @@
 #include "NpcEditor.hpp"
 
+#include "RuleForm.hpp"
+
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <set>
 
@@ -135,7 +138,7 @@ std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
     if (entry.value("sightRange", 0) > 0)
         lines.emplace_back("sees", std::to_string(entry.value("sightRange", 0)) + " cells " + entry.value("sightDirection", std::string("Down")) +
                                        ", then walks up" + (entry.contains("flagOnInteract") ? " and sets " + entry.value("flagOnInteract", std::string()) : ""));
-    if (entry.contains("visibleIf")) lines.emplace_back("appears when", Short(entry["visibleIf"].dump()));
+    if (entry.contains("visibleIf")) lines.emplace_back("appears when", Short(RuleForm::Describe(ordered_json(entry["visibleIf"]), RuleForm::Mode::CONDITIONS)));
     if (entry.value("visible", true) == false) lines.emplace_back("appears", "never (visible: false)");
     if (entry.contains("looks") && entry["looks"].is_array())
         lines.emplace_back("other looks", std::to_string(entry["looks"].size()) + ", each with a condition");
@@ -145,10 +148,42 @@ std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
         for (const auto& d : dialogue) {
             if (!d.is_object() || !d.contains("lines") || !d["lines"].is_array() || d["lines"].empty()) continue;
             const std::string first = d["lines"][0].is_string() ? d["lines"][0].get<std::string>() : "";
-            lines.emplace_back(d.contains("if") ? "says, if " + Short(d["if"].dump()) : "says", Short(first));
+            lines.emplace_back(d.contains("if") ? "says, if " + Short(RuleForm::Describe(ordered_json(d["if"]), RuleForm::Mode::CONDITIONS)) : "says", Short(first));
         }
-    if (entry.contains("then")) lines.emplace_back("after talking", Short(entry["then"].dump()));
+    if (entry.contains("then")) lines.emplace_back("after talking", Short(RuleForm::Describe(ordered_json(entry["then"]), RuleForm::Mode::EFFECTS)));
     return lines;
+}
+
+const std::vector<std::string>& MovementTypes() {
+    static const std::vector<std::string> types = {"STILL", "WANDER", "PATROL", "LOOK_AROUND"};
+    return types;
+}
+
+Movement MovementOf(const nlohmann::ordered_json& movement) {
+    Movement m;
+    if (!movement.is_object()) return m;
+    if (movement.contains("type") && movement["type"].is_string()) m.type = movement["type"].get<std::string>();
+    if (movement.contains("wanderRadius") && movement["wanderRadius"].is_number()) m.radius = movement["wanderRadius"].get<int>();
+    if (movement.contains("moveInterval") && movement["moveInterval"].is_number()) m.interval = movement["moveInterval"].get<float>();
+    if (movement.contains("patrolPoints") && movement["patrolPoints"].is_array())
+        for (const auto& p : movement["patrolPoints"])
+            if (p.is_object() && p.contains("x") && p.contains("y") && p["x"].is_number_integer() && p["y"].is_number_integer())
+                m.points.emplace_back(p["x"].get<int>(), p["y"].get<int>());
+    return m;
+}
+
+nlohmann::ordered_json FromMovement(const Movement& m, const nlohmann::ordered_json& movement) {
+    const Movement was = MovementOf(movement);
+    nlohmann::ordered_json out = movement.is_object() ? movement : nlohmann::ordered_json::object();
+    if (m.type != was.type || !out.contains("type")) out["type"] = m.type;
+    if (m.radius != was.radius) out["wanderRadius"] = m.radius;
+    if (m.interval != was.interval) out["moveInterval"] = std::round(m.interval * 100.0f) / 100.0f;
+    if (m.points != was.points) {
+        nlohmann::ordered_json points = nlohmann::ordered_json::array();
+        for (const auto& [x, y] : m.points) points.push_back({{"x", x}, {"y", y}});
+        out["patrolPoints"] = points;
+    }
+    return out;
 }
 
 }  // namespace NpcEditor

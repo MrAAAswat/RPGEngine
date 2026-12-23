@@ -256,3 +256,15 @@ TEST_F(RuleFormTest, ArgValuesGiveBackWhatTheyRead) {
     EXPECT_EQ(ArgValue::FromItem({"Map", 1}, "Key"), "Map");
     EXPECT_EQ(ArgValue::FromCell({"Study", 3, 4}), "Study 3 4");
 }
+
+TEST_F(RuleFormTest, DescribeReadsAsTheRowsDo) {
+    const auto then = ordered_json::parse(R"([{"if": [{"not_flag": "met_ta1"}, {"not": {"has_item": "StudentCard"}}],
+        "then": [{"give_item": "StudentCard"}, {"set_flag": "met_ta1"}], "else": [{"set_flag": "met_ta1"}]}])");
+    EXPECT_EQ(RuleForm::Describe(then, Mode::EFFECTS),
+              "if not_flag met_ta1 and not has_item StudentCard then give_item StudentCard; set_flag met_ta1 else set_flag met_ta1");
+    EXPECT_EQ(RuleForm::Describe(ordered_json::parse(R"({"any": [{"flag": "a"}, {"flag": "b"}]})"), Mode::CONDITIONS), "(flag a or flag b)");
+    EXPECT_EQ(RuleForm::Describe(ordered_json::parse(R"([{"set_flag": ["a", "b"]}, {"give_item": {"item": "Key", "count": 2}}])"), Mode::EFFECTS),
+              "set_flag a, b; give_item {\"item\":\"Key\",\"count\":2}");
+    EXPECT_EQ(RuleForm::Describe(nullptr, Mode::CONDITIONS), "always");
+    EXPECT_EQ(RuleForm::Describe(ordered_json::array(), Mode::EFFECTS), "nothing");
+}

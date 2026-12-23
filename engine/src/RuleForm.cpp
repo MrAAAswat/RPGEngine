@@ -201,6 +201,41 @@ ordered_json RuleForm::Default(const ArgSpec& spec) {
     }
 }
 
+std::string RuleForm::Describe(const ordered_json& value, Mode mode) {
+    const bool condition = mode == Mode::CONDITIONS;
+    std::vector<std::string> parts;
+    auto one = [&](const ordered_json& e) -> std::string {
+        if (!e.is_object() || e.empty()) return "?";
+        if (!condition && e.contains("if")) {
+            std::string text = "if " + Describe(e["if"], Mode::CONDITIONS);
+            if (e.contains("then")) text += " then " + Describe(e["then"], Mode::EFFECTS);
+            if (e.contains("else")) text += " else " + Describe(e["else"], Mode::EFFECTS);
+            return text;
+        }
+        const std::string kind = e.begin().key();
+        const ordered_json& arg = e.begin().value();
+        if (condition && kind == "not") return "not " + Describe(arg, mode);
+        if (condition && (kind == "all" || kind == "any")) {
+            std::string inner;
+            for (const auto& c : arg.is_array() ? arg : ordered_json::array())
+                inner += (inner.empty() ? "" : kind == "all" ? " and " : " or ") + Describe(c, mode);
+            return "(" + inner + ")";
+        }
+        std::string text;
+        if (arg.is_string()) text = arg.get<std::string>();
+        else if (arg.is_array() && std::all_of(arg.begin(), arg.end(), [](const ordered_json& a) { return a.is_string(); }))
+            text = ArgValue::Join(ArgValue::List(arg), ", ");
+        else text = arg.dump();
+        return kind + (text.empty() ? "" : " " + text);
+    };
+    if (value.is_array())
+        for (const auto& e : value) parts.push_back(one(e));
+    else if (value.is_object() && !value.empty())
+        parts.push_back(one(value));
+    if (parts.empty()) return condition ? "always" : "nothing";
+    return ArgValue::Join(parts, condition ? " and " : "; ");
+}
+
 bool RuleForm::Fits(const std::string& kind, bool condition) const {
     return condition ? m_Rules.HasCondition(kind) : m_Rules.HasEffect(kind);
 }

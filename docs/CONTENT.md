@@ -320,9 +320,18 @@ the map, the wheel zooms.
    key) removes it, with its own walls if the box is ticked; deleting an NPC from the only place it stands
    says so, as it is then gone from the game. A selected NPC's panel says what they do (looks, moves,
    says, when they appear, what happens after talking), where else they stand, and in yellow what is
-   wrong with their entry. **Wall green**
+   wrong with their entry. **Edit this person...** opens their window: name, picture, facing, how they
+   move (standing, wandering, a patrol's cells, looking around), how far they see, **Appears when**,
+   **After talking** (the quest flags they set, items they give: pick a kind, then its name from the list,
+   or type a new flag), **Says** (lines for each moment, the first whose conditions hold is said; or a
+   conversation from `dialogues.json`) and **Looks different when**. Each change is saved in `npcs.json`
+   at once, as one Ctrl+Z, and a mistake shows in red under its row in the words `--check` uses.
+   **Wall green**
    blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which
    the player walks behind.
+   **story:** in the toolbar shows the map at a moment of the story: tick the flags set by then, and people
+   whose *Appears when* doesn't hold are gone, and each wears the look that holds (items and clues count
+   as not had). `--map-view MAP --state flag1,flag2 --screenshot FILE` (or `--state start`) saves it.
 5. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 

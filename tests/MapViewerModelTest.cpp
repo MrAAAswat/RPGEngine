@@ -807,6 +807,36 @@ TEST_F(MapViewerModelTest, UndoTakesBackANewProp) {
     EXPECT_EQ(Bytes(path), edited);
 }
 
+TEST_F(MapViewerModelTest, NpcFieldChangeIsOneUndoStep) {
+    MapViewerModel m = Model();
+    const std::string npcs = f.Root() + "/data/npcs.json";
+    const std::string before = Bytes(npcs);
+    const auto then = nlohmann::ordered_json::parse(R"([{"set_flag": "met_chief"}])");
+    ASSERT_TRUE(m.SetNpcField(103, "then", then)) << m.statusLine;
+    EXPECT_EQ(m.NpcEntry(103)["then"], then);
+    EXPECT_EQ(m.NpcEntry(103)["visibleIf"], nlohmann::ordered_json::parse(R"([{"flag": "x"}])"));   // the rest as it was
+    EXPECT_FALSE(m.SetNpcField(103, "then", then));                           // the same: nothing written
+    ASSERT_TRUE(m.SetNpcField(103, "visibleIf", nullptr)) << m.statusLine;     // null takes it out
+    EXPECT_FALSE(m.NpcEntry(103).contains("visibleIf"));
+    EXPECT_FALSE(m.SetNpcField(999, "name", "Nobody"));                       // no such NPC
+    ASSERT_TRUE(m.Undo());
+    ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(Bytes(npcs), before);
+    ASSERT_TRUE(m.Redo());
+    EXPECT_EQ(m.NpcEntry(103)["then"], then);
+}
+
+TEST_F(MapViewerModelTest, StoryMomentRedrawsTheMap) {
+    MapViewerModel m = Model();   // NPC 103 (visibleIf flag x) at 0,1
+    auto drawn = [&] { return std::count_if(m.CurrentScene().sprites.begin(), m.CurrentScene().sprites.end(),
+                                            [](const Sprite& s) { return s.id == 103; }); };
+    EXPECT_EQ(drawn(), 1);
+    m.SetStory([](const nlohmann::json&) { return false; });
+    EXPECT_EQ(drawn(), 0);
+    m.SetStory({});
+    EXPECT_EQ(drawn(), 1);
+}
+
 TEST_F(MapViewerModelTest, NewPersonIsPlacedInOneStep) {
     MapViewerModel m = Model();
     const std::string npcs = f.Root() + "/data/npcs.json", props = f.Root() + "/maps/E_props.csv";

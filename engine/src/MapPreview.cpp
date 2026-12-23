@@ -137,8 +137,8 @@ std::vector<glm::ivec2> CoveredCells(const LoadedImage& img, const WorldRect& re
 
 class Builder {
 public:
-    Builder(const std::string& map, const MapCatalog& catalog, ImageSource& images)
-        : m_Catalog(catalog), m_Images(images) {
+    Builder(const std::string& map, const MapCatalog& catalog, ImageSource& images, const StoryHolds& holds)
+        : m_Catalog(catalog), m_Images(images), m_Holds(holds) {
         m_Scene.map = map;
     }
 
@@ -270,9 +270,16 @@ private:
             return;   // NPC::LoadSprites loads nothing for these
         }
         if (!e.visibleIf.is_null()) m_Scene.markers.push_back({Marker::NPC_COND, x, y, ""});
+        if (m_Holds && !e.visibleIf.is_null() && !m_Holds(e.visibleIf)) return;   // not there at this moment
         if (e.sightRange > 0)
             m_Scene.markers.push_back({Marker::SIGHT, x, y, e.sightDirection + " " + std::to_string(e.sightRange)});
-        const std::string base = e.images.empty() ? "" : e.images[0];
+        std::string base = e.images.empty() ? "" : e.images[0];
+        if (m_Holds)   // as Map::Look: the first look whose "if" holds
+            for (size_t i = 0; i < e.lookIf.size() && i + 1 < e.images.size(); ++i)
+                if (m_Holds(e.lookIf[i])) {
+                    base = e.images[i + 1];
+                    break;
+                }
         const std::string sprite =
             MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return !m_Images.Load(p).missing; });
         const std::string texture = fs::u8path(base).filename().u8string();
@@ -324,6 +331,7 @@ private:
 
     const MapCatalog& m_Catalog;
     ImageSource& m_Images;
+    const StoryHolds& m_Holds;
     Scene m_Scene;
     LayerFile m_Ground, m_Props;
     std::set<std::string> m_ReportedImages;
@@ -453,8 +461,8 @@ std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect) {
 }
 
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
-            const std::vector<ContentTools::Warp>& warps) {
-    return Builder(mapName, catalog, images).Run(warps);
+            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds) {
+    return Builder(mapName, catalog, images, holds).Run(warps);
 }
 
 }  // namespace MapPreview

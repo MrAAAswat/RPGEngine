@@ -15,6 +15,7 @@
 
 #include <map>
 #include <set>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -104,10 +105,16 @@ Diagnostic CellDiagnostic(const LayerFile& layer, int x, int y, bool error, cons
 // "T (x 1, y 0) = line 1, field 2"
 std::string Where(const std::string& map, int x, int y);
 
+// Whether conditions hold at a moment of the story (StoryState::Test).
+using StoryHolds = std::function<bool(const nlohmann::json& conditions)>;
+
 // Reads <catalog.root>/maps/<mapName>_{ground,props}.csv. Never throws: a
 // missing file or a bad cell is a diagnostic and the rest is still built.
+// With `holds`, NPCs are drawn as they are at that moment: not at all if their
+// visibleIf doesn't hold, and in the first look whose "if" holds. Without it,
+// every NPC is drawn as its "texture".
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
-            const std::vector<ContentTools::Warp>& warps);
+            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds = {});
 
 // "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);

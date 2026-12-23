@@ -42,4 +42,17 @@ std::vector<std::string> Warnings(const nlohmann::json& entry, const std::functi
 
 // The entry for people, a line per thing: ("says", "Hello."), ("appears when", "flag met_ta1"), ...
 std::vector<std::pair<std::string, std::string>> Summary(const nlohmann::json& entry);
+
+// "movement", as the game reads it (Map.cpp: defaults STILL, every 2.0 s, radius 3).
+struct Movement {
+    std::string type = "STILL";   // STILL, WANDER, PATROL, LOOK_AROUND
+    int radius = 3;               // WANDER: cells from where they stand
+    float interval = 2.0f;        // seconds between steps or turns
+    std::vector<std::pair<int, int>> points;   // PATROL: cells to walk between
+};
+const std::vector<std::string>& MovementTypes();
+Movement MovementOf(const nlohmann::ordered_json& movement);
+// `movement` changed as `m` says; what is unchanged keeps its bytes' worth (0 stays 0, not 0.0), other keys stay.
+nlohmann::ordered_json FromMovement(const Movement& m, const nlohmann::ordered_json& movement);
+
 }  // namespace NpcEditor

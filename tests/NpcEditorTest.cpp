@@ -72,3 +72,22 @@ TEST(NpcEditorTest, WarnsAboutUnknownFields) {
     EXPECT_EQ(warnings[0].rfind("no picture facing Left", 0), 0u) << warnings[0];
     EXPECT_TRUE(NpcEditor::Warnings(json::parse(R"({"id": 142, "texture": "Clerk", "facing": "Up"})"), some).empty());
 }
+
+TEST(NpcEditorTest, MovementKeepsWhatItDoesntChange) {
+    const ordered_json still = ordered_json::parse(R"({"type": "STILL", "moveInterval": 0.0, "wanderRadius": 0, "patrolPoints": [], "facing": "Left"})");
+    NpcEditor::Movement m = NpcEditor::MovementOf(still);
+    EXPECT_EQ(m.type, "STILL");
+    EXPECT_EQ(m.radius, 0);
+    EXPECT_EQ(NpcEditor::FromMovement(m, still), still);   // as it was, 0.0 and all
+    m.type = "PATROL";
+    m.points = {{18, 15}, {18, 19}};
+    const ordered_json patrol = NpcEditor::FromMovement(m, still);
+    EXPECT_EQ(patrol.dump(), R"({"type":"PATROL","moveInterval":0.0,"wanderRadius":0,"patrolPoints":[{"x":18,"y":15},{"x":18,"y":19}],"facing":"Left"})");
+    // None at all: the game's defaults, and only what changed is written.
+    NpcEditor::Movement none = NpcEditor::MovementOf(nullptr);
+    EXPECT_EQ(none.radius, 3);
+    EXPECT_FLOAT_EQ(none.interval, 2.0f);
+    none.type = "WANDER";
+    EXPECT_EQ(NpcEditor::FromMovement(none, nullptr), ordered_json::parse(R"({"type": "WANDER"})"));
+    EXPECT_EQ(NpcEditor::MovementTypes().size(), 4u);
+}

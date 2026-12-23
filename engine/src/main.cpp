@@ -11,6 +11,7 @@
 #include "RenderStats.hpp"
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
+#include "RuleForm.hpp"
 #include "Util/Input.hpp"
 #include "Util/Time.hpp"
 
@@ -79,7 +80,7 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy"}, {"--screenshot", "--at", "--camera", "--prop", "--tile"}},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
@@ -93,6 +94,17 @@ int RunContentTool(int argc, char** argv) {
         const std::string cell = shot.camera ? flag("--camera") : flag("--at");
         if (!flag("--prop").empty()) shot.prop = std::stoi(flag("--prop"));
         if (!flag("--tile").empty()) shot.tile = std::stoi(flag("--tile"));
+        if (map.flags.count("--state")) {   // "start", or flags: met_ta1,questioned_professor
+            std::set<std::string> flags;
+            if (flag("--state") != "start")
+                for (const auto& f : ArgValue::Split(flag("--state"), ',')) flags.insert(f);
+            shot.state = flags;
+        }
+        shot.person = map.flags.count("--person") > 0;
+        if (shot.person && (shot.file.empty() || cell.empty())) {
+            std::cerr << "--map-view: --person goes with --at and --screenshot" << '\n';
+            return 2;
+        }
         if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0)) {
             std::cerr << "--map-view: --at, --camera, --prop and --tile go with --screenshot" << '\n';
             return 2;
@@ -100,7 +112,7 @@ int RunContentTool(int argc, char** argv) {
         if (!cell.empty()) std::tie(shot.x, shot.y) = ParseCell(cell);
         const bool editCopy = map.flags.count("--edit-copy") > 0;
         return RunMapViewer(map.positional[0], shot,
-                            editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0, editCopy);
+                            editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person, editCopy);
     }
 
     const std::string tool = argv[1];

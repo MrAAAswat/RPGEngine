@@ -4,7 +4,12 @@
 // MapViewerModel; this only turns the mouse and the keys into their calls.
 #include "MapForms.hpp"
 #include "MapViewerModel.hpp"
+#include "PersonWindow.hpp"
 #include "ViewerTexture.hpp"
+
+namespace ContentTools {
+class GameRuleSet;
+}
 
 #include <map>
 #include <string>
@@ -52,8 +57,20 @@ public:
     // The images, the data or the grade changed, or the window closes.
     void ForgetTextures();
 
+    // The game's rules, for the person window's rule forms and the story moments; null: neither.
+    void UseGame(const ContentTools::GameRuleSet* game) { m_Game = game; }
+    const ContentTools::GameRuleSet* Game() const { return m_Game; }
+    // Every flag the story names (StoryIndex), read again when the files change.
+    const std::vector<std::string>& Flags(const MapViewerModel& model);
+    void OpenPerson(int id) { m_PersonWindow.Open(id); }
+
 private:
     static constexpr int NOTHING = -2;   // no tile chosen yet (-1 is "no tile")
+
+    PersonWindow m_PersonWindow;
+    const ContentTools::GameRuleSet* m_Game = nullptr;
+    std::vector<std::string> m_Flags;
+    int m_FlagsGeneration = -1;
 
     Tool m_Tool = Tool::SELECT;
     int m_Prop = 0;

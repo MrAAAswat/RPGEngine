@@ -464,6 +464,17 @@ Each phase is one branch with tests, as before.
   place (built-ins first, then by topic) and the names each argument can take (`Rules::Names` plus names a
   tool adds, such as every flag). `RuleFormWidget::Draw` draws it with ImGui: a text box counts when it
   loses focus, so one edit is one undo step. It is first shown in phase 19's NPC panel.
+- **Phase 19 — NPC inspector: quest flags on people** (`phase19/npc-inspector`, done). A selected NPC's
+  **Edit this person...** opens `PersonWindow`: name, picture, facing, movement (patrol cells included),
+  sight, and their conditions and effects (`visibleIf`, `then` with the quest flags it sets, each
+  `dialogue[].if`, each `looks[].if`) through the rule form, with every flag the story names in the
+  pickers. Each change is one `npcs.json` field written through `JsonEdit` and one undo step
+  (`MapViewerModel::SetNpcField`). The toolbar's **story:** (and `--state` for screenshots) shows the map
+  at a moment: the flags set by then decide who is there and how they look (`StoryState`,
+  `MapPreview::Build`'s `holds`). A moment is a set of flags for now; the story graph (phase 22 on) will
+  name moments. Checked: the TA's window shows his `if not_flag met_ta1 and not has_item StudentCard then
+  give_item StudentCard; set_flag met_ta1`; FirstRoute's tree is there at the start and gone with
+  `treeblock2_cleared`.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

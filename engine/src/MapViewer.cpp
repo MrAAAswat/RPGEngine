@@ -2,6 +2,8 @@
 
 #include "Core/Context.hpp"
 #include "GameConfig.hpp"
+#include "ItemDatabase.hpp"
+#include "MapGrid.hpp"
 #include "MapLayout.hpp"
 #include "ResourcePaths.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
@@ -61,6 +63,9 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
         return 1;
     }
 
+    ItemDatabase::Load(ResourcePath("/data/items.json"));   // item names, for the forms' pickers and checks
+    m_Game = std::make_unique<ContentTools::GameRuleSet>();
+    m_Panel.UseGame(m_Game.get());
     const auto context = Core::Context::GetInstance();
     SDL_Window* window = SDL_GL_GetCurrentWindow();
     if (!window) {
@@ -79,6 +84,12 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     m_PinnedY = shot.y;
     m_Model.showCamera = shot.camera;
     if (edit) SetEditing(true);
+    if (shot.state) SetStory(shot.state);
+    if (shot.person && m_PinnedX >= 0) {
+        const int id = MapGrid::CellAt(m_Model.CurrentScene().props, m_PinnedX, m_PinnedY, -1);
+        const CatalogEntry* e = m_Model.Catalog().Find(id, false);
+        if (e && e->kind == EntryKind::NPC) m_Panel.OpenPerson(id);
+    }
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
     if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
 
@@ -143,6 +154,39 @@ void MapViewer::Show(const std::string& map) {
     m_Panel.NewMap();
     Upload();
     SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), ("Map viewer: " + map).c_str());
+}
+
+void MapViewer::SetStory(std::optional<std::set<std::string>> flags) {
+    m_State = flags && m_Game ? std::make_unique<StoryState>(m_Game->Get(), *flags) : nullptr;
+    StoryState* state = m_State.get();
+    m_Model.SetStory(state ? MapPreview::StoryHolds([state](const nlohmann::json& c) { return state->Holds(c); })
+                           : MapPreview::StoryHolds());
+    m_Panel.ForgetTextures();
+    Upload();
+}
+
+void MapViewer::DrawStory() {
+    const std::string label = "story: " + (m_State ? m_State->Label() : std::string("everyone"));
+    if (ImGui::Button(label.size() > 40 ? (label.substr(0, 37) + "...").c_str() : label.c_str())) ImGui::OpenPopup("story");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Show the map at a moment of the story: who is there then, and how they look");
+    if (!ImGui::BeginPopup("story")) return;
+    if (ImGui::RadioButton("everyone, as their picture (conditions not checked)", !m_State)) SetStory(std::nullopt);
+    if (ImGui::RadioButton("at a moment of the story, with these flags set:", m_State != nullptr) && !m_State) SetStory(std::set<std::string>());
+    ImGui::BeginDisabled(!m_State);
+    ImGui::BeginChild("flags", ImVec2(360, 320));
+    for (const auto& flag : m_Panel.Flags(m_Model)) {
+        bool on = m_State && m_State->Flags().count(flag) > 0;
+        if (!ImGui::Checkbox(flag.c_str(), &on)) continue;
+        std::set<std::string> flags = m_State ? m_State->Flags() : std::set<std::string>();
+        if (on) flags.insert(flag);
+        else flags.erase(flag);
+        SetStory(flags);
+    }
+    ImGui::EndChild();
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("Items and clues count as not had.");
+    ImGui::EndPopup();
 }
 
 void MapViewer::SetEditing(bool on) {
@@ -258,6 +302,8 @@ void MapViewer::DrawToolbar() {
     ImGui::SameLine();
     ImGui::Checkbox("screen", &m_Model.showCamera);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Outline what the game's screen shows with the player in the cell you point at");
+    ImGui::SameLine(0, 24);
+    DrawStory();
     if (!changed) return;
     m_Panel.ForgetTextures();   // the grade
     m_Model.Redraw();

@@ -395,3 +395,35 @@ TEST(MapPreviewTest, AWarpThatMisspellsThisMapIsShownHere) {
     EXPECT_EQ(Texts(f.Build("Office"), true), one);
     EXPECT_EQ(Texts(f.Build("X"), true), one);
 }
+
+// At a moment of the story: an NPC whose visibleIf doesn't hold isn't drawn, and one with looks wears the first that holds.
+TEST(MapPreviewTest, StateHidesNpcsWhoseConditionFails) {
+    Fixture f;   // NPC 103 has visibleIf flag x
+    f.Build("T");
+    const auto warps = ContentTools::ReadWarps(f.Root(), nullptr);
+    const Scene everyone = MapPreview::Build("T", f.catalog, f.images, warps);
+    const Scene without = MapPreview::Build("T", f.catalog, f.images, warps, [](const nlohmann::json&) { return false; });
+    const Scene with = MapPreview::Build("T", f.catalog, f.images, warps, [](const nlohmann::json&) { return true; });
+    EXPECT_NE(FindSprite(everyone, 103), nullptr);
+    EXPECT_EQ(FindSprite(without, 103), nullptr);
+    EXPECT_NE(FindSprite(with, 103), nullptr);
+    // Still where it stands, for the editor.
+    EXPECT_EQ(MapGrid::CellAt(without.props, 0, 2, -1), 103);
+}
+
+TEST(MapPreviewTest, StatePicksTheLook) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "looks": [{"if": [{"flag": "y"}], "texture": "Grant"}]},
+                                     {"id": 104, "texture": "Chief", "visible": false}, {"id": 105, "texture": "Foo"}]})");
+    f.Build("T");
+    const auto warps = ContentTools::ReadWarps(f.Root(), nullptr);
+    auto imageOf103 = [&](const MapPreview::StoryHolds& holds) {
+        const Scene s = MapPreview::Build("T", f.catalog, f.images, warps, holds);
+        for (size_t i = 0; i < s.sprites.size(); ++i)
+            if (s.sprites[i].id == 103) return std::filesystem::u8path(s.spriteImage[i]).filename().u8string();
+        return std::string();
+    };
+    EXPECT_EQ(imageOf103({}), "Chief_Down.png");   // without a moment: the texture
+    EXPECT_EQ(imageOf103([](const nlohmann::json& c) { return c.dump().find("\"y\"") != std::string::npos; }), "Grant_Down.png");
+    EXPECT_EQ(imageOf103([](const nlohmann::json&) { return false; }), "Chief_Down.png");
+}

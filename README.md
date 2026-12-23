@@ -48,6 +48,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 16 | Every condition, effect and event says what its argument is, for the forms to come and for typed schemas |
 | 17 | People in the map editor: a New person form, a copy of someone, an optional name, and what each NPC does at a glance |
 | 18 | A form for conditions and effects: pick a kind from a list, fill in its argument, group, wrap and reorder, no JSON typed |
+| 19 | Quest flags on people in the editor: a window for everything an NPC is and does, and the map shown at a moment of the story |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

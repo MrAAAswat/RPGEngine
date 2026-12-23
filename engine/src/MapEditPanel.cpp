@@ -1,5 +1,6 @@
 #include "MapEditPanel.hpp"
 
+#include "ContentTools.hpp"
 #include "GameConfig.hpp"
 #include "pch.hpp"   // ImGui
 
@@ -202,7 +203,17 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
     return changed;
 }
 
+const std::vector<std::string>& MapEditPanel::Flags(const MapViewerModel& model) {
+    if (m_Game && m_FlagsGeneration != model.Generation()) {
+        m_FlagsGeneration = model.Generation();
+        const auto names = m_Game->Story().Names("flag");
+        m_Flags.assign(names.begin(), names.end());
+    }
+    return m_Flags;
+}
+
 bool MapEditPanel::DrawForms(MapViewerModel& model) {
+    if (m_Game && m_PersonWindow.Draw(model, m_Game->Get(), Flags(model))) return true;
     const auto done = m_Forms.Draw(model);
     if (done == MapForms::Done::PERSON) {
         m_NewPerson = NpcEditor::NewEntry(m_Forms.Person());
@@ -310,7 +321,10 @@ void MapEditPanel::DrawPerson(MapViewerModel& model, int id, glm::ivec2 cell) {
         for (const auto& p : elsewhere) places += "\n  " + p;
         ImGui::TextWrapped("Stands in %d places; also:%s", static_cast<int>(elsewhere.size()) + 1, places.c_str());
     }
-    for (const auto& w : m_Warnings) ImGui::TextColored(YELLOW, "%s", w.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, YELLOW);
+    for (const auto& w : m_Warnings) ImGui::TextWrapped("%s", w.c_str());
+    ImGui::PopStyleColor();
+    if (m_Game && ImGui::Button("Edit this person...", ImVec2(-1, 0))) m_PersonWindow.Open(id);
     ImGui::Spacing();
 }
 

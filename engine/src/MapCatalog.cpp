@@ -230,8 +230,10 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.images = {root + "/npcs/" + tex};
                 if (entry.contains("looks") && entry["looks"].is_array())
                     for (const auto& look : entry["looks"])
-                        if (look.is_object() && look.contains("texture") && look["texture"].is_string())
+                        if (look.is_object() && look.contains("texture") && look["texture"].is_string()) {
                             e.images.push_back(root + "/npcs/" + look["texture"].get<std::string>());
+                            e.lookIf.push_back(look.value("if", json()));
+                        }
                 e.label = NpcOpeningLine(entry);
                 e.talks = !e.label.empty();
                 if (!e.talks) e.label = tex;

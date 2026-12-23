@@ -4,8 +4,14 @@
 // mouse. A development tool, not a game screen: it has its own event loop and
 // reads the mouse from ImGui. The logic is in MapViewerModel. Its Edit switch
 // turns it into the map editor (MapEditPanel).
+#include "ContentTools.hpp"
 #include "MapEditPanel.hpp"
 #include "MapViewerModel.hpp"
+#include "StoryState.hpp"
+
+#include <memory>
+#include <optional>
+#include <set>
 
 #include <string>
 #include <vector>
@@ -18,6 +24,8 @@ public:
         bool camera = false;   // with the "screen" toggle on
         int prop = 0;          // this prop in hand, over that cell
         int tile = -1;         // or this ground tile
+        std::optional<std::set<std::string>> state;   // the map at this moment of the story (these flags set)
+        bool person = false;   // with the NPC at (x, y) in the person window
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -38,6 +46,8 @@ private:
     void SetEditing(bool on);
     void DrawProblems(float height);
     void CentreOn(int x, int y);
+    void DrawStory();   // the toolbar's story moment
+    void SetStory(std::optional<std::set<std::string>> flags);
 
     MapViewerModel m_Model{"", ""};
     std::vector<std::string> m_Maps;
@@ -45,6 +55,8 @@ private:
     unsigned int m_Texture = 0;
     int m_MaxTexture = 0;
     MapEditPanel m_Panel;
+    std::unique_ptr<ContentTools::GameRuleSet> m_Game;   // the game's rules, for forms and story moments
+    std::unique_ptr<StoryState> m_State;                 // the moment shown; null: every NPC, as their texture
     bool m_Editing = false;
     bool m_WallsBefore = true;             // the "walls" toggle before editing, which always shows them
     bool m_Fit = true;

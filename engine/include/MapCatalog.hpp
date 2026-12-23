@@ -23,6 +23,7 @@ struct CatalogEntry {
     bool walkable = true;
     bool npcVisible = true;           // npcs.json "visible"
     nlohmann::json visibleIf;         // raw; null if none (the caller parses it with its Rules)
+    std::vector<nlohmann::json> lookIf;   // NPC: each look's "if", raw, for images[1], images[2]...
     std::string facing = "Down";
     std::string sightDirection;
     int sightRange = 0;

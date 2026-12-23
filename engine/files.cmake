@@ -55,6 +55,8 @@ set(SRC_FILES
     NpcEditor.cpp
     RuleForm.cpp
     RuleFormWidget.cpp
+    StoryState.cpp
+    PersonWindow.cpp
     MapParity.cpp
     Dialogue.cpp
     DialogueScreen.cpp
@@ -128,6 +130,8 @@ set(INCLUDE_FILES
     NpcEditor.hpp
     RuleForm.hpp
     RuleFormWidget.hpp
+    StoryState.hpp
+    PersonWindow.hpp
     MapParity.hpp
     Dialogue.hpp
     DialogueScreen.hpp

@@ -16,7 +16,6 @@ constexpr float INDENT = 18.0f, KIND_WIDTH = 120.0f, NAME_WIDTH = 170.0f;
 ImGuiID s_Typing = 0;
 std::string s_Text;
 
-// A text box that gives its text only when the person is done with it.
 bool TextField(const char* label, std::string& value, float width, bool lines = false) {
     const ImGuiID id = ImGui::GetID(label);
     std::string shown = s_Typing == id ? s_Text : value;
@@ -240,6 +239,10 @@ bool AddMenu(RuleForm& form, const KindCatalog& catalog, const std::string& cont
 }
 
 }  // namespace
+
+bool RuleFormWidget::TextBox(const char* label, std::string& value, float width, bool lines) {
+    return TextField(label, value, width, lines);
+}
 
 bool RuleFormWidget::Draw(RuleForm& form, const KindCatalog& catalog) {
     ImGui::PushID(form.Where().c_str());

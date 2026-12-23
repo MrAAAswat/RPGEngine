@@ -57,6 +57,9 @@ public:
 
     // The default argument of a kind: what Add gives it.
     static nlohmann::ordered_json Default(const ArgSpec& spec);
+    // A value in one line, with the kinds' names as the form shows them:
+    // "flag met_ta1 and not has_item StudentCard"; "if ... then give_item StudentCard; set_flag met_ta1".
+    static std::string Describe(const nlohmann::ordered_json& value, Mode mode);
 
 private:
     struct Place {

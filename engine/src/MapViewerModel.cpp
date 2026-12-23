@@ -133,7 +133,7 @@ void MapViewerModel::Rebuild() {
     const ColorGrade grade = ColorGrade::Load(m_Root + "/data/display.json", dataErrors);
     std::vector<std::string> warpErrors;
     const auto warps = ContentTools::ReadWarps(m_Root, &warpErrors);
-    Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps);
+    Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps, m_Holds);
 
     m_Problems.clear();
     for (const auto& e : dataErrors) m_Problems.push_back(ContentTools::Locate(e, m_Root + "/data"));
@@ -703,6 +703,37 @@ bool MapViewerModel::PlacePerson(const nlohmann::ordered_json& entry, glm::ivec2
     ++edits.done;
     if (placed) *placed = id;
     return AfterWrite(result, false, status, error);
+}
+
+bool MapViewerModel::SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    const std::string path = m_Root + "/data/npcs.json";
+    std::string ignored, out, error;
+    if (!SafeFile::Read(path, ignored)) {
+        statusLine = "nothing was changed: can't read npcs.json";
+        return false;
+    }
+    const nlohmann::ordered_json before = NpcEntry(id);
+    if (!before.is_object()) {
+        statusLine = "nothing was changed: NPC " + std::to_string(id) + " is no longer in npcs.json";
+        return false;
+    }
+    const bool remove = value.is_null();
+    if (remove ? !before.contains(field) : before.contains(field) && before[field] == value) return false;   // as it is
+    const auto change = remove ? JsonEdit::Change::Remove("npcs", id, field) : JsonEdit::Change::Set("npcs", id, field, value);
+    if (!JsonEdit::Apply(m_Journal.Text(path), {change}, out, error)) {
+        statusLine = "nothing was changed: npcs.json: " + error;
+        return false;
+    }
+    const std::string name = before.contains("name") && before["name"].is_string() ? " " + before["name"].get<std::string>() : "";
+    return WriteFiles({{path, out}}, std::string(remove ? "took out " : "changed ") + "\"" + field + "\" of NPC " + std::to_string(id) + name);
+}
+
+void MapViewerModel::SetStory(MapPreview::StoryHolds holds) {
+    m_Holds = std::move(holds);
+    Rebuild();
 }
 
 nlohmann::ordered_json MapViewerModel::NpcEntry(int id) {

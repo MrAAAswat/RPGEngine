@@ -88,6 +88,11 @@ public:
     nlohmann::ordered_json NpcEntry(int id);
     std::vector<std::string> NpcWarnings(int id);   // NpcEditor::Warnings, with this game's pictures
     std::vector<std::string> Sprites() const;       // what a person can look like
+    // Changes one field of NPC `id` in npcs.json (null removes it): one undo step.
+    bool SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value);
+
+    // Draws the map at a moment of the story (StoryState::Test); empty: every NPC, as its texture.
+    void SetStory(MapPreview::StoryHolds holds);
 
     // ---- Warps: one end is clicked, then the other, perhaps in another map ----
 
@@ -200,5 +205,6 @@ private:
     std::map<int, std::vector<glm::ivec2>> m_Covers;  // for IfPlaced
     int m_LockPid = 0;
     int m_Generation = 0;
+    MapPreview::StoryHolds m_Holds;
     bool m_BuildCopy = false;                         // the root has a .copied-by-build file
 };

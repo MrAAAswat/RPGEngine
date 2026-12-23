@@ -3,6 +3,7 @@
 #include "GameFlags.hpp"
 #include "NpcRules.hpp"
 #include "Rules.hpp"
+#include "StoryState.hpp"
 #include "TestHelpers.hpp"
 #include "Triggers.hpp"
 
@@ -420,4 +421,26 @@ TEST_F(RulesTest, NameSourcesListKnownNames) {
     // The kind says where its names come from.
     EXPECT_EQ(rules.Info("add_clue")->spec.names, "clue");
     EXPECT_EQ(rules.Info("set_flag")->spec.type, ArgSpec::Type::NAMES);
+}
+
+// A moment of the story for tools: its flags only, and the game's own flags as they were.
+TEST(StoryStateTest, HoldsWithItsFlagsAndLeavesTheGameAlone) {
+    Rules rules;
+    RecordingScreen screen;
+    RegisterEngineRules(rules, screen);
+    GameFlags::Flags.clear();
+    GameFlags::Set("playing", true);
+    const StoryState start(rules, {});
+    const StoryState later(rules, {"met_ta1"});
+    const auto met = nlohmann::json::parse(R"([{"flag": "met_ta1"}])");
+    EXPECT_FALSE(start.Holds(met));
+    EXPECT_TRUE(later.Holds(met));
+    EXPECT_FALSE(later.Holds(nlohmann::json::parse(R"([{"flag": "playing"}])")));   // not the game's
+    EXPECT_FALSE(later.Holds(nlohmann::json::parse(R"([{"dance": 1}])")));          // doesn't parse
+    EXPECT_TRUE(later.Holds(nullptr));                                              // no conditions
+    EXPECT_TRUE(GameFlags::Get("playing"));
+    EXPECT_FALSE(GameFlags::Get("met_ta1"));
+    EXPECT_EQ(start.Label(), "at the start");
+    EXPECT_EQ(later.Label(), "met_ta1");
+    GameFlags::Flags.clear();
 }
