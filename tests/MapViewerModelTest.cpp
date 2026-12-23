@@ -759,6 +759,54 @@ TEST_F(MapViewerModelTest, AOneWayWarpLandsAnywhereAndNeedsNoDoor) {
     EXPECT_EQ(m.CurrentScene().props[1][2], -1);
 }
 
+TEST_F(MapViewerModelTest, UndoTakesBackAWarp) {
+    f.Map("P", "0,0,0\n0,0,0\n", "-1,-1,-1\n-1,-1,-1\n");
+    f.Connections("");
+    MapViewerModel m = Model("P");
+    ASSERT_TRUE(m.StartWarp({1, 0})) << m.statusLine;   // a new door: a step of the props layer
+    ASSERT_TRUE(m.FinishWarp({2, 1}, false)) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 1 1 -> P 2 1\n");
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // the warp first
+    EXPECT_EQ(m.statusLine.rfind("undone: joined P 1,1 to P 2,1", 0), 0u) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "");
+    EXPECT_TRUE(m.WarpsHere().empty());
+    EXPECT_EQ(m.CurrentScene().props[0][1], 990);
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // then the door
+    EXPECT_EQ(m.CurrentScene().props[0][1], -1);
+    ASSERT_TRUE(m.Redo());
+    ASSERT_TRUE(m.Redo()) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 1 1 -> P 2 1\n");
+    ASSERT_TRUE(m.RemoveWarp(m.WarpsHere()[0])) << m.statusLine;
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // and a removal
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 1 1 -> P 2 1\n");
+    EXPECT_TRUE(m.UndoAll()) << m.statusLine;
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "");
+    EXPECT_EQ(m.CurrentScene().props[0][1], -1);
+}
+
+TEST_F(MapViewerModelTest, UndoTakesBackANewProp) {
+    MapViewerModel m = Model();
+    const std::string path = f.Root() + "/data/props.json", before = Bytes(path);
+    AssetForm form{false, 0, "Box.png", "CRATE", AssetForm::SOLID, 0, 0};
+    ASSERT_TRUE(m.Save(form)) << m.statusLine;
+    ASSERT_TRUE(m.Do(MapEditor::Place(m.CurrentScene(), m.Catalog(), 600, 2, 1))) << m.statusLine;
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // the placing
+    ASSERT_TRUE(m.Undo()) << m.statusLine;   // the prop
+    EXPECT_EQ(Bytes(path), before);
+    EXPECT_FALSE(m.Catalog().Find(600, false));
+    ASSERT_TRUE(m.Redo()) << m.statusLine;
+    EXPECT_TRUE(m.Catalog().Find(600, false));
+
+    // Changed by hand since: the step can't be taken back, and nothing is written.
+    const std::string edited = Bytes(path) + " ";
+    f.Data("props.json", edited);
+    Touch("data/props.json");
+    m.Poll();
+    EXPECT_FALSE(m.CanUndo());
+    EXPECT_FALSE(m.Undo());
+    EXPECT_EQ(Bytes(path), edited);
+}
+
 TEST_F(MapViewerModelTest, UndoDoesntRenumberCellsThatAreNamedNow) {
     MapViewerModel m = Model();
     f.Connections("");

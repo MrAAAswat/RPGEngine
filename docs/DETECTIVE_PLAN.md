@@ -431,7 +431,13 @@ Each phase is one branch with tests, as before.
   from it and fixed: `flagOnInteract` counts only on NPCs with `sightRange` (6 of 19; the other 13 are
   listed under "Does nothing"), NPC `looks` and case.json (`GameDefinition::AddStoryUses`) are read, an
   NPC's dialogue tree is linked, every trigger is shown, and Mermaid labels escape quotes. `red_ink` and the
-  screen `accusation` are no longer "set but never read". Next: phase 15, JSON edits and undo across files.
+  screen `accusation` are no longer "set but never read".
+- **Phase 15 — JSON edits and undo across files** (`phase15/json-journal`, done). `JsonEdit` changes an
+  entry of a data file's list by id and leaves every other byte alone (checked on every entry of the three
+  games' data files); `EditJournal` makes one user action one undo step over any number of whole files, all
+  or none, with a backup before each file's first change. The editor's new props, tiles and warps now go
+  through it, so they can be undone like cells. The NPC and story editors of the later phases write through
+  the same two. Next: phase 16, typed kind metadata.
 
 ## Open questions (all decided except the art)
 

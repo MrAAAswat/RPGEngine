@@ -1,0 +1,397 @@
+#include "JsonEdit.hpp"
+
+#include <algorithm>
+
+using nlohmann::json;
+using nlohmann::ordered_json;
+
+namespace JsonEdit {
+
+Change Change::Set(std::string list, json key, std::string field, ordered_json value) {
+    Change c;
+    c.kind = Kind::SET;
+    c.list = std::move(list);
+    c.key = std::move(key);
+    c.field = std::move(field);
+    c.value = std::move(value);
+    return c;
+}
+
+Change Change::Insert(std::string list, ordered_json entry, json after) {
+    Change c;
+    c.kind = Kind::INSERT;
+    c.list = std::move(list);
+    c.key = entry.is_object() && entry.contains("id") ? json::parse(entry["id"].dump()) : json();
+    c.value = std::move(entry);
+    c.after = std::move(after);
+    return c;
+}
+
+Change Change::Remove(std::string list, json key, std::string field) {
+    Change c;
+    c.kind = Kind::REMOVE;
+    c.list = std::move(list);
+    c.key = std::move(key);
+    c.field = std::move(field);
+    return c;
+}
+
+namespace {
+
+// Where things are in a file that is valid JSON.
+struct Field {
+    std::string key;
+    size_t keyFrom = 0, valueFrom = 0, valueTo = 0;
+};
+struct Entry {
+    size_t from = 0, to = 0;   // [from, to): '{' to after '}'
+    bool object = false;
+    std::vector<Field> fields;
+};
+struct ListSpan {
+    bool found = false;
+    size_t open = 0, close = 0;   // '[' and ']'
+    std::vector<Entry> entries;
+};
+
+class Scanner {
+public:
+    explicit Scanner(const std::string& text) : t(text) {}
+
+    size_t Ws(size_t i) const {
+        while (i < t.size() && (t[i] == ' ' || t[i] == '\t' || t[i] == '\r' || t[i] == '\n')) ++i;
+        return i;
+    }
+    size_t String(size_t i) const {   // i at '"'; returns after the closing '"'
+        for (++i; i < t.size() && t[i] != '"'; ++i)
+            if (t[i] == '\\') ++i;
+        return i + 1;
+    }
+    size_t Value(size_t i) const {   // returns after the value
+        if (t[i] == '"') return String(i);
+        if (t[i] == '{' || t[i] == '[') {
+            int depth = 0;
+            for (; i < t.size(); ++i) {
+                if (t[i] == '"') {
+                    i = String(i) - 1;
+                    continue;
+                }
+                if (t[i] == '{' || t[i] == '[') ++depth;
+                if (t[i] == '}' || t[i] == ']')
+                    if (--depth == 0) return i + 1;
+            }
+            return i;
+        }
+        while (i < t.size() && t[i] != ',' && t[i] != '}' && t[i] != ']' && t[i] != ' ' && t[i] != '\t' && t[i] != '\r' &&
+               t[i] != '\n')
+            ++i;
+        return i;
+    }
+    std::string Key(size_t from, size_t to) const { return json::parse(t.substr(from, to - from)).get<std::string>(); }
+
+    // The fields of the object whose '{' is at i.
+    std::vector<Field> Fields(size_t i, size_t& end) const {
+        std::vector<Field> fields;
+        i = Ws(i + 1);
+        while (i < t.size() && t[i] != '}') {
+            Field f;
+            f.keyFrom = i;
+            const size_t keyTo = String(i);
+            f.key = Key(i, keyTo);
+            i = Ws(Ws(keyTo) + 1);   // past ':'
+            f.valueFrom = i;
+            f.valueTo = Value(i);
+            fields.push_back(f);
+            i = Ws(f.valueTo);
+            if (i < t.size() && t[i] == ',') i = Ws(i + 1);
+        }
+        end = i + 1;
+        return fields;
+    }
+
+    ListSpan List(const std::string& name) const {
+        ListSpan list;
+        size_t i = Ws(0), end = 0;
+        if (i >= t.size() || t[i] != '{') return list;
+        for (const Field& f : Fields(i, end)) {
+            if (f.key != name || t[f.valueFrom] != '[') continue;
+            list.found = true;
+            list.open = f.valueFrom;
+            list.close = f.valueTo - 1;
+            size_t j = Ws(f.valueFrom + 1);
+            while (j < list.close) {
+                Entry e;
+                e.from = j;
+                e.object = t[j] == '{';
+                if (e.object) e.fields = Fields(j, e.to);
+                else e.to = Value(j);
+                list.entries.push_back(e);
+                j = Ws(e.to);
+                if (j < t.size() && t[j] == ',') j = Ws(j + 1);
+            }
+        }
+        return list;
+    }
+
+private:
+    const std::string& t;
+};
+
+std::string Spaces(const std::string& text, size_t at) {   // the indentation of the line `at` is on
+    size_t start = text.rfind('\n', at);
+    start = start == std::string::npos ? 0 : start + 1;
+    size_t end = start;
+    while (end < text.size() && (text[end] == ' ' || text[end] == '\t')) ++end;
+    return text.substr(start, end - start);
+}
+
+bool OneLine(const std::string& text, size_t from, size_t to) { return text.find('\n', from) >= to; }
+
+// On one line: {"a": 1, "b": [1, 2]}; the outer braces of an entry get spaces inside.
+std::string Compact(const ordered_json& v, bool outer = false) {
+    if (v.is_object()) {
+        if (v.empty()) return "{}";
+        std::string s = outer ? "{ " : "{";
+        bool first = true;
+        for (const auto& [k, x] : v.items()) {
+            s += (first ? "" : ", ") + json(k).dump() + ": " + Compact(x);
+            first = false;
+        }
+        return s + (outer ? " }" : "}");
+    }
+    if (v.is_array()) {
+        if (v.empty()) return "[]";
+        std::string s = "[";
+        for (size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + Compact(v[i]);
+        return s + "]";
+    }
+    return v.dump();
+}
+
+// Over several lines, as json::dump(step) does, each line after the first starting with `indent`.
+std::string Multi(const ordered_json& v, const std::string& indent, int step, const std::string& newline) {
+    const std::string dumped = v.dump(step);
+    std::string out;
+    for (char c : dumped) {
+        if (c == '\n') out += newline + indent;
+        else out += c;
+    }
+    return out;
+}
+
+struct Style {
+    std::string newline = "\n";
+    int step = 2;
+};
+
+Style StyleOf(const std::string& text) {
+    Style s;
+    if (text.find("\r\n") != std::string::npos) s.newline = "\r\n";
+    // The first indented line's indentation is one step.
+    const size_t line = text.find('\n');
+    if (line != std::string::npos) {
+        size_t n = 0;
+        while (line + 1 + n < text.size() && text[line + 1 + n] == ' ') ++n;
+        if (n > 0 && n <= 8) s.step = static_cast<int>(n);
+    }
+    return s;
+}
+
+const Entry* FindEntry(const ListSpan& list, const json& parsedList, const json& key, size_t* index = nullptr) {
+    for (size_t i = 0; i < list.entries.size() && i < parsedList.size(); ++i)
+        if (parsedList[i].is_object() && parsedList[i].contains("id") && parsedList[i]["id"] == key) {
+            if (index) *index = i;
+            return &list.entries[i];
+        }
+    return nullptr;
+}
+
+const Field* FindField(const Entry& e, const std::string& key) {
+    for (const auto& f : e.fields)
+        if (f.key == key) return &f;
+    return nullptr;
+}
+
+// A field's value as written in place of `old` [from, to): on one line if the old one was.
+std::string ValueText(const std::string& text, const ordered_json& value, size_t from, size_t to, const Style& style) {
+    if (!value.is_structured() || OneLine(text, from, to)) return Compact(value);
+    return Multi(value, Spaces(text, from), style.step, style.newline);
+}
+
+// One change, made to the text; false with `error` if it can't be.
+bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& error);
+
+bool SetField(std::string& text, const Entry& e, const std::string& key, const ordered_json& value, const Style& style) {
+    if (const Field* f = FindField(e, key)) {
+        if (json::parse(text.substr(f->valueFrom, f->valueTo - f->valueFrom)) == json::parse(value.dump())) return true;
+        text = text.substr(0, f->valueFrom) + ValueText(text, value, f->valueFrom, f->valueTo, style) + text.substr(f->valueTo);
+        return true;
+    }
+    const std::string name = json(key).dump() + ": ";
+    if (e.fields.empty()) {
+        text = text.substr(0, e.from) + "{ " + name + Compact(value) + " }" + text.substr(e.to);
+        return true;
+    }
+    const Field& last = e.fields.back();
+    std::string added;
+    if (OneLine(text, e.from, e.to)) {
+        added = ", " + name + Compact(value);
+    } else {
+        const std::string indent = Spaces(text, e.fields.front().keyFrom);
+        added = "," + style.newline + indent + name +
+                (value.is_structured() ? Multi(value, indent, style.step, style.newline) : value.dump());
+    }
+    text.insert(last.valueTo, added);
+    return true;
+}
+
+// Removes [first.from, first.to) of a comma-separated run, with the comma and
+// space that join it to its neighbour.
+void Cut(std::string& text, size_t from, size_t to, size_t prevEnd, size_t nextFrom, bool hasPrev, bool hasNext) {
+    if (hasPrev) text.erase(prevEnd, to - prevEnd);
+    else if (hasNext) text.erase(from, nextFrom - from);
+    else text.erase(from, to - from);
+}
+
+bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& error) {
+    const Scanner scan(text);
+    const ListSpan list = scan.List(c.list);
+    json& parsedList = expected[c.list];
+    if (!list.found || !parsedList.is_array()) {
+        error = "\"" + c.list + "\" isn't a list in this file";
+        return false;
+    }
+    if (list.entries.size() != parsedList.size() ||
+        std::any_of(list.entries.begin(), list.entries.end(), [](const Entry& e) { return !e.object; })) {
+        error = "the list \"" + c.list + "\" has something in it that isn't an entry";
+        return false;
+    }
+    const Style style = StyleOf(text);
+    const json parsedNow = json::parse(text);
+    const json& now = parsedNow[c.list];
+    size_t index = 0;
+    const Entry* e = FindEntry(list, now, c.key, &index);
+    const std::string which = "\"" + c.list + "\" has no entry with id " + c.key.dump();
+
+    if (c.kind == Change::Kind::INSERT) {
+        if (!c.value.is_object() || c.key.is_null()) {
+            error = "a new entry must be an object with an id";
+            return false;
+        }
+        if (e) {
+            error = "\"" + c.list + "\" already has an entry with id " + c.key.dump();
+            return false;
+        }
+        size_t anchorIndex = list.entries.size();
+        const Entry* anchor = list.entries.empty() ? nullptr : &list.entries.back();
+        if (!c.after.is_null()) {
+            anchor = FindEntry(list, now, c.after, &anchorIndex);
+            if (!anchor) {
+                error = "\"" + c.list + "\" has no entry with id " + c.after.dump() + " to put it after";
+                return false;
+            }
+            ++anchorIndex;
+        }
+        if (anchor) {
+            const bool oneLine = OneLine(text, anchor->from, anchor->to);
+            const std::string indent = Spaces(text, anchor->from);
+            text.insert(anchor->to, "," + style.newline + indent +
+                                        (oneLine ? Compact(c.value, true) : Multi(c.value, indent, style.step, style.newline)));
+        } else {
+            const std::string outer = Spaces(text, list.open), indent = outer + std::string(static_cast<size_t>(style.step), ' ');
+            text = text.substr(0, list.open + 1) + style.newline + indent + Multi(c.value, indent, style.step, style.newline) +
+                   style.newline + outer + text.substr(list.close);
+        }
+        parsedList.insert(parsedList.begin() + static_cast<std::ptrdiff_t>(anchorIndex), json::parse(c.value.dump()));
+        return true;
+    }
+
+    if (!e) {
+        error = which;
+        return false;
+    }
+    json& entry = parsedList[index];
+    if (c.kind == Change::Kind::REMOVE) {
+        if (c.field.empty()) {
+            const bool hasPrev = index > 0, hasNext = index + 1 < list.entries.size();
+            Cut(text, e->from, e->to, hasPrev ? list.entries[index - 1].to : 0, hasNext ? list.entries[index + 1].from : 0, hasPrev, hasNext);
+            parsedList.erase(parsedList.begin() + static_cast<std::ptrdiff_t>(index));
+            return true;
+        }
+        const auto it = std::find_if(e->fields.begin(), e->fields.end(), [&](const Field& f) { return f.key == c.field; });
+        if (it == e->fields.end()) return true;   // nothing to take away
+        if (c.field == "id") {
+            error = "an entry keeps its id";
+            return false;
+        }
+        const size_t i = static_cast<size_t>(it - e->fields.begin());
+        const bool hasPrev = i > 0, hasNext = i + 1 < e->fields.size();
+        Cut(text, it->keyFrom, it->valueTo, hasPrev ? e->fields[i - 1].valueTo : 0, hasNext ? e->fields[i + 1].keyFrom : 0, hasPrev, hasNext);
+        entry.erase(c.field);
+        return true;
+    }
+
+    // SET
+    if (c.field.empty()) {
+        // Field by field, so the fields that stay keep their text.
+        if (!c.value.is_object() || !c.value.contains("id") || json::parse(c.value["id"].dump()) != c.key) {
+            error = "an entry is set with its own id";
+            return false;
+        }
+        std::vector<Change> steps;
+        for (const auto& f : e->fields)
+            if (!c.value.contains(f.key)) steps.push_back(Change::Remove(c.list, c.key, f.key));
+        for (const auto& [k, v] : c.value.items())
+            if (k != "id") steps.push_back(Change::Set(c.list, c.key, k, v));
+        for (const auto& step : steps)
+            if (!ApplyOne(text, step, expected, error)) return false;
+        return true;
+    }
+    if (c.field == "id") {
+        error = "an entry keeps its id";
+        return false;
+    }
+    SetField(text, *e, c.field, c.value, style);
+    entry[c.field] = json::parse(c.value.dump());
+    return true;
+}
+
+}  // namespace
+
+bool Apply(const std::string& text, const std::vector<Change>& changes, std::string& out, std::string& error) {
+    json expected = json::parse(text, nullptr, false);
+    if (!expected.is_object()) {
+        error = "the file isn't a JSON object";
+        return false;
+    }
+    std::string now = text;
+    for (const auto& c : changes)
+        if (!ApplyOne(now, c, expected, error)) return false;
+    if (json::parse(now, nullptr, false) != expected) {
+        error = "the file couldn't be changed safely; nothing was written";
+        return false;
+    }
+    out = std::move(now);
+    return true;
+}
+
+std::optional<Location> Locate(const std::string& text, const std::string& list, const json& key, const std::string& field) {
+    const json parsed = json::parse(text, nullptr, false);
+    if (!parsed.is_object() || !parsed.contains(list) || !parsed[list].is_array()) return std::nullopt;
+    const ListSpan span = Scanner(text).List(list);
+    const Entry* e = FindEntry(span, parsed[list], key);
+    if (!e) return std::nullopt;
+    size_t at = e->from;
+    if (!field.empty()) {
+        const Field* f = FindField(*e, field);
+        if (!f) return std::nullopt;
+        at = f->keyFrom;
+    }
+    Location loc;
+    loc.line = 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
+    const size_t start = text.rfind('\n', at);
+    loc.col = 1 + static_cast<int>(start == std::string::npos ? at : at - start - 1);
+    return loc;
+}
+
+}  // namespace JsonEdit

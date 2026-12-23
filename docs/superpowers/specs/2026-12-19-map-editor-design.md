@@ -59,6 +59,11 @@ Files:
 5. Each layer is its own file, but undo goes back through both in the order things were done. An outside
    change to one layer ends only that layer's steps.
 6. Undo is kept per map until the window closes. **Undo all** goes back to the map as it was read.
+7. (Phase 15.) Whole files (`props.json`, `tiles.json`, `connections.txt`, and later the other data files)
+   are steps of `EditJournal`, in the same undo as the map's cells. A step may change several files, all or
+   none; each file is copied to `mapview/backup/` before its first change; an outside change to a file ends
+   only the steps that touched it. A file step made in one map is undone there; if a later one from another
+   map comes first, undo says so.
 
 Code (the first three have no window and are tested): `SafeFile` (compare, write, rename),
 `MapDocument` (the CSV's text, one field at a time, with undo), `MapEditor` (the rules above, as pure
@@ -72,8 +77,8 @@ Built 2026-12-19, on the same branch, after the owner asked for ground tiles and
   tile. Makes both CSVs, never replaces a file. **Copy "Map x y"** gives a cell's coordinates.
 - **Warp** (2026-12-21): two clicks, one per end, perhaps in two maps. A click on a door means the cell in
   front of it (below first); on a cell next to a door, that door; on an empty cell or a wall, a new door.
-  Writes both directions at the end of `connections.txt`. Not in undo (it is another file); **Remove**
-  takes both lines out. Undo refuses to renumber a map's cells while warps name them.
+  Writes both directions at the end of `connections.txt`. In undo since phase 15 (`EditJournal`), as are
+  new and changed props and tiles; **Remove** takes both lines out. Undo refuses to renumber a map's cells while warps name them.
 - **New tile:** the same form without a name or a position; the picture must be 16 x 16.
 - **Not built:** Swap. (Move came later: the Select tool drags a prop, NPC or item with its own walls.)
 

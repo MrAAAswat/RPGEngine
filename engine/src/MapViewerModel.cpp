@@ -62,7 +62,7 @@ std::string CellRanges(const std::vector<glm::ivec2>& cells) {
 }  // namespace
 
 MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
-    : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)), m_Images(m_Root) {
+    : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)), m_Images(m_Root), m_Journal(m_Dir + "/backup") {
     std::error_code ec;
     m_BuildCopy = fs::exists(fs::u8path(m_Root) / ".copied-by-build", ec);
 }
@@ -153,6 +153,7 @@ void MapViewerModel::Rebuild() {
     m_Scene = std::move(scene);
     Redraw();
     for (const bool ground : {false, true}) SyncLayer(m_Edits[m_Map], ground);
+    SyncJournal();
     for (const auto& [file, time] : ReadTimes(Dependencies())) m_Times.emplace(file, time);   // newly used images
 }
 
@@ -298,16 +299,12 @@ void MapViewerModel::SyncLayer(Edits& edits, bool ground) {
     } else if (layer.ReloadIfChanged()) {
         const auto applied = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
         const size_t before = edits.order.size();
-        if (std::any_of(edits.order.begin(), edits.order.end(), [](const Turn& t) { return t.both; })) {
-            // The other layer can't go back to another size alone, so its steps end too.
-            edits.Layer(!ground).ForgetSteps();
-            edits.order.clear();
-            edits.done = 0;
-        } else {
-            auto inIt = [&](const Turn& t) { return t.ground == ground; };
-            edits.done -= static_cast<size_t>(std::count_if(edits.order.begin(), applied, inIt));
-            edits.order.erase(std::remove_if(edits.order.begin(), edits.order.end(), inIt), edits.order.end());
-        }
+        const bool both = std::any_of(edits.order.begin(), edits.order.end(), [](const Turn& t) { return t.both; });
+        // The other layer can't go back to another size alone, so with a step of both its steps end too.
+        if (both) edits.Layer(!ground).ForgetSteps();
+        auto inIt = [&](const Turn& t) { return t.journal == 0 && (both || t.ground == ground); };
+        edits.done -= static_cast<size_t>(std::count_if(edits.order.begin(), applied, inIt));
+        edits.order.erase(std::remove_if(edits.order.begin(), edits.order.end(), inIt), edits.order.end());
         m_StepsLost |= edits.order.size() != before;
     }
     // Saved again since the picture was made: the next Poll draws it.
@@ -318,20 +315,7 @@ void MapViewerModel::SyncLayer(Edits& edits, bool ground) {
 // git only has what was committed.
 bool MapViewerModel::KeepCopy(const std::string& name, const std::string& ending, const std::string& text,
                               std::string& where) const {
-    const std::time_t now = std::time(nullptr);
-    char stamp[32] = "";
-    std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", std::localtime(&now));
-    const fs::path folder = fs::u8path(m_Dir) / "backup";
-    std::error_code ec;
-    fs::create_directories(folder, ec);
-    fs::path copy;
-    for (int n = 1; n == 1 || fs::exists(copy, ec); ++n)
-        copy = folder / fs::u8path(name + "_" + stamp + (n == 1 ? "" : "_" + std::to_string(n)) + ending);
-    std::ofstream out(copy, std::ios::binary);
-    out << text;
-    out.close();
-    where = copy.generic_u8string();
-    return static_cast<bool>(out);
+    return EditJournal::KeepCopy(m_Dir + "/backup", name, ending, text, where);
 }
 
 bool MapViewerModel::AfterWrite(SafeFile::Result result, bool ground, const std::string& done, const std::string& error) {
@@ -389,7 +373,7 @@ bool MapViewerModel::DoBigger(Edits& edits, const MapEdit& edit, const std::stri
     if (result != SafeFile::Result::DONE) first.Undo(what, ignored);
     first.ForgetRedo();
     second.ForgetRedo();
-    edits.order.resize(edits.done);
+    ForgetRedo(edits);
     if (result == SafeFile::Result::DONE) {
         const glm::ivec2 shift(edit.grow.left, edit.grow.top);
         edits.order.push_back({edit.ground, true, shift});
@@ -426,7 +410,8 @@ bool MapViewerModel::Do(const MapEdit& edit) {
     const auto result = layer.Apply(edit.cells, edit.message, error);
     if (layer.Done() > steps) {   // a step, so nothing can be redone any more
         edits.Layer(!edit.ground).ForgetRedo();
-        edits.order.resize(edits.done++);
+        ForgetRedo(edits);
+        ++edits.done;
         edits.order.push_back({edit.ground, false, {0, 0}});
     }
     return AfterWrite(result, edit.ground, done, error);
@@ -436,14 +421,16 @@ bool MapViewerModel::Save(AssetForm& form) {
     statusLine = WhyNotEditable();
     if (statusLine.empty()) statusLine = Problem(form);
     if (!statusLine.empty()) return false;
+    SyncJournal();
     AssetForm saved = form;
     if (form.id == 0) saved.id = AssetRegistry::FreeId(m_Catalog, form.ground);
     const std::string name = form.ground ? "tiles" : "props", file = name + ".json", path = m_Root + "/data/" + file;
-    std::string text, out, error, copy;
-    if (!SafeFile::Read(path, text)) {
+    std::string out, error, ignored;
+    if (!SafeFile::Read(path, ignored)) {
         statusLine = "nothing was changed: can't read " + file;
         return false;
     }
+    const std::string text = m_Journal.Text(path);
     // Compared with the entry the form was opened on: the file may have changed since it was drawn.
     const auto list = nlohmann::json::parse(text, nullptr, false);
     bool there = false;
@@ -457,23 +444,11 @@ bool MapViewerModel::Save(AssetForm& form) {
         statusLine = "nothing was changed: " + error;
         return false;
     }
-    if (!m_CopiedData.count(file)) {
-        if (!KeepCopy(name, ".json", text, copy)) {
-            statusLine = "nothing was changed: can't keep a copy of " + file + " in " + copy;
-            return false;
-        }
-        m_CopiedData.insert(file);
-    }
-    const auto result = SafeFile::Replace(path, text, out, error);
-    if (result != SafeFile::Result::DONE) {
-        statusLine = "nothing was changed: " + (error.empty() ? file + " was changed outside" : error);
-        return false;
-    }
     const bool added = form.id == 0;
+    const std::string done = std::string(added ? "added " : "changed ") + (form.ground ? "tile " : "prop ") + std::to_string(saved.id) +
+                             " " + (form.ground ? saved.image : saved.name) + " in " + file;
+    if (!WriteFiles({{path, out}}, done)) return false;
     form = saved;
-    Rebuild();
-    statusLine = std::string(added ? "added " : "changed ") + (form.ground ? "tile " : "prop ") + std::to_string(form.id) + " " +
-                 (form.ground ? form.image : form.name) + " in " + file;
     return true;
 }
 
@@ -502,6 +477,7 @@ bool MapViewerModel::Undo() {
     Edits& edits = m_Edits[m_Map];
     if (!MayShift(edits.done - 1, edits.done)) return false;
     const Turn turn = edits.order[edits.done - 1];
+    if (turn.journal) return StepJournal(turn, true);
     const auto result = turn.both ? StepBoth(edits, true, what, error) : edits.Layer(turn.ground).Undo(what, error);
     if (result == SafeFile::Result::DONE) {
         --edits.done;
@@ -516,6 +492,7 @@ bool MapViewerModel::Redo() {
     Edits& edits = m_Edits[m_Map];
     if (!MayShift(edits.done, edits.done + 1)) return false;
     const Turn turn = edits.order[edits.done];
+    if (turn.journal) return StepJournal(turn, false);
     const auto result = turn.both ? StepBoth(edits, false, what, error) : edits.Layer(turn.ground).Redo(what, error);
     if (result == SafeFile::Result::DONE) {
         ++edits.done;
@@ -530,6 +507,13 @@ bool MapViewerModel::UndoAll() {
     if (!MayShift(0, edits.done)) return false;
     const std::string all = "undone: every change since the map was read; Redo brings them back";
     const auto end = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
+    if (std::any_of(edits.order.begin(), end, [](const Turn& t) { return t.journal != 0; })) {
+        // Steps of whole files go back one by one, in the journal's order.
+        while (CanUndo())
+            if (!Undo()) return false;
+        statusLine = all;
+        return true;
+    }
     if (std::any_of(edits.order.begin(), end, [](const Turn& t) { return t.both; })) {
         // Both layers or neither: they must keep the same size.
         std::string error, what, ignored;
@@ -589,12 +573,15 @@ bool MapViewerModel::FinishWarp(glm::ivec2 cell, bool back) {
     const WarpEnd end = WarpEndAt(cell, !back), from = m_WarpFrom;
     if (!end.problem.empty()) statusLine = end.problem;
     else if (end.map == from.map && end.stand == from.stand) statusLine = "that is where the warp starts";
-    std::string text;
-    if (statusLine.empty() && !SafeFile::Read(m_Root + "/maps/connections.txt", text)) statusLine = "can't read connections.txt";
+    const std::string path = m_Root + "/maps/connections.txt";
+    std::string ignored;
+    if (statusLine.empty() && !SafeFile::Read(path, ignored)) statusLine = "can't read connections.txt";
     if (!statusLine.empty()) return false;
+    SyncJournal();
+    const std::string text = m_Journal.Text(path);
     if (end.newDoor && !Do({{{end.door.x, end.door.y, GameConfig::PROP_INVISIBLE_DOOR}}, "a door", false, {}})) return false;
     auto name = [](const WarpEnd& e) { return e.map + " " + std::to_string(e.stand.x) + "," + std::to_string(e.stand.y); };
-    if (!WriteWarps(text, WarpEditor::Add(text, from, end, back), "joined " + name(from) + " to " + name(end) + (back ? ", both ways" : ", one way")))
+    if (!WriteFiles({{path, WarpEditor::Add(text, from, end, back)}}, "joined " + name(from) + " to " + name(end) + (back ? ", both ways" : ", one way")))
         return false;
     CancelWarp();
     return true;
@@ -608,28 +595,66 @@ std::vector<ContentTools::Warp> MapViewerModel::WarpsHere() const {
 }
 
 bool MapViewerModel::RemoveWarp(const ContentTools::Warp& warp) {
-    std::string text, now;
-    if (!SafeFile::Read(m_Root + "/maps/connections.txt", text) || !WarpEditor::Remove(text, warp, now)) {
+    SyncJournal();
+    const std::string path = m_Root + "/maps/connections.txt";
+    std::string ignored, now;
+    if (!SafeFile::Read(path, ignored) || !WarpEditor::Remove(m_Journal.Text(path), warp, now)) {
         Rebuild();
         statusLine = "connections.txt was changed outside; nothing was removed";
         return false;
     }
-    return WriteWarps(text, now, "removed the warp from " + warp.from + " to " + warp.to + "; its door (990) is still there");
+    return WriteFiles({{path, now}}, "removed the warp from " + warp.from + " to " + warp.to + "; its door (990) is still there");
 }
 
-bool MapViewerModel::WriteWarps(const std::string& text, const std::string& now, const std::string& done) {
-    std::string copy, error;
-    if (!m_CopiedData.count("connections.txt") && !KeepCopy("connections", ".txt", text, copy)) {
-        statusLine = "nothing was changed: can't keep a copy of connections.txt in " + copy;
+// ---- Whole files: the journal ----
+
+bool MapViewerModel::WriteFiles(const std::vector<EditJournal::Write>& writes, const std::string& done) {
+    std::string status;
+    int id = 0;
+    const auto result = m_Journal.Do(writes, done, status, &id);
+    if (result == SafeFile::Result::DONE) {
+        Edits& edits = m_Edits[m_Map];
+        ForgetRedo(edits);
+        edits.order.push_back({false, false, {0, 0}, id});
+        ++edits.done;
+    }
+    Rebuild();
+    statusLine = status;
+    return result == SafeFile::Result::DONE;
+}
+
+bool MapViewerModel::StepJournal(const Turn& turn, bool undo) {
+    if ((undo ? m_Journal.NextUndo() : m_Journal.NextRedo()) != turn.journal) {
+        statusLine = std::string("not ") + (undo ? "undone" : "done again") +
+                     ": a change to the same kind of file made in another map comes first; open that map to undo it";
         return false;
     }
-    m_CopiedData.insert("connections.txt");
-    const auto result = SafeFile::Replace(m_Root + "/maps/connections.txt", text, now, error);
+    std::string status;
+    const auto result = undo ? m_Journal.Undo(status) : m_Journal.Redo(status);
+    if (result == SafeFile::Result::DONE) {
+        Edits& edits = m_Edits[m_Map];
+        undo ? --edits.done : ++edits.done;
+    }
     Rebuild();
-    statusLine = result == SafeFile::Result::DONE      ? done
-                 : result == SafeFile::Result::CHANGED ? "connections.txt was changed outside; nothing was written"
-                                                       : "nothing was changed: " + error;
+    statusLine = status;
     return result == SafeFile::Result::DONE;
+}
+
+void MapViewerModel::ForgetRedo(Edits& edits) {
+    for (size_t i = edits.done; i < edits.order.size(); ++i)
+        if (edits.order[i].journal != 0 && edits.order[i].journal == m_Journal.NextRedo()) m_Journal.ForgetRedo();
+    edits.order.resize(edits.done);
+}
+
+void MapViewerModel::SyncJournal() {
+    if (!m_Journal.Sync().empty()) m_StepsLost = true;
+    // Turns whose step is gone: a file it changed was changed outside, or another map's step replaced its redo.
+    for (auto& [map, edits] : m_Edits) {
+        auto gone = [&](const Turn& t) { return t.journal != 0 && !m_Journal.Has(t.journal); };
+        const auto applied = edits.order.begin() + static_cast<std::ptrdiff_t>(edits.done);
+        edits.done -= static_cast<size_t>(std::count_if(edits.order.begin(), applied, gone));
+        edits.order.erase(std::remove_if(edits.order.begin(), edits.order.end(), gone), edits.order.end());
+    }
 }
 
 std::vector<std::string> MapViewerModel::PlacesOf(int id, glm::ivec2 except) const {

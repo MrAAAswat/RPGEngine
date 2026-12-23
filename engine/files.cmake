@@ -46,6 +46,8 @@ set(SRC_FILES
     CommandLine.cpp
     MapCommands.cpp
     SafeFile.cpp
+    JsonEdit.cpp
+    EditJournal.cpp
     MapDocument.cpp
     MapEditor.cpp
     NewMap.cpp
@@ -114,6 +116,8 @@ set(INCLUDE_FILES
     MapChecks.hpp
     CommandLine.hpp
     SafeFile.hpp
+    JsonEdit.hpp
+    EditJournal.hpp
     MapDocument.hpp
     MapEditor.hpp
     NewMap.hpp
@@ -176,6 +180,8 @@ set(TEST_FILES
     StoryReachTest.cpp
     RandomServiceTest.cpp
     AssetRegistryTest.cpp
+    JsonEditTest.cpp
+    EditJournalTest.cpp
     MapViewerModelTest.cpp
     FallbackImagesTest.cpp
     RenderStatsTest.cpp

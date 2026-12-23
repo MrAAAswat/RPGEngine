@@ -140,6 +140,7 @@ The viewer's **EDIT** switch (`--map-view MAP --edit`). Design: `docs/superpower
 - `MapViewerModel::Do/Undo/Redo` join them to the picture: one document per layer, and `Edits::order` so that undo goes back through both in order (`MapEdit::ground` says which layer an edit is for). An edit with `MapEdit::grow` makes both layers bigger, as one step in both or in neither; `MapChecks::NamesOfCells` says what stops it at the left and the top (anything new that stores a map's cell numbers in a file must be added there). Editing is off (`WhyNotEditable`) while a half-typed file keeps the old picture up, and the CSV is copied to `mapview/backup/` before its first change.
 - `NewMaps` makes a map's two CSVs; `AssetRegistry` adds entries to `props.json`/`tiles.json` as text (ids 600-899, the rest of the file keeps its bytes) and changes the ones it added. `MapViewerModel::Create/Save` call them.
 - `WarpEditor` (pure) says which door and standing cell a click means, and edits the lines of `connections.txt`; `MapViewerModel::StartWarp/FinishWarp/RemoveWarp` write them.
+- **Whole files** (data files, `connections.txt`) are written through **`EditJournal`** (`MapViewerModel::WriteFiles`): one user action is one step over one or more files, all or none, checked against what was read, copied to `mapview/backup/` before each file's first change; undo and redo go through the same `Edits::order` as the CSV steps (`Turn::journal`), so new props, tiles and warps can be undone. An outside change to a file ends only the steps that touched it (`EditJournal::Sync`). **`JsonEdit::Apply`** changes entries of a data file's list by id (`Change::Set/Insert/Remove`, a whole entry or one field) and leaves every other byte as it was (line endings, spacing, field order, one-line or multi-line style); `Locate` gives an entry's or field's line and column. Use them for any new editor that writes JSON.
 - `MapEditPanel` (tools, list, selection) and `MapForms` (the two forms) are only ImGui. `--prop ID --at X,Y --screenshot FILE` draws it with a prop in hand.
 
 ### Colour grade (the noir look)
@@ -231,6 +232,7 @@ Verified on Windows (MinGW) after Lost Property: 400 tests pass with `ctest`, `R
 | 12 — The TA's clue whatever the order (found by searching the story in every order) | `phase12/ta-lockout-fix` | done, not merged |
 | 13 — Measure drawing: `--perf`, `render.*` counts, `--compare-dumps` (local gate, CI for information) | `phase13/render-measure` | done, not merged |
 | 14 — Story index: `StoryIndex`/`StoryRef`, a correct story report (case.json, `looks`, dialogue trees, every trigger) | `phase14/story-index` | done, not merged |
+| 15 — JSON edits and undo across files: `JsonEdit`, `EditJournal`; new props, tiles and warps can be undone | `phase15/json-journal` | done, not merged |
 
 Update this table when a phase starts or merges.
 

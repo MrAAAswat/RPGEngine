@@ -3,6 +3,7 @@
 // of one map, redrawn when a file it depends on changes; what is under the
 // mouse; and the two small files that keep it to one window.
 #include "AssetRegistry.hpp"
+#include "EditJournal.hpp"
 #include "FallbackImages.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
@@ -70,7 +71,7 @@ public:
     bool CanUndo() const;
     bool CanRedo() const;
     // Adds the form's prop or tile to its data file, or changes it, and gives
-    // the form its id. False, with the reason in statusLine, if it didn't.
+    // the form its id; undo takes it back. False, with the reason in statusLine, if it didn't.
     bool Save(AssetForm& form);
     std::string Problem(const AssetForm& form) { return AssetRegistry::Problem(form, m_Catalog, m_Images); }
     // Makes a map's two CSVs; Open shows it.
@@ -134,9 +135,11 @@ private:
     // One map being edited. Each layer knows its own steps; `order` says which
     // layer each step of the map was in, so that undo goes back through both. A
     // step that made the map bigger is in both layers, and moved the cells by `shift`.
+    // A step of a whole file (a data file, connections.txt) is in the journal; `journal` is its id.
     struct Turn {
         bool ground = false, both = false;
         glm::ivec2 shift{0, 0};
+        int journal = 0;
     };
     struct Edits {
         MapDocument props, ground;
@@ -144,8 +147,13 @@ private:
         size_t done = 0;
         MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
     };
-    // Changes connections.txt from `text`, which was read from it, to `now`.
-    bool WriteWarps(const std::string& text, const std::string& now, const std::string& done);
+    // Writes whole files as one step of this map's undo.
+    bool WriteFiles(const std::vector<EditJournal::Write>& writes, const std::string& done);
+    // Reads again the whole files that changed outside; their steps end.
+    void SyncJournal();
+    // Drops the turns from `edits.done` on; the journal's redo goes too if one of them was in it.
+    void ForgetRedo(Edits& edits);
+    bool StepJournal(const Turn& turn, bool undo);
     // False, with the status, if a step can't be taken back or again because the
     // cells' numbers are used by now.
     bool MayShift(size_t first, size_t last);
@@ -170,7 +178,7 @@ private:
     FileTimes m_Times;
     std::map<std::string, Edits> m_Edits;             // by map
     std::string m_OldPicture;                         // the file that keeps the picture from being current; "" if it is
-    std::set<std::string> m_CopiedData;               // the data files copied since the window opened
+    EditJournal m_Journal;                            // data files and connections.txt
     std::string m_NamedBy;
     std::vector<ContentTools::Warp> m_Warps;          // all of connections.txt
     WarpEnd m_WarpFrom;
