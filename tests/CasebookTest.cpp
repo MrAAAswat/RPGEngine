@@ -2,7 +2,11 @@
 #include "Casebook.hpp"
 #include "GameDefinition.hpp"
 #include "GameFlags.hpp"
+#include "NpcRules.hpp"
 #include "TestHelpers.hpp"
+#include "Triggers.hpp"
+
+#include <fstream>
 
 using json = nlohmann::json;
 using Lines = std::vector<std::string>;
@@ -75,4 +79,39 @@ TEST_F(CasebookTest, TheGameSetsItselfUp) {
     ASSERT_EQ(show.list(game).size(), 1u);
     EXPECT_EQ(show.list(game)[0].second, "An unbroken seal");
     EXPECT_FALSE(show.exists("hat"));
+}
+
+// Found by searching the story in every order: a player who gets the student
+// card from the Chief first must still get the TA's clue.
+TEST_F(CasebookTest, TaClueAfterTheChiefsCard) {
+    GameFlags::Flags.clear();
+    TestCharacter player;
+    GameContext game{player};
+    RecordingScreen screen;
+    Rules rules;
+    DialogueLibrary dialogues;
+    const auto definition = MakeGame();
+    Lines errors;
+    SetUpGame(*definition, game, rules, dialogues, screen, errors);
+    auto read = [](const std::string& file) { return json::parse(std::ifstream(ResourcePath("/data/" + file))); };
+    Triggers triggers;
+    triggers.Define(read("triggers.json"), rules, errors);
+    const json npcs = read("npcs.json");
+    json entry;
+    for (const auto& npc : npcs["npcs"])
+        if (npc["id"] == 101) entry = npc;
+    ASSERT_FALSE(entry.is_null());
+    const NpcRules ta = ParseNpcRules(entry, rules, "npcs.json: NPC 101", errors);
+    ASSERT_EQ(errors, Lines{});
+
+    game.GiveItem("StudentCard", ItemCategory::KEY_ITEMS);   // from the Chief
+    ASSERT_EQ(ChooseSpeech(ta, rules, game).lines.size(), 3u);
+    EXPECT_EQ(ChooseSpeech(ta, rules, game).lines[2], "Fine. I didn't see you.");
+    EffectResult out;
+    rules.Run(ta.then, game, out);   // the dialogue closes
+    triggers.Handle({"DialogueEnded", {{"npc", "101"}, {"dialogue", ""}}}, game, rules, out);
+    EXPECT_TRUE(game.GetModule<Casebook>()->Has("ta_handed_over_card"));
+    EXPECT_EQ(game.ItemCount("StudentCard"), 1);   // no second card
+    ASSERT_FALSE(ChooseSpeech(ta, rules, game).lines.empty());
+    EXPECT_EQ(ChooseSpeech(ta, rules, game).lines[0], "Not bad last time.");
 }

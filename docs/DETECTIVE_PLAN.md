@@ -400,6 +400,26 @@ stays in `Resources/` at the top, where the map viewer and the VS Code tasks wor
 gives the same numbers on every platform. **Still open:** the origin of the old sprites, tiles and audio
 (`docs/ART.md`); they must be replaced or cleared before a public release.
 
+### After phase 10: the editor, the story graph, drawing
+
+Three analyses (rendering, the editor and NPCs, a story graph) were merged into one roadmap of
+phases 11 to 41: friendly map creation with people, props and tiles; quest flags on NPCs edited by
+picking conditions; the story as situation blocks in a timeline with branches; then faster drawing.
+Each phase is one branch with tests, as before.
+
+- **Phase 11 — Editor safety** (`phase11/editor-safety`, done). A Resources folder copied by a build
+  (`.copied-by-build`) refuses edits unless `--edit-copy` is given; the viewer lock records the program
+  and folder, so Lost Property's viewer keeps it; `FallbackImages` lets the sample's source folder draw
+  with the main game's pictures.
+- **Phase 12 — The TA's clue in any order** (`phase12/ta-lockout-fix`, done). A search of every order
+  of play found that a player who got the student card from the Chief first could never get the clue
+  `ta_handed_over_card`: NPC 101 set `met_ta1` only when it gave the card. It now sets it either way
+  (`else`), and the clue's words fit both (the plan's default fix; the new words await the owner's
+  reading). The 13
+  `flagOnInteract` fields on NPCs without `sight` do nothing; removing them waits for its own commit.
+- **Phase 13 — Measure drawing** (`phase13/render-measure`): numbers and a screenshot comparison before
+  any change to how the game draws.
+
 ## Open questions (all decided except the art)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the

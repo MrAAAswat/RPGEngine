@@ -203,7 +203,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) after Lost Property: 400 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot) and `map_parity` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
+Verified on Windows (MinGW) after Lost Property: 400 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot), `ta_after_chief` (the TA's clue when the Chief's card came first) and `map_parity` pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -225,6 +225,8 @@ Verified on Windows (MinGW) after Lost Property: 400 tests pass with `ctest`, `R
 | 8 — Trigger zones (`zones.json`); the Tiled loader is deferred, the map editor does its job | `phase8/zones` | merged |
 | 9 — The first case, *The Finals*: content, `StoryReach`, title page, a script that plays it all | `phase9/first-case` | merged |
 | 10 — `engine/` and `games/` split, a sample game, seeded `RandomService` | `phase10/engine-split` | merged |
+| 11 — Editor safety: build copies refuse edits, one viewer per game, `FallbackImages` for the sample | `phase11/editor-safety` | done, not merged |
+| 12 — The TA's clue whatever the order (found by searching the story in every order) | `phase12/ta-lockout-fix` | done, not merged |
 
 Update this table when a phase starts or merges.
 

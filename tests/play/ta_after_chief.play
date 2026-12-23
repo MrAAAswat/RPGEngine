@@ -1,0 +1,35 @@
+# The student card from the Chief first, then the TA: the TA still gives the
+# clue (the TA sets met_ta1 whether or not the player already has a card).
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+
+give StudentCard            # as the Chief hands it over
+warp Class12F 8 7           # two tiles below the TA
+walk Up 1
+expect facing Up
+press Z
+expect state DIALOGUE
+expect dialogue "Hey! You there!"
+press Z
+expect dialogue "You have a card, but you're no student."
+dump card_already
+press Z
+press Z                     # last line: the dialogue closes and the action runs
+expect state OVERWORLD
+expect flags.met_ta1 true
+expect items.StudentCard 1  # no second card
+wait 1                      # triggers run on the next overworld frame
+expect modules.casebook.clues ["ta_handed_over_card"]
+
+# Second time: the flagged lines.
+press Z
+expect dialogue "Not bad last time."
+press Z
+press Z
+expect state OVERWORLD
+expect items.StudentCard 1
