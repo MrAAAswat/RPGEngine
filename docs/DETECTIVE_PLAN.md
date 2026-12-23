@@ -475,6 +475,19 @@ Each phase is one branch with tests, as before.
   name moments. Checked: the TA's window shows his `if not_flag met_ta1 and not has_item StudentCard then
   give_item StudentCard; set_flag met_ta1`; FirstRoute's tree is there at the start and gone with
   `treeblock2_cleared`.
+- **Phase 20 — Play from here** (`phase20/play-from-here`, done). Right-click a cell in the viewer:
+  **Play from here** writes `mapview/play/<map>_<x>_<y>.play` (`PlayFromHere::Script`: title, New game,
+  then one `do` with the story moment's flags and the warp, then `play`) and starts the same program on
+  it (`ProcessLauncher`, not waited for; output in `mapview/play/run.log`). The new play-script command
+  `play` ends the script and hands over: real keyboard and clock, the frame pacing and the default
+  volume back, the window shown; saves stay in the run's own user folder. `PlayFromHere::Problem`
+  refuses walls, solid props, people who always stand there and doors. Arriving runs the map's triggers
+  (ExamOffice's once-only line shows). `tests/play/from_here.play` is the editor's script with checks
+  in place of `play` (a test keeps them the same). Found on the way: Lost Property and the sample
+  couldn't run on their source folders (no fonts; no pictures), only on their build copies; the game
+  now takes a missing file from the folder `assets-from.txt` names, as the viewer does
+  (`ResourcePaths::AssetsFrom`, `Fallback`), and Lost Property has one. The hand-over itself needs a
+  person: play a few minutes from a cell.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

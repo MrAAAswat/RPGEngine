@@ -15,7 +15,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
 | `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
-| `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own: its `assets-from.txt` lets the viewer take them from the main game's `Resources/`. |
+| `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own, and Lost Property's no fonts: their `assets-from.txt` lets the viewer, and the game run on that folder (**Play from here**), take them from the main game's `Resources/`. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
@@ -332,12 +332,19 @@ the map, the wheel zooms.
    **story:** in the toolbar shows the map at a moment of the story: tick the flags set by then, and people
    whose *Appears when* doesn't hold are gone, and each wears the look that holds (items and clues count
    as not had). `--map-view MAP --state flag1,flag2 --screenshot FILE` (or `--state start`) saves it.
+   **Play from here:** right-click a cell (editing or not) and choose **Play from here**: the game opens
+   in a window of its own, starts a new game, sets the flags of the story moment, puts the player on
+   that cell and gives you the keyboard. Arriving starts the map's triggers, as walking in does. Its
+   saves go to `mapview/play/run/user`, never to your own; the script it ran is in `mapview/play/`
+   (`<map>_<x>_<y>.play`) and the game's log in `mapview/play/run.log`. A wall, a solid prop, a
+   person who is always there or a door can't be a start; the menu says why. It works for any game,
+   also on a folder that takes files from another (`assets-from.txt`).
 5. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
 saved. If the file was changed outside since the viewer read it, your click is not applied and the map
-is read again. New NPCs and items are still typed by hand.
+is read again. New items are still typed by hand.
 
 **A new map.** **New map...** asks for a name, a size and a floor tile, makes both CSVs and opens the
 map. Then paint it, place props, and connect it: the player gets there only through a warp. Music goes in `bgm_mapping.json`.

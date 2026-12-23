@@ -11,7 +11,8 @@ rpgengine_link_engine(LostPropertyGame)
 rpgengine_add_executable(LostProperty LostPropertyGame)
 
 # Next to the program; copied on every build, so that edited data is used. To
-# edit its maps, run the viewer on the folder here (RPGENGINE_RESOURCE_DIR).
+# edit its maps, run the viewer on the folder here (RPGENGINE_RESOURCE_DIR); run
+# on that folder, the game takes the fonts through Resources/assets-from.txt.
 set(OUT ${CMAKE_CURRENT_BINARY_DIR}/Resources)
 add_custom_target(LostPropertyResources ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/Resources/Fonts ${OUT}/Fonts

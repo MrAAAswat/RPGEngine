@@ -30,6 +30,8 @@ set(SRC_FILES
     GameInput.cpp
     PlayScript.cpp
     Playtest.cpp
+    PlayFromHere.cpp
+    ProcessLauncher.cpp
     AppPlaytest.cpp
     Raster.cpp
     PngIO.cpp
@@ -109,6 +111,8 @@ set(INCLUDE_FILES
     GameInput.hpp
     PlayScript.hpp
     Playtest.hpp
+    PlayFromHere.hpp
+    ProcessLauncher.hpp
     Raster.hpp
     PngIO.hpp
     FallbackImages.hpp
@@ -166,6 +170,7 @@ set(TEST_FILES
     MapGridTest.cpp
     RulesTest.cpp
     PlaytestTest.cpp
+    PlayFromHereTest.cpp
     RasterTest.cpp
     PngIOTest.cpp
     MapCatalogTest.cpp

@@ -20,6 +20,9 @@
 //   check_map MAP|all       load the map (or each one) and compare everything on it
 //                           with the map preview; each map with differences fails
 //   quit                    end the run (also at the end of the file)
+//   play                    end the script and give the game to the player: the
+//                           keyboard and the clock are real again and the window
+//                           stays open (the last command; "Play from here" ends so)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
 // dialogue, choices, choice (the one under the cursor), screen.name and what that screen adds, money, flags.NAME, items.NAME); a missing value is null. VALUE is
@@ -32,7 +35,7 @@
 #include <vector>
 
 struct PlayCommand {
-    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, CHECK_MAP, QUIT };
+    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, CHECK_MAP, QUIT, PLAY };
 
     Kind kind = Kind::WAIT;
     int line = 0;                      // 1-based line in the script

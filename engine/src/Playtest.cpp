@@ -118,6 +118,7 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
         case Kind::DUMP:
         case Kind::CHECK_MAP:
         case Kind::QUIT:
+        case Kind::PLAY:
             RunInstant(cmd, host);
             return true;
     }
@@ -168,6 +169,11 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
             break;
         case Kind::QUIT:
             Note(cmd, "quit");
+            m_Finished = true;
+            break;
+        case Kind::PLAY:
+            Note(cmd, "the player has the game now");
+            m_HandedOver = true;
             m_Finished = true;
             break;
         default:

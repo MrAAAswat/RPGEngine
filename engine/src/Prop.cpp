@@ -1,4 +1,5 @@
 #include "Prop.hpp" 
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp" 
 #include "GameConfig.hpp"
 #include "DepthOrder.hpp"
@@ -20,7 +21,7 @@ Prop::Prop(const std::vector<std::string>& imagePaths, const glm::vec2& startPos
     // 3. Load ALL images provided in the list
     for (const std::string& path : imagePaths) {
         if (!path.empty()) {
-            m_Images.push_back(std::make_shared<Util::Image>(path));
+            m_Images.push_back(std::make_shared<Util::Image>(ResourcePaths::Fallback(path)));
         }
     }
 

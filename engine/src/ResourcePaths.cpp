@@ -4,6 +4,7 @@
 #include <SDL_stdinc.h>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <system_error>
 #include <vector>
 
@@ -112,6 +113,30 @@ int CopyLegacyUserFiles(const std::string& fromDir, const std::string& toDir) {
     return copied;
 }
 
+std::string ReadAssetsFrom(const std::string& root) {
+    std::ifstream in(fs::u8path(root) / "assets-from.txt");
+    std::string line;
+    if (!in || !std::getline(in, line)) return "";
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (line.empty()) return "";
+    fs::path from = fs::u8path(line);
+    if (from.is_relative()) from = fs::u8path(root) / from;
+    std::error_code ec;
+    if (!fs::is_directory(from, ec)) return "";
+    std::string out = from.lexically_normal().generic_u8string();
+    while (out.size() > 1 && out.back() == '/') out.pop_back();
+    return out;
+}
+
+std::string Resolve(const std::string& root, const std::string& from, const std::string& relative) {
+    const std::string own = relative.empty() ? root : root + "/" + relative;
+    if (from.empty() || relative.empty()) return own;
+    std::error_code ec;
+    if (fs::exists(fs::u8path(own), ec)) return own;
+    const std::string other = from + "/" + relative;
+    return fs::exists(fs::u8path(other), ec) ? other : own;
+}
+
 } // namespace ResourcePaths::Detail
 
 namespace ResourcePaths {
@@ -121,10 +146,28 @@ const std::string& Root() {
     return root;
 }
 
+const std::string& AssetsFrom() {
+    static const std::string from = Detail::ReadAssetsFrom(Root());
+    return from;
+}
+
+std::string Fallback(const std::string& path) {
+    if (AssetsFrom().empty()) return path;
+    const std::string prefix = Root() + "/";
+    if (path.compare(0, prefix.size(), prefix) != 0) return path;
+    size_t rest = prefix.size();
+    while (rest < path.size() && (path[rest] == '/' || path[rest] == '\\')) ++rest;
+    return Detail::Resolve(Root(), AssetsFrom(), path.substr(rest));
+}
+
+std::vector<std::string> Fallback(std::vector<std::string> paths) {
+    for (auto& path : paths) path = Fallback(path);
+    return paths;
+}
+
 std::string Get(const std::string& relative) {
-    if (relative.empty()) return Root();
-    if (relative[0] == '/' || relative[0] == '\\') return Root() + relative;
-    return Root() + "/" + relative;
+    const size_t start = !relative.empty() && (relative[0] == '/' || relative[0] == '\\') ? 1 : 0;
+    return Detail::Resolve(Root(), AssetsFrom(), relative.substr(start));
 }
 
 void SetUserFolder(const std::string& name) { s_UserFolder = name; }

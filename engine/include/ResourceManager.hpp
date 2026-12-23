@@ -3,6 +3,7 @@
 
 #include "Util/AssetStore.hpp"
 #include "Util/Image.hpp"
+#include "ResourcePaths.hpp"
 #include <memory>
 
 class ResourceManager {
@@ -14,7 +15,7 @@ public:
         // When the store needs a missing image, it runs this code.
         static Util::AssetStore<std::shared_ptr<Util::Image>> store(
             [](const std::string& path) { 
-                return std::make_shared<Util::Image>(path); 
+                return std::make_shared<Util::Image>(ResourcePaths::Fallback(path));
             }
         );
         

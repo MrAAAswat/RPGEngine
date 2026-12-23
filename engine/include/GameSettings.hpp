@@ -11,6 +11,7 @@ public:
     static void Save();
 
     // Volume is a percentage, 0-100.
+    static constexpr int DEFAULT_VOLUME = 50;
     static int  GetVolume() { return s_Volume; }
     static void SetVolume(int percent);
 
@@ -22,7 +23,7 @@ public:
 private:
     // settings.json in the per-user folder.
     static std::string FilePath();
-    static inline int s_Volume = 50;
+    static inline int s_Volume = DEFAULT_VOLUME;
 };
 
 #endif

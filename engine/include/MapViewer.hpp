@@ -26,6 +26,7 @@ public:
         int tile = -1;         // or this ground tile
         std::optional<std::set<std::string>> state;   // the map at this moment of the story (these flags set)
         bool person = false;   // with the NPC at (x, y) in the person window
+        bool play = false;     // with the "Play from here" menu of (x, y) open
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -48,6 +49,8 @@ private:
     void CentreOn(int x, int y);
     void DrawStory();   // the toolbar's story moment
     void SetStory(std::optional<std::set<std::string>> flags);
+    void DrawPlayMenu();     // a right-click's menu: Play from here
+    void PlayFrom(int x, int y);
 
     MapViewerModel m_Model{"", ""};
     std::vector<std::string> m_Maps;
@@ -66,6 +69,9 @@ private:
     int m_PinnedX = -1, m_PinnedY = -1;    // the clicked cell: pointed at whenever the mouse isn't on the map
     bool m_Dragged = false;                // the mouse moved since its button went down
     int m_CentreX = -1, m_CentreY = -1;    // centre this cell on the next frame
+    int m_PlayX = -1, m_PlayY = -1;        // the right-clicked cell (Play from here)
+    bool m_PlayWanted = false;             // open its menu this frame
+    float m_PlayAtX = -1, m_PlayAtY = -1;  // where (screen pixels); -1: beside the cell
 };
 
 // What --map-view does: shows `map`, in the viewer that is already open if

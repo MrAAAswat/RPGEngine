@@ -67,6 +67,18 @@ quit
     EXPECT_EQ(c[16].kind, Kind::QUIT);
 }
 
+TEST(PlayScriptTest, PlayIsTheLastCommand) {
+    const auto ok = ParsePlayScript("press Z\nplay\n# a comment after it is fine\n", "t.play");
+    ASSERT_TRUE(ok.errors.empty()) << ok.errors[0];
+    EXPECT_EQ(ok.commands.back().kind, Kind::PLAY);
+    const auto after = ParsePlayScript("play\nwait 1\n", "t.play");
+    ASSERT_EQ(after.errors.size(), 1u);
+    EXPECT_EQ(after.errors[0], "t.play:2: nothing can come after play (line 1): the player has the game then");
+    const auto words = ParsePlayScript("play now\n", "t.play");
+    ASSERT_EQ(words.errors.size(), 1u);
+    EXPECT_EQ(words.errors[0], "t.play:1: expected: play (nothing after it)");
+}
+
 TEST(PlayScriptTest, ErrorsNameTheFileAndLine) {
     const auto script =
         ParsePlayScript("wait\npress Q9\nwalk North 2\njump\nwarp level x 3\nexpect state\ndo set_flag\ndo 3\n", "s.play");
@@ -293,6 +305,21 @@ TEST_F(PlaytestTest, QuitEndsTheRun) {
     RunAll();
     EXPECT_TRUE(run->Finished());
     EXPECT_EQ(run->Failures(), 0);
+}
+
+TEST_F(PlaytestTest, PlayHandsTheKeyboardBack) {
+    Start("press Z\nplay");
+    EXPECT_EQ(RunAll(), (std::vector<std::string>{"Z", ""}));
+    EXPECT_TRUE(run->Finished());
+    EXPECT_TRUE(run->HandedOver());
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_FALSE(run->IsKeyPressed(Keycode::Z));   // nothing left held for the player
+    ASSERT_FALSE(run->Report().empty());
+    EXPECT_EQ(run->Report().back(), "t.play:2: play: the player has the game now");
+
+    Start("quit");
+    RunAll();
+    EXPECT_FALSE(run->HandedOver());
 }
 
 TEST(GameInputTest, AScriptReplacesTheKeyboardAndFrameTime) {

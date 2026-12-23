@@ -2,8 +2,9 @@
 // Images for the map viewer of a game whose Resources folder doesn't hold all
 // of its pictures (the sample game uses the main game's; its build copies them
 // in). `<root>/assets-from.txt` names that other folder on its first line,
-// relative to the root or absolute; an image missing under the root is read
-// from there instead, read-only. Without the file, it is the images as they are.
+// relative to the root or absolute (ResourcePaths::Detail::ReadAssetsFrom, which
+// the running game uses too); an image missing under the root is read from
+// there instead, read-only. Without the file, it is the images as they are.
 #include "PngIO.hpp"
 
 #include <memory>

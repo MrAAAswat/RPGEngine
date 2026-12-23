@@ -268,7 +268,7 @@ void Map::SpawnTilesAndProps() {
     };
 
     // The follower is what every water tile will actually draw.
-    if (!waterPaths.empty()) m_FollowerWater = std::make_shared<Util::Animation>(waterPaths, false, 500, true, 0);
+    if (!waterPaths.empty()) m_FollowerWater = std::make_shared<Util::Animation>(ResourcePaths::Fallback(waterPaths), false, 500, true, 0);
 
     // Controller data – completely independent of any tile’s visibility.
     m_WaterFrameCount = static_cast<int>(waterPaths.size());

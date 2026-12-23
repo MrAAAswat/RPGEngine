@@ -5,6 +5,7 @@
 #include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
+#include "GameSettings.hpp"
 #include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "Playtest.hpp"
@@ -36,7 +37,7 @@ void Usage() {
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
-                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y] [--camera X,Y] [--prop ID|--tile ID]]\n"
+                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
@@ -48,6 +49,9 @@ void Usage() {
                  "  --edit-copy     the same, in a Resources folder a build copied (the next build overwrites it)\n"
                  "  --camera X,Y    outline what the screen shows with the player at that cell\n"
                  "  --at X,Y        point at that cell in the screenshot, as clicking it does\n"
+                 "  --person        (with --at) the person window of the NPC there\n"
+                 "  --play          (with --at) that cell's Play from here menu (right-click a cell)\n"
+                 "  --state         the map at a moment of the story: start, or the flags set by then\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
@@ -80,7 +84,7 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state"}},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
@@ -101,8 +105,9 @@ int RunContentTool(int argc, char** argv) {
             shot.state = flags;
         }
         shot.person = map.flags.count("--person") > 0;
-        if (shot.person && (shot.file.empty() || cell.empty())) {
-            std::cerr << "--map-view: --person goes with --at and --screenshot" << '\n';
+        shot.play = map.flags.count("--play") > 0;
+        if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
+            std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;
         }
         if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0)) {
@@ -193,6 +198,10 @@ void WriteReport(const Playtest& playtest, const fs::path& out, const std::strin
                                           " problem(s), see " + (out / "report.txt").u8string();
     report << summary << '\n';
     std::cout << summary << std::endl;
+    if (playtest.HandedOver()) {
+        report << "PLAYING: the script handed the game to the player\n";
+        std::cout << "PLAYING: the keyboard is yours now" << std::endl;
+    }
 }
 
 }  // namespace
@@ -259,6 +268,7 @@ int main(int argc, char** argv) {
     FrameTimes frameTimes;   // --perf: real time per frame, though the game's own frame time is fixed
     const double ticksPerMs = static_cast<double>(SDL_GetPerformanceFrequency()) / 1000.0;
     Uint64 frameStart = SDL_GetPerformanceCounter();
+    bool handedOver = false;   // the script ended with `play`
     while (!context->GetExit()) {
         switch (app.GetCurrentState()) {
             case App::State::START:
@@ -285,11 +295,24 @@ int main(int argc, char** argv) {
         gradePass.Apply(static_cast<int>(context->GetWindowWidth()), static_cast<int>(context->GetWindowHeight()));
         // After drawing, before the frame is shown: the script checks this
         // frame and picks the next frame's keys.
-        if (playtest && !context->GetExit()) {
+        if (playtest && !handedOver && !context->GetExit()) {
             playtest->EndFrame(app.GetPlaytestHost());
-            if (playtest->Finished()) context->SetExit(true);
+            if (playtest->HandedOver()) {
+                // `play`: from the next frame on it is an ordinary game. Saves
+                // stay in <out>/user, so the player's own are never touched.
+                handedOver = true;
+                WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
+                GameInput::SetSource(nullptr);
+                SDL_GL_SetSwapInterval(1);
+                GameSettings::SetVolume(GameSettings::DEFAULT_VOLUME);
+                GameSettings::Load();   // the run's own settings.json, if the player changed it
+                SDL_ShowWindow(SDL_GL_GetCurrentWindow());
+                SDL_RaiseWindow(SDL_GL_GetCurrentWindow());
+            } else if (playtest->Finished()) {
+                context->SetExit(true);
+            }
         }
-        if (playtest) NextFrameAtOnce();
+        if (playtest && !handedOver) NextFrameAtOnce();
         else context->Update();
         if (perf) {
             const Uint64 now = SDL_GetPerformanceCounter();
@@ -299,6 +322,7 @@ int main(int argc, char** argv) {
     }
 
     if (!playtest) return 0;
+    if (handedOver) return playtest->Failures() == 0 ? 0 : 1;   // its report is written
     GameInput::SetSource(nullptr);
     WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
     if (!playtest->Finished()) {   // the window was closed

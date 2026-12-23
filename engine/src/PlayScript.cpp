@@ -177,10 +177,16 @@ PlayScript ParsePlayScript(const std::string& text, const std::string& file) {
             }
         } else if (verb == "QUIT") {
             cmd.kind = Kind::QUIT;
+        } else if (verb == "PLAY") {
+            cmd.kind = Kind::PLAY;
+            if (words.size() != 1) error = "expected: play (nothing after it)";
         } else {
             error = "unknown command \"" + words[0] + "\"";
         }
 
+        if (error.empty() && !script.commands.empty() && script.commands.back().kind == Kind::PLAY)
+            error = "nothing can come after play (line " + std::to_string(script.commands.back().line) +
+                    "): the player has the game then";
         if (!error.empty())
             script.errors.push_back(file + ":" + std::to_string(lineNo) + ": " + error);
         else

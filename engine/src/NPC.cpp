@@ -1,4 +1,5 @@
 #include "NPC.hpp"
+#include "ResourcePaths.hpp"
 #include "GameInput.hpp"
 #include "Map.hpp"
 #include "Util/Logger.hpp"
@@ -284,9 +285,9 @@ bool NPC::FileExists(const std::string& path) {
 }
 
 std::vector<std::string> NPC::BuildWalkCycle(const std::string& base) const {
-    const std::string f0 = base + ".png";
-    const std::string f2 = base + "2.png";
-    const std::string f3 = base + "3.png";
+    const std::string f0 = ResourcePaths::Fallback(base + ".png");
+    const std::string f2 = ResourcePaths::Fallback(base + "2.png");
+    const std::string f3 = ResourcePaths::Fallback(base + "3.png");
 
     if (!FileExists(f0)) {
         LOG_WARN("NPC::BuildWalkCycle — base frame missing: '{}'", f0);

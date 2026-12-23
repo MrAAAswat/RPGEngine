@@ -5,12 +5,16 @@
 #include "ItemDatabase.hpp"
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
+#include "PlayFromHere.hpp"
+#include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <thread>
 
@@ -92,6 +96,11 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     }
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
     if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
+    if (shot.play && m_PinnedX >= 0) {
+        m_PlayX = m_PinnedX;
+        m_PlayY = m_PinnedY;
+        m_PlayWanted = true;
+    }
 
     Uint32 lastPoll = SDL_GetTicks();
     int code = 0;
@@ -189,6 +198,62 @@ void MapViewer::DrawStory() {
     ImGui::EndPopup();
 }
 
+void MapViewer::DrawPlayMenu() {
+    if (m_PlayWanted) {
+        ImGui::OpenPopup("play here");
+        m_PlayWanted = false;
+        ImGui::SetNextWindowPos(ImVec2(m_PlayAtX, m_PlayAtY));
+        m_PlayAtX = m_PlayAtY = -1;
+    }
+    if (!ImGui::BeginPopup("play here")) return;
+    PlayStart start;
+    start.map = m_Map;
+    start.x = m_PlayX;
+    start.y = m_PlayY;
+    if (m_State) start.flags = m_State->Flags();
+    const std::string problem = PlayFromHere::Problem(start, m_Model.CurrentScene());
+    ImGui::TextDisabled("%s %d,%d", m_Map.c_str(), m_PlayX, m_PlayY);
+    if (ImGui::MenuItem("Play from here", nullptr, false, problem.empty())) PlayFrom(m_PlayX, m_PlayY);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Starts the game in its own window: a new game, with the story moment's flags set,\n"
+                          "on this cell, and the keyboard yours. Its saves go to mapview/play/run/user.");
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22);
+    if (!problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", problem.c_str());
+    else if (start.flags.empty()) ImGui::TextDisabled("at the start of the story (story: picks a moment)");
+    else ImGui::TextDisabled("with %s", m_State->Label().c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndPopup();
+}
+
+void MapViewer::PlayFrom(int x, int y) {
+    namespace fs = std::filesystem;
+    PlayStart start;
+    start.map = m_Map;
+    start.x = x;
+    start.y = y;
+    if (m_State) start.flags = m_State->Flags();
+    std::error_code ec;
+    const fs::path dir = fs::absolute(fs::u8path(MAPVIEW_DIR) / "play", ec);
+    fs::create_directories(dir, ec);
+    const fs::path script = dir / fs::u8path(PlayFromHere::FileName(start));
+    {
+        std::ofstream f(script, std::ios::binary);
+        f << PlayFromHere::Script(start);
+        if (!f) {
+            m_Model.statusLine = "Play from here: cannot write " + script.u8string();
+            return;
+        }
+    }
+    const std::string self = ProcessLauncher::SelfPath();
+    const std::string error =
+        self.empty() ? "can't find this program's file"
+                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
+                                               (dir / "run.log").u8string());
+    m_Model.statusLine = error.empty() ? "Playing from " + start.map + " " + std::to_string(x) + "," + std::to_string(y) +
+                                             " in the game's window (a new game; its saves are in mapview/play/run/user)"
+                                       : "Play from here: " + error;
+}
+
 void MapViewer::SetEditing(bool on) {
     m_Editing = on;
     if (on) {
@@ -253,6 +318,7 @@ void MapViewer::DrawFrame() {
         DrawMap(room.x, height);
     }
     if (m_Editing) changed |= m_Panel.DrawForms(m_Model);
+    DrawPlayMenu();
     if (changed) Upload();
     if (const std::string made = m_Panel.TakeMapToOpen(); !made.empty()) {
         const std::string status = m_Model.statusLine;
@@ -377,6 +443,20 @@ void MapViewer::DrawMap(float width, float height) {
     const auto mouse = hovered ? m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom)
                                : glm::ivec2(-1, -1);
     const bool panning = ImGui::IsItemActive() && m_Dragged;
+    const Scene& scene = m_Model.CurrentScene();
+    const bool onMap = mouse.x >= 0 && mouse.y >= 0 && mouse.x < scene.w && mouse.y < scene.h;
+    if (hovered && onMap && !m_Dragged && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        m_PlayX = mouse.x;
+        m_PlayY = mouse.y;
+        m_PlayWanted = true;
+        m_PlayAtX = io.MousePos.x;
+        m_PlayAtY = io.MousePos.y;
+    } else if (m_PlayWanted && m_PlayAtX < 0) {   // (a screenshot's: no mouse) beside the cell
+        const auto p = MapPreview::CellToPixel(scene, m_Model.options, m_PlayX, m_PlayY);
+        m_PlayAtX = origin.x + (static_cast<float>(p.x) + cell) * m_Zoom + 4;
+        m_PlayAtY = origin.y + static_cast<float>(p.y) * m_Zoom;
+    }
+    if (m_PlayX >= 0 && (m_PlayWanted || ImGui::IsPopupOpen("play here"))) outline(m_PlayX, m_PlayY, IM_COL32(90, 220, 120, 255));
     if (m_Editing) {
         bool changed = false;
         if (m_Model.WhyNotEditable().empty() || m_Panel.CurrentTool() == MapEditPanel::Tool::SELECT) {

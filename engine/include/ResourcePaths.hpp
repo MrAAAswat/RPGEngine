@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 // Where the game's read-only data (Resources/) and per-user files (saves,
 // settings) live. Both are found at runtime, so a build can be copied to
@@ -21,8 +22,22 @@ namespace ResourcePaths {
     const std::string& Root();
 
     // Root() + "/" + relative. A leading slash in `relative` is allowed:
-    // Get("UI/Box.png") and Get("/UI/Box.png") are the same.
+    // Get("UI/Box.png") and Get("/UI/Box.png") are the same. A file that isn't
+    // there but is in AssetsFrom() is taken from there.
     std::string Get(const std::string& relative);
+
+    // The folder that Root()/assets-from.txt names on its first line (relative
+    // to the root, or absolute), or "" if there is none. A game whose own folder
+    // doesn't hold every file takes the missing ones from there: the sample and
+    // Lost Property, run on their source folders (the map viewer's "Play from
+    // here"), use the main game's pictures and fonts. Their build copies have
+    // everything, so it changes nothing there.
+    const std::string& AssetsFrom();
+    // An absolute path under Root() as Get() would give it: the same path,
+    // unless the file is missing there and AssetsFrom() has it. For paths the
+    // code builds from Root() itself (sprites, animation frames).
+    std::string Fallback(const std::string& path);
+    std::vector<std::string> Fallback(std::vector<std::string> paths);
 
     // Folder for saves and settings (created if missing), without a trailing slash.
     const std::string& UserDir();
@@ -42,6 +57,10 @@ namespace ResourcePaths {
         std::string FindRoot();
         std::string FindUserDir();
         int CopyLegacyUserFiles(const std::string& fromDir, const std::string& toDir);
+        // AssetsFrom() of `root`: normalised, '/', no trailing slash; "" if not a folder.
+        std::string ReadAssetsFrom(const std::string& root);
+        // Get()'s path for `relative` (no leading slash) with these folders.
+        std::string Resolve(const std::string& root, const std::string& from, const std::string& relative);
     }
 
 } // namespace ResourcePaths

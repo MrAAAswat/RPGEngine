@@ -47,6 +47,9 @@ public:
     void EndFrame(PlaytestHost& host);
 
     bool Finished() const { return m_Finished; }
+    // The script ended with `play`: the game goes on with the real keyboard
+    // and clock (main stops calling EndFrame and takes the source away).
+    bool HandedOver() const { return m_HandedOver; }
     int Failures() const { return m_Failures; }
     int Frame() const { return m_Frame; }
     // Every check and problem, in order ("line 12: expect ...: OK").
@@ -76,6 +79,7 @@ private:
     int m_Ticks = 0;          // frames the current command has used
     int m_Frame = 0;
     bool m_Finished = false;
+    bool m_HandedOver = false;
     int m_Failures = 0;
     std::vector<std::string> m_Report;
 

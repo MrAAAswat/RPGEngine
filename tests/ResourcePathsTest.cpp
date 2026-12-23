@@ -87,6 +87,32 @@ TEST_F(ResourcePathsTest, MissingOverrideFallsThrough) {
     EXPECT_EQ(ResourcePaths::Detail::FindRoot(), Normal(fs::u8path(DEV_RESOURCE_DIR)));
 }
 
+TEST_F(ResourcePathsTest, MissingFilesComeFromAssetsFrom) {
+    // A game folder that takes the files it lacks from another (assets-from.txt).
+    const fs::path game = m_Temp / "game", main = m_Temp / "main";
+    fs::create_directories(game / "Fonts");
+    fs::create_directories(main / "Fonts");
+    auto touch = [](const fs::path& p) { std::ofstream(p) << "x"; };
+    touch(game / "Fonts" / "own.ttf");
+    touch(main / "Fonts" / "own.ttf");
+    touch(main / "Fonts" / "shared.ttf");
+    const std::string root = game.generic_u8string();
+    EXPECT_EQ(ResourcePaths::Detail::ReadAssetsFrom(root), "");
+    std::ofstream(game / "assets-from.txt") << "../main/\r\n";
+    const std::string from = ResourcePaths::Detail::ReadAssetsFrom(root);
+    EXPECT_EQ(from, main.lexically_normal().generic_u8string());
+
+    using ResourcePaths::Detail::Resolve;
+    EXPECT_EQ(Resolve(root, from, "Fonts/own.ttf"), root + "/Fonts/own.ttf");         // its own first
+    EXPECT_EQ(Resolve(root, from, "Fonts/shared.ttf"), from + "/Fonts/shared.ttf");   // then the other's
+    EXPECT_EQ(Resolve(root, from, "Fonts/none.ttf"), root + "/Fonts/none.ttf");       // a missing file stays its own
+    EXPECT_EQ(Resolve(root, "", "Fonts/shared.ttf"), root + "/Fonts/shared.ttf");
+    EXPECT_EQ(Resolve(root, from, ""), root);
+
+    std::ofstream(game / "assets-from.txt") << (m_Temp / "nowhere").u8string();
+    EXPECT_EQ(ResourcePaths::Detail::ReadAssetsFrom(root), "");   // not a folder
+}
+
 TEST_F(ResourcePathsTest, UserDirIsCreated) {
     const fs::path dir = m_Temp / "nested" / "user";
     const char* old = std::getenv("RPGENGINE_USER_DIR");

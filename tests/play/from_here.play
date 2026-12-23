@@ -1,0 +1,12 @@
+# Play from here: ExamOffice 8,7, at a moment of the story.
+# Written by the map viewer (PlayFromHere::Script); a new game, so no save is touched.
+wait_until state TITLE max 600
+press Z                     # New game (the run's user folder has no saves)
+wait_until state OVERWORLD max 600
+do [{"set_flag":"took_case_file"},{"warp":"ExamOffice 8 7"}]
+wait 2                      # (arriving may start the map's triggers, as walking in does)
+expect map ExamOffice
+expect x 8
+expect y 7
+expect flags.took_case_file true
+dump here
