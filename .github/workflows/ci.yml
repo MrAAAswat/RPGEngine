@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: write   # only used by the release step on tags
+      actions: read     # to download main's play-script dumps for comparison
     env:
       BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Debug' }}
     steps:
@@ -78,6 +79,25 @@ jobs:
           name: playtest-linux
           path: playtest/
           if-no-files-found: ignore
+
+      # For information only: this pull request's dumps against those of the last
+      # green run on main (--compare-dumps). It never fails the job: Mesa can change
+      # pixels between runs, and the real check is the local before/after comparison.
+      - name: Compare dumps with main
+        if: github.event_name == 'pull_request' && env.BUILD_TYPE == 'Debug'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch main --workflow ci.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          if [ -z "$run" ]; then echo "No green run on main to compare with." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n playtest-linux -D main-playtest
+          {
+            echo "### Play-script dumps compared with main (run $run)"
+            echo '```'
+            ./build/RPGEngine --compare-dumps main-playtest playtest || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Every map as a picture, to look at from the run's page. Fails on map
       # errors (unknown ids, broken cells, warps that can't work).

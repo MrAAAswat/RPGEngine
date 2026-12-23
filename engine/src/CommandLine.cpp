@@ -40,6 +40,9 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
             } else if (arg == "--prop" || arg == "--tile") {
                 if (value.empty() || value.size() > 6 || value.find_first_not_of("0123456789") != std::string::npos)
                     return fail(arg + " needs an id, such as 564");
+            } else if (arg == "--max-pixels") {
+                if (value.empty() || value.size() > 9 || value.find_first_not_of("0123456789") != std::string::npos)
+                    return fail("--max-pixels needs a number of pixels, such as 200");
             } else if (value.empty()) {
                 return fail(arg + " needs a value");
             }

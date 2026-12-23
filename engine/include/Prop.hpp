@@ -10,6 +10,8 @@
 
 class Prop : public Util::GameObject {
 public:
+    // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
+    bool Shown() const { return m_Visible && m_Drawable != nullptr; }
     // UPDATE CONSTRUCTOR: Take a vector of strings instead of 1 or 2 strings
     Prop(const std::vector<std::string>& imagePaths, const glm::vec2& startPosition, float scale = 3.0f, float zIndex = 0.0f, int gridX = -1, int gridY = -1);
 

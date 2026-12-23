@@ -549,6 +549,17 @@ std::string Map::GetPropInteraction(int gridX, int gridY) {
     return (it != m_PropRegistry.end()) ? it->second.interaction : "";
 }
 
+Map::DrawCounts Map::DrawnCounts() const {
+    DrawCounts n;
+    for (bool visible : m_TileVisible) n.tiles += visible ? 1 : 0;
+    for (const auto& prop : m_Props) n.props += prop->Shown() ? 1 : 0;
+    for (const auto& npc : m_NPCs) n.npcs += npc->Shown() ? 1 : 0;
+    for (const auto& item : m_Items) n.items += item->Shown() ? 1 : 0;
+    for (const auto& vehicle : m_Vehicles) n.vehicles += vehicle->Shown() ? 1 : 0;
+    n.objects = static_cast<int>(m_Tiles.size() + m_Props.size() + m_NPCs.size() + m_Items.size() + m_Vehicles.size());
+    return n;
+}
+
 std::vector<PlacedObject> Map::Placed() const {
     std::vector<PlacedObject> placed;
     auto add = [&](EntryKind kind, int id, int x, int y, const Util::GameObject& o, bool active = true) {

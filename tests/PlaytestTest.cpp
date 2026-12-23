@@ -123,6 +123,7 @@ public:
     std::vector<std::string> screenshots;
     int missingPixels = 0;
     std::string doError;
+    json render;   // App's "render": what the map drew this frame; none if null
 
     void Update(const InputSource& in) {
         if (stepFrames > 0) {
@@ -139,6 +140,7 @@ public:
 
     json Snapshot() const override {
         json j = {{"state", state}, {"map", "test"}, {"x", x}, {"y", y}, {"moving", stepFrames > 0}};
+        if (!render.is_null()) j["render"] = render;
         return j;
     }
     bool SaveScreenshot(const std::string& path, int& missingTexturePixels) override {
@@ -329,4 +331,16 @@ TEST_F(PlaytestTest, ADumpShowingAMissingTextureFails) {
     Start("dump fine");
     RunAll();
     EXPECT_EQ(run->Failures(), 0);
+}
+
+// What the map drew this frame (App's Snapshot "render") is checked like any state.
+TEST_F(PlaytestTest, RenderCountsCanBeExpected) {
+    game.render = {{"tiles", 375}, {"npcs", 11}, {"drawn", 506}, {"objects", 3702}};
+    Start("expect render.npcs 11\nexpect render.tiles 375\nexpect render.drawn 507");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    std::string report;
+    for (const auto& line : run->Report()) report += line + "\n";
+    EXPECT_NE(report.find("render.drawn"), std::string::npos) << report;
+    EXPECT_NE(report.find("506"), std::string::npos) << report;
 }

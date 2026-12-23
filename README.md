@@ -42,6 +42,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 10 | Split engine and game, with a second, tiny game as proof |
 | 11 | Editor safety: no silent edits of a build folder's copy, one map viewer per game |
 | 12 | The TA's clue can be found whichever order the player meets people in |
+| 13 | Measuring drawing: frame times, what each frame draws, and a picture-by-picture comparison of two runs |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

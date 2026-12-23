@@ -104,6 +104,16 @@ std::string NotAMap(const std::string& target, const std::vector<std::string>& m
 int MapImageCommand(const ParsedArgs& args, std::ostream& out, const std::string& root = "");
 int MapPaletteCommand(const ParsedArgs& args, std::ostream& out, const std::string& root = "");
 
+// ---- --compare-dumps: two runs of the play scripts, picture by picture ----
+
+// Pairs the PNGs under `before` and `after` by their path and says how each
+// pair differs (pixels, the largest change, where), what is in only one of
+// them, and a last line "SAME: ..." or "DIFFERENT: ...". Returns 0 if no pair
+// differs in more than `maxPixels` pixels and every dump has its pair, 1 if
+// not, 2 if a folder is missing.
+int CompareDumps(const std::string& before, const std::string& after, long maxPixels, std::ostream& out);
+int CompareDumpsCommand(const ParsedArgs& args, std::ostream& out);
+
 // ---- --schema: JSON Schemas generated from the registered rules ----
 
 nlohmann::json NpcsSchema(const Rules& rules);

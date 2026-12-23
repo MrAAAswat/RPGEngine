@@ -417,8 +417,14 @@ Each phase is one branch with tests, as before.
   (`else`), and the clue's words fit both (the plan's default fix; the new words await the owner's
   reading). The 13
   `flagOnInteract` fields on NPCs without `sight` do nothing; removing them waits for its own commit.
-- **Phase 13 — Measure drawing** (`phase13/render-measure`): numbers and a screenshot comparison before
-  any change to how the game draws.
+- **Phase 13 — Measure drawing** (`phase13/render-measure`, done): numbers and a screenshot comparison
+  before any change to how the game draws. `--perf` (frame times in report.txt), `render.*` in the play-script
+  state (what the map drew: NTUT draws 503 of its 4,071 objects from the landing cell), `--compare-dumps`
+  (before/after dumps; the gate for every later phase that draws), and the same comparison in CI against
+  `main`, for information only. Found with it: two runs of the same build differ around the player in dumps
+  taken just after a walk (`exam_office`: up to 2,752 pixels), because the walk animation's frame comes from
+  the real clock. The analysis had thought dumps of a standing player safe; phase 33 (the animation clock)
+  makes them exact. Next on the roadmap: phase 14, the story index.
 
 ## Open questions (all decided except the art)
 

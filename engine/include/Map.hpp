@@ -101,6 +101,14 @@ public:
 
     // Everything on the map as it is drawn now, for check_map.
     std::vector<PlacedObject> Placed() const;
+    // How many of the map's objects this frame draws, by kind (after culling), and
+    // how many it has: for play scripts (render.*) and --perf.
+    struct DrawCounts {
+        int tiles = 0, props = 0, npcs = 0, items = 0, vehicles = 0;
+        int objects = 0;   // all of the map's objects, drawn or not
+        int Drawn() const { return tiles + props + npcs + items + vehicles; }
+    };
+    DrawCounts DrawnCounts() const;
     // Is there something here that isn't always: an NPC or a vehicle?
     bool SomeoneAt(int gridX, int gridY) const;
 

@@ -34,6 +34,9 @@ set(SRC_FILES
     Raster.cpp
     PngIO.cpp
     FallbackImages.cpp
+    RenderStats.cpp
+    ImageDiff.cpp
+    CompareDumps.cpp
     MapCatalog.cpp
     MapLayout.cpp
     DepthOrder.cpp
@@ -100,6 +103,8 @@ set(INCLUDE_FILES
     Raster.hpp
     PngIO.hpp
     FallbackImages.hpp
+    RenderStats.hpp
+    ImageDiff.hpp
     MapCatalog.hpp
     MapLayout.hpp
     DepthOrder.hpp
@@ -168,4 +173,5 @@ set(TEST_FILES
     AssetRegistryTest.cpp
     MapViewerModelTest.cpp
     FallbackImagesTest.cpp
+    RenderStatsTest.cpp
 )

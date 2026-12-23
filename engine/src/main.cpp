@@ -8,6 +8,7 @@
 #include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "Playtest.hpp"
+#include "RenderStats.hpp"
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include "Util/Input.hpp"
@@ -29,10 +30,11 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden]]\n"
+    std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden] [--perf]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
+                 "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y] [--camera X,Y] [--prop ID|--tile ID]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
@@ -48,7 +50,10 @@ void Usage() {
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
-                 "  --hidden  hide the window during the run\n";
+                 "  --hidden  hide the window during the run\n"
+                 "  --perf    time every frame and add a PERF line (mean, p50, p95, max ms) to report.txt\n"
+                 "  --compare-dumps  compare the PNG dumps of two runs (e.g. playtest/ copied before a change);\n"
+                 "                   exit 1 if a pair differs in more than --max-pixels pixels (default 0)\n";
 }
 
 void SetEnv(const char* name, const std::string& value) {
@@ -74,10 +79,12 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy"}, {"--screenshot", "--at", "--camera", "--prop", "--tile"}}});
+         {"--map-view", 1, 1, {"--edit", "--edit-copy"}, {"--screenshot", "--at", "--camera", "--prop", "--tile"}},
+         {"--compare-dumps", 2, 2, {}, {"--max-pixels"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
+    if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
     if (map.tool == "--map-view") {   // has a window, but no game
         auto flag = [&](const char* name) { return map.flags.count(name) ? map.flags.at(name) : ""; };
         MapViewer::Shot shot;
@@ -160,9 +167,14 @@ bool PrepareOutDir(const fs::path& out) {
     return true;
 }
 
-void WriteReport(const Playtest& playtest, const fs::path& out, const std::string& scriptFile) {
+// `perf`: the PERF line of --perf, or "".
+void WriteReport(const Playtest& playtest, const fs::path& out, const std::string& scriptFile, const std::string& perf) {
     std::ofstream report(out / "report.txt");
     for (const auto& line : playtest.Report()) report << line << '\n';
+    if (!perf.empty()) {
+        report << perf << '\n';
+        std::cout << perf << std::endl;
+    }
     const std::string summary = playtest.Failures() == 0
                                     ? "PASSED " + scriptFile + " (" + std::to_string(playtest.Frame()) + " frames)"
                                     : "FAILED " + scriptFile + ": " + std::to_string(playtest.Failures()) +
@@ -186,13 +198,14 @@ int main(int argc, char** argv) {
     if (const int code = RunContentTool(argc, argv); code >= 0) return code;
 
     std::string scriptPath, outArg;
-    bool hidden = false, noGrade = false;
+    bool hidden = false, noGrade = false, perf = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--script" && i + 1 < argc) scriptPath = argv[++i];
         else if (arg == "--out" && i + 1 < argc) outArg = argv[++i];
         else if (arg == "--hidden") hidden = true;
         else if (arg == "--no-grade") noGrade = true;
+        else if (arg == "--perf") perf = true;
         else { Usage(); return 2; }
     }
 
@@ -208,7 +221,7 @@ int main(int argc, char** argv) {
         if (!PrepareOutDir(out)) return 2;
         playtest = std::make_unique<Playtest>(std::move(script), out.u8string());
         GameInput::SetSource(playtest.get());
-    } else if (!outArg.empty() || hidden) {
+    } else if (!outArg.empty() || hidden || perf) {
         Usage();
         return 2;
     }
@@ -231,6 +244,9 @@ int main(int argc, char** argv) {
     app.SetColorGradePass(&gradePass);
 
     if (playtest) SDL_GL_SetSwapInterval(0);
+    FrameTimes frameTimes;   // --perf: real time per frame, though the game's own frame time is fixed
+    const double ticksPerMs = static_cast<double>(SDL_GetPerformanceFrequency()) / 1000.0;
+    Uint64 frameStart = SDL_GetPerformanceCounter();
     while (!context->GetExit()) {
         switch (app.GetCurrentState()) {
             case App::State::START:
@@ -263,11 +279,16 @@ int main(int argc, char** argv) {
         }
         if (playtest) NextFrameAtOnce();
         else context->Update();
+        if (perf) {
+            const Uint64 now = SDL_GetPerformanceCounter();
+            frameTimes.Add(static_cast<float>(static_cast<double>(now - frameStart) / ticksPerMs));
+            frameStart = now;
+        }
     }
 
     if (!playtest) return 0;
     GameInput::SetSource(nullptr);
-    WriteReport(*playtest, out, scriptPath);
+    WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
     if (!playtest->Finished()) {   // the window was closed
         std::cout << "STOPPED before the script ended" << std::endl;
         return 1;

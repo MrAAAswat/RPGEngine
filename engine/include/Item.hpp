@@ -16,6 +16,8 @@ enum class ItemCategory {
 
 class Item : public Util::GameObject {
 public:
+    // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
+    bool Shown() const { return m_Visible && m_Drawable != nullptr; }
     // Update the constructor to take the category as an argument
     Item(const std::string& imagePath, const glm::vec2& position, const std::string& name, ItemCategory category, int gridX, int gridY);
 

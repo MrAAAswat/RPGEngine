@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -165,4 +166,44 @@ TEST_F(ContentToolsTest, CheckImagesReportsCorruptNpcImages) {
     EXPECT_EQ(found, (std::vector<std::string>{
                          "npcs.json: NPC 103: texture \"Chief_Down2.png\": can't load " + npcs + "Chief_Down2.png",
                          "npcs.json: NPC 105: texture \"Foo_Down.png\": can't load " + npcs + "Foo_Down.png"}));
+}
+
+// --compare-dumps: two runs' PNG dumps, paired by path.
+TEST_F(ContentToolsTest, CompareDumpsReportsDifferences) {
+    const fs::path dir = fs::temp_directory_path() / "rpgengine_compare_dumps";
+    fs::remove_all(dir);
+    for (const char* run : {"before/talk", "after/talk"}) fs::create_directories(dir / run);
+    auto save = [&](const fs::path& file, const Rgba& img) {
+        std::string error;
+        ASSERT_TRUE(PngIO::SavePng(img, file.u8string(), error)) << error;
+    };
+    const Rgba grey = Rgba::Blank(8, 6, 0xFF808080);
+    Rgba dot = grey;
+    dot.px[3 * 8 + 2] = 0xFF8080A0;
+    save(dir / "before/talk/same.png", grey);
+    save(dir / "after/talk/same.png", grey);
+    save(dir / "before/talk/dot.png", grey);
+    save(dir / "after/talk/dot.png", dot);
+    save(dir / "before/talk/gone.png", grey);
+    const std::string before = (dir / "before").u8string(), after = (dir / "after").u8string();
+
+    std::ostringstream out;
+    EXPECT_EQ(ContentTools::CompareDumps(before, after, 0, out), 1);
+    EXPECT_NE(out.str().find("talk/dot.png: 1 pixel(s) differ, by up to 32, in 2,3 to 2,3\n"), std::string::npos) << out.str();
+    EXPECT_NE(out.str().find("talk/gone.png: only in " + before), std::string::npos) << out.str();
+    EXPECT_NE(out.str().find("DIFFERENT: 1 identical, 0 within 0 pixel(s), 2 problem(s)"), std::string::npos) << out.str();
+
+    fs::remove(dir / "before/talk/gone.png");
+    std::ostringstream allowed;
+    EXPECT_EQ(ContentTools::CompareDumps(before, after, 1, allowed), 0);   // --max-pixels 1
+    EXPECT_NE(allowed.str().find("(allowed)"), std::string::npos) << allowed.str();
+    EXPECT_NE(allowed.str().find("SAME: 1 identical, 1 within 1 pixel(s), 0 problem(s)"), std::string::npos);
+
+    std::ostringstream missing;
+    EXPECT_EQ(ContentTools::CompareDumps(before, (dir / "nowhere").u8string(), 0, missing), 2);
+    const std::vector<ToolSpec> specs = {{"--compare-dumps", 2, 2, {}, {"--max-pixels"}}};
+    EXPECT_EQ(ParseCommandLine({"--compare-dumps", "a", "b", "--max-pixels", "200"}, specs).error, "");
+    EXPECT_EQ(ParseCommandLine({"--compare-dumps", "a", "b", "--max-pixels", "x"}, specs).error,
+              "--compare-dumps: --max-pixels needs a number of pixels, such as 200");
+    fs::remove_all(dir);
 }

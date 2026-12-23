@@ -20,6 +20,8 @@ struct InventoryData {
 
 class Character : public Util::GameObject {
 public:
+    // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
+    bool Shown() const { return m_Visible && m_Drawable != nullptr; }
     enum class Direction { DOWN, UP, LEFT, RIGHT };
     enum class State { IDLE, MOVING };
     

@@ -77,6 +77,10 @@ json App::Snapshot() const {
     for (const auto& [name, data] : m_Character->GetInventory())
         if (data.quantity > 0) state["items"][name] = data.quantity;
     state["modules"] = m_Game->SaveModules();   // e.g. modules.casebook.clues
+    const Map::DrawCounts drawn = m_Map->DrawnCounts();   // what this frame drew of the map
+    state["render"] = {{"tiles", drawn.tiles}, {"props", drawn.props},     {"npcs", drawn.npcs},
+                       {"items", drawn.items}, {"vehicles", drawn.vehicles}, {"drawn", drawn.Drawn()},
+                       {"objects", drawn.objects}};
     return state;
 }
 
