@@ -1,0 +1,25 @@
+# People and things on the ground are drawn only near the screen (phase 32), as
+# tiles and props always were: render.npcs counts the NPCs drawn this frame.
+# Walking away leaves them behind and walking back brings them again; what the
+# screen shows is the same as when every NPC was drawn (compare the dumps).
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag event_enterNTUT          # the Chief met the player already: nobody walks up
+warp NTUT 14 52
+wait 2
+expect state OVERWORLD
+expect render.npcs 3          # Bill (8,51), a student (12,54), another (13,46)
+dump start
+walk Down 3
+walk Right 15
+expect render.npcs 0          # nobody within a screen of 29,55
+dump away
+walk Left 15
+walk Up 3
+expect map NTUT
+expect x 14
+expect y 52
+expect render.npcs 3          # the same three again
+dump back

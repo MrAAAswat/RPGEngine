@@ -42,6 +42,7 @@ set(SRC_FILES
     CompareDumps.cpp
     MapCatalog.cpp
     MapLayout.cpp
+    ViewCull.cpp
     DepthOrder.cpp
     MapPreview.cpp
     MapChecks.cpp
@@ -136,6 +137,7 @@ set(INCLUDE_FILES
     ImageDiff.hpp
     MapCatalog.hpp
     MapLayout.hpp
+    ViewCull.hpp
     DepthOrder.hpp
     MapPreview.hpp
     MapChecks.hpp
@@ -206,6 +208,7 @@ set(TEST_FILES
     PngIOTest.cpp
     MapCatalogTest.cpp
     MapLayoutTest.cpp
+    ViewCullTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp
     MapChecksTest.cpp

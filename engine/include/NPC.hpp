@@ -79,6 +79,12 @@ public:
     bool IsVisibleFromConfig() const { return m_IsVisibleFromConfig; }   // npcs.json "visible"
     void SetAlwaysVisible(bool visible) { m_IsVisibleFromConfig = visible; }
 
+    // Drawn only while it is there (visibleIf and "visible") and near the screen (Map's
+    // culling sets it every frame, ViewCull); off the screen it still walks and looks.
+    void SetInView(bool inView) { m_InView = inView; ApplyVisibility(); }
+    bool InView() const { return m_InView; }
+    void ApplyVisibility() { SetVisible(m_Active && m_IsVisibleFromConfig && m_InView); }
+
 protected:
     void LoadSprites() override;
 
@@ -100,6 +106,7 @@ private:
     int         m_Id = 0;
     std::shared_ptr<const NpcRules> m_Rules;
     bool        m_Active = true;
+    bool        m_InView = true;   // until Map's first culling
 
 
     MovementType m_MovementType = MovementType::STILL;

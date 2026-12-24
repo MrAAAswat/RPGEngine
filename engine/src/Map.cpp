@@ -5,6 +5,7 @@
 #include "Map.hpp"
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
+#include "ViewCull.hpp"
 #include "Prop.hpp"
 #include "GameConfig.hpp" 
 #include <cstdio> 
@@ -23,8 +24,6 @@ const std::string TILE_DIR   = RES + "/tiles/";
 const std::string MAP_DIR    = RES + "/maps/";
 const std::string DATA_DIR   = RES + "/data/";
 
-static constexpr float HALF_W = 640.0f;
-static constexpr float HALF_H = 360.0f;
 
 // ─────────────────────────── string‑to‑enum helpers ───────────────────────────
 
@@ -351,7 +350,7 @@ void Map::SpawnTilesAndProps() {
                 npc->SetInteractFlag(npcProps.flagOnInteract);
 
                 npc->RefreshActive(*this);
-                if (!npc->IsActive()) npc->SetVisible(false);
+                npc->ApplyVisibility();
 
                 m_NPCs.push_back(npc);
                 AddToRenderer(npc);
@@ -436,52 +435,43 @@ void Map::Update() {
         }
     }
 
-    // ── Tile culling ─────────────────────────────────────────────────
-    if (!m_Tiles.empty()) {
-        const float margin = GameConfig::EFFECTIVE_TILE_SIZE * 2.0f;
-        const float minX = -(HALF_W + margin), maxX = (HALF_W + margin);
-        const float minY = -(HALF_H + margin), maxY = (HALF_H + margin);
-
-        for (size_t i = 0; i < m_Tiles.size(); i++) {
-            float tx = m_Tiles[i]->m_Transform.translation.x;
-            float ty = m_Tiles[i]->m_Transform.translation.y;
-            bool inView = tx > minX && tx < maxX && ty > minY && ty < maxY;
-            if (inView != m_TileVisible[i]) {
-                m_TileVisible[i] = inView;
-                m_Tiles[i]->SetVisible(inView);
-            }
+    // ── Culling: only what is near the screen is drawn (ViewCull) ────
+    const ViewCull::ViewRect view = ViewCull::Window();
+    const glm::vec2 centreOnly{0.0f, 0.0f};
+    for (size_t i = 0; i < m_Tiles.size(); i++) {
+        const bool inView = ViewCull::InView(view, m_Tiles[i]->m_Transform.translation, centreOnly, ViewCull::MARGIN_TILES);
+        if (inView != m_TileVisible[i]) {
+            m_TileVisible[i] = inView;
+            m_Tiles[i]->SetVisible(inView);
         }
     }
 
-    // ── Prop culling & animation (pauses during dialogue) ────────────
-    const float propMargin = GameConfig::EFFECTIVE_TILE_SIZE * 6.0f;
-    const float propMinX = -(HALF_W + propMargin), propMaxX = (HALF_W + propMargin);
-    const float propMinY = -(HALF_H + propMargin), propMaxY = (HALF_H + propMargin);
-
+    // Props by their centre; their animation pauses during dialogue
     for (auto& prop : m_Props) {
-        float px = prop->m_Transform.translation.x;
-        float py = prop->m_Transform.translation.y;
-        bool inView = px > propMinX && px < propMaxX &&
-                      py > propMinY && py < propMaxY;
+        const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
         prop->SetVisible(inView);
         if (inView && !m_Paused) prop->Update();
     }
 
     // Vehicle culling
-    for (auto& vehicle : m_Vehicles) {
-        float vx = vehicle->m_Transform.translation.x;
-        float vy = vehicle->m_Transform.translation.y;
-        bool inView = vx > propMinX && vx < propMaxX &&
-                      vy > propMinY && vy < propMaxY;
-        vehicle->SetVisible(inView);
-    }
- 
+    for (auto& vehicle : m_Vehicles)
+        vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
+
     // NPCs freeze entirely during dialogue — no movement decisions,
     // no animation advancement, no Z-sort updates.
     if (!m_Paused) {
         for (auto& npc : m_NPCs) npc->Update(shared_from_this());
         for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
     }
+
+    // People and things on the ground by their size, where they are now. Off the screen an
+    // NPC still walks and looks; only its drawing stops.
+    auto sizeOf = [](const Util::GameObject& o) { return o.HasDrawable() ? o.GetScaledSize() : glm::vec2{0.0f, 0.0f}; };
+    for (auto& npc : m_NPCs)
+        npc->SetInView(ViewCull::InView(view, npc->m_Transform.translation, sizeOf(*npc), ViewCull::MARGIN_PEOPLE));
+    for (auto& item : m_Items)
+        item->SetVisible(!item->IsCollected() &&
+                         ViewCull::InView(view, item->m_Transform.translation, sizeOf(*item), ViewCull::MARGIN_PEOPLE));
 }
 
 void Map::Move(float dx, float dy) {
@@ -569,7 +559,7 @@ std::vector<PlacedObject> Map::Placed() const {
         const glm::vec2 at = o.m_Transform.translation;
         const glm::vec2 size = o.GetScaledSize();
         placed.push_back({kind, id, x, y, at.x - m_WorldOffsetX, at.y - m_WorldOffsetY, size.x, size.y,
-                          active && std::fabs(at.x) < HALF_W && std::fabs(at.y) < HALF_H ? o.GetZIndex() : std::numeric_limits<float>::quiet_NaN(),
+                          active && ViewCull::InView(ViewCull::Window(), at, {0.0f, 0.0f}, 0.0f) ? o.GetZIndex() : std::numeric_limits<float>::quiet_NaN(),
                           at.y, at.x});
     };
     size_t next = 0;   // tiles are in the order SpawnTilesAndProps made them

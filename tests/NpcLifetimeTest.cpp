@@ -29,3 +29,22 @@ TEST(NpcLifetimeTest, AKeptWeakPointerExpiresWithTheNpc) {
     EXPECT_TRUE(kept.expired());
     EXPECT_EQ(kept.lock(), nullptr);
 }
+
+// Culling (phase 32) only hides an NPC that is there; it never shows one that isn't.
+TEST(NpcLifetimeTest, HiddenByConfigNeverShown) {
+    auto npc = MakeNpc();   // "visible": false
+    npc->SetInView(true);
+    EXPECT_FALSE(npc->IsVisible());
+    npc->SetInView(false);
+    EXPECT_FALSE(npc->IsVisible());
+}
+
+TEST(NpcLifetimeTest, OffTheScreenAShownNpcIsHiddenAndComesBack) {
+    auto npc = std::make_shared<NPC>(0.0f, 0.0f, "NONE", true);   // no pictures: nothing to load
+    ASSERT_TRUE(npc->IsVisible());
+    npc->SetInView(false);
+    EXPECT_FALSE(npc->IsVisible());
+    EXPECT_FALSE(npc->InView());
+    npc->SetInView(true);
+    EXPECT_TRUE(npc->IsVisible());
+}

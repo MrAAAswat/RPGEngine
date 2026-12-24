@@ -33,7 +33,7 @@ expect state OVERWORLD
 expect map NTUT
 expect render.objects 4071      # 3,300 tiles and the rest
 expect render.tiles 375         # the screen and two tiles around it
-expect render.drawn 503
-expect render.npcs 10
-expect render.drawCalls 504     # the map and the player
+expect render.drawn 496
+expect render.npcs 3            # of 10: the three near the screen (culled since phase 32)
+expect render.drawCalls 497     # the map and the player
 dump ntut

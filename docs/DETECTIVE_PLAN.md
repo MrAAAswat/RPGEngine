@@ -704,6 +704,24 @@ Each phase is one branch with tests, as before.
   30's, but for the walk frame that varies between runs in exam_office's room_south), Lost Property and the
   sample game.
 
+- **Phase 32 — Cull NPCs and items** (`phase32/cull-npcs`, done). `ViewCull` (pure) is the window and the
+  test of what is near it, with the margins that were in `Map.cpp` and `MapLayout.hpp`; tiles, props and
+  the car are culled as before (by their centre: `CentreOnlyIsTheOldTileTest` checks it is the same test),
+  and now NPCs and items too, by their size, after the NPCs have moved in the frame (movement comes before
+  `Map::Update`, so the cull is never a frame late). An NPC is drawn while it is there and in view
+  (`NPC::SetInView`, `ApplyVisibility`; the second, redundant visibility block in `NPC::Update` went). No
+  logic reads visibility (talking, walking, sight and the parity check use `IsActive` and positions), so an
+  NPC off the screen still walks and sees; its walk cycle only advances while drawn, as PTSD's animations
+  do. On the stress copy of NTUT with 1,000 NPCs (phase 13's), standing at the gate, three interleaved runs
+  each with `--perf`: **p50 14.0-14.3 ms a frame before, 6.9-7.4 after** (the same 1,000 hidden by their
+  `visibleIf`: 5.0-6.0), drawing 81 NPCs instead of 1,010 (1,503 draw calls → 574). `culling.play` counts
+  the NPCs drawn at the NTUT gate (3 of 10), 15 cells away (0) and back (3); its dumps are the same as the
+  phase 31 build's (two runs of that build differ in the player's walk frame, one of them matches). NTUT's
+  counts in `render_counts.play` and `load_cycle.play` changed with it (7 fewer NPCs drawn). Checked: 605
+  tests (`ViewCullTest`, two `NpcLifetimeTest`s: culling never shows an NPC that isn't there), every play
+  script (dumps as phase 31's but for the known walk frames), Lost Property and the sample game (their dumps
+  identical).
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

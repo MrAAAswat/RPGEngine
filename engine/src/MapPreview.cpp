@@ -3,6 +3,7 @@
 #include "GameConfig.hpp"
 #include "MapChecks.hpp"
 #include "MapGrid.hpp"
+#include "ViewCull.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -333,7 +334,7 @@ private:
         AddSprite(e, x, y, sprite, e.dynamicZ);
     }
 
-    // Props and vehicles are culled by their centre (Map.cpp:532), so a sprite
+    // Props and vehicles are culled by their centre (ViewCull::MARGIN_PROPS), so a sprite
     // reaching further than the margin pops in at the screen edge.
     void CheckCulling(const CatalogEntry& e, const Sprite& s) {
         const std::string warning = TallPropWarning(e, s.rect);
@@ -489,14 +490,14 @@ Footprint FootprintOf(const Scene& s, size_t index) {
     return f;
 }
 
-// Props and vehicles are culled by their centre (Map.cpp:532), so a sprite
+// Props and vehicles are culled by their centre (ViewCull::MARGIN_PROPS), so a sprite
 // reaching further than the margin pops in at the screen edge.
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect) {
     const float reach = std::max(rect.w, rect.h) / 2;
-    if (reach <= MapLayout::CULL_MARGIN_PROPS) return "";
+    if (reach <= ViewCull::MARGIN_PROPS) return "";
     return "prop " + std::to_string(e.id) + " (" + fs::u8path(e.images[0]).filename().u8string() +
            "): " + std::to_string(static_cast<int>(reach)) + " world units from its centre to its edge, more than the " +
-           std::to_string(static_cast<int>(MapLayout::CULL_MARGIN_PROPS)) +
+           std::to_string(static_cast<int>(ViewCull::MARGIN_PROPS)) +
            " the game keeps drawn off-screen; it pops in at the screen edge";
 }
 

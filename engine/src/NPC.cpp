@@ -78,14 +78,10 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
     // 1. Locked NPCs do nothing
     if (m_Locked) return glm::vec2(0.0f, 0.0f);
 
-    // 2. If the NPC should be hidden (flag set or config), make it invisible and STOP all logic
-    if (!IsActive() || !m_IsVisibleFromConfig) {
-        SetVisible(false);
-        return glm::vec2(0.0f, 0.0f);
-    }
-
-    // 3. Otherwise it's active – keep it visible
-    SetVisible(true);
+    // 2. Shown only while it is there and near the screen; while it isn't there (visibleIf or
+    // config), STOP all logic
+    ApplyVisibility();
+    if (!IsActive() || !m_IsVisibleFromConfig) return glm::vec2(0.0f, 0.0f);
 
     // If chasing but mid‑step, finish the current tile first
     if (m_Chasing && m_IsMoving) {
@@ -114,14 +110,6 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
             m_Chasing = true;
             return m_Transform.translation;
         }
-    }
-
-    // Visibility based on flags / config
-    if (!IsActive() || !m_IsVisibleFromConfig) {
-        SetVisible(false);
-        if (!IsActive()) return glm::vec2(0.0f, 0.0f);
-    } else {
-        SetVisible(true);
     }
 
     // Finish any in‑progress tile movement

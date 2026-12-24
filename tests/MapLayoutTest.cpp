@@ -1,6 +1,7 @@
 // MapLayout: where the game draws each tile, prop, NPC and item (Map.cpp).
 #include "MapLayout.hpp"
 #include "GameConfig.hpp"
+#include "ViewCull.hpp"
 
 #include <gtest/gtest.h>
 
@@ -46,10 +47,10 @@ TEST(MapLayoutTest, ItemRectIsThreeTimesImage) {
 
 TEST(MapLayoutTest, TallPropOverCullMargin) {
     // TechBuilding12.png is 304 px tall: 608 world units from centre to edge,
-    // more than the 383.4 the game keeps drawn off-screen (Map.cpp:532).
+    // more than the 383.4 the game keeps drawn off-screen (ViewCull::MARGIN_PROPS).
     const WorldRect r = MapLayout::Place(Entry(EntryKind::PROP, GameConfig::SCALE, 0, 0), 0, 0, 144, 304);
     EXPECT_FLOAT_EQ(r.h / 2, 608.0f);
-    EXPECT_NEAR(MapLayout::CULL_MARGIN_PROPS, 383.4f, 1e-3);
-    EXPECT_NEAR(MapLayout::CULL_MARGIN_TILES, 127.8f, 1e-3);
-    EXPECT_GT(r.h / 2, MapLayout::CULL_MARGIN_PROPS);
+    EXPECT_NEAR(ViewCull::MARGIN_PROPS, 383.4f, 1e-3);
+    EXPECT_NEAR(ViewCull::MARGIN_TILES, 127.8f, 1e-3);
+    EXPECT_GT(r.h / 2, ViewCull::MARGIN_PROPS);
 }

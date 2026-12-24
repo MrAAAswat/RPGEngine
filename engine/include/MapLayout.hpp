@@ -22,7 +22,5 @@ WorldRect Place(const CatalogEntry& e, int x, int y, int imageW, int imageH);
 // includes it in their offsetY.
 constexpr float CHARACTER_LIFT = 24.0f;
 
-// How far off-screen the game keeps things drawn, measured from their centre (Map.cpp:516, 532).
-constexpr float CULL_MARGIN_PROPS = 6 * GameConfig::EFFECTIVE_TILE_SIZE;
-constexpr float CULL_MARGIN_TILES = 2 * GameConfig::EFFECTIVE_TILE_SIZE;
+// How far off-screen the game keeps things drawn: ViewCull's margins.
 }  // namespace MapLayout
