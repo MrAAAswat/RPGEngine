@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <set>
 
 namespace {
 
@@ -15,6 +17,29 @@ constexpr int THUMBNAIL = 40;
 const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f), YELLOW(1.0f, 0.85f, 0.4f, 1.0f);
 
 ImTextureID ImGuiTexture(unsigned int id) { return reinterpret_cast<ImTextureID>(static_cast<intptr_t>(id)); }
+
+bool Contains(const std::vector<glm::ivec2>& cells, glm::ivec2 cell) {
+    return std::find(cells.begin(), cells.end(), cell) != cells.end();
+}
+
+// ImGui's key for a key of EditorKeys::Table().
+ImGuiKey KeyNamed(const std::string& name) {
+    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (name[0] - 'A'));
+    if (name == "Left") return ImGuiKey_LeftArrow;
+    if (name == "Right") return ImGuiKey_RightArrow;
+    if (name == "Up") return ImGuiKey_UpArrow;
+    if (name == "Down") return ImGuiKey_DownArrow;
+    if (name == "Delete") return ImGuiKey_Delete;
+    if (name == "Escape") return ImGuiKey_Escape;
+    return ImGuiKey_None;
+}
+
+// "6 things and 2 walls"
+std::string Things(size_t things, size_t walls) {
+    auto count = [](size_t n, const char* what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); };
+    if (things == 0) return count(walls, "wall");
+    return count(things, "thing") + (walls ? " and " + count(walls, "wall") : "");
+}
 
 }  // namespace
 
@@ -30,16 +55,19 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
         if (!first) ToolWindow::SameLineIfFits(width, gap);
         first = false;
     };
-    auto tool = [&](const char* label, Tool value, const char* help) {
+    using EditorKeys::Action;
+    auto tool = [&](const char* label, Tool value, Action key, const char* help) {
         next(ToolWindow::CheckWidth(label));
-        if (ImGui::RadioButton(label, m_Tool == value)) m_Tool = value;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
+        if (ImGui::RadioButton(label, m_Tool == value)) SetTool(value);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s (key: %s)", help, EditorKeys::KeyOf(key).c_str());
     };
-    tool("Ground", Tool::GROUND, "Choose a floor tile in the list, then drag over cells");
-    tool("Select", Tool::SELECT, "Click a prop, NPC or item; click again for the one behind it; drag it to move it");
-    tool("Place", Tool::PLACE, "Choose a prop, NPC or item in the list, then click cells");
-    tool("Walls", Tool::WALLS, "Drag to block empty cells (999); start on a wall to remove walls");
-    tool("Warp", Tool::WARP, "Click a door, open the other map, click the door it leads to");
+    tool("Ground", Tool::GROUND, Action::GROUND_TOOL, "Choose a floor tile in the palette, then drag over cells");
+    tool("Select", Tool::SELECT, Action::SELECT_TOOL,
+         "Click a prop, NPC or item; click again for the one behind it; drag it to move it.\n"
+         "Drag over the floor (or Shift+drag) to select a rectangle");
+    tool("Place", Tool::PLACE, Action::PLACE_TOOL, "Choose a prop, NPC or item in the palette, then click cells");
+    tool("Walls", Tool::WALLS, Action::WALLS_TOOL, "Drag to block empty cells (999); start on a wall to remove walls");
+    tool("Warp", Tool::WARP, Action::WARP_TOOL, "Click a door, open the other map, click the door it leads to");
 
     bool changed = false;
     auto button = [&](const char* label, bool enabled, bool (MapViewerModel::*action)(), float gap = -1.0f) {
@@ -60,43 +88,80 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
 }
 
 void MapEditPanel::DrawList(MapViewerModel& model) {
-    const bool ground = m_Tool == Tool::GROUND;
+    using MapEditor::PaletteTab;
+    std::optional<PaletteTab> wanted;   // the tab of what was taken in hand elsewhere: a key, a drop, the toolbar
+    if (m_FollowHeld) {
+        if (m_Tool == Tool::GROUND) wanted = PaletteTab::TILES;
+        else if (const CatalogEntry* e = model.Catalog().Find(m_Prop, false); m_Tool == Tool::PLACE && e)
+            wanted = MapEditor::TabOf(*e);
+        m_FollowHeld = false;
+    }
+    if (!ImGui::BeginTabBar("palette")) return;
+    for (PaletteTab tab : {PaletteTab::PEOPLE, PaletteTab::PROPS, PaletteTab::ITEMS, PaletteTab::TILES}) {
+        if (!ImGui::BeginTabItem(MapEditor::TabName(tab), nullptr, wanted == tab ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+        DrawTab(model, tab);
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+}
+
+void MapEditPanel::DrawTab(MapViewerModel& model, MapEditor::PaletteTab tab) {
+    using MapEditor::PaletteTab;
+    const bool ground = tab == PaletteTab::TILES;
     ImGui::BeginDisabled(!model.WhyNotEditable().empty());
-    if (ImGui::Button(ground ? "+ New tile..." : "+ New prop...", ImVec2(-1, 0))) {
+    if (tab == PaletteTab::PEOPLE && ImGui::Button("+ New person...", ImVec2(-1, 0))) m_Forms.OpenPerson(model);
+    if ((tab == PaletteTab::PROPS || ground) && ImGui::Button(ground ? "+ New tile..." : "+ New prop...", ImVec2(-1, 0))) {
         AssetForm form;
         form.ground = ground;
         if (ground) form.kind = AssetForm::FLAT;
         m_Forms.OpenAsset(model, form);
     }
-    if (!ground && ImGui::Button("+ New person...", ImVec2(-1, 0))) m_Forms.OpenPerson(model);
     ImGui::EndDisabled();
+    if (tab == PaletteTab::ITEMS) {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(DIM, "Things the player picks up. They are written in items.json.");
+        ImGui::PopTextWrapPos();
+    }
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##search", "search: name or id", m_Search, sizeof(m_Search));
-    const auto props = ground ? MapEditor::Tiles(model.Catalog(), m_Search) : MapEditor::Placeable(model.Catalog(), m_Search);
-    if (props.empty()) ImGui::TextColored(DIM, ground ? "no tile matches" : "no prop matches");
+    const auto entries = MapEditor::Palette(model.Catalog(), tab, m_Search);
+    if (entries.empty()) ImGui::TextColored(DIM, "nothing here matches");
     if (ground && ImGui::Selectable("no tile (removes it)", m_Tile == MapEditor::NO_TILE)) HoldTile(MapEditor::NO_TILE);
-    ImGui::BeginChild(ground ? "tiles" : "props");
+    ImGui::BeginChild("entries");
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImGuiListClipper clipper;   // pictures are only made for the rows that are seen
-    clipper.Begin(static_cast<int>(props.size()), THUMBNAIL + 6.0f);
+    clipper.Begin(static_cast<int>(entries.size()), THUMBNAIL + 6.0f);
     while (clipper.Step())
         for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
-            const CatalogEntry& e = *props[i];
+            const CatalogEntry& e = *entries[i];
             ImGui::PushID(e.id);
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
-            const bool held = ground ? m_Tile == e.id : m_Tool == Tool::PLACE && m_Prop == e.id;
-            if (ImGui::Selectable("##prop", held, 0, ImVec2(0, THUMBNAIL + 6.0f - spacing.y))) ground ? HoldTile(e.id) : Hold(e.id);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%d %s\n%s", e.id, e.label.c_str(),
-                                  e.walkable ? "can be walked on" : ground ? "blocks the player" : "solid: blocks the cell its id is in");
+            const bool held = ground ? m_Tile == e.id : m_Tool == Tool::PLACE && m_Prop == e.id && !Pasting();
+            const std::string name = MapEditor::DisplayName(e);
+            if (ImGui::Selectable("##entry", held, 0, ImVec2(0, THUMBNAIL + 6.0f - spacing.y))) {
+                ground ? HoldTile(e.id) : Hold(e.id);
+                m_FollowHeld = false;   // its tab is in front already
+            }
+            if (ImGui::BeginDragDropSource()) {   // onto the map
+                const int payload[2] = {e.id, ground ? 1 : 0};
+                ImGui::SetDragDropPayload(DRAG_TYPE, payload, sizeof(payload));
+                ImGui::Text("%s", name.c_str());
+                ImGui::TextColored(DIM, "drop it on a cell of the map");
+                ImGui::EndDragDropSource();
+            } else if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s (%d)\n%s\nClick it, then click cells; or drag it onto the map.", name.c_str(), e.id,
+                                  e.walkable ? "can be walked on" : ground ? "blocks the player" : "solid: blocks the cell it stands in");
+            }
             auto it = m_Thumbnails.find({ground, e.id});
             if (it == m_Thumbnails.end()) it = m_Thumbnails.emplace(std::pair{ground, e.id}, ViewerTexture::Make(model.Thumbnail(e, THUMBNAIL))).first;
             draw->AddImage(ImGuiTexture(it->second.id), ImVec2(at.x + 2, at.y), ImVec2(at.x + 2 + THUMBNAIL, at.y + THUMBNAIL));
-            const std::string id = std::to_string(e.id) + (ground && !e.walkable ? "  blocks" : "");
-            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 3), IM_COL32_WHITE, id.c_str());
-            const std::string label = (e.kind == EntryKind::NPC ? "NPC: " : e.kind == EntryKind::ITEM ? "item: " : "") + e.label;
-            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(190, 190, 190, 255), label.c_str());
+            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 3), IM_COL32_WHITE, name.c_str());
+            // The id, dimmed; what a person says first; whether a tile blocks.
+            std::string detail = std::to_string(e.id);
+            if (ground && !e.walkable) detail += "  blocks";
+            if (e.kind == EntryKind::NPC && !e.opening.empty()) detail += "  \"" + e.opening + "\"";
+            draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(150, 150, 150, 255), detail.c_str());
             ImGui::PopID();
         }
     ImGui::EndChild();
@@ -113,6 +178,14 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         if (ImGui::Button(ground ? "Change this tile..." : "Change this prop...")) m_Forms.OpenAsset(model, AssetRegistry::FormOf(*e));
         ImGui::EndDisabled();
     };
+    if (Pasting()) {
+        size_t walls = 0;
+        for (const auto& c : m_Clip.cells) walls += c.id == GameConfig::PROP_INVISIBLE_WALL ? 1 : 0;
+        ImGui::TextWrapped("In hand: what was copied, %s in %d x %d cells.\n\nClick where its top-left corner goes; "
+                           "the red ones can't go there. Esc puts it away.",
+                           Things(m_Clip.cells.size() - walls, walls).c_str(), m_Clip.w, m_Clip.h);
+        return false;
+    }
     if (m_Tool == Tool::PLACE) {
         if (!m_NewPerson.is_null()) {
             ImGui::TextWrapped("In hand: a new person,\n%s\n\nClick a cell to place them. Esc puts them away.",
@@ -165,6 +238,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         ImGui::TextWrapped("Drag over empty cells to block them.\n\nStart on a wall to remove walls.");
         return false;
     }
+    if (!m_Group.empty()) return DrawGroup(model);
     if (m_Clicked.x >= 0 && m_Clicked.x < scene.w && m_Clicked.y < scene.h) {   // connections.txt is typed by hand
         const std::string place = scene.map + " " + std::to_string(m_Clicked.x) + " " + std::to_string(m_Clicked.y);
         if (ImGui::Button(("Copy \"" + place + "\"").c_str())) {
@@ -288,23 +362,146 @@ bool MapEditPanel::DrawWarps(MapViewerModel& model) {
 bool MapEditPanel::Keys(MapViewerModel& model) {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) return false;
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        m_Stroke.clear();
-        m_Grab = {-1, -1};
-        m_Selected = {-1, -1};
-        model.CancelWarp();
-        m_NewPerson = nullptr;
-        m_Tool = Tool::SELECT;
-    }
-    if (!m_Stroke.empty()) return false;
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z)) return io.KeyShift ? model.Redo() : model.Undo();
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y)) return model.Redo();
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && m_Tool == Tool::SELECT && m_Selected.x >= 0 && m_Grab.x < 0) {
-        const int id = MapGrid::CellAt(model.CurrentScene().props, m_Selected.x, m_Selected.y, -1);
-        return model.Do(WithNote(model, MapEditor::Delete(model.CurrentScene(), model.Catalog(), m_Selected.x, m_Selected.y, m_WithWalls),
-                                 id, m_Selected, true));
+    using EditorKeys::Action;
+    for (const auto& s : EditorKeys::Table()) {
+        const ImGuiKey key = KeyNamed(s.key);
+        // Undo, redo and the arrows repeat while held; the rest once a press.
+        const bool repeat = s.action == Action::UNDO || s.action == Action::REDO || s.action == Action::NUDGE_LEFT ||
+                            s.action == Action::NUDGE_RIGHT || s.action == Action::NUDGE_UP || s.action == Action::NUDGE_DOWN;
+        if (key != ImGuiKey_None && s.ctrl == io.KeyCtrl && s.shift == io.KeyShift && ImGui::IsKeyPressed(key, repeat))
+            return Act(model, s.action);
     }
     return false;
+}
+
+bool MapEditPanel::Act(MapViewerModel& model, EditorKeys::Action action) {
+    using EditorKeys::Action;
+    const bool busy = !m_Stroke.empty() || m_Grab.x >= 0 || m_GroupGrab.x >= 0 || m_Rubber;   // the mouse is at work
+    if (action == Action::PUT_AWAY) {
+        m_Stroke.clear();
+        m_Grab = m_GroupGrab = {-1, -1};
+        m_Rubber = false;
+        m_Selected = {-1, -1};
+        ForgetGroup();
+        model.CancelWarp();
+        m_NewPerson = nullptr;
+        m_Pasting = false;
+        m_Tool = Tool::SELECT;
+        return false;
+    }
+    if (busy) return false;
+    const Scene& scene = model.CurrentScene();
+    switch (action) {
+    case Action::SELECT_TOOL: SetTool(Tool::SELECT); return false;
+    case Action::PLACE_TOOL: SetTool(Tool::PLACE); return false;
+    case Action::GROUND_TOOL: SetTool(Tool::GROUND); return false;
+    case Action::WALLS_TOOL: SetTool(Tool::WALLS); return false;
+    case Action::WARP_TOOL: SetTool(Tool::WARP); return false;
+    case Action::UNDO: return model.Undo();
+    case Action::REDO: return model.Redo();
+    case Action::COPY: {
+        const auto cells = SelectedCells();
+        if (cells.empty()) {
+            model.statusLine = "select something to copy first";
+            return false;
+        }
+        m_Clip = MapEditor::Copy(scene, cells, m_WithWalls);
+        size_t walls = 0;
+        for (const auto& c : m_Clip.cells) walls += c.id == GameConfig::PROP_INVISIBLE_WALL ? 1 : 0;
+        model.statusLine = "copied " + Things(m_Clip.cells.size() - walls, walls) + ": " + EditorKeys::KeyOf(Action::PASTE) +
+                           " takes them in hand, and a click puts them down";
+        return false;
+    }
+    case Action::PASTE:
+        if (m_Clip.Empty()) {
+            model.statusLine = "nothing was copied: select something and press " + EditorKeys::KeyOf(Action::COPY);
+            return false;
+        }
+        m_Tool = Tool::PLACE;
+        m_Pasting = true;
+        m_NewPerson = nullptr;
+        model.statusLine = "click where the top-left corner of what was copied goes; Esc puts it away";
+        return false;
+    case Action::REMOVE: return DeleteSelected(model);
+    case Action::FRAME: {
+        glm::ivec2 low(0, 0), high(scene.w - 1, scene.h - 1);   // nothing selected: the whole map
+        bool first = true;
+        for (const auto& cell : SelectedCells())   // with all of their art
+            for (const auto& c : MapEditor::FootprintIn(scene, cell.x, cell.y).cells) {
+                low = first ? c : glm::min(low, c);
+                high = first ? c : glm::max(high, c);
+                first = false;
+            }
+        m_Frame = std::pair{low, high};
+        return false;
+    }
+    case Action::NUDGE_LEFT: return Nudge(model, {-1, 0});
+    case Action::NUDGE_RIGHT: return Nudge(model, {1, 0});
+    case Action::NUDGE_UP: return Nudge(model, {0, -1});
+    case Action::NUDGE_DOWN: return Nudge(model, {0, 1});
+    default: return false;
+    }
+}
+
+void MapEditPanel::SetTool(Tool tool) {
+    m_Tool = tool;
+    if (tool != Tool::PLACE) m_Pasting = false;
+    m_FollowHeld = true;   // the palette shows the tab of what the tool uses
+}
+
+bool MapEditPanel::Nudge(MapViewerModel& model, glm::ivec2 by) {
+    if (m_Tool != Tool::SELECT) return false;
+    const Scene& scene = model.CurrentScene();
+    if (!m_Group.empty()) {
+        if (!model.Do(MapEditor::MoveMany(scene, model.Catalog(), m_Group, by, m_WithWalls))) return false;   // the status says why
+        ShiftGroup(by);
+        return true;
+    }
+    if (m_Selected.x < 0) return false;
+    if (!model.Do(MapEditor::Move(scene, model.Catalog(), m_Selected, m_Selected + by, m_WithWalls))) return false;
+    m_Selected += by;
+    m_Clicked = m_Selected;
+    return true;
+}
+
+bool MapEditPanel::DeleteSelected(MapViewerModel& model) {
+    if (m_Tool != Tool::SELECT) return false;
+    const Scene& scene = model.CurrentScene();
+    if (!m_Group.empty()) {
+        MapEdit edit = MapEditor::DeleteMany(scene, model.Catalog(), m_Group, m_WithWalls);
+        if (!edit.cells.empty()) edit.message += GoneNote(model, m_Group);
+        if (!model.Do(edit)) return false;
+        ForgetGroup();
+        return true;
+    }
+    if (m_Selected.x < 0) return false;
+    const int id = MapGrid::CellAt(scene.props, m_Selected.x, m_Selected.y, -1);
+    return model.Do(WithNote(model, MapEditor::Delete(scene, model.Catalog(), m_Selected.x, m_Selected.y, m_WithWalls), id, m_Selected, true));
+}
+
+std::string MapEditPanel::GoneNote(const MapViewerModel& model, const std::vector<glm::ivec2>& cells) {
+    const Scene& scene = model.CurrentScene();
+    std::set<int> people;
+    for (const auto& c : cells) {
+        const int id = MapGrid::CellAt(scene.props, c.x, c.y, -1);
+        const CatalogEntry* e = model.Catalog().Find(id, false);
+        if (e && e->kind == EntryKind::NPC) people.insert(id);
+    }
+    std::vector<std::string> gone;
+    for (int id : people) {
+        bool elsewhere = false;   // a place that isn't being emptied
+        for (const auto& place : model.PlacesOf(id, {-1, -1})) {
+            bool deleted = false;
+            for (const auto& c : cells)
+                deleted |= place == scene.map + " " + std::to_string(c.x) + "," + std::to_string(c.y);
+            elsewhere |= !deleted;
+        }
+        if (!elsewhere) gone.push_back(MapEditor::Name(model.Catalog(), id));
+    }
+    if (gone.empty()) return "";
+    std::string names;
+    for (size_t i = 0; i < gone.size(); ++i) names += (i == 0 ? "" : i + 1 == gone.size() ? " and " : ", ") + gone[i];
+    return "; " + names + " stood nowhere else: gone from the game (Ctrl+Z puts them back)";
 }
 
 // What an NPC is, read-only: their entry in a few lines, where they stand, and what is wrong with it.
@@ -349,6 +546,20 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
     if (m_Tool == Tool::SELECT) {
         m_Clicked = cell;
         const auto there = MapEditor::Pick(model.CurrentScene(), cell.x, cell.y);
+        const bool shift = ImGui::GetIO().KeyShift;
+        // On one of a rectangle's things: they are dragged together (a click selects that one alone).
+        if (!shift && std::any_of(there.begin(), there.end(), [&](glm::ivec2 c) { return Contains(m_Group, c); })) {
+            m_GroupGrab = cell;
+            m_GroupBy = {0, 0};
+            return false;
+        }
+        ForgetGroup();
+        if (shift || there.empty()) {   // the floor, or Shift: a rectangle
+            m_Selected = {-1, -1};
+            m_Rubber = true;
+            m_RectA = m_RectB = cell;
+            return false;
+        }
         // On what is selected: it may be dragged; if it isn't, the click selects the one behind it.
         m_Cycle = std::find(there.begin(), there.end(), m_Selected) != there.end();
         if (!m_Cycle) Select(model, cell);
@@ -370,6 +581,8 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
         } else {
             m_Stroke = {cell};
         }
+    } else if (Pasting()) {
+        return model.Do(MapEditor::Stamp(model.CurrentScene(), model.Catalog(), m_Clip, cell));
     } else if (!m_NewPerson.is_null()) {
         int id = 0;
         if (!model.PlacePerson(m_NewPerson, cell, &id)) return true;   // the files were read again
@@ -396,6 +609,14 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
 }
 
 void MapEditPanel::Drag(glm::ivec2 cell) {
+    if (m_Rubber) {
+        m_RectB = cell;
+        return;
+    }
+    if (m_GroupGrab.x >= 0) {
+        m_GroupBy = cell - m_GroupGrab;
+        return;
+    }
     if (m_Grab.x >= 0) {   // the selection follows the mouse, by whole cells
         m_MoveTo = m_Selected + (cell - m_Grab);
         return;
@@ -411,6 +632,24 @@ void MapEditPanel::Drag(glm::ivec2 cell) {
 }
 
 bool MapEditPanel::Release(MapViewerModel& model) {
+    if (m_Rubber) {
+        m_Rubber = false;
+        SelectRect(model, m_RectA, m_RectB);
+        return false;
+    }
+    if (m_GroupGrab.x >= 0) {
+        const glm::ivec2 by = m_GroupBy;
+        m_GroupGrab = {-1, -1};
+        m_GroupBy = {0, 0};
+        if (by == glm::ivec2(0, 0)) {   // a click: that one alone
+            ForgetGroup();
+            Select(model, m_Clicked);
+            return false;
+        }
+        if (!model.Do(MapEditor::MoveMany(model.CurrentScene(), model.Catalog(), m_Group, by, m_WithWalls))) return false;
+        ShiftGroup(by);
+        return true;
+    }
     if (m_Grab.x >= 0) {
         m_Grab = {-1, -1};
         if (m_MoveTo == m_Selected) {   // a click, not a drag
@@ -433,25 +672,144 @@ void MapEditPanel::Select(const MapViewerModel& model, glm::ivec2 cell) {
     m_Selected = MapEditor::PickNext(model.CurrentScene(), cell.x, cell.y, m_Selected);
 }
 
+void MapEditPanel::SelectRect(const MapViewerModel& model, glm::ivec2 a, glm::ivec2 b) {
+    const Scene& scene = model.CurrentScene();
+    const auto cells = MapEditor::InRect(scene, a, b);
+    ForgetGroup();
+    m_Selected = {-1, -1};
+    if (cells.size() == 1) m_Selected = m_Clicked = cells[0];
+    if (cells.size() < 2) return;
+    m_Group = cells;
+    m_RectA = glm::max(glm::min(a, b), glm::ivec2(0, 0));
+    m_RectB = glm::min(glm::max(a, b), glm::ivec2(scene.w - 1, scene.h - 1));
+}
+
+std::vector<glm::ivec2> MapEditPanel::SelectedCells() const {
+    if (!m_Group.empty()) return m_Group;
+    if (m_Selected.x >= 0) return {m_Selected};
+    return {};
+}
+
+bool MapEditPanel::Rect(glm::ivec2& low, glm::ivec2& high) const {
+    if (m_Rubber) {
+        low = glm::min(m_RectA, m_RectB);
+        high = glm::max(m_RectA, m_RectB);
+        return true;
+    }
+    if (m_Group.empty() || m_RectA.x < 0) return false;
+    low = m_RectA + m_GroupBy;
+    high = m_RectB + m_GroupBy;
+    return true;
+}
+
+std::optional<std::pair<glm::ivec2, glm::ivec2>> MapEditPanel::TakeFrame() {
+    auto frame = m_Frame;
+    m_Frame.reset();
+    return frame;
+}
+
+bool MapEditPanel::Drop(MapViewerModel& model, int id, bool ground, glm::ivec2 cell) {
+    if (ground) {
+        HoldTile(id);
+        return model.Do(MapEditor::PaintGround(model.CurrentScene(), model.Catalog(), id, {cell}, model.NamedBy()));
+    }
+    Hold(id);
+    return model.Do(WithNote(model, MapEditor::Place(model.CurrentScene(), model.Catalog(), id, cell.x, cell.y), id, cell, false));
+}
+
+void MapEditPanel::Prune(const MapViewerModel& model) {
+    if (m_Group.empty() || m_GroupGrab.x >= 0) return;
+    const Scene& scene = model.CurrentScene();
+    m_Group.erase(std::remove_if(m_Group.begin(), m_Group.end(),
+                                 [&](glm::ivec2 c) { return MapGrid::CellAt(scene.props, c.x, c.y, -1) <= 0; }),
+                  m_Group.end());
+    if (m_Group.size() >= 2) return;
+    if (m_Group.size() == 1) m_Selected = m_Group[0];
+    ForgetGroup();
+}
+
+void MapEditPanel::ShiftGroup(glm::ivec2 by) {
+    for (auto& c : m_Group) c += by;
+    if (m_RectA.x >= 0) {
+        m_RectA += by;
+        m_RectB += by;
+    }
+}
+
+void MapEditPanel::ForgetGroup() {
+    m_Group.clear();
+    m_RectA = m_RectB = {-1, -1};
+    m_GroupGrab = {-1, -1};
+    m_GroupBy = {0, 0};
+}
+
+bool MapEditPanel::DrawGroup(MapViewerModel& model) {
+    const Scene& scene = model.CurrentScene();
+    const MapCatalog& catalog = model.Catalog();
+    ImGui::Text("%d things selected", static_cast<int>(m_Group.size()));
+    if (m_RectA.x >= 0) ImGui::TextColored(DIM, "in the rectangle %d,%d to %d,%d", m_RectA.x, m_RectA.y, m_RectB.x, m_RectB.y);
+    // How many of each, by name, a line a kind.
+    std::map<MapEditor::PaletteTab, std::map<std::string, int>> kinds;
+    int walls = 0;
+    for (const auto& c : m_Group) {
+        const int id = MapGrid::CellAt(scene.props, c.x, c.y, -1);
+        const CatalogEntry* e = catalog.Find(id, false);
+        if (id == GameConfig::PROP_INVISIBLE_WALL) ++walls;
+        else if (e) ++kinds[MapEditor::TabOf(*e)][MapEditor::DisplayName(*e)];
+        else ++kinds[MapEditor::PaletteTab::PROPS][std::to_string(id) + " (unknown id)"];
+    }
+    ImGui::Spacing();
+    ImGui::PushTextWrapPos(0);
+    for (const auto& [tab, names] : kinds) {
+        std::string line;
+        for (const auto& [name, n] : names) line += (line.empty() ? "" : ", ") + (n > 1 ? std::to_string(n) + " " : "") + name;
+        ImGui::TextColored(DIM, "%s:", MapEditor::TabName(tab));
+        ImGui::SameLine();
+        ImGui::TextUnformatted(line.c_str());
+    }
+    if (walls > 0) ImGui::TextColored(DIM, "Walls: %d", walls);
+    ImGui::Spacing();
+    using EditorKeys::Action;
+    ImGui::TextColored(DIM, "Drag one of them to move them all, or use the arrow keys. %s copies them, %s shows them all.",
+                       EditorKeys::KeyOf(Action::COPY).c_str(), EditorKeys::KeyOf(Action::FRAME).c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    bool changed = false;
+    ImGui::BeginDisabled(!model.WhyNotEditable().empty());
+    if (ImGui::Button("Delete them")) changed = DeleteSelected(model);
+    ImGui::SameLine();
+    if (ImGui::Button("Copy")) Act(model, Action::COPY);
+    ImGui::EndDisabled();
+    if (!changed && !MapEditor::OwnWalls(scene, m_Group).empty()) ImGui::Checkbox("with their own walls", &m_WithWalls);
+    return changed;
+}
+
 void MapEditPanel::Hold(int prop) {
     m_Prop = prop;
     m_NewPerson = nullptr;
+    m_Pasting = false;
     m_Tool = Tool::PLACE;
+    m_FollowHeld = true;
 }
 
 void MapEditPanel::HoldTile(int tile) {
     m_Tile = tile;
+    m_Pasting = false;
     m_Tool = Tool::GROUND;
+    m_FollowHeld = true;
 }
 
 void MapEditPanel::Shift(glm::ivec2 by) {
     for (glm::ivec2* cell : {&m_Selected, &m_Clicked})
         if (cell->x >= 0) *cell += by;
+    ShiftGroup(by);
 }
 
 void MapEditPanel::NewMap() {
     m_Selected = m_Clicked = m_Grab = {-1, -1};
     m_Stroke.clear();
+    m_Rubber = false;
+    ForgetGroup();   // what was copied stays: it can go into another map
 }
 
 ViewerTexture MapEditPanel::Art(MapViewerModel& model, int id, bool ground) {

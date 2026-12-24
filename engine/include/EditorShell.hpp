@@ -7,6 +7,7 @@
 #include "EditorContext.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -63,10 +64,22 @@ public:
     // The title of the panel that has the keyboard (its window or one inside it); "" if none.
     std::string FocusedPanel() const;
 
+    // An item of the menu bar's Help menu (the menu is there once it has one).
+    void AddHelp(std::string label, std::function<void()> action);
+    // Small things the studio remembers between runs, such as a guide that was
+    // seen, kept in the layout's file ([Studio][Settings]); with no file, only
+    // until the window closes. "" if never set.
+    std::string Remembered(const std::string& key) const;
+    void Remember(const std::string& key, const std::string& value);
+
 private:
+    friend struct StudioSettings;   // reads and writes m_Remembered in the layout's file
     void Layout(unsigned int dock, float width, float height);
 
     std::vector<std::unique_ptr<EditorPanel>> m_Panels;
+    std::vector<std::pair<std::string, std::function<void()>>> m_Help;
+    std::map<std::string, std::string> m_Remembered;
+    bool m_Handler = false;   // StudioSettings is registered with ImGui
     std::string m_Ini;
     bool m_Laid = false, m_Reset = false;
     std::vector<std::string> m_Focus;   // bring these tabs to the front on the next frame

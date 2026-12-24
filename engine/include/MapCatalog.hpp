@@ -15,6 +15,8 @@ struct CatalogEntry {
     EntryKind kind = EntryKind::PROP;
     int id = 0;
     std::string label;                // prop comment, NPC's name (else its opening line), item name; else the texture
+    std::string name;                 // NPC: npcs.json's "name"; "" if it has none
+    std::string opening;              // NPC: what it says the first time (NpcOpeningLine); "" if nothing
     std::vector<std::string> images;  // absolute paths; for an NPC, the base path without "_Down.png", then its other looks'
     float drawScale = 4.0f;           // GameConfig::SCALE; items 3
     float offsetX = 0, offsetY = 0;   // world units: props offset*SCALE/3, NPCs visualOffsetY*SCALE/3 + 24, tiles yOffset

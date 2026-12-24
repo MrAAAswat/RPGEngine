@@ -152,3 +152,36 @@ TEST(EditorShellTest, DrawsTheFrontTabOfEachPlaceAndKeepsTheLayout) {
     EXPECT_EQ(io.IniFilename, nullptr);   // let go of: the shell's string is gone
     ImGui::DestroyContext(imgui);
 }
+
+TEST(EditorShellTest, RemembersSmallThingsInTheLayoutFile) {
+    Fixture f;
+    const std::string ini = f.Root() + "/mapview/studio.ini";
+    for (int run = 0; run < 2; ++run) {   // the studio opened twice
+        ImGuiContext* imgui = ImGui::CreateContext();
+        {
+            EditorShell shell;
+            shell.KeepLayoutIn(ini);
+            ImGui::LoadIniSettingsFromDisk(ini.c_str());   // as the first frame does
+            if (run == 0) {
+                EXPECT_EQ(shell.Remembered("guide"), "");
+                shell.Remember("guide", "seen");   // the first-run guide was dismissed
+            } else {
+                EXPECT_EQ(shell.Remembered("guide"), "seen");
+            }
+        }   // the shell writes the file as it closes
+        ImGui::DestroyContext(imgui);
+    }
+    std::ifstream in(std::filesystem::u8path(ini));
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("[Studio][Settings]\nguide=seen\n"), std::string::npos) << text;
+
+    ImGuiContext* imgui = ImGui::CreateContext();
+    {
+        EditorShell shell;   // a screenshot: no file, so it remembers only while it is open
+        shell.KeepLayoutIn("");
+        EXPECT_EQ(shell.Remembered("guide"), "");
+        shell.Remember("guide", "seen");
+        EXPECT_EQ(shell.Remembered("guide"), "seen");
+    }
+    ImGui::DestroyContext(imgui);
+}

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <iterator>
 
 namespace fs = std::filesystem;
 
@@ -149,7 +150,9 @@ TEST_F(MapViewerModelTest, HoverTextForPropNpcItemEmptyAndOutside) {
     f.Map("U", "0,44\n", "999,5620\n");
     const MapViewerModel u = Model("U");
     EXPECT_EQ(u.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png | prop 999 WALL, invisible, solid");
-    EXPECT_EQ(u.HoverText(1, 0), "x 1, y 0 | ground 44 unknown id | 5620 unknown id");
+    EXPECT_EQ(u.HoverText(1, 0), "x 1, y 0 | ground 44 unknown id | 5620 unknown id\n"   // and the cell's problems, as marked
+                                 "error: unknown id 44 at U (x 1, y 0) = line 1, field 2\n"
+                                 "error: unknown id 5620 at U (x 1, y 0) = line 1, field 2");
     f.Data("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png"}, {"id": 1, "texture": "Grass1.png", "walkable": false},
                                        {"id": 3, "texture": "Pond.png", "walkable": false}]})");
     f.Map("U", "3,-1\n", "-1,-1\n");
@@ -188,6 +191,8 @@ TEST_F(MapViewerModelTest, ProblemsKnowTheirCell) {
     ASSERT_NE(it, m.Problems().end());
     EXPECT_EQ(it->x, 1);   // clicking it in the viewer goes there
     EXPECT_EQ(it->y, 1);
+    EXPECT_NE(m.HoverText(1, 1).find("\nerror: unknown id 5620"), std::string::npos) << m.HoverText(1, 1);   // and the mark there says it
+    EXPECT_EQ(m.HoverText(0, 1).find("error:"), std::string::npos);
 }
 
 TEST_F(MapViewerModelTest, StaleLockIsIgnored) {
@@ -321,7 +326,9 @@ TEST_F(FootprintTest, EveryCoveredCellNamesTheProp) {
     EXPECT_EQ(m.HoverText(3, 1), "x 3, y 1 | ground 0 Grass1.png\npart of 9 Table.png placed at 2,2; this cell is walkable" + cells);
     EXPECT_EQ(m.HoverText(1, 2), "x 1, y 2 | ground 0 Grass1.png | prop 999 WALL, invisible, solid\n"
                                  "part of 9 Table.png placed at 2,2" + cells);
-    EXPECT_EQ(m.HoverText(1, 1), "x 1, y 1 | ground 0 Grass1.png");   // inside the image, but nothing is drawn there
+    // Inside the image, but nothing is drawn there: no "part of" (only the cell's own warning, as marked).
+    EXPECT_EQ(m.HoverText(1, 1), "x 1, y 1 | ground 0 Grass1.png\nwarning: draw order of tile 0 (x 1, y 1) and prop 9 (x 2, y 2) "
+                                 "depends on where the camera is; the image shows the order seen from prop 9");
 }
 
 TEST_F(FootprintTest, TheWholeFootprintIsOutlinedFromAnyCell) {
@@ -372,7 +379,8 @@ TEST_F(MapViewerModelTest, HoverMentionsWarpsAndLandings) {
     const MapViewerModel m = Model("T");
     EXPECT_EQ(m.HoverText(2, 0), "x 2, y 0 | ground 0 Grass1.png\na warp to X 1,1 starts here");
     EXPECT_EQ(m.HoverText(2, 1), "x 2, y 1 | ground 0 Grass1.png\nthe warp from X 0,0 lands here");
-    EXPECT_EQ(m.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png\na warp to X 1,1 starts here (broken: see Problems)");
+    EXPECT_EQ(m.HoverText(0, 0), "x 0, y 0 | ground 0 Grass1.png\na warp to X 1,1 starts here (broken: see Problems)\n"
+                                 "error: T 0 0 -> X 1 1: T 0 0 has no door (990) next to it, so the warp can never trigger");
     EXPECT_EQ(m.HoverText(3, 0), "x 3, y 0 | ground 0 Grass1.png | prop 990 DOOR, invisible, solid\n"
                                  "the door of the warp at 2,0 to X 1,1");
 }
@@ -528,6 +536,31 @@ TEST_F(MapViewerModelTest, AMoveIsOneStepAndPlacesOfSeesIt) {
     ASSERT_TRUE(m.Undo());
     EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {103, 300, -1}}));
     EXPECT_FALSE(m.CanUndo());
+}
+
+TEST_F(MapViewerModelTest, MovingManyIsOneStep) {
+    MapViewerModel m = Model();
+    const auto cells = MapEditor::InRect(m.CurrentScene(), {0, 1}, {1, 1});   // 103 and 300
+    ASSERT_TRUE(m.Do(MapEditor::MoveMany(m.CurrentScene(), m.Catalog(), cells, {1, 0}, true)));
+    EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {-1, 103, 300}}));
+    ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {103, 300, -1}}));
+    EXPECT_FALSE(m.CanUndo());
+}
+
+TEST_F(MapViewerModelTest, APasteUndoneLeavesTheFileAsItWas) {
+    const auto text = [&] {
+        std::ifstream in(fs::u8path(f.Root() + "/maps/E_props.csv"), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string before = text();
+    MapViewerModel m = Model();
+    const MapEditor::Clip clip = MapEditor::Copy(m.CurrentScene(), {{1, 1}}, true);   // the card
+    ASSERT_TRUE(m.Do(MapEditor::Stamp(m.CurrentScene(), m.Catalog(), clip, {2, 1})));
+    EXPECT_EQ(m.CurrentScene().props, (MapLayer{{-1, 7, -1}, {103, 300, 300}}));
+    EXPECT_NE(text(), before);
+    ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(text(), before);
 }
 
 TEST_F(MapViewerModelTest, AnNpcInHandIsDrawnAsItsSprite) {

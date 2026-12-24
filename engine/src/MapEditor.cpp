@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <glm/glm.hpp>
 #include <set>
 
 namespace MapEditor {
@@ -66,7 +69,7 @@ std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, bool tiles,
     const std::string wanted = Lower(search);
     for (const CatalogEntry& e : catalog.Entries()) {
         if ((e.kind == EntryKind::TILE) != tiles || e.id == WALL) continue;
-        std::string text = std::to_string(e.id) + "\n" + e.label;
+        std::string text = std::to_string(e.id) + "\n" + e.label + "\n" + DisplayName(e);
         if (!e.images.empty()) text += "\n" + std::filesystem::u8path(e.images[0]).filename().u8string();
         if (Lower(text).find(wanted) != std::string::npos) found.push_back(&e);
     }
@@ -80,6 +83,128 @@ std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std:
 }
 std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::string& search) {
     return Matching(catalog, true, search);
+}
+
+PaletteTab TabOf(const CatalogEntry& e) {
+    switch (e.kind) {
+    case EntryKind::NPC: return PaletteTab::PEOPLE;
+    case EntryKind::ITEM: return PaletteTab::ITEMS;
+    case EntryKind::TILE: return PaletteTab::TILES;
+    default: return PaletteTab::PROPS;
+    }
+}
+
+const char* TabName(PaletteTab tab) {
+    switch (tab) {
+    case PaletteTab::PEOPLE: return "People";
+    case PaletteTab::ITEMS: return "Items";
+    case PaletteTab::TILES: return "Tiles";
+    default: return "Props";
+    }
+}
+
+namespace {
+bool IsUpper(char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; }
+bool IsLower(char c) { return std::islower(static_cast<unsigned char>(c)) != 0; }
+bool IsDigit(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }
+
+// PROP_PC, TABLE: capitals, digits and underscores only, as code names a constant.
+bool LooksLikeAConstant(const std::string& text) {
+    bool letter = false;
+    for (char c : text) {
+        if (IsUpper(c)) letter = true;
+        else if (!IsDigit(c) && c != '_') return false;
+    }
+    return letter;
+}
+
+std::string FileNameOf(const std::string& path) { return std::filesystem::u8path(path).filename().u8string(); }
+
+// "ComputerChairBack.png": a comment that is an image's file name.
+bool LooksLikeAFile(const std::string& text) {
+    const std::string lower = Lower(text);
+    for (const char* extension : {".png", ".jpg", ".bmp"})
+        if (lower.size() > std::strlen(extension) && lower.compare(lower.size() - std::strlen(extension), std::string::npos, extension) == 0)
+            return true;
+    return false;
+}
+
+bool AllCapitals(const std::string& word) {
+    return std::any_of(word.begin(), word.end(), IsUpper) && std::all_of(word.begin(), word.end(), IsUpper);
+}
+}  // namespace
+
+std::string Words(const std::string& fileName) {
+    std::string stem = fileName;
+    if (const size_t dot = stem.rfind('.'); dot != std::string::npos && dot > 0) stem = stem.substr(0, dot);
+    std::vector<std::string> words;
+    std::string word;
+    auto flush = [&] {
+        if (!word.empty()) words.push_back(word);
+        word.clear();
+    };
+    for (size_t i = 0; i < stem.size(); ++i) {
+        const char c = stem[i];
+        if (c == '_' || c == '-' || c == ' ' || c == '.') {
+            flush();
+            continue;
+        }
+        if (!word.empty()) {
+            const char p = word.back();
+            const bool camel = IsLower(p) && IsUpper(c);                                                  // fileName
+            const bool acronym = IsUpper(p) && IsUpper(c) && i + 1 < stem.size() && IsLower(stem[i + 1]);   // NTUTBall
+            const bool digits = IsDigit(p) != IsDigit(c) && !(IsDigit(c) && AllCapitals(word));          // Water1, but TA0
+            if (camel || acronym || digits) flush();
+        }
+        word += c;
+    }
+    flush();
+    std::string out;
+    for (size_t i = 0; i < words.size(); ++i) {
+        std::string w = words[i];
+        const bool capitals = w.size() > 1 && std::none_of(w.begin(), w.end(), IsLower) &&
+                              std::any_of(w.begin(), w.end(), IsUpper);   // NTUT stays as it is
+        if (!capitals) {
+            w = Lower(w);
+            if (i == 0) w[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(w[0])));
+        }
+        out += (i ? " " : "") + w;
+    }
+    return out;
+}
+
+std::string DisplayName(const CatalogEntry& e) {
+    switch (e.kind) {
+    case EntryKind::NPC:
+        if (!e.name.empty()) return e.name;
+        return e.images.empty() ? e.label : Words(FileNameOf(e.images[0]));
+    case EntryKind::ITEM: return e.label.empty() && !e.images.empty() ? Words(FileNameOf(e.images[0])) : e.label;
+    case EntryKind::TILE: return e.images.empty() ? Words(e.label) : Words(FileNameOf(e.images[0]));
+    default: break;
+    }
+    if (LooksLikeAFile(e.label)) return Words(e.label);
+    if (!e.label.empty() && !LooksLikeAConstant(e.label)) return e.label;   // a comment a person wrote
+    if (!e.images.empty()) return Words(FileNameOf(e.images[0]));
+    std::string constant = e.label;   // PROP_INVISIBLE_DOOR: "Invisible door"
+    for (const char* prefix : {"PROP_", "TILE_", "NPC_", "ITEM_"})
+        if (constant.rfind(prefix, 0) == 0 && constant.size() > std::strlen(prefix)) constant = constant.substr(std::strlen(prefix));
+    std::string words = Lower(constant);
+    std::replace(words.begin(), words.end(), '_', ' ');
+    if (!words.empty()) words[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(words[0])));
+    return words.empty() ? std::to_string(e.id) : words;
+}
+
+std::vector<const CatalogEntry*> Palette(const MapCatalog& catalog, PaletteTab tab, const std::string& search) {
+    std::vector<const CatalogEntry*> found;
+    for (const CatalogEntry* e : Matching(catalog, tab == PaletteTab::TILES, search))
+        if (TabOf(*e) == tab) found.push_back(e);
+    std::vector<std::pair<std::string, const CatalogEntry*>> named;
+    for (const CatalogEntry* e : found) named.emplace_back(Lower(DisplayName(*e)), e);
+    std::stable_sort(named.begin(), named.end(), [](const auto& a, const auto& b) {
+        return a.first != b.first ? a.first < b.first : a.second->id < b.second->id;
+    });
+    for (size_t i = 0; i < named.size(); ++i) found[i] = named[i].second;
+    return found;
 }
 
 namespace {
@@ -319,6 +444,193 @@ MapEdit Delete(const Scene& s, const MapCatalog& catalog, int x, int y, bool wit
     const int above = OtherPropOver(s, x, y, {x, y});
     if (above != 0 && e && !e->walkable && !catalog.StaticSolid(MapGrid::CellAt(s.ground, x, y, EMPTY), EMPTY))
         edit.message += "; " + At(x, y) + ", under " + Name(catalog, above) + ", can now be walked on";
+    return edit;
+}
+
+// ---- Many things at once ----
+
+namespace {
+// The cells of `cells` that hold something, each once, in the order given.
+std::vector<glm::ivec2> Things(const Scene& s, const std::vector<glm::ivec2>& cells) {
+    std::vector<glm::ivec2> things;
+    for (const auto& c : cells)
+        if (OnMap(s, c.x, c.y) && !IsEmpty(s, c.x, c.y) && !Contains(things, c)) things.push_back(c);
+    return things;
+}
+
+// "4 things and 3 walls", "2 walls", "1 thing"
+std::string WhatMoves(const Scene& s, const std::vector<glm::ivec2>& cells) {
+    size_t walls = 0;
+    for (const auto& c : cells) walls += IdAt(s, c.x, c.y) == WALL ? 1 : 0;
+    const size_t things = cells.size() - walls;
+    if (things == 0) return Count(walls, "wall");
+    return Count(things, "thing") + (walls ? " and " + Count(walls, "wall") : "");
+}
+
+// "2 cells right and 1 cell down"
+std::string Direction(glm::ivec2 by) {
+    std::string text;
+    if (by.x != 0) text = Count(static_cast<size_t>(std::abs(by.x)), "cell") + (by.x > 0 ? " right" : " left");
+    if (by.y != 0) text += (text.empty() ? "" : " and ") + Count(static_cast<size_t>(std::abs(by.y)), "cell") + (by.y > 0 ? " down" : " up");
+    return text;
+}
+
+// "a and b", "a, b and c"
+std::string Listed(const std::vector<std::string>& names) {
+    std::string text;
+    for (size_t i = 0; i < names.size(); ++i) text += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+    return text;
+}
+}  // namespace
+
+std::vector<glm::ivec2> InRect(const Scene& s, glm::ivec2 a, glm::ivec2 b) {
+    const glm::ivec2 low = glm::max(glm::min(a, b), glm::ivec2(0, 0));
+    const glm::ivec2 high = glm::min(glm::max(a, b), glm::ivec2(s.w - 1, s.h - 1));
+    std::vector<glm::ivec2> cells;
+    for (int y = low.y; y <= high.y; ++y)
+        for (int x = low.x; x <= high.x; ++x)
+            if (!IsEmpty(s, x, y)) cells.push_back({x, y});
+    return cells;
+}
+
+std::vector<glm::ivec2> OwnWalls(const Scene& s, const std::vector<glm::ivec2>& cells) {
+    const auto things = Things(s, cells);
+    std::vector<glm::ivec2> walls;
+    for (const auto& t : things) {
+        if (IdAt(s, t.x, t.y) == WALL) continue;
+        for (const auto& c : FootprintIn(s, t.x, t.y).cells) {
+            if (c == t || IdAt(s, c.x, c.y) != WALL || Contains(things, c) || Contains(walls, c)) continue;
+            bool others = false;   // a prop that stays covers it too
+            for (size_t i : MapPreview::ArtAt(s, c.x, c.y)) {
+                const Sprite& sprite = s.sprites[i];
+                others |= sprite.kind == EntryKind::PROP && !Contains(things, {sprite.x, sprite.y});
+            }
+            if (!others) walls.push_back(c);
+        }
+    }
+    return walls;
+}
+
+MapEdit MoveMany(const Scene& s, const MapCatalog& catalog, const std::vector<glm::ivec2>& cells, glm::ivec2 by,
+                 bool withWalls) {
+    const auto things = Things(s, cells);
+    if (things.empty()) return {{}, "there is nothing to move"};
+    if (by == glm::ivec2(0, 0)) return {};
+    if (things.size() == 1) return Move(s, catalog, things[0], things[0] + by, withWalls);
+    const auto carried = withWalls ? OwnWalls(s, things) : std::vector<glm::ivec2>();
+    std::vector<glm::ivec2> leaving = things;
+    leaving.insert(leaving.end(), carried.begin(), carried.end());
+    auto free = [&](glm::ivec2 c) { return IsEmpty(s, c.x, c.y) || Contains(leaving, c); };
+
+    std::vector<CellChange> landing;
+    std::vector<glm::ivec2> open;
+    std::vector<std::string> patrols;
+    for (const auto& from : leaving) {
+        const glm::ivec2 to = from + by;
+        const int id = IdAt(s, from.x, from.y);
+        const std::string name = Name(catalog, id) + " at " + At(from.x, from.y);
+        if (!OnMap(s, to.x, to.y)) return {{}, name + " would go outside the map"};
+        const int there = IdAt(s, to.x, to.y);
+        if (id == WALL) {   // walls stay off warps, as Move's do
+            if (HasWarp(s, to.x, to.y)) open.push_back(to);
+            else if (!free(to) && there != WALL) return {{}, "the wall at " + At(from.x, from.y) + " would land on " + Name(catalog, there) + " at " + At(to.x, to.y)};
+            else landing.push_back({to.x, to.y, WALL});
+            continue;
+        }
+        const CatalogEntry* e = catalog.Find(id, false);
+        const bool solid = e && !e->walkable;   // as Move: an unknown id doesn't block
+        if (!free(to) && !(there == WALL && solid)) return {{}, name + " would land on " + Name(catalog, there) + " at " + At(to.x, to.y)};
+        if (solid && HasWarp(s, to.x, to.y)) return {{}, "a warp uses " + At(to.x, to.y) + ", and " + name + " would block it"};
+        landing.push_back({to.x, to.y, id});
+        if (e && e->patrols) patrols.push_back(Name(catalog, id));
+    }
+
+    std::vector<CellChange> after;   // the cells as they end up; only the ones that change are written
+    auto set = [&](glm::ivec2 c, int value) {
+        for (auto& a : after)
+            if (a.x == c.x && a.y == c.y) {
+                a.id = value;
+                return;
+            }
+        after.push_back({c.x, c.y, value});
+    };
+    for (const auto& c : leaving) set(c, EMPTY);
+    for (const auto& c : landing) set({c.x, c.y}, c.id);
+    MapEdit edit;
+    for (const auto& a : after)
+        if (IdAt(s, a.x, a.y) != a.id) edit.cells.push_back(a);
+    edit.message = "moved " + WhatMoves(s, leaving) + " " + Direction(by) + LeftOpen(open);
+    if (!patrols.empty())
+        edit.message += "; the patrol cells of " + Listed(patrols) + " in npcs.json stay where they were";
+    return edit;
+}
+
+MapEdit DeleteMany(const Scene& s, const MapCatalog& catalog, const std::vector<glm::ivec2>& cells, bool withWalls) {
+    const auto things = Things(s, cells);
+    if (things.empty()) return {{}, "there is nothing to delete"};
+    if (things.size() == 1) return Delete(s, catalog, things[0].x, things[0].y, withWalls);
+    std::vector<glm::ivec2> gone = things;
+    if (withWalls)
+        for (const auto& c : OwnWalls(s, things)) gone.push_back(c);
+    MapEdit edit;
+    for (const auto& c : gone) edit.cells.push_back({c.x, c.y, EMPTY});
+    edit.message = "deleted " + WhatMoves(s, gone);
+    return edit;
+}
+
+Clip Copy(const Scene& s, const std::vector<glm::ivec2>& cells, bool withWalls) {
+    std::vector<glm::ivec2> taken = Things(s, cells);
+    if (withWalls)
+        for (const auto& c : OwnWalls(s, taken)) taken.push_back(c);
+    Clip clip;
+    if (taken.empty()) return clip;
+    glm::ivec2 low = taken[0], high = taken[0];
+    for (const auto& c : taken) {
+        low = glm::min(low, c);
+        high = glm::max(high, c);
+    }
+    std::sort(taken.begin(), taken.end(), [](glm::ivec2 a, glm::ivec2 b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+    for (const auto& c : taken) clip.cells.push_back({c.x - low.x, c.y - low.y, IdAt(s, c.x, c.y)});
+    clip.w = high.x - low.x + 1;
+    clip.h = high.y - low.y + 1;
+    return clip;
+}
+
+MapEdit Stamp(const Scene& s, const MapCatalog& catalog, const Clip& clip, glm::ivec2 at) {
+    if (clip.Empty()) return {{}, "nothing was copied (select something and press Ctrl+C)"};
+    MapEdit edit;
+    std::vector<glm::ivec2> open, walls;
+    std::vector<std::string> people;
+    for (const auto& c : clip.cells) {
+        const glm::ivec2 to = at + glm::ivec2(c.x, c.y);
+        if (!OnMap(s, to.x, to.y)) return {{}, "it doesn't fit: " + At(to.x, to.y) + " is outside the map"};
+        if (c.id == WALL) {   // on empty cells, off warps
+            const int there = IdAt(s, to.x, to.y);
+            if (HasWarp(s, to.x, to.y)) open.push_back(to);
+            else if (there == WALL) continue;
+            else if (!IsEmpty(s, to.x, to.y)) return {{}, "a wall would land on " + Name(catalog, there) + " at " + At(to.x, to.y)};
+            else {
+                edit.cells.push_back({to.x, to.y, WALL});
+                walls.push_back(to);
+            }
+            continue;
+        }
+        const MapEdit one = Place(s, catalog, c.id, to.x, to.y);
+        if (one.cells.empty()) return {{}, "it can't go there: " + one.message};
+        edit.cells.push_back(one.cells[0]);
+        const CatalogEntry* e = catalog.Find(c.id, false);
+        if (e && e->kind == EntryKind::NPC && std::find(people.begin(), people.end(), Name(catalog, c.id)) == people.end())
+            people.push_back(Name(catalog, c.id));
+    }
+    if (edit.cells.empty()) {
+        edit.message = "there is nothing to paste there" + LeftOpen(open);
+        return edit;
+    }
+    const size_t things = edit.cells.size() - walls.size();
+    edit.message = "pasted " + (things ? Count(things, "thing") + (walls.empty() ? "" : " and ") : "") +
+                   (walls.empty() ? "" : Count(walls.size(), "wall")) + " at " + At(at.x, at.y) + LeftOpen(open);
+    if (people.size() == 1) edit.message += "; " + people[0] + " is the same person, now in one more place";
+    else if (!people.empty()) edit.message += "; " + Listed(people) + " are the same people, now in one more place";
     return edit;
 }
 

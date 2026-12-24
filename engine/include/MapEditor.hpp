@@ -24,6 +24,20 @@ std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std:
 // "308 LabTable"
 std::string Name(const MapCatalog& catalog, int id);
 
+// The editor's palette has a tab for each kind of thing.
+enum class PaletteTab { PEOPLE, PROPS, ITEMS, TILES };
+PaletteTab TabOf(const CatalogEntry& e);
+const char* TabName(PaletteTab tab);   // "People"
+// What a person would call it: an NPC's or an item's name; a prop's comment
+// unless it is written like a constant (PROP_PC), in which case its picture's
+// file name in words ("Filing cabinet"); a tile's picture in words. An NPC
+// without a name is called by its picture.
+std::string DisplayName(const CatalogEntry& e);
+// "FilingCabinet.png" -> "Filing cabinet", "NTUT_Ball" -> "NTUT ball", "Water1" -> "Water 1"
+std::string Words(const std::string& fileName);
+// The tab's entries that match `search` (as Placeable does, and by DisplayName), by name, then id.
+std::vector<const CatalogEntry*> Palette(const MapCatalog& catalog, PaletteTab tab, const std::string& search);
+
 // The ground tiles that match `search`, by id.
 std::vector<const CatalogEntry*> Tiles(const MapCatalog& catalog, const std::string& search);
 constexpr int NO_TILE = -1;
@@ -69,4 +83,34 @@ Walls WallsUnder(const Scene& s, int x, int y);
 MapEdit WallGreen(const Scene& s, const MapCatalog& catalog, int x, int y);
 // Empties the cell and, if asked, the prop's own walls.
 MapEdit Delete(const Scene& s, const MapCatalog& catalog, int x, int y, bool withWalls);
+
+// ---- Many things at once: a rectangle's ----
+
+// The cells of the rectangle with corners `a` and `b` (any two opposite ones; both
+// in it; cut to the map) whose props-layer cell holds an id, row by row.
+std::vector<glm::ivec2> InRect(const Scene& s, glm::ivec2 a, glm::ivec2 b);
+// The walls under the art of the props in `cells` and under no other prop's:
+// what goes with them when they move, are deleted or are copied. One thing's are WallsUnder's own.
+std::vector<glm::ivec2> OwnWalls(const Scene& s, const std::vector<glm::ivec2>& cells);
+// Moves what is in `cells` by `by`, each by the rules of Move, as one edit: all of
+// it or, if anything can't go, none (the message says what and why). With
+// `withWalls` their own walls go too. A wall that would land on a warp's cell is
+// left out, as Move leaves out its own. One cell: Move.
+MapEdit MoveMany(const Scene& s, const MapCatalog& catalog, const std::vector<glm::ivec2>& cells, glm::ivec2 by,
+                 bool withWalls);
+// Empties `cells` and, if asked, their own walls, as one edit. One cell: Delete.
+MapEdit DeleteMany(const Scene& s, const MapCatalog& catalog, const std::vector<glm::ivec2>& cells, bool withWalls);
+
+// What Copy took: ids at cells counted from the top-left corner of the rectangle they fill.
+struct Clip {
+    std::vector<CellChange> cells;   // x, y from the corner, and the id
+    int w = 0, h = 0;
+    bool Empty() const { return cells.empty(); }
+};
+Clip Copy(const Scene& s, const std::vector<glm::ivec2>& cells, bool withWalls);
+// Puts `clip` down with its top-left corner at `at`: each id by the rules of Place
+// (an empty cell, or a wall for something solid; nothing solid on a warp), all or
+// nothing; its walls go on empty cells and stay off warps. An NPC put down again is
+// the same person in one more place, which the message says.
+MapEdit Stamp(const Scene& s, const MapCatalog& catalog, const Clip& clip, glm::ivec2 at);
 }  // namespace MapEditor

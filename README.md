@@ -55,6 +55,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 23 | The story view: the situations as blocks on a timeline, with what each waits for and where it is set and read, one click from VS Code |
 | 24 | The studio: the map, the story, the palette, the inspector, problems and the history of changes as docked panels in one window |
 | 25 | Story editing: situations, what each waits for and what happens when it is reached, new flags, and a flag renamed in every file, all without JSON and undoable |
+| 26 | Palette and selection: people, props, items and tiles in tabs by name, dragged onto the map; a rectangle of things moved, copied or deleted as one step; a key for every tool; problems marked on the map; a first-run guide |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -113,8 +114,9 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 
 - **Point at a cell** to see what is there and everything a big prop covers; green cells can still be walked on. Click to keep the outline while you type.
 - **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
-- **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles (past the edge makes the map bigger), pick a prop, NPC or item from a list and click to place it, drag one to move it, drag invisible walls, join maps with warps, delete and undo. Every click is saved in the CSV.
-- **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
+- **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles (past the edge makes the map bigger), pick a person, prop, item or tile from the palette's tabs (by name) and click or drag it onto the map, drag one to move it, drag invisible walls, join maps with warps, delete and undo. Every click is saved in the CSV.
+- **Select many**: drag over the floor to select everything in a rectangle, then drag one of them (or press the arrow keys) to move them all, Delete to remove them, Ctrl+C and Ctrl+V to copy them, even into another map. Each is one undo step. Every tool has a key (S, P, G, W, D); *Help → Keys* lists them, and a guide shows the basics the first time.
+- **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. The cells they are about are marked on the map (red errors, yellow warnings). **screen** outlines what the player sees.
 - The **Story** tab shows the story's situations as blocks on a timeline. Its **EDIT** changes them: a situation's title, what it comes after, when it is reached and what happens then; new situations and flags; a flag renamed in every file that names it. Each change is saved at once and can be undone.
 
 The same tools on the command line:

@@ -591,6 +591,29 @@ Each phase is one branch with tests, as before.
   studio and a build copy refused; every play script passes with the same pictures (but the known
   walk dump). Not checked by a person yet: editing by hand with the mouse (the rule forms' lists,
   the wrapped *about* box), and an outside save while the story view is open.
+- **Phase 26 — Palette and selection** (`phase26/palette-selection`, done). The palette became four
+  tabs (People, Props, Items, Tiles), each entry named as a person would (`DisplayName`: a prop
+  whose comment reads like a constant, `PROP_PC`, or a file name is called by its picture, "Filing
+  cabinet"), the id dimmed, and any entry can be dragged onto a cell. The Select tool selects a
+  rectangle (drag over the floor, or Shift+drag); the group moves by dragging one of it or with the
+  arrow keys, is deleted, copied (Ctrl+C) and put down (Ctrl+V, then a click; also into another map),
+  each as one undo step (`MoveMany`, `DeleteMany`, `Copy`/`Stamp`, pure, all or nothing; walls only
+  they needed go with them and stay off warps). Every key is in one table (`EditorKeys`): S, P, G,
+  W, D for the tools (D for the warp tool, as W is walls; Z without Ctrl is kept for the zones tool of
+  phase 29), F frames the selection; tooltips, *Help → Keys* and the guide read it. Problems are
+  marked on their cells and named when pointing at one. A first-run guide of four cards opens until
+  it is closed once, remembered in `mapview/studio.ini` (`[Studio][Settings]`, `EditorShell::Remember`).
+  Decided on the way: a paste is refused whole when one cell is refused (it is drawn red with the
+  reason), rather than putting down the part that fits; walls inside a moved rectangle are dropped on
+  warp cells, as a moved prop's own walls already were. Checked: 549 tests, among them the panel
+  driven by its keys without a window (select, Ctrl+C, Ctrl+V, click, Ctrl+Z: the CSV byte for byte;
+  arrows, Delete, three undos; each tool's key; a drop); screenshots of Class12F with 3,3:8,6
+  selected (the orange rectangle, the six things outlined, "6 things selected" as the CSV counts),
+  the guide, and a warning marked on maze's unused door; every play script passes with the same
+  pictures (but the known walk dump); the bench unchanged. One of 45 studio screenshot runs ended
+  with a crash (exit 139) and wasn't seen again in the other 44, including the same sequence ten
+  times. Not checked by a person yet: dragging from the palette, rectangle selection and paste by
+  hand, the guide's buttons and its being remembered, the Keys window.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

@@ -16,6 +16,7 @@
 #include <set>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 class MapViewer {
@@ -29,8 +30,10 @@ public:
         std::optional<std::set<std::string>> state;   // the map at this moment of the story (these flags set)
         bool person = false;   // with the NPC at (x, y) in the person window
         bool play = false;     // with the "Play from here" menu of (x, y) open
-        std::string select;    // the Story panel in front, with this selected (StoryPanel::Select)
+        std::string select;    // the Story panel in front, with this selected (StoryPanel::Select); or
+                               // "X,Y:X,Y": what that rectangle holds selected on the map (editing)
         std::string reveal;    // a StoryRef: shown on the map, as the Story panel's "map" buttons do
+        bool guide = false;    // with the first-run guide open (a screenshot leaves it out)
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -51,8 +54,15 @@ private:
     // What pointing at a cell shows: the cell, the footprint of the prop there, and the game's screen.
     // `originX, originY`: the picture's top-left corner in the window.
     void DrawPointer(float originX, float originY, int x, int y);
-    // Its walkable cells in green, an orange outline, a dot on the cell with its id.
-    void DrawFootprint(float originX, float originY, const Footprint& art);
+    // Its walkable cells in green, an orange outline, a dot on the cell with its id;
+    // `quiet`: a thin outline and the dot only (one of many selected).
+    void DrawFootprint(float originX, float originY, const Footprint& art, bool quiet = false);
+    // The cells with a problem: a red (error) or yellow (warning) corner and outline.
+    void DrawProblemMarks(float originX, float originY);
+    void DrawGuide();   // the first-run guide's cards
+    void DrawKeys();    // Help > Keys: EditorKeys::Table()
+    // Shows the cells low..high (both in it) as big as fits, on the next frame.
+    void Frame(glm::ivec2 low, glm::ivec2 high);
     // What is selected, the prop in hand over cell (x, y), and the wall stroke.
     void DrawEditing(float originX, float originY, int x, int y);
     void SetEditing(bool on);
@@ -86,6 +96,13 @@ private:
     int m_PinnedX = -1, m_PinnedY = -1;    // the clicked cell: pointed at whenever the mouse isn't on the map
     bool m_Dragged = false;                // the mouse moved since its button went down
     int m_CentreX = -1, m_CentreY = -1;    // centre this cell on the next frame
+    bool m_ShowProblems = true;            // problems marked on the map
+    glm::ivec2 m_FrameLow{-1, -1}, m_FrameHigh{-1, -1};   // F: show these cells on the next frame
+    int m_Guide = -1;                      // the guide's card shown; -1: none
+    bool m_GuideWanted = false;            // open it on the next frame
+    bool m_KeysOpen = false;
+    std::optional<std::pair<int, bool>> m_Drag;      // a palette entry (id, ground) dragged over the map
+    std::optional<std::pair<int, bool>> m_Dropped;   // and dropped on it this frame
     int m_PlayX = -1, m_PlayY = -1;        // the right-clicked cell (Play from here)
     bool m_PlayWanted = false;             // open its menu this frame
     float m_PlayAtX = -1, m_PlayAtY = -1;  // where (screen pixels); -1: beside the cell

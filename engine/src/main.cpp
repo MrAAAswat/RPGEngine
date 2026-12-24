@@ -40,8 +40,9 @@ void Usage() {
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
-                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID] [--reveal REF]\n"
-                 "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
+                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID|X,Y:X,Y] [--reveal REF]\n"
+                 "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]\n"
+                 "                 [--guide]] | --bench N\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--screenshot FILE [--form NAME]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
@@ -63,6 +64,9 @@ void Usage() {
                  "                  or what the data says without one; reads the files again when they are saved\n"
                  "  --select ID     (story view, or the studio's Story panel) that block or thing selected:\n"
                  "                  situation:solved, flag:met_ta1\n"
+                 "  --select X,Y:X,Y  (studio, with --edit) what the rectangle between those cells holds selected,\n"
+                 "                  as dragging it out with the Select tool does\n"
+                 "  --guide         (studio, with --screenshot) the first-run guide open, which a screenshot leaves out\n"
                  "  --edit          (story view) ready to change the story: every change is saved in its file at once\n"
                  "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
                  "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
@@ -101,7 +105,7 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-view", 0, 0, {"--edit", "--edit-copy"}, {"--select", "--screenshot", "--form"}}});
@@ -149,6 +153,7 @@ int RunContentTool(int argc, char** argv) {
         }
         shot.person = map.flags.count("--person") > 0;
         shot.play = map.flags.count("--play") > 0;
+        shot.guide = map.flags.count("--guide") > 0;
         shot.select = flag("--select");
         shot.reveal = flag("--reveal");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {

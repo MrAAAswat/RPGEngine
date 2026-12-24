@@ -373,7 +373,12 @@ and reopen it to use the new build.
 
 **Placing props with the mouse.** Tick **EDIT** in the viewer. Every click is saved in the map's
 CSVs at once; there is no Save button. Left click uses the tool, middle or right drag moves
-the map, the wheel zooms.
+the map, the wheel zooms. Each tool has a key (**S** Select, **P** Place, **G** Ground, **W** Walls,
+**D** Warp); *Help → Keys* lists every key, and *Help → Show the guide* shows the four cards the
+studio shows the first time it opens. The **Palette** has a tab for **People**, **Props**, **Items**
+and **Tiles**, each by name (the id beside it, dimmed); click one and then click cells, or drag it
+straight onto a cell. Cells with a problem are marked on the map (red for errors, yellow for
+warnings, the toolbar's **problems** hides them), and pointing at one says what is wrong.
 
 1. **Ground:** the floor layer (`_ground.csv`). Click a tile in the list and drag over cells to paint
    them; props stay where they are. Tiles marked *blocks* can't be walked on, so they are never
@@ -422,7 +427,15 @@ the map, the wheel zooms.
    (`<map>_<x>_<y>.play`) and the game's log in `mapview/play/run.log`. A wall, a solid prop, a
    person who is always there or a door can't be a start; the menu says why. It works for any game,
    also on a folder that takes files from another (`assets-from.txt`).
-5. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
+5. **Many at once:** with Select, drag over the floor (or Shift+drag from anywhere) to select everything
+   in a rectangle; the Inspector says how many of what. Drag one of them to move them all, or press the
+   arrow keys to move them a cell; **Delete** removes them; **F** shows them as big as fits. **Ctrl+C**
+   copies what is selected (one thing or a rectangle, with the walls only they needed), **Ctrl+V** takes
+   the copy in hand and a click puts it down with its top-left corner there, in this map or another; red
+   means it can't go there, and the tooltip says why (it goes all or not at all, by the rules of Place).
+   Each of these is one step for Ctrl+Z. A person put down again is the same person in one more place.
+   `--map-view MAP --edit --select X,Y:X,Y --screenshot FILE` saves a rectangle selected.
+6. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't

@@ -51,6 +51,23 @@ TEST(CommandLineTest, CellsAreTwoNumbers) {
         EXPECT_EQ(Parse({"--map-image", "NTUT", "--camera", bad}).error, "--map-image: --camera needs a cell, such as 12,7") << bad;
 }
 
+TEST(CommandLineTest, SelectIsTwoCells) {
+    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--select"}}};
+    const ParsedArgs cells = ParseCommandLine({"--map-view", "Class12F", "--edit", "--select", "3,3:8,6"}, specs);
+    ASSERT_EQ(cells.error, "");
+    std::pair<int, int> a, b;
+    ASSERT_TRUE(ParseCellRect(cells.flags.at("--select"), a, b));
+    EXPECT_EQ(a, (std::pair{3, 3}));
+    EXPECT_EQ(b, (std::pair{8, 6}));
+    ASSERT_TRUE(ParseCellRect("4,5", a, b));   // one cell
+    EXPECT_EQ(a, b);
+    EXPECT_FALSE(ParseCellRect("seal_explained", a, b));
+    EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--select", "seal_explained"}, specs).error, "");   // a story id
+    for (const char* bad : {"3,3:8", "3:8,6", "3,3:8,6:1,1", "3,3,8,6"})
+        EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--select", bad}, specs).error,
+                  "--map-view: --select needs cells, such as 3,3:8,6, or a story id") << bad;
+}
+
 TEST(CommandLineTest, PropIsAnId) {
     const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--prop", "--tile"}}};
     EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--tile", "0"}, specs).error, "");

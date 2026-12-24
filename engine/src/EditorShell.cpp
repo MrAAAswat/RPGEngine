@@ -7,6 +7,25 @@
 #include <cstring>
 #include <filesystem>
 
+// [Studio][Settings] in the layout's file: one key=value a line.
+struct StudioSettings {
+    static void* Open(ImGuiContext*, ImGuiSettingsHandler* handler, const char* name) {
+        return std::strcmp(name, "Settings") == 0 ? handler->UserData : nullptr;
+    }
+    static void Line(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
+        const char* equals = std::strchr(line, '=');
+        if (!equals || equals == line) return;
+        static_cast<EditorShell*>(entry)->m_Remembered[std::string(line, equals)] = equals + 1;
+    }
+    static void Write(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* out) {
+        const auto* shell = static_cast<const EditorShell*>(handler->UserData);
+        if (shell->m_Remembered.empty()) return;
+        out->append("[Studio][Settings]\n");
+        for (const auto& [key, value] : shell->m_Remembered) out->appendf("%s=%s\n", key.c_str(), value.c_str());
+        out->append("\n");
+    }
+};
+
 EditorShell::~EditorShell() {
     if (!ImGui::GetCurrentContext()) return;
     ImGuiIO& io = ImGui::GetIO();
@@ -14,6 +33,20 @@ EditorShell::~EditorShell() {
         ImGui::SaveIniSettingsToDisk(m_Ini.c_str());
         io.IniFilename = nullptr;   // ImGui would write it again at the end, from a string that is gone
     }
+    if (m_Handler) ImGui::RemoveSettingsHandler("Studio");   // it points at this shell
+}
+
+void EditorShell::AddHelp(std::string label, std::function<void()> action) { m_Help.emplace_back(std::move(label), std::move(action)); }
+
+std::string EditorShell::Remembered(const std::string& key) const {
+    const auto it = m_Remembered.find(key);
+    return it == m_Remembered.end() ? "" : it->second;
+}
+
+void EditorShell::Remember(const std::string& key, const std::string& value) {
+    if (Remembered(key) == value) return;
+    m_Remembered[key] = value;
+    if (ImGui::GetCurrentContext() && !m_Ini.empty()) ImGui::MarkIniSettingsDirty();
 }
 
 void EditorShell::Add(std::unique_ptr<EditorPanel> panel) { m_Panels.push_back(std::move(panel)); }
@@ -37,6 +70,17 @@ void EditorShell::KeepLayoutIn(const std::string& path) {
         std::error_code ec;
         if (const auto folder = std::filesystem::u8path(path).parent_path(); !folder.empty())
             std::filesystem::create_directories(folder, ec);
+        if (!m_Handler) {   // before the file is read, at the first frame
+            ImGuiSettingsHandler handler;
+            handler.TypeName = "Studio";
+            handler.TypeHash = ImHashStr("Studio");
+            handler.ReadOpenFn = StudioSettings::Open;
+            handler.ReadLineFn = StudioSettings::Line;
+            handler.WriteAllFn = StudioSettings::Write;
+            handler.UserData = this;
+            ImGui::AddSettingsHandler(&handler);
+            m_Handler = true;
+        }
     }
     ImGui::GetIO().IniFilename = m_Ini.empty() ? nullptr : m_Ini.c_str();
 }
@@ -100,6 +144,11 @@ void EditorShell::Draw(EditorContext& context, const std::string& status, const 
                 }
             ImGui::Separator();
             if (ImGui::MenuItem("Reset the layout")) m_Reset = true;
+            ImGui::EndMenu();
+        }
+        if (!m_Help.empty() && ImGui::BeginMenu("Help")) {
+            for (const auto& [label, action] : m_Help)
+                if (ImGui::MenuItem(label.c_str()) && action) action();
             ImGui::EndMenu();
         }
         ImGui::EndMenuBar();

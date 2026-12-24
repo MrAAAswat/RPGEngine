@@ -106,7 +106,8 @@ jobs:
 
       # The studio (--map-view), drawn once in the virtual display: its docked
       # panels, the map editor with a prop in hand, the Story panel with a
-      # situation selected, and an NPC shown on the map from the story.
+      # situation selected, an NPC shown on the map from the story, a
+      # rectangle selected, and the first-run guide.
       - name: Map viewer
         env:
           SDL_AUDIODRIVER: dummy
@@ -121,6 +122,8 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view ExamOffice --prop 308 --at 11,3 --screenshot mapview/editor-window.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view NTUT --select seal_explained --screenshot mapview/studio-story.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view NTUT --reveal npc:140 --screenshot mapview/studio-reveal.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view Class12F --edit --select 3,3:8,6 --screenshot mapview/studio-select.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view maze --edit --guide --screenshot mapview/studio-guide.png
 
       # The story view: The Finals' situations, one selected, and the sample
       # game's view derived from its data (it has no story.json).

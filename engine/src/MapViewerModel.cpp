@@ -345,6 +345,8 @@ std::string MapViewerModel::HoverText(int x, int y) const {
         else out << art.walkable.size() << " of them walkable: " << CellRanges(art.walkable);
     }
     if (showCamera) out << "\nwith the player here, the screen shows " << MapPreview::CameraCells(m_Scene, x, y);
+    for (const auto& d : m_Problems)   // marked on the map
+        if (d.x == x && d.y == y) out << '\n' << (d.error ? "error: " : "warning: ") << d.text;
     return out.str();
 }
 

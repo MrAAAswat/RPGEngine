@@ -53,6 +53,7 @@ set(SRC_FILES
     EditJournal.cpp
     MapDocument.cpp
     MapEditor.cpp
+    EditorKeys.cpp
     NewMap.cpp
     WarpEditor.cpp
     NpcEditor.cpp
@@ -141,6 +142,7 @@ set(INCLUDE_FILES
     EditJournal.hpp
     MapDocument.hpp
     MapEditor.hpp
+    EditorKeys.hpp
     NewMap.hpp
     WarpEditor.hpp
     NpcEditor.hpp
@@ -206,6 +208,8 @@ set(TEST_FILES
     MapCommandTest.cpp
     MapDocumentTest.cpp
     MapEditorTest.cpp
+    EditorKeysTest.cpp
+    MapEditPanelTest.cpp
     NewMapTest.cpp
     WarpEditorTest.cpp
     NpcEditorTest.cpp

@@ -212,6 +212,101 @@ TEST_F(MapEditorTest, NpcNotesSayWhereElseThePersonStands) {
     EXPECT_EQ(MapEditor::NpcNote(nullptr, {}, true), "");
 }
 
+// ---- The palette ----
+
+TEST_F(MapEditorTest, ThePaletteHasATabForEachKindByName) {
+    using MapEditor::PaletteTab;
+    // TABLE and MAT are written like constants: their pictures name them. The wall has its own tool.
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::PROPS, "")), (std::vector<int>{20, 990, 24, 22, 21}));
+    EXPECT_EQ(MapEditor::DisplayName(*f.catalog.Find(20, false)), "Big");
+    EXPECT_EQ(MapEditor::DisplayName(*f.catalog.Find(21, false)), "Tall tree");   // a person wrote it
+    EXPECT_EQ(MapEditor::DisplayName(*f.catalog.Find(990, false)), "Door");
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::PEOPLE, "")), (std::vector<int>{103, 104, 105}));
+    EXPECT_EQ(MapEditor::DisplayName(*f.catalog.Find(105, false)), "Foo");   // no name: their picture's
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::ITEMS, "")), (std::vector<int>{300}));
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::TILES, "")), (std::vector<int>{0}));
+    EXPECT_EQ(MapEditor::DisplayName(*f.catalog.Find(0, true)), "Grass 1");
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::PROPS, "tall")), (std::vector<int>{21}));
+    EXPECT_EQ(Ids(MapEditor::Palette(f.catalog, PaletteTab::PEOPLE, "card")), (std::vector<int>{}));   // the item's tab
+    EXPECT_EQ(MapEditor::TabOf(*f.catalog.Find(300, false)), PaletteTab::ITEMS);
+    EXPECT_STREQ(MapEditor::TabName(PaletteTab::PEOPLE), "People");
+}
+
+TEST(MapEditorWords, FileNamesBecomeWords) {
+    EXPECT_EQ(MapEditor::Words("FilingCabinet.png"), "Filing cabinet");
+    EXPECT_EQ(MapEditor::Words("NTUT_Ball.png"), "NTUT ball");
+    EXPECT_EQ(MapEditor::Words("NTUTBall"), "NTUT ball");
+    EXPECT_EQ(MapEditor::Words("Water1.png"), "Water 1");
+    EXPECT_EQ(MapEditor::Words("oak-lab floor.PNG"), "Oak lab floor");
+    EXPECT_EQ(MapEditor::Words("LAMP.png"), "LAMP");
+    EXPECT_EQ(MapEditor::Words("TA0"), "TA0");   // a name and its number
+    EXPECT_EQ(MapEditor::Words("ComputerChairBack.png"), "Computer chair back");
+    EXPECT_EQ(MapEditor::Words(""), "");
+}
+
+// ---- Many things at once ----
+
+TEST_F(MapEditorTest, ARectangleSelectsWhatItHolds) {
+    EXPECT_EQ(MapEditor::InRect(scene, {3, 3}, {0, 0}), (Cells{{1, 0}, {1, 1}, {3, 1}, {2, 2}, {2, 3}}));   // any two corners
+    EXPECT_EQ(MapEditor::InRect(scene, {-5, -5}, {50, 50}).size(), 7u);                                // cut to the map
+    EXPECT_TRUE(MapEditor::InRect(scene, {5, 3}, {5, 3}).empty());
+    // 3,1 is under both props: theirs when both go, nobody's own when one does.
+    EXPECT_EQ(MapEditor::OwnWalls(scene, {{2, 2}, {4, 2}}), (Cells{{1, 1}, {3, 1}}));
+    EXPECT_EQ(MapEditor::OwnWalls(scene, {{2, 2}}), MapEditor::WallsUnder(scene, 2, 2).own);
+}
+
+TEST_F(MapEditorTest, MoveManyIsOneStep) {
+    // Both props and the card a cell down, with the walls under them: one edit, every cell in it.
+    const MapEdit edit = MapEditor::MoveMany(scene, f.catalog, {{2, 2}, {4, 2}, {2, 3}}, {0, 1}, true);
+    EXPECT_EQ(edit.cells, (Changes{{2, 2, -1}, {4, 2, -1}, {2, 3, 20}, {1, 1, -1}, {3, 1, -1}, {4, 3, 21}, {2, 4, 300}, {1, 2, 999}, {3, 2, 999}}));
+    Says(edit, "moved 3 things and 2 walls 1 cell down");
+    // One that can't go stops them all.
+    Refuses(MapEditor::MoveMany(scene, f.catalog, {{2, 2}, {4, 2}}, {0, 1}, false), "20 TABLE at 2,2 would land on 300 Card at 2,3");
+    Refuses(MapEditor::MoveMany(scene, f.catalog, {{2, 2}, {4, 2}}, {3, 0}, false), "21 Tall tree at 4,2 would go outside the map");
+    Refuses(MapEditor::MoveMany(scene, f.catalog, {{4, 2}, {2, 3}}, {-1, 0}, false), "a warp uses 1,3, and 300 Card at 2,3 would block it");
+    // Walls stay off warps; the rest goes.
+    const MapEdit walls = MapEditor::MoveMany(scene, f.catalog, {{1, 0}, {1, 1}}, {0, 2}, false);
+    EXPECT_EQ(walls.cells, (Changes{{1, 0, -1}, {1, 1, -1}, {1, 2, 999}}));
+    Says(walls, "moved 2 walls 2 cells down; 1,3 left open for a warp");
+    EXPECT_TRUE(MapEditor::MoveMany(scene, f.catalog, {{2, 2}, {4, 2}}, {0, 0}, true).cells.empty());
+    EXPECT_EQ(MapEditor::MoveMany(scene, f.catalog, {{2, 2}, {0, 0}}, {1, 1}, true).cells,
+              MapEditor::Move(scene, f.catalog, {2, 2}, {3, 3}, true).cells);   // one thing: Move
+    Refuses(MapEditor::MoveMany(scene, f.catalog, {{0, 0}, {5, 3}}, {1, 0}, true), "nothing to move");
+}
+
+TEST_F(MapEditorTest, DeleteManyTakesTheirOwnWalls) {
+    const MapEdit edit = MapEditor::DeleteMany(scene, f.catalog, {{2, 2}, {4, 2}}, true);
+    EXPECT_EQ(edit.cells, (Changes{{2, 2, -1}, {4, 2, -1}, {1, 1, -1}, {3, 1, -1}}));
+    Says(edit, "deleted 2 things and 2 walls");
+    EXPECT_EQ(MapEditor::DeleteMany(scene, f.catalog, {{2, 2}, {4, 2}}, false).cells, (Changes{{2, 2, -1}, {4, 2, -1}}));
+    Refuses(MapEditor::DeleteMany(scene, f.catalog, {{0, 0}}, true), "nothing to delete");
+}
+
+TEST_F(MapEditorTest, StampCarriesOwnWalls) {
+    const MapEditor::Clip clip = MapEditor::Copy(scene, {{2, 2}}, true);   // the table and the wall under it
+    EXPECT_EQ(clip.cells, (Changes{{0, 0, 999}, {1, 1, 20}}));
+    EXPECT_EQ(clip.w, 2);
+    EXPECT_EQ(clip.h, 2);
+    const MapEdit edit = MapEditor::Stamp(scene, f.catalog, clip, {4, 3});
+    EXPECT_EQ(edit.cells, (Changes{{4, 3, 999}, {5, 4, 20}}));
+    Says(edit, "pasted 1 thing and 1 wall at 4,3");
+    EXPECT_EQ(MapEditor::Copy(scene, {{2, 2}}, false).cells, (Changes{{0, 0, 20}}));
+    const MapEditor::Clip person{{{0, 0, 103}}, 1, 1};
+    Says(MapEditor::Stamp(scene, f.catalog, person, {0, 4}), "is the same person, now in one more place");
+    EXPECT_TRUE(MapEditor::Copy(scene, {{0, 0}}, true).Empty());
+}
+
+TEST_F(MapEditorTest, StampRefusesOccupiedCells) {
+    const MapEditor::Clip clip = MapEditor::Copy(scene, {{2, 2}}, true);
+    Refuses(MapEditor::Stamp(scene, f.catalog, clip, {1, 1}), "it can't go there: 2,2 holds 20 TABLE");   // all or nothing
+    Refuses(MapEditor::Stamp(scene, f.catalog, clip, {5, 3}), "6,4 holds 990 DOOR");
+    Refuses(MapEditor::Stamp(scene, f.catalog, clip, {6, 3}), "7,4 is outside the map");
+    Refuses(MapEditor::Stamp(scene, f.catalog, MapEditor::Copy(scene, {{2, 2}}, false), {1, 3}), "a warp uses 1,3");
+    Refuses(MapEditor::Stamp(scene, f.catalog, MapEditor::Clip{}, {0, 0}), "nothing was copied");
+    const MapEdit wall = MapEditor::Stamp(scene, f.catalog, MapEditor::Clip{{{0, 0, 999}}, 1, 1}, {1, 3});
+    Refuses(wall, "1,3 left open for a warp");
+}
+
 // ---- Ground ----
 
 namespace {

@@ -1,0 +1,124 @@
+// The map editor's panel driven by its keys, without a window: a rectangle
+// selected, copied, pasted and undone; moved with the arrows and deleted; the
+// tools' keys; a palette entry dropped on a cell.
+#include "MapEditPanel.hpp"
+#include "MapFixture.hpp"
+
+#include <gtest/gtest.h>
+#include <imgui.h>
+
+#include <iterator>
+
+namespace {
+
+class MapEditPanelTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        f.Data("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png"}, {"id": 2, "texture": "Grass1.png"}]})");
+        f.Map("R", "0,0,0,0,0,0\n0,0,0,0,0,0\n0,0,0,0,0,0\n", "7,300,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1\n");
+        m_ImGui = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(1280, 720);
+        io.IniFilename = nullptr;
+        unsigned char* pixels = nullptr;
+        int w = 0, h = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+        model.Open("R");
+        before = Csv();
+    }
+    void TearDown() override { ImGui::DestroyContext(m_ImGui); }
+
+    std::string Csv() const {
+        std::ifstream in(std::filesystem::u8path(f.Root() + "/maps/R_props.csv"), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }
+    // One frame in which the panel reads the keys, as the studio's does.
+    void Frame() {
+        ImGui::GetIO().DeltaTime = 1.0f / 60;
+        ImGui::NewFrame();
+        ImGui::Begin("map");
+        changed |= panel.Keys(model);
+        ImGui::End();
+        ImGui::Render();
+    }
+    void Press(ImGuiKey key, bool ctrl = false) {
+        ImGuiIO& io = ImGui::GetIO();
+        if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(key, true);
+        Frame();
+        io.AddKeyEvent(key, false);
+        if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        Frame();
+    }
+    const MapLayer& Props() const { return model.CurrentScene().props; }
+
+    Fixture f;
+    MapViewerModel model{f.Root(), f.Root() + "/mapview"};
+    MapEditPanel panel;
+    std::string before;
+    bool changed = false;
+
+private:
+    ImGuiContext* m_ImGui = nullptr;
+};
+
+}  // namespace
+
+TEST_F(MapEditPanelTest, SelectCopyPasteAndUndoLeaveTheFileAsItWas) {
+    panel.SelectRect(model, {0, 0}, {1, 0});   // the box and the card
+    EXPECT_EQ(panel.SelectedCells(), (std::vector<glm::ivec2>{{0, 0}, {1, 0}}));
+    Press(ImGuiKey_C, true);
+    EXPECT_EQ(panel.Clipboard().cells.size(), 2u);
+    Press(ImGuiKey_V, true);
+    ASSERT_TRUE(panel.Pasting());
+    EXPECT_FALSE(panel.Press(model, {5, 1}));   // it doesn't fit: nothing is written
+    EXPECT_EQ(Csv(), before);
+    EXPECT_TRUE(panel.Press(model, {3, 1}));    // into an empty part of the room
+    EXPECT_EQ(Props()[1], (std::vector<int>{-1, -1, -1, 7, 300, -1}));
+    EXPECT_NE(Csv(), before);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Csv(), before);
+    Press(ImGuiKey_Escape);
+    EXPECT_FALSE(panel.Pasting());
+}
+
+TEST_F(MapEditPanelTest, ArrowsMoveTheGroupAndDeleteTakesItAway) {
+    panel.SelectRect(model, {0, 0}, {5, 2});
+    ASSERT_EQ(panel.Group().size(), 2u);
+    Press(ImGuiKey_RightArrow);
+    EXPECT_EQ(Props()[0], (std::vector<int>{-1, 7, 300, -1, -1, -1}));
+    EXPECT_EQ(panel.Group(), (std::vector<glm::ivec2>{{1, 0}, {2, 0}}));   // the selection went with them
+    Press(ImGuiKey_DownArrow);
+    EXPECT_EQ(Props()[1], (std::vector<int>{-1, 7, 300, -1, -1, -1}));
+    Press(ImGuiKey_Delete);
+    EXPECT_EQ(Props()[1], (std::vector<int>(6, -1)));
+    EXPECT_TRUE(panel.SelectedCells().empty());
+    for (int i = 0; i < 3; ++i) Press(ImGuiKey_Z, true);   // three steps, one each
+    EXPECT_EQ(Csv(), before);
+    EXPECT_FALSE(model.CanUndo());
+}
+
+TEST_F(MapEditPanelTest, EveryToolHasItsKey) {
+    using Tool = MapEditPanel::Tool;
+    const std::pair<ImGuiKey, Tool> keys[] = {{ImGuiKey_G, Tool::GROUND}, {ImGuiKey_W, Tool::WALLS}, {ImGuiKey_D, Tool::WARP},
+                                              {ImGuiKey_P, Tool::PLACE}, {ImGuiKey_S, Tool::SELECT}};
+    for (const auto& [key, tool] : keys) {
+        Press(key);
+        EXPECT_EQ(panel.CurrentTool(), tool) << ImGui::GetKeyName(key);
+    }
+    Press(ImGuiKey_W);
+    Press(ImGuiKey_Escape);   // puts everything away
+    EXPECT_EQ(panel.CurrentTool(), Tool::SELECT);
+}
+
+TEST_F(MapEditPanelTest, APaletteEntryDroppedOnACellIsPlacedAndHeld) {
+    EXPECT_TRUE(panel.Drop(model, 7, false, {5, 2}));
+    EXPECT_EQ(Props()[2][5], 7);
+    EXPECT_EQ(panel.CurrentTool(), MapEditPanel::Tool::PLACE);
+    EXPECT_EQ(panel.Prop(), 7);
+    EXPECT_FALSE(panel.Drop(model, 7, false, {0, 0}));   // the box is there: refused, and the status says why
+    EXPECT_NE(model.statusLine.find("0,0 holds 7"), std::string::npos) << model.statusLine;
+    EXPECT_TRUE(panel.Drop(model, 2, true, {4, 2}));     // a ground tile paints its cell
+    EXPECT_EQ(model.CurrentScene().ground[2][4], 2);
+    EXPECT_EQ(panel.CurrentTool(), MapEditPanel::Tool::GROUND);
+}

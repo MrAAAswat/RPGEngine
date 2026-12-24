@@ -234,10 +234,12 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                             e.images.push_back(root + "/npcs/" + look["texture"].get<std::string>());
                             e.lookIf.push_back(look.value("if", json()));
                         }
-                e.label = NpcOpeningLine(entry);
+                e.opening = NpcOpeningLine(entry);
+                e.label = e.opening;
                 e.talks = !e.label.empty();
                 if (!e.talks) e.label = tex;
-                if (const std::string name = f.Text("name", ""); !name.empty()) e.label = name;   // a person's name, if they have one
+                e.name = f.Text("name", "");
+                if (!e.name.empty()) e.label = e.name;   // a person's name, if they have one
                 if (entry.contains("movement") && entry["movement"].is_object()) {
                     const json type = entry["movement"].value("type", json());
                     e.moves = type == "WANDER" || type == "PATROL";   // Map::StringToMovement

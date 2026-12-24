@@ -16,6 +16,15 @@ std::pair<int, int> ParseCell(const std::string& text) {
     return {std::stoi(text), std::stoi(text.substr(text.find(',') + 1))};
 }
 
+bool ParseCellRect(const std::string& text, std::pair<int, int>& a, std::pair<int, int>& b) {
+    const size_t colon = text.find(':');
+    const std::string first = text.substr(0, colon), second = colon == std::string::npos ? first : text.substr(colon + 1);
+    if (!IsCell(first) || !IsCell(second)) return false;
+    a = ParseCell(first);
+    b = ParseCell(second);
+    return true;
+}
+
 ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vector<ToolSpec>& specs) {
     ParsedArgs out;
     if (args.empty()) return out;
@@ -44,6 +53,9 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
                 if (value.empty() || value.size() > 4 || value.find_first_not_of("0123456789") != std::string::npos ||
                     std::stoi(value) < 1)
                     return fail("--bench needs a number of rounds, 1..9999, such as 20");
+            } else if (arg == "--select" && !value.empty() && value[0] >= '0' && value[0] <= '9') {
+                std::pair<int, int> a, b;
+                if (!ParseCellRect(value, a, b)) return fail("--select needs cells, such as 3,3:8,6, or a story id");
             } else if (arg == "--max-pixels") {
                 if (value.empty() || value.size() > 9 || value.find_first_not_of("0123456789") != std::string::npos)
                     return fail("--max-pixels needs a number of pixels, such as 200");
