@@ -116,7 +116,7 @@ Everything under `engine/` is for any game and names none (no clue, suspect or n
 
 - **Game code reads the keyboard and frame time only through `GameInput`** (`engine/include/GameInput.hpp`: `IsKeyPressed`, `IsKeyDown`, `IfExit`, `DeltaMs`), never `Util::Input` / `Util::Time` directly; otherwise scripted runs can't drive it.
 - `RPGEngine --script FILE.play [--out DIR]` (`engine/src/main.cpp`): parses the script (`PlayScript`), points `RPGENGINE_USER_DIR` at `<out>/user` (emptied of saves and settings first; the player's saves are never touched), and installs a `Playtest` as the `InputSource`. A scripted run uses a fixed 1/60 s frame time, doesn't wait between frames (`NextFrameAtOnce` in `main.cpp`), random seed 1 and volume 0, so the same script gives the same frames.
-- Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`engine/src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `approaching` (an NPC who saw the player walks up), `dialogue`, `choices`, `choice`, `money`, `flags`, `items`, `modules` = every module's save section), `render` = `Map::DrawnCounts()`: tiles, props, NPCs, items and vehicles drawn this frame, `drawn`, and `objects` on the map), `SaveScreenshot()` (`glReadPixels` → PNG), `Do(effects)` for the script's `do` command (overworld only; parsed with the game's `Rules`), and `Talk(npc)` and `Interact(x, y)` for `talk` and `interact` (`Map::FindNPC`, `App::HandleOverworldInteraction`). A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
+- Each frame `main` calls `Playtest::EndFrame(app.GetPlaytestHost())` after `App` has updated and drawn and before the frame is shown: the runner checks/dumps this frame and sets the next frame's keys. `App` is the `PlaytestHost` (`engine/src/AppPlaytest.cpp`): `Snapshot()` (the state JSON: `state`, `map`, `x`, `y`, `facing`, `moving`, `approaching` (an NPC who saw the player walks up), `dialogue`, `choices`, `choice`, `money`, `flags`, `items`, `modules` = every module's save section), `render` = `Map::DrawnCounts()`: tiles, props, NPCs, items and vehicles drawn this frame, `drawn`, and `objects` on the map, and `drawCalls`: everything the renderer drew, screens included), `SaveScreenshot()` (`glReadPixels` → PNG), `Do(effects)` for the script's `do` command (overworld only; parsed with the game's `Rules`), and `Talk(npc)` and `Interact(x, y)` for `talk` and `interact` (`Map::FindNPC`, `App::HandleOverworldInteraction`). A new screen state needs a name in `StateName`; new state worth checking goes into `Snapshot()`.
 - `Playtest` and `PlayScript` have no SDL or GL; `PlaytestTest` runs them against a fake game.
 
 ### Content tools (`engine/include/ContentTools.hpp`)
@@ -185,7 +185,19 @@ The Story panel's **EDIT** switch (`--story-view --edit`; in the studio its own 
 
 - `ResourcePaths` (`engine/include/ResourcePaths.hpp`) — `ResourcePath("UI/x.png")` / `ResourcePaths::Root()` for read-only data; found at startup as `$RPGENGINE_RESOURCE_DIR`, else `Resources/` next to the executable, else the source tree (`DEV_RESOURCE_DIR`), else `./Resources`. Use it for every asset path; there is no `RESOURCE_DIR` macro any more.
 - `ResourcePaths::UserFile(name)` — per-user folder for saves and settings (`GameDefinition::SaveFolder`, so games don't share saves; `RPGEngine` for the detective game): `$RPGENGINE_USER_DIR`, else SDL's pref path (`%APPDATA%\RPGEngine`, `~/.local/share/RPGEngine`; saves in PokemonLikeEngine's `%APPDATA%\PokemonRIPOFF` are deliberately not migrated). Tests point `RPGENGINE_USER_DIR` at a temp folder.
-- PTSD finds its shaders the same way (`PTSD/include/Util/AssetsPath.hpp`: `$PTSD_ASSETS_DIR`, `ptsd-assets/` next to the executable, then the source tree). This and the two shader lines in `PTSD/src/Util/Image.cpp` / `Text.cpp` are local PTSD changes.
+- PTSD finds its shaders the same way (`PTSD/include/Util/AssetsPath.hpp`: `$PTSD_ASSETS_DIR`, `ptsd-assets/` next to the executable, then the source tree): one of the local PTSD changes below.
+
+### Local PTSD changes
+
+`PTSD/` is vendored and changed in these places only; each change is marked `(RPGEngine)` or explained in a comment where it is. Keep this list when PTSD is touched (and don't touch it for game features).
+
+- **Paths** (`Util/AssetsPath.hpp`, the shader lines of `Util/Image.cpp` and `Text.cpp`): shaders found at runtime.
+- **Part of a texture** (`Image::SetSrcRect`, the `u_UVRect` uniform in `shaders/Base.vert`; `Text` draws the whole texture with it): sprite sheets and animation frames.
+- **Pixel art** (`Core/Texture.cpp`): `GL_NEAREST` filtering and clamped edges.
+- **Animation timing** (`Util/Animation.cpp`, "FIX 1/FIX 2"): the time left over is kept, and a loop without cooldown goes back to frame 0 without a flicker.
+- **The renderer** (phase 30, `Util/Renderer.cpp`): only what is visible and has a drawable is drawn (an invisible object's children still are), back to front with `std::stable_sort`; of objects with the same z the one added last is drawn first, so the depth test (`GL_LESS`: the first fragment at a depth stays) leaves it on top, as the map preview's painter's order does (it used to be a heap: ties in no defined order). `RemoveChildren` (one pass), `LastFrame()` (objects gone through, and drawn: each one draw call; a play script's `render.drawCalls`), `GameObject::IsVisible/HasDrawable`. Tests: `RendererTest` (a fake drawable, no GL).
+- **Per-draw costs** (phase 30): `u_UVRect`'s location is looked up once (`Image`/`Text::InitProgram`), the program validated once and only in debug builds, the texture unit limit asked once (`Texture::Bind`), and GL debug output (synchronous) is on only with `PTSD_GL_DEBUG` set (`Core/Context.cpp`).
+- `Util/LoadTextFile.hpp`'s `LoadDialogueFile` (unused, from the Pokémon game) and an `<algorithm>` include in `Util/Renderer.hpp`.
 - Map paths are absolute at runtime; saves store them relative to `Resources/`.
 
 ### Data and state
@@ -237,7 +249,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 - Randomness comes from `GameContext::Random()` (`RandomService`: the same seed gives the same numbers on every platform; seed 1 in scripted runs), never `rand()`. Only `MapGenerator` has its own generator.
 - Keyboard and frame time come from `GameInput`, not `Util::Input` / `Util::Time` (see §3).
 - Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
-- Don't edit `PTSD/` for game features.
+- Don't edit `PTSD/` for game features; a change it needs goes into "Local PTSD changes" (§3).
 - Keep `README.md` in sync, including its roadmap table.
 - Keep `docs/DETECTIVE_PLAN.md` current: if a phase's scope changes or an open question is decided, record it there.
 
@@ -245,7 +257,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) after phase 29: 594 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings; the story search finds no lockout), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot), `ta_after_chief` (the TA's clue when the Chief's card came first), `render_counts`, `map_parity`, `from_here` (the map viewer's Play from here script, with checks) and `story` (story.json's situations reached as the case begins) pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
+Verified on Windows (MinGW) after phase 30: 598 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings; the story search finds no lockout), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot), `ta_after_chief` (the TA's clue when the Chief's card came first), `render_counts`, `map_parity`, `from_here` (the map viewer's Play from here script, with checks) and `story` (story.json's situations reached as the case begins) pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -286,6 +298,7 @@ Verified on Windows (MinGW) after phase 29: 594 tests pass with `ctest`, `RPGEng
 | 27 — Order-aware story search: `StorySearch` plays the story in every order that matters; lockouts become `--check` warnings with the steps that cause them | `phase27/story-search` | done, not merged |
 | 28 — Situation scripts: a way to each situation as a play script (`StoryScript`, `talk`/`interact`/`answer`/`settle`), run in CI; **Play this situation** in the story view | `phase28/story-scripts` | done, not merged |
 | 29 — Zones tool: zones drawn, moved, resized, renamed (with their triggers) and deleted in the editor (`ZoneEditor`); edits that break a trigger's x,y say so; `--tool` | `phase29/zones-tool` | done, not merged |
+| 30 — PTSD hot path: per-draw GL queries once, GL debug output on request, the renderer's draw list (visible only, stable z order with ties defined), `RemoveChildren`, `render.drawCalls` | `phase30/ptsd-hot-path` | done, not merged |
 
 Update this table when a phase starts or merges.
 

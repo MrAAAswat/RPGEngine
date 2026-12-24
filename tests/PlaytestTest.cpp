@@ -363,8 +363,8 @@ TEST_F(PlaytestTest, ADumpShowingAMissingTextureFails) {
 
 // What the map drew this frame (App's Snapshot "render") is checked like any state.
 TEST_F(PlaytestTest, RenderCountsCanBeExpected) {
-    game.render = {{"tiles", 375}, {"npcs", 11}, {"drawn", 506}, {"objects", 3702}};
-    Start("expect render.npcs 11\nexpect render.tiles 375\nexpect render.drawn 507");
+    game.render = {{"tiles", 375}, {"npcs", 11}, {"drawn", 506}, {"objects", 3702}, {"drawCalls", 520}};
+    Start("expect render.npcs 11\nexpect render.tiles 375\nexpect render.drawn 507\nexpect render.drawCalls 520");
     RunAll();
     EXPECT_EQ(run->Failures(), 1);
     std::string report;

@@ -74,6 +74,9 @@ private:
 
     static std::unique_ptr<Core::Program> s_Program;
     static std::unique_ptr<Core::VertexArray> s_VertexArray;
+    // (RPGEngine) Looked up once, in InitProgram; the program validated once, in debug builds.
+    static GLint s_UVRectLocation;
+    static bool s_Validated;
     std::unique_ptr<Core::UniformBuffer<Core::Matrices>> m_UniformBuffer;
 
 private:

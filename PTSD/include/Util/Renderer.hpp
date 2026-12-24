@@ -46,6 +46,23 @@ public:
     void RemoveChild(std::shared_ptr<GameObject> child);
 
     /**
+     * @brief (RPGEngine) Remove these children, in one pass over the rest.
+     *
+     * @param children The GameObjects being removed.
+     */
+    void RemoveChildren(const std::vector<std::shared_ptr<GameObject>> &children);
+
+    /**
+     * @brief (RPGEngine) What the last Update did: the objects it went
+     * through (children included) and those it drew.
+     */
+    struct Stats {
+        size_t objects = 0;
+        size_t drawn = 0;
+    };
+    const Stats &LastFrame() const { return m_LastFrame; }
+
+    /**
      * @brief Draw children according to their z-index.
      *
      * @note The user is not recommended to modify this function.
@@ -54,6 +71,7 @@ public:
 
 private:
     std::vector<std::shared_ptr<GameObject>> m_Children;
+    Stats m_LastFrame;
 };
 } // namespace Util
 

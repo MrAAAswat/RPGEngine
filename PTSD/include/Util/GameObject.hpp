@@ -132,6 +132,10 @@ public:
      */
     void SetVisible(const bool visible) { m_Visible = visible; }
 
+    // (RPGEngine) For the renderer, which draws only what is visible and has something to draw.
+    bool IsVisible() const { return m_Visible; }
+    bool HasDrawable() const { return m_Drawable != nullptr; }
+
     /**
      * @brief Add a child to the game object.
      *

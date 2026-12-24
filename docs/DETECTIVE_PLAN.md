@@ -670,6 +670,24 @@ Each phase is one branch with tests, as before.
   blank line). Checked: 594 tests, the studio drawn with the tool on Class12F (`back_of_the_class` selected,
   "used by 1 trigger: ink_on_the_floor"), and every play script.
 
+- **Phase 30 — PTSD hot path** (`phase30/ptsd-hot-path`, done). The only phase that changes PTSD. Each
+  draw no longer asks the driver for `u_UVRect`'s location (looked up once, when the program is made), no
+  longer validates the program (once, in debug builds only), and no longer asks the texture unit limit
+  (once); GL debug output, synchronous, is on only with `PTSD_GL_DEBUG` set. The renderer draws only what is
+  visible and has a drawable (an invisible object's children still are), back to front with a stable sort;
+  `RemoveChildren` takes many in one pass, and `LastFrame()` counts what it went through and drew (a play
+  script's `render.drawCalls`; `render_counts.play` expects 134 in the house and 504 at NTUT). NTUT went from
+  about 10 ms a frame (p50; mean 12) to about 4.2 ms (mean 4.9), the same scene timed three times each with
+  `--perf`. Decided on the way: of two objects with the same z, **the one added last stays on top** (drawn
+  first, since the depth test keeps the first fragment at a depth), as the map preview's painter's order
+  does. The heap left ties in no defined order; drawing the first added on top instead changed the title
+  screen and an NPC's overlap, so the last added on top is the order the old pictures had. The dumps differ
+  from phase 29's only in one-pixel seams where two ground tiles of the same z touch (each difference a line
+  one pixel wide; which tile's edge shows there was the heap's choice), and two runs of the new build give
+  the same 49 dumps. The local PTSD changes, earlier ones included, are now listed in `CLAUDE.md` §3.
+  Checked: 598 tests (`RendererTest`: back to front, ties, invisible parents, removal), every play script,
+  Lost Property and the sample game, and the studio drawn.
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

@@ -82,6 +82,8 @@ json App::Snapshot() const {
     state["render"] = {{"tiles", drawn.tiles}, {"props", drawn.props},     {"npcs", drawn.npcs},
                        {"items", drawn.items}, {"vehicles", drawn.vehicles}, {"drawn", drawn.Drawn()},
                        {"objects", drawn.objects}};
+    // What the renderer drew last frame, screens included (each object is one draw call).
+    if (m_Renderer) state["render"]["drawCalls"] = m_Renderer->LastFrame().drawn;
     return state;
 }
 

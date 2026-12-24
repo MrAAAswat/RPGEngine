@@ -26,8 +26,12 @@ Texture &Texture::operator=(Texture &&other) {
 }
 
 void Texture::Bind(int slot) const {
-    int maxCount;
-    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &maxCount);
+    // (RPGEngine) Asked once: it was asked on every draw.
+    static const int maxCount = [] {
+        int count = 0;
+        glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &count);
+        return count;
+    }();
 
     if (slot >= maxCount) {
         LOG_ERROR("Maximum texture count exceeded");

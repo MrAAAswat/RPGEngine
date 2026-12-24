@@ -244,4 +244,5 @@ set(TEST_FILES
     MapViewerModelTest.cpp
     FallbackImagesTest.cpp
     RenderStatsTest.cpp
+    RendererTest.cpp
 )

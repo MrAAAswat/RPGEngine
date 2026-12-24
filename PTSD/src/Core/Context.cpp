@@ -1,5 +1,6 @@
 #include "Core/Context.hpp"
 
+#include <cstdlib>
 #include <memory>
 
 #include "Core/DebugMessageCallback.hpp"
@@ -69,9 +70,13 @@ Context::Context() {
     }
 
 #ifndef __APPLE__
-    glEnable(GL_DEBUG_OUTPUT);
-    glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-    glDebugMessageCallback(Core::OpenGLDebugMessageCallback, nullptr);
+    // (RPGEngine) Only when asked for: synchronous debug output makes the
+    // driver finish each call before the next.
+    if (std::getenv("PTSD_GL_DEBUG") != nullptr) {
+        glEnable(GL_DEBUG_OUTPUT);
+        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        glDebugMessageCallback(Core::OpenGLDebugMessageCallback, nullptr);
+    }
 #endif
 
     glEnable(GL_DEPTH_TEST);

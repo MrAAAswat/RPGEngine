@@ -62,12 +62,16 @@ void Image::Draw(const Core::Matrices &data) {
     s_Program->Bind();
 
     // --- NEW CODE: Send the UV Rect to the shader ---
-    // We use your existing s_Program->GetId() to find the uniform location
-    GLint uvLocation = glGetUniformLocation(s_Program->GetId(), "u_UVRect");
-    glUniform4f(uvLocation, m_UVRect.x, m_UVRect.y, m_UVRect.z, m_UVRect.w);
+    // (RPGEngine) Its location is looked up once, in InitProgram.
+    glUniform4f(s_UVRectLocation, m_UVRect.x, m_UVRect.y, m_UVRect.z, m_UVRect.w);
     // ------------------------------------------------
 
-    s_Program->Validate();
+#ifndef NDEBUG
+    if (!s_Validated) { // (RPGEngine) once: it asked the driver on every draw
+        s_Program->Validate();
+        s_Validated = true;
+    }
+#endif
 
     s_VertexArray->Bind();
     s_VertexArray->DrawTriangles();
@@ -83,6 +87,7 @@ void Image::InitProgram() {
 
     GLint location = glGetUniformLocation(s_Program->GetId(), "surface");
     glUniform1i(location, UNIFORM_SURFACE_LOCATION);
+    s_UVRectLocation = glGetUniformLocation(s_Program->GetId(), "u_UVRect");
 }
 
 void Image::InitVertexArray() {
@@ -135,6 +140,8 @@ void Image::SetSrcRect(int x, int y, int w, int h) {
 
 std::unique_ptr<Core::Program> Image::s_Program = nullptr;
 std::unique_ptr<Core::VertexArray> Image::s_VertexArray = nullptr;
+GLint Image::s_UVRectLocation = -1;
+bool Image::s_Validated = false;
 
 Util::AssetStore<std::shared_ptr<SDL_Surface>> Image::s_Store(LoadSurface);
 } // namespace Util

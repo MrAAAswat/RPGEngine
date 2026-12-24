@@ -51,9 +51,14 @@ void Text::Draw(const Core::Matrices &data) {
     m_Texture->Bind(UNIFORM_SURFACE_LOCATION);
     s_Program->Bind();
 
-    GLint uvLocation = glGetUniformLocation(s_Program->GetId(), "u_UVRect");
-    glUniform4f(uvLocation, 0.0f, 0.0f, 1.0f, 1.0f);
-    s_Program->Validate();
+    // (RPGEngine) The whole texture; the location is looked up once, in InitProgram.
+    glUniform4f(s_UVRectLocation, 0.0f, 0.0f, 1.0f, 1.0f);
+#ifndef NDEBUG
+    if (!s_Validated) { // (RPGEngine) once: it asked the driver on every draw
+        s_Program->Validate();
+        s_Validated = true;
+    }
+#endif
 
     s_VertexArray->Bind();
     s_VertexArray->DrawTriangles();
@@ -68,6 +73,7 @@ void Text::InitProgram() {
 
     GLint location = glGetUniformLocation(s_Program->GetId(), "surface");
     glUniform1i(location, UNIFORM_SURFACE_LOCATION);
+    s_UVRectLocation = glGetUniformLocation(s_Program->GetId(), "u_UVRect");
 }
 
 void Text::InitVertexArray() {
@@ -125,5 +131,7 @@ void Text::ApplyTexture() {
 
 std::unique_ptr<Core::Program> Text::s_Program = nullptr;
 std::unique_ptr<Core::VertexArray> Text::s_VertexArray = nullptr;
+GLint Text::s_UVRectLocation = -1;
+bool Text::s_Validated = false;
 
 } // namespace Util
