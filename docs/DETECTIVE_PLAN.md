@@ -688,6 +688,22 @@ Each phase is one branch with tests, as before.
   Checked: 598 tests (`RendererTest`: back to front, ties, invisible parents, removal), every play script,
   Lost Property and the sample game, and the studio drawn.
 
+- **Phase 31 — Load and memory** (`phase31/load-memory`, done). `Map::ClearMap` takes a map's objects out
+  of the renderer in one pass (phase 30's `RemoveChildren`): one by one, each went over the whole list
+  again. Props take their images from the image store, one `Util::Image` and texture per file as tiles do
+  (NTUT's 390 props made 488 textures at each load; they now share 48), which holds because nothing
+  changes a prop's image in place. The water animation is made the first time a map has water and kept for
+  the next maps (its frame set back to 0, as a new one started); a map without water makes none (it made
+  seven textures at every load). `NPC::FileExists` keeps each answer (each NPC's four directions asked for
+  three files at every load), and a missing NPC picture is logged once. Measured in Debug on this machine,
+  20 NTUT ↔ StartLab round trips less a StartLab loop, three runs each: **222-248 ms per round trip before,
+  27-56 ms after**; three round trips to a 40,000-tile map (the stress copy of phase 13): **53.9 s before,
+  1.0-1.5 s after**, startup included. `load_cycle.play` checks that after twenty round trips NTUT holds as
+  many objects (`render.sceneObjects`, new: everything in the renderer) and draws as many as the first
+  time, and its two dumps are the same picture. Checked: 598 tests, every play script (the dumps are phase
+  30's, but for the walk frame that varies between runs in exam_office's room_south), Lost Property and the
+  sample game.
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

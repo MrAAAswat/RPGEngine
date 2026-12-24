@@ -1,0 +1,96 @@
+# Leaving and entering maps again and again (phase 31): each load takes the last
+# map's objects out of the renderer in one pass, so after twenty round trips
+# NTUT has as many objects and draws as many as the first time. Timing it:
+# RPGEngine --script tests/play/load_cycle.play --hidden --perf
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag event_enterNTUT          # the Chief met the player already: nobody walks up
+warp NTUT 14 52
+wait 2
+expect state OVERWORLD
+expect render.sceneObjects 3753
+expect render.drawCalls 503
+dump first
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+warp StartLab 4 12
+wait 2
+warp NTUT 14 52
+wait 2
+expect state OVERWORLD
+expect map NTUT
+expect render.sceneObjects 3753   # the same: nothing left from nineteen other loads
+expect render.drawCalls 503
+dump last                         # the same picture as first

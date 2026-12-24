@@ -83,7 +83,10 @@ json App::Snapshot() const {
                        {"items", drawn.items}, {"vehicles", drawn.vehicles}, {"drawn", drawn.Drawn()},
                        {"objects", drawn.objects}};
     // What the renderer drew last frame, screens included (each object is one draw call).
-    if (m_Renderer) state["render"]["drawCalls"] = m_Renderer->LastFrame().drawn;
+    if (m_Renderer) {
+        state["render"]["drawCalls"] = m_Renderer->LastFrame().drawn;
+        state["render"]["sceneObjects"] = m_Renderer->LastFrame().objects;   // drawn or not: a leak shows here
+    }
     return state;
 }
 

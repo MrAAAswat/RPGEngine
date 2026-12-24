@@ -12,6 +12,8 @@
 #include <cstdlib>
 #include <cmath>     // std::abs()
 #include <algorithm> // std::swap
+#include <unordered_map>
+#include <unordered_set>
 
 // ============================================================
 //  Helper: StringToDirection (static)
@@ -280,8 +282,18 @@ void NPC::DoPatrol(std::shared_ptr<Map> map) {
 //  Sprite loading
 // ============================================================
 bool NPC::FileExists(const std::string& path) {
+    // Asked for each NPC's four directions at every map load: each answer is kept.
+    static std::unordered_map<std::string, bool> known;
+    const auto it = known.find(path);
+    if (it != known.end()) return it->second;
     std::ifstream f(path);
-    return f.good();
+    return known[path] = f.good();
+}
+
+// A missing picture is said once, not at every map load.
+static bool FirstTime(const std::string& what) {
+    static std::unordered_set<std::string> said;
+    return said.insert(what).second;
 }
 
 std::vector<std::string> NPC::BuildWalkCycle(const std::string& base) const {
@@ -290,7 +302,7 @@ std::vector<std::string> NPC::BuildWalkCycle(const std::string& base) const {
     const std::string f3 = ResourcePaths::Fallback(base + "3.png");
 
     if (!FileExists(f0)) {
-        LOG_WARN("NPC::BuildWalkCycle — base frame missing: '{}'", f0);
+        if (FirstTime(f0)) LOG_WARN("NPC::BuildWalkCycle — base frame missing: '{}'", f0);
         return {};
     }
 
@@ -340,7 +352,7 @@ void NPC::LoadSprites() {
             dir.clear();
 
         std::string fallbackBase = dir + "Grant";
-        LOG_WARN("NPC missing sprites for '{}', falling back to '{}'", m_SpritePath, fallbackBase);
+        if (FirstTime(m_SpritePath)) LOG_WARN("NPC missing sprites for '{}', falling back to '{}'", m_SpritePath, fallbackBase);
 
         auto fallbackFrames = BuildWalkCycle(fallbackBase + "_Down");
         if (!fallbackFrames.empty()) {

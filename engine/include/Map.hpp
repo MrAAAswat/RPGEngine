@@ -189,6 +189,7 @@ private:
     void InitItemRegistry();
     void AddToRenderer(std::shared_ptr<Util::GameObject> obj);
     void SpawnTilesAndProps();
+    std::shared_ptr<Util::Animation> Water();
 
     // --- WATER ANIMATION (independent of tile visibility) ---
     std::shared_ptr<Util::Animation> m_FollowerWater;   // the actual animation seen on all water tiles

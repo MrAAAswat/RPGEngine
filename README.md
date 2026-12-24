@@ -60,6 +60,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 28 | Play this situation: the game plays itself from a new game to any situation of the story, then hands over the keyboard; the same scripts, with checks, run in CI for every situation |
 | 29 | Zones in the map editor: drag out an area the story can react to, resize or move it by its edges, rename it (its triggers follow) or delete it; moving a prop a trigger names by its cell warns |
 | 30 | Faster drawing in PTSD: GL questions asked once instead of every draw, debug output only on request, the renderer draws only what is visible, and sprites of equal depth in a fixed order |
+| 31 | Faster map loads: a map is cleared in one pass (a 40,000-tile map in a fraction of a second instead of 17 s), props share their pictures, water is made once |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

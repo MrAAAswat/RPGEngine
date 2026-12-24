@@ -258,23 +258,26 @@ static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
     return {r.cx, r.cy};
 }
 
+// The one animation every water tile draws: made the first time a map has water, and
+// kept for the next maps (it is paused; Update sets its frame).
+std::shared_ptr<Util::Animation> Map::Water() {
+    static const int FRAMES = 7;
+    if (!m_FollowerWater) {
+        std::vector<std::string> paths;
+        for (int i = 1; i <= FRAMES; ++i) paths.push_back(TILE_DIR + "/Water" + std::to_string(i) + ".png");
+        m_FollowerWater = std::make_shared<Util::Animation>(ResourcePaths::Fallback(paths), false, 500, true, 0);
+    }
+    m_WaterFrameCount = FRAMES;
+    return m_FollowerWater;
+}
+
 void Map::SpawnTilesAndProps() {
-    // ── Prepare water animation ──────────────────────────────────────
-    std::vector<std::string> waterPaths;
-    if (m_Catalog.Find(GameConfig::TILE_WATER_SOLID, true)) waterPaths = {   // a game may have no water
-        TILE_DIR + "/Water1.png", TILE_DIR + "/Water2.png", TILE_DIR + "/Water3.png",
-        TILE_DIR + "/Water4.png", TILE_DIR + "/Water5.png", TILE_DIR + "/Water6.png",
-        TILE_DIR + "/Water7.png"
-    };
-
-    // The follower is what every water tile will actually draw.
-    if (!waterPaths.empty()) m_FollowerWater = std::make_shared<Util::Animation>(ResourcePaths::Fallback(waterPaths), false, 500, true, 0);
-
-    // Controller data – completely independent of any tile’s visibility.
-    m_WaterFrameCount = static_cast<int>(waterPaths.size());
+    // ── Water animation: starts again on each map; only a map with water runs it ──
+    m_WaterFrameCount = 0;        // Water() sets it when a tile needs it
     m_WaterFrameDelay = 500.0f;   // ms between frames
     m_WaterFrameTimer = 0.0f;
     m_WaterCurrentFrame = 0;
+    if (m_FollowerWater) m_FollowerWater->SetCurrentFrame(0);
 
     // ── Spawn ground tiles ──────────────────────────────────────────
     for (size_t y = 0; y < m_LevelData.size(); y++) {
@@ -290,7 +293,7 @@ void Map::SpawnTilesAndProps() {
 
             // All water tiles share the same follower animation.
             if (tileID == GameConfig::TILE_WATER_SOLID) {
-                newTile->SetDrawable(m_FollowerWater);
+                newTile->SetDrawable(Water());
             } else {
                 newTile->SetDrawable(m_TileImages[tileID]);
             }
@@ -651,11 +654,16 @@ void Map::ClearMap() {
     m_WorldOffsetX = 0.0f;
     m_WorldOffsetY = 0.0f;
     if (auto r = m_Renderer.lock()) {
-        for (auto& tile : m_Tiles) r->RemoveChild(tile);
-        for (auto& prop : m_Props) r->RemoveChild(prop);
-        for (auto& npc  : m_NPCs)  r->RemoveChild(npc);
-        for (auto& vehicle : m_Vehicles) r->RemoveChild(vehicle);
-        for (auto& item : m_Items) r->RemoveChild(item);
+        // One pass over the renderer's list: removing them one by one went over it once
+        // each, which took 17 s for a map of 40,000 tiles.
+        std::vector<std::shared_ptr<Util::GameObject>> gone;
+        gone.reserve(m_Tiles.size() + m_Props.size() + m_NPCs.size() + m_Vehicles.size() + m_Items.size());
+        gone.insert(gone.end(), m_Tiles.begin(), m_Tiles.end());
+        gone.insert(gone.end(), m_Props.begin(), m_Props.end());
+        gone.insert(gone.end(), m_NPCs.begin(), m_NPCs.end());
+        gone.insert(gone.end(), m_Vehicles.begin(), m_Vehicles.end());
+        gone.insert(gone.end(), m_Items.begin(), m_Items.end());
+        r->RemoveChildren(gone);
     }
     m_Tiles.clear();
     m_TileVisible.clear(); 

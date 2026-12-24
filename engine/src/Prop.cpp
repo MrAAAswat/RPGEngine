@@ -18,10 +18,11 @@ Prop::Prop(const std::vector<std::string>& imagePaths, const glm::vec2& startPos
     m_GridY = gridY;
     m_BaseZIndex = zIndex;
 
-    // 3. Load ALL images provided in the list
+    // 3. Load ALL images provided in the list: one shared image (and GL texture) per file,
+    // from the store, as tiles have (nothing changes a prop's image in place).
     for (const std::string& path : imagePaths) {
         if (!path.empty()) {
-            m_Images.push_back(std::make_shared<Util::Image>(ResourcePaths::Fallback(path)));
+            m_Images.push_back(ResourceManager::GetImageStore().Get(path));
         }
     }
 
