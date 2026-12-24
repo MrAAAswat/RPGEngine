@@ -404,3 +404,24 @@ TEST_F(GroundTest, GrowingHasALimitAndNeedsARectangle) {
     f.Map("M", "0,0\n0\n", "-1,-1\n-1,-1\n");
     Refuses(MapEditor::PaintGround(f.Build("M"), f.catalog, 2, {{2, 0}}), "same length");
 }
+
+TEST_F(MapEditorTest, MovingAPropATriggerNamesWarns) {
+    const auto triggers = nlohmann::json::parse(R"({"triggers": [
+        {"id": "the_table", "on": "PropExamined", "map": "M", "x": 2, "y": 2, "prop": 20},
+        {"id": "any_prop", "on": "PropExamined", "map": "M", "x": "2", "y": "2"},
+        {"id": "elsewhere", "on": "PropExamined", "map": "X", "x": 2, "y": 2},
+        {"id": "the_wall", "on": "PropExamined", "x": 1, "y": 1}]})");
+    const std::string fix = ": change its x and y in triggers.json";
+    // Without its wall the table leaves 2,2 empty: both triggers there lose it.
+    EXPECT_EQ(MapEditor::TriggerNote(triggers, scene, MapEditor::Move(scene, f.catalog, {2, 2}, {3, 3}, false)),
+              "; the trigger \"the_table\" waits for cell 2,2 to be examined, and nothing is there now" + fix +
+                  "; the trigger \"any_prop\" waits for cell 2,2 to be examined, and nothing is there now" + fix);
+    // With it, the wall lands on 2,2: examining that still fires a trigger for any prop, not one for the
+    // table; and the wall leaves 1,1, which a trigger of every map names.
+    EXPECT_EQ(MapEditor::TriggerNote(triggers, scene, MapEditor::Move(scene, f.catalog, {2, 2}, {3, 3}, true)),
+              "; the trigger \"the_table\" waits for cell 2,2 to be examined, and prop 20 isn't there now" + fix +
+                  "; the trigger \"the_wall\" waits for cell 1,1 to be examined, and nothing is there now" + fix);
+    EXPECT_EQ(MapEditor::TriggerNote(triggers, scene, MapEditor::Move(scene, f.catalog, {4, 2}, {1, 0}, true)), "");
+    EXPECT_NE(MapEditor::TriggerNote(triggers, scene, MapEditor::Delete(scene, f.catalog, 2, 2, false)), "");
+    EXPECT_EQ(MapEditor::TriggerNote(nlohmann::json(), scene, MapEditor::Delete(scene, f.catalog, 2, 2, false)), "");
+}

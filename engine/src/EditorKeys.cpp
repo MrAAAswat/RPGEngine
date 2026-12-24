@@ -9,6 +9,7 @@ const std::vector<Shortcut>& Table() {
         {Action::GROUND_TOOL, "G", false, false, "the Ground tool: paint floor tiles"},
         {Action::WALLS_TOOL, "W", false, false, "the Walls tool: block cells"},
         {Action::WARP_TOOL, "D", false, false, "the Warp tool: join a door to another map's"},
+        {Action::ZONES_TOOL, "Z", false, false, "the Zones tool: drag out an area that triggers can wait for"},
         {Action::UNDO, "Z", true, false, "undo the last change"},
         {Action::REDO, "Y", true, false, "redo it"},
         {Action::REDO, "Z", true, true, "redo it"},
@@ -31,7 +32,8 @@ bool IsTool(Action action) {
     case Action::PLACE_TOOL:
     case Action::GROUND_TOOL:
     case Action::WALLS_TOOL:
-    case Action::WARP_TOOL: return true;
+    case Action::WARP_TOOL:
+    case Action::ZONES_TOOL: return true;
     default: return false;
     }
 }
@@ -54,8 +56,8 @@ std::optional<Action> Find(const std::string& key, bool ctrl, bool shift) {
 
 std::vector<GuideCard> Guide() {
     const std::string tools = KeyOf(Action::SELECT_TOOL) + " Select, " + KeyOf(Action::PLACE_TOOL) + " Place, " +
-                              KeyOf(Action::GROUND_TOOL) + " Ground, " + KeyOf(Action::WALLS_TOOL) + " Walls and " +
-                              KeyOf(Action::WARP_TOOL) + " Warp";
+                              KeyOf(Action::GROUND_TOOL) + " Ground, " + KeyOf(Action::WALLS_TOOL) + " Walls, " +
+                              KeyOf(Action::WARP_TOOL) + " Warp and " + KeyOf(Action::ZONES_TOOL) + " Zones";
     return {
         {"The studio",
          "The map is in the middle; the story has a tab of its own, and around them are the palette, the inspector, "

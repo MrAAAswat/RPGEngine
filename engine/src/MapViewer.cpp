@@ -103,6 +103,14 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     }
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
     if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
+    if (!shot.tool.empty()) {
+        using T = MapEditPanel::Tool;
+        const std::pair<const char*, T> tools[] = {{"select", T::SELECT}, {"place", T::PLACE}, {"ground", T::GROUND},
+                                                   {"walls", T::WALLS},   {"warp", T::WARP},   {"zone", T::ZONE}};
+        for (const auto& [name, tool] : tools)
+            if (shot.tool == name) m_Panel.SetTool(tool);
+        if (shot.tool == "zone" && m_PinnedX >= 0) m_Panel.SelectZoneAt(m_Model, {m_PinnedX, m_PinnedY});
+    }
     // Its menu opens once every panel has appeared: a window appearing closes open menus.
     const bool playMenu = shot.play && m_PinnedX >= 0;
     std::pair<int, int> from, to;
@@ -608,6 +616,8 @@ void MapViewer::DrawMap(float width, float height) {
     const auto mouse = hovered || dragOver
                            ? m_Model.CellAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom)
                            : glm::ivec2(-1, -1);
+    const glm::vec2 point = m_Model.PointAtPixel((io.MousePos.x - origin.x) / m_Zoom, (io.MousePos.y - origin.y) / m_Zoom);
+    if (hovered || dragOver) m_Panel.at = point;   // (before the press: the Zones tool reads it)
     const bool panning = ImGui::IsItemActive() && m_Dragged;
     const Scene& scene = m_Model.CurrentScene();
     const bool onMap = mouse.x >= 0 && mouse.y >= 0 && mouse.x < scene.w && mouse.y < scene.h;
@@ -636,6 +646,7 @@ void MapViewer::DrawMap(float width, float height) {
         }
         if (changed) Upload();
         m_Panel.under = hovered ? mouse : glm::ivec2(m_PinnedX, m_PinnedY);
+        m_Panel.at = hovered || dragOver ? point : glm::vec2(static_cast<float>(m_PinnedX) + 0.5f, static_cast<float>(m_PinnedY) + 0.5f);
         if ((hovered || dragOver) && !panning) DrawEditing(origin.x, origin.y, mouse.x, mouse.y);
         else DrawEditing(origin.x, origin.y, m_PinnedX, m_PinnedY);   // (pinned: by a screenshot)
         draw->PopClipRect();
@@ -840,6 +851,8 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
             }
         }
         if (m_Model.WarpFrom().map == scene.map) fill(m_Model.WarpFrom().stand, IM_COL32(255, 216, 0, 130));
+    } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::ZONE) {
+        DrawZoneTool(originX, originY, x, y);
     } else if (m_Panel.CurrentTool() == MapEditPanel::Tool::WALLS) {
         for (const auto& c : m_Panel.Stroke())
             if (c.x >= 0 && c.y >= 0 && c.x < scene.w && c.y < scene.h) fill(c, IM_COL32(255, 60, 40, 130));
@@ -853,6 +866,69 @@ void MapViewer::DrawEditing(float originX, float originY, int x, int y) {
         ghost(*e, x, y, MapEditor::Place(scene, m_Model.Catalog(), e->id, x, y));
     }
     if (onMap) draw->AddRect(corner(x, y), corner(x + 1, y + 1), IM_COL32(255, 216, 0, 255), 0, 0, 2.0f);
+}
+
+void MapViewer::DrawZoneTool(float originX, float originY, int x, int y) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const Scene& scene = m_Model.CurrentScene();
+    const auto zero = MapPreview::CellToPixel(scene, m_Model.options, 0, 0);
+    const float pitch = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale);
+    auto corner = [&](int cx, int cy) {
+        return ImVec2(originX + (static_cast<float>(zero.x) + static_cast<float>(cx) * pitch) * m_Zoom,
+                      originY + (static_cast<float>(zero.y) + static_cast<float>(cy) * pitch) * m_Zoom);
+    };
+    const ImU32 PINK = IM_COL32(255, 128, 255, 255), SHADOW = IM_COL32(0, 0, 0, 200);
+    auto box = [&](const Zone& z, ImU32 fill) {
+        const ImVec2 a = corner(z.x, z.y), b = corner(z.x + z.w, z.y + z.h);
+        draw->AddRectFilled(a, b, fill);
+        draw->AddRect(a, b, SHADOW, 0, 0, 4.0f);
+        draw->AddRect(a, b, PINK, 0, 0, 2.0f);
+        return std::pair{a, b};
+    };
+    Zone dragged;
+    bool drawing = false;
+    if (m_Panel.ZoneDrag(m_Model, dragged, drawing)) {   // a new zone, or the selected one where it would go
+        box(dragged, IM_COL32(255, 128, 255, 60));
+        ImGui::SetTooltip("%s%d x %d cells at %d,%d", drawing ? "a new zone: " : "", dragged.w, dragged.h, dragged.x, dragged.y);
+        return;
+    }
+    const Zone* selected = m_Panel.FindZone(m_Model);
+    if (selected) {   // with handles on its corners and the middles of its edges
+        const auto [a, b] = box(*selected, IM_COL32(255, 128, 255, 35));
+        const float r = 4.0f;
+        const float xs[] = {a.x, (a.x + b.x) / 2, b.x}, ys[] = {a.y, (a.y + b.y) / 2, b.y};
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) {
+                if (i == 1 && j == 1) continue;
+                draw->AddRectFilled(ImVec2(xs[i] - r - 1, ys[j] - r - 1), ImVec2(xs[i] + r + 1, ys[j] + r + 1), SHADOW);
+                draw->AddRectFilled(ImVec2(xs[i] - r, ys[j] - r), ImVec2(xs[i] + r, ys[j] + r), PINK);
+            }
+    }
+    if (!ImGui::IsItemHovered() && x < 0) return;
+    // What a press here would do, and the pointer to say so.
+    const int grip = selected ? ZoneEditor::GripAt(*selected, m_Panel.at) : ZoneEditor::NONE;
+    using G = ZoneEditor::Grip;
+    if (ImGui::IsItemHovered() && grip != G::NONE) {
+        const bool h = grip & (G::LEFT | G::RIGHT), v = grip & (G::TOP | G::BOTTOM);
+        ImGui::SetMouseCursor(grip == G::MOVE ? ImGuiMouseCursor_ResizeAll
+                              : h && v        ? (((grip & G::LEFT) != 0) == ((grip & G::TOP) != 0) ? ImGuiMouseCursor_ResizeNWSE
+                                                                                                   : ImGuiMouseCursor_ResizeNESW)
+                              : h             ? ImGuiMouseCursor_ResizeEW
+                                              : ImGuiMouseCursor_ResizeNS);
+    }
+    const bool onMap = x >= 0 && y >= 0 && x < scene.w && y < scene.h;
+    const Zone* there = onMap ? ZoneEditor::At(scene.zones, scene.map, {x, y}) : nullptr;
+    if (selected && grip != G::NONE) {
+        std::string text = selected->id + ": " + ZoneEditor::Where(*selected) + "\n" +
+                           ZoneEditor::UsedByText(m_Panel.SelectedZoneUsers(m_Model));
+        text += grip == G::MOVE ? "\ndrag to move it" : "\ndrag to resize it";
+        ImGui::SetTooltip("%s", text.c_str());
+    } else if (there) {
+        draw->AddRect(corner(there->x, there->y), corner(there->x + there->w, there->y + there->h), PINK, 0, 0, 1.5f);
+        ImGui::SetTooltip("%s: %s\nclick to select it", there->id.c_str(), ZoneEditor::Where(*there).c_str());
+    } else if (onMap) {
+        ImGui::SetTooltip("drag over cells to make a zone");
+    }
 }
 
 void MapViewer::DrawPointer(float originX, float originY, int x, int y) {

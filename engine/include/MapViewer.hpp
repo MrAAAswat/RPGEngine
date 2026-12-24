@@ -34,6 +34,8 @@ public:
                                // "X,Y:X,Y": what that rectangle holds selected on the map (editing)
         std::string reveal;    // a StoryRef: shown on the map, as the Story panel's "map" buttons do
         bool guide = false;    // with the first-run guide open (a screenshot leaves it out)
+        std::string tool;      // with that editing tool (select, place, ground, walls, warp, zone); the zone
+                               // tool selects the zone at (x, y)
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -44,6 +46,8 @@ private:
     void AddPanels();
     void DrawFrame();
     void DrawMapPanel();
+    // The Zones tool's drawing over the map: the zone dragged out or moved, the selected one's handles, hover words.
+    void DrawZoneTool(float originX, float originY, int x, int y);
     void DrawPalette();
     void DrawInspector();
     void DrawHistory();

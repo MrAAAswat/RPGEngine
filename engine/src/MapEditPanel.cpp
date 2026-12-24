@@ -68,6 +68,9 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     tool("Place", Tool::PLACE, Action::PLACE_TOOL, "Choose a prop, NPC or item in the palette, then click cells");
     tool("Walls", Tool::WALLS, Action::WALLS_TOOL, "Drag to block empty cells (999); start on a wall to remove walls");
     tool("Warp", Tool::WARP, Action::WARP_TOOL, "Click a door, open the other map, click the door it leads to");
+    tool("Zones", Tool::ZONE, Action::ZONES_TOOL,
+         "Drag over cells to make a zone: an area that triggers can wait for (ZoneEntered).\n"
+         "Click a zone to select it; drag its edges or corners to resize it, its inside to move it");
 
     bool changed = false;
     auto button = [&](const char* label, bool enabled, bool (MapViewerModel::*action)(), float gap = -1.0f) {
@@ -81,7 +84,8 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     button("Undo all", model.CanUndo(), &MapViewerModel::UndoAll);
     next(ToolWindow::ButtonWidth("New map..."));
     if (ImGui::Button("New map...")) m_Forms.OpenNewMap(m_Tile >= 0 ? m_Tile : 0);
-    const std::string saved = "every change is saved in " + model.LayerCsv(m_Tool == Tool::GROUND);
+    const std::string saved = "every change is saved in " +
+                              (m_Tool == Tool::ZONE ? model.Root() + "/data/zones.json" : model.LayerCsv(m_Tool == Tool::GROUND));
     next(ImGui::CalcTextSize(saved.c_str()).x, 16);
     ImGui::TextColored(DIM, "%s", saved.c_str());
     return changed;
@@ -234,6 +238,7 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         return false;
     }
     if (m_Tool == Tool::WARP) return DrawWarps(model);
+    if (m_Tool == Tool::ZONE) return DrawZones(model);
     if (m_Tool == Tool::WALLS) {
         ImGui::TextWrapped("Drag over empty cells to block them.\n\nStart on a wall to remove walls.");
         return false;
@@ -376,11 +381,14 @@ bool MapEditPanel::Keys(MapViewerModel& model) {
 
 bool MapEditPanel::Act(MapViewerModel& model, EditorKeys::Action action) {
     using EditorKeys::Action;
-    const bool busy = !m_Stroke.empty() || m_Grab.x >= 0 || m_GroupGrab.x >= 0 || m_Rubber;   // the mouse is at work
+    const bool busy = !m_Stroke.empty() || m_Grab.x >= 0 || m_GroupGrab.x >= 0 || m_Rubber || m_ZoneDrawing ||
+                      m_ZoneGrip != ZoneEditor::NONE;   // the mouse is at work
     if (action == Action::PUT_AWAY) {
         m_Stroke.clear();
         m_Grab = m_GroupGrab = {-1, -1};
-        m_Rubber = false;
+        m_Rubber = m_ZoneDrawing = false;
+        m_ZoneGrip = ZoneEditor::NONE;
+        m_Zone.clear();
         m_Selected = {-1, -1};
         ForgetGroup();
         model.CancelWarp();
@@ -390,6 +398,9 @@ bool MapEditPanel::Act(MapViewerModel& model, EditorKeys::Action action) {
         return false;
     }
     if (busy) return false;
+    if (m_Tool == Tool::ZONE && (action == Action::REMOVE || action == Action::FRAME || action == Action::NUDGE_LEFT ||
+                                 action == Action::NUDGE_RIGHT || action == Action::NUDGE_UP || action == Action::NUDGE_DOWN))
+        return ActOnZone(model, action);
     const Scene& scene = model.CurrentScene();
     switch (action) {
     case Action::SELECT_TOOL: SetTool(Tool::SELECT); return false;
@@ -397,6 +408,7 @@ bool MapEditPanel::Act(MapViewerModel& model, EditorKeys::Action action) {
     case Action::GROUND_TOOL: SetTool(Tool::GROUND); return false;
     case Action::WALLS_TOOL: SetTool(Tool::WALLS); return false;
     case Action::WARP_TOOL: SetTool(Tool::WARP); return false;
+    case Action::ZONES_TOOL: SetTool(Tool::ZONE); return false;
     case Action::UNDO: return model.Undo();
     case Action::REDO: return model.Redo();
     case Action::COPY: {
@@ -567,6 +579,8 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
         m_MoveTo = m_Selected;
     } else if (m_Tool == Tool::WARP) {
         return model.WarpFrom().map.empty() ? model.StartWarp(cell) : model.FinishWarp(cell, m_BothWays);
+    } else if (m_Tool == Tool::ZONE) {
+        return PressZone(model, cell);
     } else if (m_Tool == Tool::WALLS) {
         m_Stroke = {cell};
     } else if (m_Tool == Tool::GROUND) {
@@ -609,6 +623,14 @@ bool MapEditPanel::Press(MapViewerModel& model, glm::ivec2 cell) {
 }
 
 void MapEditPanel::Drag(glm::ivec2 cell) {
+    if (m_ZoneDrawing) {
+        m_ZoneB = cell;
+        return;
+    }
+    if (m_ZoneGrip != ZoneEditor::NONE) {
+        m_ZoneTo = at;
+        return;
+    }
     if (m_Rubber) {
         m_RectB = cell;
         return;
@@ -632,6 +654,7 @@ void MapEditPanel::Drag(glm::ivec2 cell) {
 }
 
 bool MapEditPanel::Release(MapViewerModel& model) {
+    if (m_ZoneDrawing || m_ZoneGrip != ZoneEditor::NONE) return ReleaseZone(model);
     if (m_Rubber) {
         m_Rubber = false;
         SelectRect(model, m_RectA, m_RectB);
@@ -808,8 +831,194 @@ void MapEditPanel::Shift(glm::ivec2 by) {
 void MapEditPanel::NewMap() {
     m_Selected = m_Clicked = m_Grab = {-1, -1};
     m_Stroke.clear();
-    m_Rubber = false;
+    m_Rubber = m_ZoneDrawing = false;
+    m_ZoneGrip = ZoneEditor::NONE;
+    m_Zone.clear();
     ForgetGroup();   // what was copied stays: it can go into another map
+}
+
+// ---- The Zones tool ----
+
+void MapEditPanel::SelectZone(const std::string& id) {
+    m_Zone = id;
+    m_ZoneGrip = ZoneEditor::NONE;
+}
+
+bool MapEditPanel::SelectZoneAt(const MapViewerModel& model, glm::ivec2 cell) {
+    const Zone* z = ZoneEditor::At(model.CurrentScene().zones, model.CurrentScene().map, cell);
+    SelectZone(z ? z->id : "");
+    return z != nullptr;
+}
+
+const Zone* MapEditPanel::FindZone(const MapViewerModel& model) const {
+    if (m_Zone.empty()) return nullptr;
+    for (const auto& z : model.CurrentScene().zones)
+        if (z.id == m_Zone) return &z;
+    return nullptr;
+}
+
+bool MapEditPanel::ZoneDrag(const MapViewerModel& model, Zone& zone, bool& drawing) const {
+    drawing = m_ZoneDrawing;
+    if (m_ZoneDrawing) {
+        const Scene& s = model.CurrentScene();
+        const glm::ivec2 low(0, 0), high(s.w - 1, s.h - 1);
+        zone = ZoneEditor::Spanning("", s.map, glm::clamp(m_ZoneA, low, high), glm::clamp(m_ZoneB, low, high));
+        return true;
+    }
+    const Zone* z = FindZone(model);
+    if (m_ZoneGrip == ZoneEditor::NONE || !z) return false;
+    zone = ZoneEditor::Dragged(*z, m_ZoneGrip, m_ZoneFrom, m_ZoneTo);
+    return true;
+}
+
+const std::vector<std::string>& MapEditPanel::SelectedZoneUsers(MapViewerModel& model) {
+    if (m_ZoneInfoOf != m_Zone || m_ZoneInfoGeneration != model.Generation()) {
+        m_ZoneInfoOf = m_Zone;
+        m_ZoneInfoGeneration = model.Generation();
+        m_AllZones = model.AllZones();
+        m_ZoneUsers = m_Zone.empty() ? std::vector<std::string>{} : model.ZoneUsers(m_Zone);
+    }
+    return m_ZoneUsers;
+}
+
+bool MapEditPanel::PressZone(MapViewerModel& model, glm::ivec2 cell) {
+    const Scene& scene = model.CurrentScene();
+    // The selected zone's edges reach a little outside it: those first.
+    const Zone* z = FindZone(model);
+    int grip = z ? ZoneEditor::GripAt(*z, at) : ZoneEditor::NONE;
+    if (grip == ZoneEditor::NONE && (z = ZoneEditor::At(scene.zones, scene.map, cell)) != nullptr) {   // another zone
+        SelectZone(z->id);
+        grip = ZoneEditor::GripAt(*z, at);
+        if (grip == ZoneEditor::NONE) grip = ZoneEditor::MOVE;   // (`at` is a cell's middle in a screenshot)
+    }
+    if (z && grip != ZoneEditor::NONE) {
+        m_ZoneGrip = grip;
+        m_ZoneFrom = m_ZoneTo = at;
+        return false;
+    }
+    if (cell.x < 0 || cell.y < 0 || cell.x >= scene.w || cell.y >= scene.h) return false;
+    // The floor: a new zone is dragged out; a click makes one of a cell, or lets the selected one go.
+    m_ZoneLetGo = !m_Zone.empty();
+    m_Zone.clear();
+    m_ZoneDrawing = true;
+    m_ZoneA = m_ZoneB = cell;
+    return false;
+}
+
+bool MapEditPanel::ReleaseZone(MapViewerModel& model) {
+    if (m_ZoneDrawing) {
+        Zone zone;
+        bool drawing = true;
+        ZoneDrag(model, zone, drawing);   // (while it is still being drawn)
+        m_ZoneDrawing = false;
+        if (m_ZoneLetGo && m_ZoneA == m_ZoneB) return false;   // a click on the floor while one was selected
+        zone.id = ZoneEditor::FreeId(model.AllZones());
+        if (!model.AddZone(zone)) return true;   // the files may have been read again
+        SelectZone(zone.id);
+        m_FocusZoneName = true;
+        model.statusLine += ": type its name in the Inspector";
+        return true;
+    }
+    const Zone* z = FindZone(model);
+    const int grip = m_ZoneGrip;
+    m_ZoneGrip = ZoneEditor::NONE;
+    if (!z) return false;
+    const Zone to = ZoneEditor::Dragged(*z, grip, m_ZoneFrom, m_ZoneTo);
+    if (to.x == z->x && to.y == z->y && to.w == z->w && to.h == z->h) return false;   // a click
+    model.ChangeZone(z->id, to);   // (refused: the status says why)
+    return true;
+}
+
+bool MapEditPanel::ActOnZone(MapViewerModel& model, EditorKeys::Action action) {
+    using EditorKeys::Action;
+    const Zone* z = FindZone(model);
+    const Scene& scene = model.CurrentScene();
+    if (action == Action::FRAME) {
+        m_Frame = z ? std::pair{glm::ivec2(z->x, z->y), glm::ivec2(z->x + z->w - 1, z->y + z->h - 1)}
+                    : std::pair{glm::ivec2(0, 0), glm::ivec2(scene.w - 1, scene.h - 1)};
+        return false;
+    }
+    if (!z) {
+        model.statusLine = "click a zone to select it first";
+        return false;
+    }
+    const std::string id = z->id;
+    if (action == Action::REMOVE) {
+        if (!model.RemoveZone(id)) return true;
+        m_Zone.clear();
+        return true;
+    }
+    Zone to = *z;
+    to.x += action == Action::NUDGE_LEFT ? -1 : action == Action::NUDGE_RIGHT ? 1 : 0;
+    to.y += action == Action::NUDGE_UP ? -1 : action == Action::NUDGE_DOWN ? 1 : 0;
+    model.ChangeZone(id, to);
+    return true;
+}
+
+bool MapEditPanel::DrawZones(MapViewerModel& model) {
+    const Scene& scene = model.CurrentScene();
+    const Zone* zone = FindZone(model);
+    if (!zone) {
+        m_Zone.clear();
+        ImGui::TextWrapped("Drag over cells to make a zone: an area of the map that a trigger in triggers.json can wait "
+                           "for (on ZoneEntered, when the player stands still in it). Click a zone to select it.");
+        if (!scene.zones.empty()) {
+            ImGui::SeparatorText("Zones of this map");
+            for (const auto& z : scene.zones) {
+                ImGui::PushID(z.id.c_str());
+                if (ImGui::Selectable((z.id + "  " + std::to_string(z.w) + "x" + std::to_string(z.h) + " at " + std::to_string(z.x) +
+                                       "," + std::to_string(z.y)).c_str())) {
+                    SelectZone(z.id);
+                    m_Frame = std::pair{glm::ivec2(z.x, z.y), glm::ivec2(z.x + z.w - 1, z.y + z.h - 1)};
+                }
+                ImGui::PopID();
+            }
+        }
+        return false;
+    }
+    const Zone shown = *zone;   // (the scene is replaced when a change is written)
+    if (m_ZoneNameOf != shown.id) {
+        std::snprintf(m_ZoneName, sizeof m_ZoneName, "%s", shown.id.c_str());
+        m_ZoneNameOf = shown.id;
+    }
+    SelectedZoneUsers(model);   // (and m_AllZones)
+    bool changed = false;
+    const bool editable = model.WhyNotEditable().empty();
+    ImGui::TextColored(DIM, "zone");
+    ImGui::BeginDisabled(!editable);
+    if (m_FocusZoneName) {
+        ImGui::SetKeyboardFocusHere();
+        m_FocusZoneName = false;
+    }
+    ImGui::SetNextItemWidth(-1);
+    const bool enter = ImGui::InputText("##zone name", m_ZoneName, sizeof m_ZoneName, ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::EndDisabled();
+    const std::string typed = m_ZoneName;
+    const std::string problem = typed == shown.id ? "" : ZoneEditor::IdProblem(typed, m_AllZones, shown.id);
+    if (!problem.empty()) ImGui::TextColored(RED, "%s", problem.c_str());
+    else if (typed != shown.id) ImGui::TextColored(DIM, "Enter renames it, and in every trigger that waits for it");
+    if (enter && typed != shown.id && problem.empty() && model.RenameZone(shown.id, typed)) {
+        SelectZone(typed);
+        m_ZoneNameOf = typed;
+        changed = true;
+    }
+    ImGui::TextWrapped("%d x %d cells at %d,%d", shown.w, shown.h, shown.x, shown.y);
+    if (m_ZoneUsers.empty())
+        ImGui::TextColored(DIM, "No trigger waits for it yet: in triggers.json, \"on\": \"ZoneEntered\", \"zone\": \"%s\".",
+                           shown.id.c_str());
+    else
+        ImGui::TextWrapped("%s", ZoneEditor::UsedByText(m_ZoneUsers).c_str());
+    for (const auto& d : scene.diagnostics)
+        if (d.text.rfind("zone \"" + shown.id + "\"", 0) == 0) ImGui::TextColored(d.error ? RED : YELLOW, "%s", d.text.c_str());
+    ImGui::Spacing();
+    ImGui::TextColored(DIM, "Drag an edge or a corner to resize it, the inside to move it; the arrow keys move it a cell.");
+    ImGui::BeginDisabled(!editable);
+    if (!changed && ImGui::Button("Delete")) {
+        changed = true;
+        if (model.RemoveZone(shown.id)) m_Zone.clear();
+    }
+    ImGui::EndDisabled();
+    return changed;
 }
 
 ViewerTexture MapEditPanel::Art(MapViewerModel& model, int id, bool ground) {

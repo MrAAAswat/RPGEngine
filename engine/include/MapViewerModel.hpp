@@ -12,6 +12,7 @@
 #include "NewMap.hpp"
 #include "NpcEditor.hpp"
 #include "WarpEditor.hpp"
+#include "ZoneEditor.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -125,6 +126,19 @@ public:
     std::vector<ContentTools::Warp> WarpsHere() const;
     bool RemoveWarp(const ContentTools::Warp& warp);   // and its way back
 
+    // ---- Zones (zones.json): one undo step each; false, with the reason in statusLine, if nothing was written ----
+
+    // Every map's zones, as zones.json has them now (the picture shows this map's).
+    std::vector<Zone> AllZones();
+    // The triggers that wait for zone `id`, as triggers.json has them now.
+    std::vector<std::string> ZoneUsers(const std::string& id);
+    bool AddZone(const Zone& zone);
+    bool ChangeZone(const std::string& id, const Zone& to);   // moved or resized
+    bool RenameZone(const std::string& from, const std::string& to);   // and in the triggers waiting for it
+    bool RemoveZone(const std::string& id);
+    // The point of the map at a pixel of the picture, in cells: 2.5 is the middle of cell 2.
+    glm::vec2 PointAtPixel(float px, float py) const;
+
     // What names this map's cells by number, so that it can't grow to the left or the top; "" if nothing.
     const std::string& NamedBy() const { return m_NamedBy; }
     // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
@@ -140,6 +154,7 @@ public:
     Rgba Thumbnail(const CatalogEntry& e, int size);
     Rgba Art(const CatalogEntry& e);
     std::string LayerCsv(bool ground) const { return m_Root + "/maps/" + m_Map + (ground ? "_ground.csv" : "_props.csv"); }
+    const std::string& Root() const { return m_Root; }   // the Resources folder
 
     // ---- One window ----
 
@@ -187,6 +202,7 @@ private:
     };
     // Writes whole files as one step of this map's undo.
     bool WriteFiles(const std::vector<EditJournal::Write>& writes, const std::string& done);
+    bool WriteZones(const ZoneEditor::Edit& edit);
     // Reads again the whole files that changed outside; their steps end.
     void SyncJournal();
     // Drops the turns from `edits.done` on; the journal's redo goes too if one of them was in it.

@@ -285,11 +285,17 @@ made from the old text is refused rather than written over yours. The build fold
 
 `"prop": 89` instead of `x` and `y` means every filing cabinet on that map. Under a big prop the cell in
 front of the player often holds an invisible wall, so `x`, `y` is safer there; the map viewer shows them.
+If you move or delete what such a trigger waits at in the map editor, its status line says so: change the
+trigger's `x` and `y` to the new place.
 
 ### Something happens when the player walks into a part of a map
 
-Name the area in `Resources/data/zones.json` (`x`, `y` is its top left cell; the map viewer shows cells
-and draws the zones), then use the event `ZoneEntered`:
+In the map editor (`--map-view MAP --edit`), take the **Zones** tool (key Z) and drag over the cells; type
+the zone's name in the Inspector and press Enter. Drag a zone's edges or corners to resize it and its inside
+to move it; the Inspector says which triggers wait for it, and renaming it there renames it in them too.
+Each change is saved at once and is one step of Ctrl+Z. Or name the area in `Resources/data/zones.json`
+yourself (`x`, `y` is its top left cell; the map viewer shows cells and draws the zones). Then use the
+event `ZoneEntered`:
 
 ```json
 { "id": "back_of_the_class", "map": "Class12F", "x": 0, "y": 2, "w": 3, "h": 3 }

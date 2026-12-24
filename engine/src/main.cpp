@@ -42,8 +42,8 @@ void Usage() {
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID|X,Y:X,Y] [--reveal REF]\n"
-                 "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]\n"
-                 "                 [--guide]] | --bench N\n"
+                 "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--tool NAME]\n"
+                 "                 [--state start|F1,F2] [--guide]] | --bench N\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--screenshot FILE [--form NAME]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
@@ -72,6 +72,8 @@ void Usage() {
                  "  --select X,Y:X,Y  (studio, with --edit) what the rectangle between those cells holds selected,\n"
                  "                  as dragging it out with the Select tool does\n"
                  "  --guide         (studio, with --screenshot) the first-run guide open, which a screenshot leaves out\n"
+                 "  --tool NAME     (studio, with --screenshot) that editing tool: select, place, ground, walls, warp or zone;\n"
+                 "                  with --at, the zone tool selects the zone there\n"
                  "  --edit          (story view) ready to change the story: every change is saved in its file at once\n"
                  "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
                  "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
@@ -111,7 +113,7 @@ int RunContentTool(int argc, char** argv) {
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
          {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide"},
-          {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal"}},
+          {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
          {"--story-scripts", 1, 1, {"--play"}, {}},
@@ -164,18 +166,21 @@ int RunContentTool(int argc, char** argv) {
         shot.guide = map.flags.count("--guide") > 0;
         shot.select = flag("--select");
         shot.reveal = flag("--reveal");
+        shot.tool = flag("--tool");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
             std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;
         }
-        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0)) {
-            std::cerr << "--map-view: --at, --camera, --prop and --tile go with --screenshot" << '\n';
+        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0 || !shot.tool.empty())) {
+            std::cerr << "--map-view: --at, --camera, --prop, --tile and --tool go with --screenshot" << '\n';
             return 2;
         }
         if (!cell.empty()) std::tie(shot.x, shot.y) = ParseCell(cell);
         const bool editCopy = map.flags.count("--edit-copy") > 0;
         return RunMapViewer(map.positional[0], shot,
-                            editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person, editCopy);
+                            editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person ||
+                                !shot.tool.empty(),
+                            editCopy);
     }
 
     const std::string tool = argv[1];

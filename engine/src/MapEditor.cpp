@@ -345,6 +345,41 @@ MapEdit Move(const Scene& s, const MapCatalog& catalog, glm::ivec2 from, glm::iv
     return edit;
 }
 
+std::string TriggerNote(const nlohmann::json& triggers, const Scene& s, const MapEdit& edit) {
+    if (edit.ground || edit.grow.left > 0 || edit.grow.top > 0 || !triggers.is_object() || !triggers.contains("triggers") ||
+        !triggers["triggers"].is_array())
+        return "";
+    // An event field is written as a number or as text ("x": 1, "x": "1").
+    auto number = [](const nlohmann::json& v, int& out) {
+        if (v.is_number_integer()) {
+            out = v.get<int>();
+            return true;
+        }
+        const std::string text = v.is_string() ? v.get<std::string>() : "";
+        if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos || text.size() > 6) return false;
+        out = std::stoi(text);
+        return true;
+    };
+    std::string note;
+    for (const auto& t : triggers["triggers"]) {
+        int x = 0, y = 0, prop = 0;
+        if (!t.is_object() || !t.contains("x") || !t.contains("y") || !number(t["x"], x) || !number(t["y"], y)) continue;
+        if (t.contains("map") && t["map"] != s.map) continue;
+        const bool named = t.contains("prop") && number(t["prop"], prop);
+        for (const auto& c : edit.cells) {
+            if (c.x != x || c.y != y || MapGrid::CellAt(s.props, x, y, -1) == c.id) continue;
+            std::string why;   // examining the cell gives the id there, if it is above 0
+            if (c.id <= 0) why = "nothing is there now";
+            else if (named && c.id != prop) why = "prop " + std::to_string(prop) + " isn't there now";
+            else continue;
+            const std::string id = t.contains("id") && t["id"].is_string() ? t["id"].get<std::string>() : "with no id";
+            note += "; the trigger \"" + id + "\" waits for cell " + std::to_string(x) + "," + std::to_string(y) +
+                    " to be examined, and " + why + ": change its x and y in triggers.json";
+        }
+    }
+    return note;
+}
+
 std::string NpcNote(const CatalogEntry* e, const std::vector<std::string>& elsewhere, bool deleting) {
     if (!e || e->kind != EntryKind::NPC) return "";
     if (elsewhere.empty())

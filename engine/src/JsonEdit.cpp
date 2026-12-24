@@ -296,10 +296,12 @@ bool SetField(std::string& text, const Entry& e, const std::string& key, const o
 
 // Removes [first.from, first.to) of a comma-separated run, with the comma and
 // space that join it to its neighbour.
-void Cut(std::string& text, size_t from, size_t to, size_t prevEnd, size_t nextFrom, bool hasPrev, bool hasNext) {
+// The entry [from, to) and the separator before or after it; the only one in its list from
+// just after `open` (its '['), so the list is left as "[" and the closing line's own spacing.
+void Cut(std::string& text, size_t from, size_t to, size_t prevEnd, size_t nextFrom, bool hasPrev, bool hasNext, size_t open) {
     if (hasPrev) text.erase(prevEnd, to - prevEnd);
     else if (hasNext) text.erase(from, nextFrom - from);
-    else text.erase(from, to - from);
+    else text.erase(open + 1, to - open - 1);
 }
 
 bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& error) {
@@ -364,7 +366,8 @@ bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& e
     if (c.kind == Change::Kind::REMOVE) {
         if (c.field.empty()) {
             const bool hasPrev = index > 0, hasNext = index + 1 < list.entries.size();
-            Cut(text, e->from, e->to, hasPrev ? list.entries[index - 1].to : 0, hasNext ? list.entries[index + 1].from : 0, hasPrev, hasNext);
+            Cut(text, e->from, e->to, hasPrev ? list.entries[index - 1].to : 0, hasNext ? list.entries[index + 1].from : 0, hasPrev,
+                hasNext, list.open);
             parsedList.erase(parsedList.begin() + static_cast<std::ptrdiff_t>(index));
             return true;
         }
@@ -376,7 +379,8 @@ bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& e
         }
         const size_t i = static_cast<size_t>(it - e->fields.begin());
         const bool hasPrev = i > 0, hasNext = i + 1 < e->fields.size();
-        Cut(text, it->keyFrom, it->valueTo, hasPrev ? e->fields[i - 1].valueTo : 0, hasNext ? e->fields[i + 1].keyFrom : 0, hasPrev, hasNext);
+        Cut(text, it->keyFrom, it->valueTo, hasPrev ? e->fields[i - 1].valueTo : 0, hasNext ? e->fields[i + 1].keyFrom : 0, hasPrev,
+            hasNext, it->keyFrom - 1);   // (an only field: just itself)
         entry.erase(c.field);
         return true;
     }
@@ -553,7 +557,7 @@ bool RemoveMember(const std::string& text, const std::string& object, const std:
     const size_t i = static_cast<size_t>(it - e.fields.begin());
     const bool hasPrev = i > 0, hasNext = i + 1 < e.fields.size();
     Cut(now, it->keyFrom, it->valueTo, hasPrev ? e.fields[i - 1].valueTo : 0, hasNext ? e.fields[i + 1].keyFrom : 0, hasPrev,
-        hasNext);
+        hasNext, it->keyFrom - 1);   // (an only member: just itself)
     return Checked(now, expected, out, error);
 }
 

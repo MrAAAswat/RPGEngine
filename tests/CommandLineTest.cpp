@@ -97,3 +97,14 @@ TEST(CommandLineTest, EditCopyIsAFlag) {
     EXPECT_EQ(args.flags.count("--edit-copy"), 1u);
     EXPECT_NE(ParseCommandLine({"--map-view", "Platform", "--edit-copy", "yes"}, specs).error, "");   // takes no value
 }
+
+TEST(CommandLineTest, ToolIsAKnownTool) {
+    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--screenshot", "--at", "--tool"}}};
+    for (const char* tool : {"select", "place", "ground", "walls", "warp", "zone"})
+        EXPECT_EQ(ParseCommandLine({"--map-view", "Class12F", "--tool", tool, "--at", "1,3", "--screenshot", "z.png"}, specs).error, "")
+            << tool;
+    for (const char* bad : {"zones", "Zone", "erase", ""})
+        EXPECT_EQ(ParseCommandLine({"--map-view", "Class12F", "--tool", bad}, specs).error,
+                  "--map-view: --tool needs one of select, place, ground, walls, warp, zone")
+            << bad;
+}

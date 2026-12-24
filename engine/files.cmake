@@ -56,6 +56,7 @@ set(SRC_FILES
     EditorKeys.cpp
     NewMap.cpp
     WarpEditor.cpp
+    ZoneEditor.cpp
     NpcEditor.cpp
     RuleForm.cpp
     RuleFormWidget.cpp
@@ -147,6 +148,7 @@ set(INCLUDE_FILES
     EditorKeys.hpp
     NewMap.hpp
     WarpEditor.hpp
+    ZoneEditor.hpp
     NpcEditor.hpp
     RuleForm.hpp
     RuleFormWidget.hpp
@@ -216,6 +218,7 @@ set(TEST_FILES
     MapEditPanelTest.cpp
     NewMapTest.cpp
     WarpEditorTest.cpp
+    ZoneEditorTest.cpp
     NpcEditorTest.cpp
     RuleFormTest.cpp
     MapParityTest.cpp

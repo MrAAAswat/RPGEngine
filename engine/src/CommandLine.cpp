@@ -49,6 +49,9 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
             } else if (arg == "--prop" || arg == "--tile") {
                 if (value.empty() || value.size() > 6 || value.find_first_not_of("0123456789") != std::string::npos)
                     return fail(arg + " needs an id, such as 564");
+            } else if (arg == "--tool") {
+                if (value != "select" && value != "place" && value != "ground" && value != "walls" && value != "warp" && value != "zone")
+                    return fail("--tool needs one of select, place, ground, walls, warp, zone");
             } else if (arg == "--bench") {
                 if (value.empty() || value.size() > 4 || value.find_first_not_of("0123456789") != std::string::npos ||
                     std::stoi(value) < 1)

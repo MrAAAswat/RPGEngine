@@ -655,6 +655,21 @@ Each phase is one branch with tests, as before.
   takes about 2 s in a Debug build with the ways. Checked: 585 tests, the 13 scripts in the game,
   and every earlier play script.
 
+- **Phase 29 — Zones tool** (`phase29/zones-tool`, done). The map editor's **Zones** tool (key Z, which
+  phase 26 kept free for it) makes zones by dragging over cells, selects one by a click, resizes it by its
+  edges and corners and moves it by its inside or the arrow keys, and deletes it. The Inspector renames it,
+  and the triggers that wait for it (`ZoneEntered` with its `"zone"`) are renamed in the same step, so no
+  trigger is left naming a zone that is gone; deleting a zone only names those triggers, as `--check` will.
+  The rules are the pure `ZoneEditor`; zones.json is written through `JsonEdit` (a new zone on one line, as
+  The Finals writes them; a game's first zones.json is made), one undo step each through the journal. Any
+  edit of the props layer that takes away what a `PropExamined` trigger waits at by x and y now says so in
+  the status line. `--tool NAME` draws a tool in a screenshot. Decided on the way: the Z key, as reserved;
+  a rename carries its triggers (the plan had only warned: with `JsonEdit::ReplaceString` the change is as
+  safe as the flag rename of phase 25); a click on the floor makes a zone of one cell, or lets the selected
+  one go; removing a list's only entry with `JsonEdit` leaves `[` and the closing line (it left an indented
+  blank line). Checked: 594 tests, the studio drawn with the tool on Class12F (`back_of_the_class` selected,
+  "used by 1 trigger: ink_on_the_floor"), and every play script.
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

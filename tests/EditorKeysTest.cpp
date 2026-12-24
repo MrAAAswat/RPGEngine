@@ -9,7 +9,8 @@
 using EditorKeys::Action;
 
 TEST(ShortcutsTest, EveryToolHasOneKey) {
-    const Action tools[] = {Action::SELECT_TOOL, Action::PLACE_TOOL, Action::GROUND_TOOL, Action::WALLS_TOOL, Action::WARP_TOOL};
+    const Action tools[] = {Action::SELECT_TOOL, Action::PLACE_TOOL, Action::GROUND_TOOL,
+                            Action::WALLS_TOOL,  Action::WARP_TOOL,  Action::ZONES_TOOL};
     for (Action tool : tools) {
         int keys = 0;
         for (const auto& s : EditorKeys::Table())
@@ -39,7 +40,7 @@ TEST(ShortcutsTest, TheGuideNamesTheToolsKeys) {
         EXPECT_FALSE(card.text.empty());
         all += card.text;
     }
-    for (const char* named : {"S Select", "P Place", "G Ground", "W Walls", "D Warp", "Ctrl+Z", "Ctrl+C", "Ctrl+V", "Delete"})
+    for (const char* named : {"S Select", "P Place", "G Ground", "W Walls", "D Warp", "Z Zones", "Ctrl+Z", "Ctrl+C", "Ctrl+V", "Delete"})
         EXPECT_NE(all.find(named), std::string::npos) << named;
 }
 
@@ -48,6 +49,6 @@ TEST(ShortcutsTest, KeysAreWrittenAsPeopleTypeThem) {
     EXPECT_EQ(EditorKeys::KeyOf(Action::UNDO), "Ctrl+Z");
     EXPECT_EQ(EditorKeys::KeyOf(Action::REDO), "Ctrl+Y");   // the first of its two
     EXPECT_EQ(EditorKeys::Find("Z", true, true), Action::REDO);
-    EXPECT_EQ(EditorKeys::Find("Z", false, false), std::nullopt);   // kept for the zones tool
+    EXPECT_EQ(EditorKeys::Find("Z", false, false), Action::ZONES_TOOL);   // Z alone; with Ctrl it undoes
     EXPECT_EQ(EditorKeys::Find("Delete", false, false), Action::REMOVE);
 }

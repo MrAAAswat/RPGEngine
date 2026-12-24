@@ -122,3 +122,47 @@ TEST_F(MapEditPanelTest, APaletteEntryDroppedOnACellIsPlacedAndHeld) {
     EXPECT_EQ(model.CurrentScene().ground[2][4], 2);
     EXPECT_EQ(panel.CurrentTool(), MapEditPanel::Tool::GROUND);
 }
+
+TEST_F(MapEditPanelTest, TheZonesToolDrawsMovesAndDeletesAZoneAsUndoSteps) {
+    const std::string file = f.Root() + "/data/zones.json";
+    auto text = [&] {
+        std::ifstream in(std::filesystem::u8path(file), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    ASSERT_FALSE(std::filesystem::exists(std::filesystem::u8path(file)));   // the game's first zone
+    panel.SetTool(MapEditPanel::Tool::ZONE);
+    panel.at = {1.5f, 0.5f};
+    EXPECT_FALSE(panel.Press(model, {1, 0}));
+    panel.Drag({3, 1});
+    EXPECT_TRUE(panel.Release(model));
+    EXPECT_EQ(panel.SelectedZone(), "zone");
+    EXPECT_NE(text().find(R"({ "id": "zone", "map": "R", "x": 1, "y": 0, "w": 3, "h": 2 })"), std::string::npos) << text();
+    EXPECT_NE(model.statusLine.find("type its name"), std::string::npos) << model.statusLine;
+    ASSERT_EQ(model.CurrentScene().zones.size(), 1u);
+    // Its right edge (x 4) dragged a cell further.
+    panel.at = {4.1f, 1.0f};
+    EXPECT_FALSE(panel.Press(model, {4, 1}));
+    panel.at = {5.0f, 1.0f};
+    panel.Drag({5, 1});
+    EXPECT_TRUE(panel.Release(model));
+    EXPECT_EQ(model.CurrentScene().zones.at(0).w, 4);
+    // The arrow moves it a cell; past the map's edge it is refused.
+    Press(ImGuiKey_RightArrow);
+    EXPECT_EQ(model.CurrentScene().zones.at(0).x, 2);
+    Press(ImGuiKey_RightArrow);
+    EXPECT_EQ(model.CurrentScene().zones.at(0).x, 2);
+    EXPECT_NE(model.statusLine.find("reach outside R"), std::string::npos) << model.statusLine;
+    // Renamed, then deleted.
+    EXPECT_TRUE(model.RenameZone("zone", "corner"));
+    EXPECT_NE(text().find("\"corner\""), std::string::npos);
+    panel.SelectZone("corner");
+    Press(ImGuiKey_Delete);
+    EXPECT_TRUE(model.CurrentScene().zones.empty());
+    EXPECT_EQ(panel.SelectedZone(), "");
+    // Each was one step: undone, the file goes back to what it was, and then away.
+    for (int i = 0; i < 4; ++i) Press(ImGuiKey_Z, true);
+    EXPECT_NE(text().find(R"({ "id": "zone", "map": "R", "x": 1, "y": 0, "w": 3, "h": 2 })"), std::string::npos) << text();
+    Press(ImGuiKey_Z, true);
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::u8path(file)));
+    EXPECT_EQ(Csv(), before);   // the map's own files were never touched
+}

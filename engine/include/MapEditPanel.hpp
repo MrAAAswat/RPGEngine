@@ -1,7 +1,7 @@
 #pragma once
 // The editing part of the map viewer's window: the tools, the list of props
-// and what is selected. The rules are in MapEditor, the files in
-// MapViewerModel; this only turns the mouse and the keys into their calls.
+// and what is selected. The rules are in MapEditor (and ZoneEditor), the files
+// in MapViewerModel; this only turns the mouse and the keys into their calls.
 #include "EditorKeys.hpp"
 #include "MapForms.hpp"
 #include "MapViewerModel.hpp"
@@ -20,7 +20,7 @@ class GameRuleSet;
 
 class MapEditPanel {
 public:
-    enum class Tool { SELECT, PLACE, WALLS, GROUND, WARP };
+    enum class Tool { SELECT, PLACE, WALLS, GROUND, WARP, ZONE };
 
     // All of these return true if the map changed and has to be shown again.
     bool DrawTools(MapViewerModel& model);       // one row
@@ -71,6 +71,20 @@ public:
     int Prop() const { return m_Prop; }
     int Tile() const { return m_Tile; }
     glm::ivec2 under{-1, -1};   // the cell the mouse is on, set by the window
+    glm::vec2 at{-1, -1};       // the mouse on the map in cells (2.5: the middle of cell 2), set by the window
+
+    // ---- The Zones tool ----
+    const std::string& SelectedZone() const { return m_Zone; }
+    void SelectZone(const std::string& id);
+    // The zone at that cell selected, as a click selects it; false if there is none.
+    bool SelectZoneAt(const MapViewerModel& model, glm::ivec2 cell);
+    // The selected zone as the picture has it; null if none (or it is gone).
+    const Zone* FindZone(const MapViewerModel& model) const;
+    // While the Zones tool drags: the zone being dragged out, or the selected one where it
+    // would go (`drawing` says which). False if it isn't dragging.
+    bool ZoneDrag(const MapViewerModel& model, Zone& zone, bool& drawing) const;
+    // The triggers that wait for the selected zone, read again when the files change.
+    const std::vector<std::string>& SelectedZoneUsers(MapViewerModel& model);
     glm::ivec2 Selected() const { return m_Selected; }
     const std::vector<glm::ivec2>& Stroke() const { return m_Stroke; }
     // While the Select tool drags what is selected: where it was and where it would go.
@@ -148,4 +162,22 @@ private:
     std::vector<std::string> m_Maps;   // for the Warp tool's list
     bool DrawWarps(MapViewerModel& model);
     std::map<std::pair<bool, int>, ViewerTexture> m_Thumbnails, m_Art;   // by (ground, id): tiles have their own ids
+    // The Zones tool.
+    std::string m_Zone;                          // the selected zone's id; "" if none
+    bool m_ZoneDrawing = false;                  // a new zone is dragged out, from m_ZoneA to m_ZoneB
+    bool m_ZoneLetGo = false;                    // that press let a selected zone go: a click makes none
+    glm::ivec2 m_ZoneA{-1, -1}, m_ZoneB{-1, -1};
+    int m_ZoneGrip = -1;                         // the ZoneEditor::Grip being dragged; NONE if none
+    glm::vec2 m_ZoneFrom{0, 0}, m_ZoneTo{0, 0};  // where that drag started and is now
+    char m_ZoneName[64] = "";                    // the rename box
+    std::string m_ZoneNameOf;                    // the zone the box was filled for
+    bool m_FocusZoneName = false;                // a zone was just made: its name is typed next
+    int m_ZoneInfoGeneration = -1;               // what the files say about the selected zone, read again when they change
+    std::string m_ZoneInfoOf;
+    std::vector<Zone> m_AllZones;
+    std::vector<std::string> m_ZoneUsers;
+    bool DrawZones(MapViewerModel& model);
+    bool PressZone(MapViewerModel& model, glm::ivec2 cell);
+    bool ReleaseZone(MapViewerModel& model);
+    bool ActOnZone(MapViewerModel& model, EditorKeys::Action action);
 };

@@ -147,6 +147,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view NTUT --reveal npc:140 --screenshot mapview/studio-reveal.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view Class12F --edit --select 3,3:8,6 --screenshot mapview/studio-select.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view maze --edit --guide --screenshot mapview/studio-guide.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view Class12F --edit --tool zone --at 1,3 --screenshot mapview/studio-zone.png
 
       # The story view: The Finals' situations, one selected, and the sample
       # game's view derived from its data (it has no story.json).

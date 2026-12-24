@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <ctime>
 #include <fstream>
 #include <set>
@@ -261,6 +262,12 @@ bool MapViewerModel::Poll() {
     return true;
 }
 
+glm::vec2 MapViewerModel::PointAtPixel(float px, float py) const {
+    const glm::ivec2 origin = MapPreview::CellToPixel(m_Scene, options, 0, 0);
+    const float pitch = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * options.scale;
+    return {(px - static_cast<float>(origin.x)) / pitch, (py - static_cast<float>(origin.y)) / pitch};
+}
+
 glm::ivec2 MapViewerModel::CellAtPixel(float px, float py) const {
     const glm::ivec2 origin = MapPreview::CellToPixel(m_Scene, options, 0, 0);
     const float pitch = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * options.scale;
@@ -485,6 +492,7 @@ bool MapViewerModel::Do(const MapEdit& edit) {
     Edits& edits = m_Edits[m_Map];
     MapDocument& layer = edits.Layer(edit.ground);
     std::string done = edit.message;
+    if (m_MapSet) done += MapEditor::TriggerNote(m_MapSet->Data("triggers.json"), m_Scene, edit);   // (the status, not the step's name)
     if (!CopyFirst(edits, edit.ground, done)) return false;
     if (edit.grow.Any()) return CopyFirst(edits, !edit.ground, done) && DoBigger(edits, edit, done);
     const size_t steps = layer.Done();
@@ -722,6 +730,61 @@ bool MapViewerModel::RemoveWarp(const ContentTools::Warp& warp) {
 }
 
 // ---- Whole files: the journal ----
+
+std::vector<Zone> MapViewerModel::AllZones() {
+    SyncJournal();
+    return ZoneEditor::ZonesIn(m_Journal.Text(m_Root + "/data/zones.json"));
+}
+
+std::vector<std::string> MapViewerModel::ZoneUsers(const std::string& id) {
+    SyncJournal();
+    return ZoneEditor::UsedBy(nlohmann::json::parse(m_Journal.Text(m_Root + "/data/triggers.json"), nullptr, false), id);
+}
+
+bool MapViewerModel::AddZone(const Zone& zone) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    std::error_code ec;   // a game's first zones.json points at the schema if the game has one
+    const bool schema = std::filesystem::exists(std::filesystem::u8path(m_Root + "/schemas/zones.schema.json"), ec);
+    return WriteZones(ZoneEditor::Add(m_Journal.Text(m_Root + "/data/zones.json"), zone, m_Scene.w, m_Scene.h,
+                                      schema ? "../schemas/zones.schema.json" : ""));
+}
+
+bool MapViewerModel::ChangeZone(const std::string& id, const Zone& to) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    return WriteZones(ZoneEditor::Change(m_Journal.Text(m_Root + "/data/zones.json"), id, to, m_Scene.w, m_Scene.h));
+}
+
+bool MapViewerModel::RenameZone(const std::string& from, const std::string& to) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    return WriteZones(ZoneEditor::Rename(m_Journal.Text(m_Root + "/data/zones.json"),
+                                         m_Journal.Text(m_Root + "/data/triggers.json"), from, to));
+}
+
+bool MapViewerModel::RemoveZone(const std::string& id) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    return WriteZones(ZoneEditor::Remove(m_Journal.Text(m_Root + "/data/zones.json"),
+                                         m_Journal.Text(m_Root + "/data/triggers.json"), id));
+}
+
+bool MapViewerModel::WriteZones(const ZoneEditor::Edit& edit) {
+    if (!edit.error.empty()) {
+        statusLine = "nothing was changed: " + edit.error;
+        return false;
+    }
+    std::vector<EditJournal::Write> writes;   // ("" is a file to take away: only the files that change)
+    if (!edit.zones.empty()) writes.emplace_back(m_Root + "/data/zones.json", edit.zones);
+    if (!edit.triggers.empty()) writes.emplace_back(m_Root + "/data/triggers.json", edit.triggers);
+    if (writes.empty()) return false;   // as it is
+    return WriteFiles(writes, edit.what);
+}
 
 bool MapViewerModel::WriteFiles(const std::vector<EditJournal::Write>& writes, const std::string& done) {
     std::string status;

@@ -6,6 +6,8 @@
 #include "MapDocument.hpp"
 #include "MapPreview.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <string>
 #include <vector>
 
@@ -61,6 +63,11 @@ MapEdit Move(const Scene& s, const MapCatalog& catalog, glm::ivec2 from, glm::iv
 // "NTUT 12,54". The same NPC in two places is two copies of one person; one
 // deleted from its only place is gone from the game.
 std::string NpcNote(const CatalogEntry* e, const std::vector<std::string>& elsewhere, bool deleting);
+// What to add to the message of an edit of the props layer that takes away what
+// a trigger of triggers.json waits at by x and y (PropExamined): "; the trigger
+// "professors_desk" waits for cell 1,1 to be examined, and nothing is there now:
+// change its x and y in triggers.json". "" if it leaves those cells alone.
+std::string TriggerNote(const nlohmann::json& triggers, const Scene& s, const MapEdit& edit);
 // One stroke of the wall tool: writes 999 to its empty cells, or removes its
 // 999s if it starts on one.
 MapEdit PaintWalls(const Scene& s, const std::vector<glm::ivec2>& stroke);
