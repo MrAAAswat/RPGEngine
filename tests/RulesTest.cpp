@@ -87,6 +87,19 @@ TEST_F(RulesTest, FlagConditions) {
     EXPECT_FALSE(Holds(json::array({{{"flag", "a"}}, {{"flag", "b"}}})));
 }
 
+TEST_F(RulesTest, AWatcherHearsEveryConditionTestedAndEffectRun) {
+    std::vector<std::string> heard;
+    rules.Watch([&](const std::string& kind, const json& arg) { heard.push_back(kind + " " + arg.dump()); });
+    game.SetFlag("a");
+    EXPECT_TRUE(Holds({{"any", {{{"flag", "b"}}, {{"not", {{"flag", "c"}}}}}}}));
+    Run({{{"if", {{{"flag", "a"}}}}, {"then", {{{"set_flag", "d"}}}}}});
+    EXPECT_EQ(heard, (std::vector<std::string>{"flag \"b\"", "flag \"c\"", "flag \"a\"", "set_flag \"d\""}));   // any, not and if are not told
+    EXPECT_TRUE(game.Flag("d"));   // watching changes nothing
+    rules.Watch(nullptr);
+    Holds({{"flag", "b"}});
+    EXPECT_EQ(heard.size(), 4u);
+}
+
 TEST_F(RulesTest, AnyAllAndNot) {
     game.SetFlag("a");
     EXPECT_TRUE(Holds({{"any", {{{"flag", "b"}}, {{"flag", "a"}}}}}));

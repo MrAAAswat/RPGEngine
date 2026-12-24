@@ -1,0 +1,363 @@
+// Playing the story in every order (StorySearch): what one order can miss for
+// good, where the story can end, and the real case.
+#include "Casebook.hpp"
+#include "ContentTools.hpp"
+#include "GameFlags.hpp"
+#include "MapFixture.hpp"
+#include "ResourcePaths.hpp"
+#include "StoryIndex.hpp"
+#include "StorySearch.hpp"
+#include "TestHelpers.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+namespace fs = std::filesystem;
+using json = nlohmann::json;
+using Key = StorySearch::Key;
+
+namespace {
+
+bool AtEveryEnd(const StorySearch::Result& r, const Key& thing) {
+    return !r.ends.empty() && std::all_of(r.ends.begin(), r.ends.end(), [&](const std::set<Key>& end) { return end.count(thing) > 0; });
+}
+
+bool AtSomeEnd(const StorySearch::Result& r, const Key& thing) {
+    return std::any_of(r.ends.begin(), r.ends.end(), [&](const std::set<Key>& end) { return end.count(thing) > 0; });
+}
+
+std::set<Key> Missed(const StorySearch::Result& r) {
+    std::set<Key> things;
+    for (const auto& lockout : r.lockouts) things.insert(lockout.thing);
+    return things;
+}
+
+}  // namespace
+
+class StorySearchTest : public GameDataTest {
+protected:
+    void SetUp() override {
+        GameDataTest::SetUp();
+        RegisterEngineRules(rules, screen);
+        RegisterDialogueRules(rules, dialogues, screen);
+        RegisterCasebookRules(rules, casebook);
+        Presentables clues;   // what "present" offers: the clues found, as the detective game does
+        clues.topic = "clue";
+        clues.list = [this](const GameContext&) {
+            std::vector<std::pair<std::string, std::string>> out;
+            for (const auto& c : casebook.Clues()) out.emplace_back(c, c);
+            return out;
+        };
+        dialogues.SetPresentables(clues);
+        // NPC 103 gives a clue only while got_key isn't set; NPC 105 sets it.
+        f.Map("T", "0,0,0,0\n", "103,-1,105,-1\n");
+        f.Data("npcs.json", R"({"npcs": [
+            {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "got_key"}], "then": [{"add_clue": "early"}]}]},
+            {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
+    }
+
+    StorySearch::Result Search(int cap = StorySearch::CAP, bool reduce = true) {
+        std::vector<std::string> errors;
+        std::ifstream in(fs::u8path(f.Root() + "/data/dialogues.json"), std::ios::binary);
+        if (in) {
+            const json file = json::parse(in, nullptr, false);
+            dialogues.ReadIds(file);
+            dialogues.Define(file, rules, errors);
+        }
+        index = std::make_unique<StoryIndex>(rules, "clue");
+        index->Read(f.Root(), nullptr);
+        const StorySearch::Setup setup{f.Root(), "T", rules, dialogues, game, screen, *index, {}, cap, reduce};
+        return StorySearch::Run(setup);
+    }
+
+    // Taking the steps that change nothing order-sensitive at once must find
+    // the same endings and the same lockouts as trying every order. Returns
+    // the lockouts.
+    std::set<Key> SameBothWays() {
+        const StorySearch::Result plain = Search(StorySearch::CAP, false), reduced = Search();
+        EXPECT_FALSE(plain.capped);
+        EXPECT_FALSE(reduced.capped);
+        EXPECT_TRUE(reduced.reduced);
+        EXPECT_LE(reduced.states, plain.states);
+        EXPECT_EQ(std::set<std::set<Key>>(reduced.ends.begin(), reduced.ends.end()),
+                  std::set<std::set<Key>>(plain.ends.begin(), plain.ends.end()));
+        EXPECT_EQ(Missed(reduced), Missed(plain));
+        return Missed(reduced);
+    }
+
+    Fixture f;
+    SearchScreen screen;
+    Rules rules;
+    DialogueLibrary dialogues;
+    TestCharacter player;
+    GameContext game{player};
+    Casebook& casebook = game.AddModule(std::make_unique<Casebook>());
+    std::unique_ptr<StoryIndex> index;
+};
+
+TEST_F(StorySearchTest, DetectsALockoutInAFixture) {
+    const StorySearch::Result r = Search();
+    EXPECT_FALSE(r.capped);
+    ASSERT_EQ(r.lockouts.size(), 1u);
+    const StorySearch::Lockout& lockout = r.lockouts[0];
+    EXPECT_EQ(lockout.thing, Key("clue", "early"));
+    ASSERT_LT(lockout.closedBy, lockout.moves.size());
+    EXPECT_EQ(lockout.moves[lockout.closedBy], "talk to NPC 105 on T");
+    EXPECT_EQ(r.ends.size(), 2u);   // with the clue, and without it
+    const std::string warning = StorySearch::Describe(lockout, *index, f.Root());
+    EXPECT_EQ(warning.rfind("npcs.json: NPC 103", 0), 0u) << warning;
+    EXPECT_NE(warning.find("the clue \"early\" can be missed for good"), std::string::npos) << warning;
+    EXPECT_NE(warning.find("talk to NPC 105 on T"), std::string::npos) << warning;
+}
+
+TEST_F(StorySearchTest, NoLockoutWhenOrderDoesNotMatter) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"add_clue": "early"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_TRUE(r.lockouts.empty());
+    ASSERT_EQ(r.ends.size(), 1u);
+    EXPECT_TRUE(r.ends[0].count({"clue", "early"}));
+    EXPECT_TRUE(r.ends[0].count({"flag", "got_key"}));
+}
+
+TEST_F(StorySearchTest, MonotoneFixtureHasOneEnd) {
+    // A chain: 103's clue makes a trigger set a flag, which brings 105 out, whose
+    // conversation gives the last clue; 106 stands on X, through the warps.
+    f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n106,-1,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"add_clue": "a"}]},
+        {"id": 105, "texture": "Chief", "visibleIf": [{"flag": "b"}], "dialogue": "last"},
+        {"id": 106, "texture": "Chief", "then": [{"set_flag": "visited"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "last", "start": "a", "nodes": {
+        "a": {"lines": ["Well?"], "choices": [{"text": "Tell me.", "then": [{"add_clue": "c"}]}, {"text": "Nothing."}]}}}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "ClueAdded", "clue": "a", "then": [{"set_flag": "b"}]}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_TRUE(r.lockouts.empty());
+    ASSERT_EQ(r.ends.size(), 1u);
+    for (const Key& thing : {Key("clue", "a"), Key("flag", "b"), Key("clue", "c"), Key("flag", "visited")})
+        EXPECT_TRUE(r.ends[0].count(thing)) << thing.first << " " << thing.second;
+}
+
+TEST_F(StorySearchTest, CapIsReportedNotFailed) {
+    // Four people, each with a flag of their own: sixteen states, more than the cap.
+    f.Map("T", "0,0,0,0\n", "103,104,105,106\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"set_flag": "a"}]}, {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "c"}]}, {"id": 106, "texture": "Chief", "then": [{"set_flag": "d"}]}]})");
+    const StorySearch::Result r = Search(5, false);   // every order
+    EXPECT_TRUE(r.capped);
+    EXPECT_GE(r.states, 5u);
+    EXPECT_LT(r.states, 16u);
+    EXPECT_TRUE(r.lockouts.empty());   // a state not looked at might still get anything
+    EXPECT_EQ(Search(StorySearch::CAP, false).states, 16u);
+    EXPECT_EQ(Search().states, 1u);   // no order of the four matters: all taken at once
+}
+
+TEST_F(StorySearchTest, ConversationWalkerTriesEveryChoiceAndPresent) {
+    // StoryReachTest's conversation: two choices (one needs "far", from someone
+    // on a map nothing joins) and a letter to show, found in a zone on X.
+    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");
+    f.Map("Far", "0,0\n", "105,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "dialogue": "ask", "then": [{"set_flag": "met"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "far"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "ask", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "choices": [{"text": "1", "goto": "b"}, {"text": "2", "if": [{"flag": "far"}], "goto": "c"}],
+              "present": {"letter": "d", "default": "a"}},
+        "b": {"lines": ["!"], "then": [{"set_flag": "asked"}]},
+        "c": {"lines": ["!"], "then": [{"set_flag": "never"}]},
+        "d": {"lines": ["!"], "then": [{"add_clue": "answer"}]}}}]})");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "X", "x": 0, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "1", "on": "ZoneEntered", "zone": "corner", "if": [{"flag": "asked"}], "then": [{"add_clue": "letter"}]}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_TRUE(AtSomeEnd(r, {"flag", "asked"}));
+    EXPECT_TRUE(AtSomeEnd(r, {"clue", "answer"}));   // the letter, shown
+    EXPECT_FALSE(AtSomeEnd(r, {"flag", "never"}));
+    EXPECT_TRUE(r.lockouts.empty());
+    EXPECT_EQ(r.cut, 0u);
+}
+
+TEST_F(StorySearchTest, FlagsAreRestoredAfterTheSearch) {
+    GameFlags::Flags = {{"outside", true}, {"off", false}};
+    casebook.Add("before");
+    player.SetMoney(42);
+    const auto flags = GameFlags::Flags;
+    Search();
+    EXPECT_EQ(GameFlags::Flags, flags);
+    EXPECT_EQ(casebook.Clues(), std::vector<std::string>{"before"});
+    EXPECT_EQ(player.GetMoney(), 42);
+    EXPECT_FALSE(game.HasEvents());
+    GameFlags::Flags.clear();
+}
+
+// ---- Taking steps at once: the same answers as every order ----
+
+TEST_F(StorySearchTest, ReductionKeepsANotLockout) {
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "early"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsAnElseLockout) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"flag": "k"}], "then": [{"add_clue": "x"}], "else": [{"add_clue": "y"}]}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "y"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsAWayInLockout) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "dialogue": "t"},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "t", "start": [{"if": [{"flag": "k"}], "node": "again"}, {"node": "first"}],
+        "nodes": {"first": {"lines": ["Hello."], "then": [{"add_clue": "y"}]}, "again": {"lines": ["You again."]}}}]})");
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "y"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsATriggerLockout) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"set_flag": "a"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "a", "if": [{"not_flag": "k"}], "once": true,
+        "then": [{"add_clue": "z"}]}]})");
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "z"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsWhatGoesWithAPersonWhoLeaves) {
+    // 103 goes away once talked to, and what they give besides depends on k.
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"not_flag": "seen"}],
+         "then": [{"set_flag": "seen"}, {"if": [{"flag": "k"}], "then": [{"add_clue": "w"}]}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "w"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsAPersonsTrigger) {
+    // What a trigger does when 103 is talked to goes away with them.
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"not_flag": "k"}], "dialogue": [{"lines": ["Hello."]}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "DialogueEnded", "npc": "103", "once": true, "then": [{"add_clue": "d"}]}]})");
+    EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "d"}}));
+}
+
+TEST_F(StorySearchTest, ReductionKeepsATakenAwayLockout) {
+    f.Map("T", "0,0,0,0\n", "103,104,105,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"flag": "k"}], "then": [{"add_clue": "c"}]}]},
+        {"id": 104, "texture": "Chief", "visibleIf": [{"not_flag": "used"}], "then": [{"set_flag": "k"}, {"set_flag": "used"}]},
+        {"id": 105, "texture": "Chief", "then": [{"clear_flag": "k"}]}]})");
+    EXPECT_TRUE(SameBothWays().count({"clue", "c"}));
+}
+
+TEST_F(StorySearchTest, ReductionTakesAPersonWhoLeavesAtOnce) {
+    // Nothing is lost by talking to 103 late: they only give what hides them.
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"not_flag": "gone"}], "then": [{"set_flag": "gone"}]},
+        {"id": 105, "texture": "Chief", "then": [{"if": [{"flag": "gone"}], "then": [{"add_clue": "q"}]}]}]})");
+    EXPECT_EQ(SameBothWays(), std::set<Key>{});
+    EXPECT_EQ(Search().states, 1u);
+}
+
+TEST_F(StorySearchTest, ReductionTakesAnItemAndAChoiceAtOnce) {
+    // 103 needs the card, lying on X; 105's question waits for k.
+    f.Data("items.json", R"({"items": [{"id": 300, "name": "StudentCard", "category": "KEY_ITEMS", "texture": "Card.png"}]})");
+    f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n300,-1,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"has_item": "StudentCard"}], "then": [{"add_clue": "r"}, {"set_flag": "k"}]}]},
+        {"id": 105, "texture": "Chief", "dialogue": "t"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "t", "start": "a", "nodes": {
+        "a": {"lines": ["Well?"], "choices": [{"text": "Ask", "if": [{"flag": "k"}], "goto": "b"}, {"text": "Bye."}]},
+        "b": {"lines": ["Fine."], "then": [{"add_clue": "s"}]}}}]})");
+    EXPECT_EQ(SameBothWays(), std::set<Key>{});
+    EXPECT_EQ(Search().states, 1u);
+}
+
+TEST_F(StorySearchTest, ReductionKeepsWhatIsShown) {
+    // Showing a thing found later opens a way: the node's offer depends on what there is to show.
+    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "ask"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "ask", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "choices": [{"text": "1", "goto": "b"}], "present": {"letter": "d", "default": "a"}},
+        "b": {"lines": ["!"], "then": [{"set_flag": "asked"}]},
+        "d": {"lines": ["!"], "then": [{"add_clue": "answer"}]}}}]})");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "X", "x": 0, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "1", "on": "ZoneEntered", "zone": "corner", "if": [{"flag": "asked"}], "then": [{"add_clue": "letter"}]}]})");
+    EXPECT_EQ(SameBothWays(), std::set<Key>{});
+    EXPECT_TRUE(AtEveryEnd(Search(), {"clue", "answer"}));
+}
+
+// ---- The Finals ----
+
+namespace {
+
+// The search takes seconds in a Debug build: the tests share one.
+const ContentTools::StoryCheck& Finals() {
+    InitDatabasesOnce();
+    static const ContentTools::StoryCheck check = ContentTools::SearchStory();
+    return check;
+}
+
+}  // namespace
+
+TEST(StorySearchFinals, ProofIsReachableInEveryEnd) {
+    const ContentTools::StoryCheck& check = Finals();
+    EXPECT_FALSE(check.result.capped);
+    EXPECT_EQ(check.result.cut, 0u);
+    EXPECT_TRUE(AtEveryEnd(check.result, {"clue", "sealed_by_professor"}));
+    EXPECT_TRUE(AtEveryEnd(check.result, {"clue", "red_ink"}));
+    EXPECT_TRUE(AtEveryEnd(check.result, {"screen", "accusation"}));
+}
+
+// Any new lockout fails this: fix the content, or (if it is meant) add it here
+// and to the warnings counted in CLAUDE.md and CONTENT.md.
+TEST(StorySearchFinals, FinalsLockoutsAreTheKnownOnes) {
+    const ContentTools::StoryCheck& check = Finals();
+    EXPECT_EQ(Missed(check.result), std::set<Key>{});
+    for (const auto& w : check.warnings) ADD_FAILURE() << w;
+}
+
+TEST(StorySearchFinals, ReportsSearchTime) {
+    const ContentTools::StoryCheck& check = Finals();
+    std::cout << "story search: " << check.result.states << " states, " << check.result.tries << " moves tried, "
+              << check.result.ends.size() << " end(s), " << check.result.sensitive << " order-sensitive things, "
+              << check.result.seconds << " s\n";
+    EXPECT_TRUE(check.result.reduced);
+    EXPECT_LT(check.result.seconds, 10.0);
+}
+
+// Phase 12's bug, put back on a copy of the game: a player who gets the card
+// from the Chief first never meets the TA (met_ta1), so never gets the TA's
+// clue. The search must say so.
+TEST(StorySearchFinals, FindsTheTaLockoutWithoutTheFix) {
+    InitDatabasesOnce();
+    const std::string real = ResourcePaths::Root();
+    const fs::path dir = fs::temp_directory_path() /
+                         ("rpgengine_story_search_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    for (const char* folder : {"data", "maps"}) fs::copy(fs::u8path(real) / folder, dir / folder, fs::copy_options::recursive);
+    {
+        std::ifstream in(dir / "data" / "npcs.json", std::ios::binary);
+        json npcs = json::parse(in);
+        for (auto& npc : npcs["npcs"])
+            if (npc["id"] == 101) npc["then"][0].erase("else");
+        std::ofstream(dir / "data" / "npcs.json", std::ios::binary) << npcs.dump(2);
+    }
+    const std::string before = ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    const ContentTools::StoryCheck check = ContentTools::SearchStory();
+    ResourcePaths::Detail::UseRoot(before);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+
+    EXPECT_EQ(Missed(check.result), (std::set<Key>{{"clue", "ta_handed_over_card"}, {"flag", "met_ta1"}}));
+    ASSERT_EQ(check.warnings.size(), 2u);
+    const auto names = [&](const std::string& text) {
+        return std::any_of(check.warnings.begin(), check.warnings.end(), [&](const std::string& w) { return w.find(text) != std::string::npos; });
+    };
+    EXPECT_TRUE(names("the clue \"ta_handed_over_card\" can be missed for good"));
+    EXPECT_TRUE(names("talk to NPC 119")) << check.warnings[0];   // the Chief, who closes it
+}

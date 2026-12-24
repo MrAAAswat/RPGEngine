@@ -109,8 +109,9 @@ protected:
 };
 }  // namespace
 
-GameRuleSet::GameRuleSet()
+GameRuleSet::GameRuleSet(ActionScreen* screen)
     : m_Player(std::make_unique<NoSprites>()), m_Definition(MakeGame()), m_Game(std::make_unique<GameContext>(*m_Player)) {
+    m_Screen.to = screen;
     SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, m_Screen, m_Errors);
 }
 GameRuleSet::~GameRuleSet() = default;
@@ -301,7 +302,11 @@ std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
     GameRuleSet rules;
     const StoryReach reach = rules.Reach();
     const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
-    if (warnings) warnings->insert(warnings->end(), outline.warnings.begin(), outline.warnings.end());
+    if (warnings) {
+        warnings->insert(warnings->end(), outline.warnings.begin(), outline.warnings.end());
+        const StoryCheck search = SearchStory();
+        warnings->insert(warnings->end(), search.warnings.begin(), search.warnings.end());
+    }
     std::vector<std::string> all;
     for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(),
                       rules.Definition().CheckStory(rules.Get(), reach), outline.problems, CheckItems(), CheckIds(),
@@ -314,6 +319,29 @@ std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
     MapChecks::MapSet maps(catalog);
     for (const auto& d : MapChecks::ZoneErrors(maps)) all.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
     return all;
+}
+
+StoryCheck SearchStory(int cap) {
+    SearchScreen screen;
+    GameRuleSet rules(&screen);
+    const StoryIndex index = rules.Story();
+    std::set<std::string> menu;
+    for (const auto& s : rules.Definition().Screens())
+        if (!s.menuLabel.empty()) menu.insert(s.name);
+    const StorySearch::Setup setup{ResourcePaths::Root(), rules.Definition().Start().map, rules.Get(), rules.Dialogues(),
+                                   rules.Context(), screen, index, menu, cap};
+    StoryCheck check;
+    check.result = StorySearch::Run(setup);
+    for (const auto& lockout : check.result.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));
+    if (check.result.capped)
+        check.warnings.push_back("story search: stopped after " + std::to_string(check.result.states) +
+                                 " states; orders of play past those weren't tried" +
+                                 (check.result.reduced ? "" : " (every order was tried, since " + check.result.whyEveryOrder + ")"));
+    if (check.result.cut)
+        check.warnings.push_back("story search: " + std::to_string(check.result.cut) +
+                                 " way(s) not followed: a conversation 12 choices deep, 8 conversations in a row, "
+                                 "or triggers that keep causing each other");
+    return check;
 }
 
 // ---- Schemas ----

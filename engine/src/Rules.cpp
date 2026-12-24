@@ -316,6 +316,7 @@ bool Rules::Holds(const Condition& c, const GameContext& game) const {
         return false;
     }
     if (c.kind == "not") return !c.nested.empty() && !Holds(c.nested.front(), game);
+    if (m_Watcher) m_Watcher(c.kind, c.arg);
     const auto it = m_Conditions.find(c.kind);
     if (it == m_Conditions.end()) {
         LOG_ERROR("Rules: condition \"{}\" is not registered", c.kind);
@@ -335,6 +336,7 @@ void Rules::Run(const Effects& effects, GameContext& game, EffectResult& out) co
             LOG_ERROR("Rules: effect \"{}\" is not registered", e.kind);
             continue;
         }
+        if (m_Watcher) m_Watcher(e.kind, e.arg);
         it->second.apply(game, e.arg, out);
     }
 }

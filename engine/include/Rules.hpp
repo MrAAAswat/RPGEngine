@@ -158,6 +158,13 @@ public:
     // Applies the effects in order.
     void Run(const Effects& effects, GameContext& game, EffectResult& out) const;
 
+    // Told of every condition tested and every effect run, by kind and
+    // argument (all, any, not and if are not told; what they hold is). Tools
+    // use it to know what a step of play depended on (StorySearch). Watching
+    // changes nothing the rules do; an empty function stops it.
+    using Watcher = std::function<void(const std::string& kind, const nlohmann::json& arg)>;
+    void Watch(Watcher watcher) const { m_Watcher = std::move(watcher); }
+
 private:
     std::optional<Condition> ParseCondition(const nlohmann::json& j, const std::string& where,
                                             std::vector<std::string>& errors) const;
@@ -179,6 +186,7 @@ private:
     std::map<std::string, KindInfo> m_Info;
     std::map<std::string, EventInfo> m_EventInfo;
     std::map<std::string, std::function<std::vector<std::string>()>> m_Names;
+    mutable Watcher m_Watcher;
 };
 
 // Argument checks and readers shared by rule kinds.

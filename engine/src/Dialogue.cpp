@@ -220,6 +220,7 @@ void DialogueRunner::Stop() {
     m_TreeId.clear();
     m_Tree = nullptr;
     m_Node = nullptr;
+    m_NodeName.clear();
     m_Lines.clear();
     m_Index = 0;
     m_Hops = 0;
@@ -231,8 +232,13 @@ void DialogueRunner::Stop() {
 
 std::string DialogueRunner::Line() const { return m_Index < m_Lines.size() ? m_Lines[m_Index] : ""; }
 
+std::string DialogueRunner::Where() const {
+    return m_TreeId + "/" + m_NodeName + "#" + std::to_string(m_Index) + (m_RanThen ? "+then" : "") + (m_Presenting ? "+showing" : "");
+}
+
 void DialogueRunner::Enter(const std::string& name, std::vector<std::string> before) {
     m_Node = &m_Tree->nodes.at(name);
+    m_NodeName = name;
     m_Lines = std::move(before);
     m_Lines.insert(m_Lines.end(), m_Node->lines.begin(), m_Node->lines.end());
     m_Index = 0;
@@ -254,6 +260,7 @@ void DialogueRunner::Follow(const std::string& next, std::vector<std::string> be
         return;
     }
     m_Node = nullptr;   // the end, after any last lines
+    m_NodeName.clear();
     m_Lines = std::move(before);
     m_Index = 0;
     m_Active = !m_Lines.empty();
@@ -307,6 +314,14 @@ void DialogueRunner::Advance() {
         return;
     }
     Follow(m_Node ? m_Node->next : "");
+}
+
+std::string DialogueRunner::ShowLeadsTo(size_t option) const {
+    if (!m_Presenting || !m_Node || option >= m_Things.size()) return "";
+    const auto it = m_Node->present.find(m_Things[option]);
+    if (it != m_Node->present.end()) return it->second;
+    const auto other = m_Node->present.find("default");
+    return other != m_Node->present.end() ? other->second : "";
 }
 
 void DialogueRunner::Choose(size_t option) {

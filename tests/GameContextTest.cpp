@@ -54,6 +54,22 @@ TEST_F(GameContextTest, FlagsUseTheSharedStoryFlags) {
     EXPECT_FALSE(game.Flag("door_open"));
 }
 
+TEST_F(GameContextTest, RestoredFlagsSendNoEventsAndAGuardPutsThemBack) {
+    game.SetFlag("before");
+    game.TakeEvents();
+    {
+        FlagsGuard guard(game);
+        game.RestoreFlags({{"other", true}, {"off", false}});
+        EXPECT_FALSE(game.Flag("before"));   // every flag is replaced
+        EXPECT_TRUE(game.Flag("other"));
+        EXPECT_FALSE(game.HasEvents());      // and nothing hears of it
+        game.SetFlag("during");
+    }
+    EXPECT_TRUE(game.Flag("before"));
+    EXPECT_FALSE(game.Flag("other"));
+    EXPECT_FALSE(game.Flag("during"));
+}
+
 TEST_F(GameContextTest, ItemsAndMoneyAreThePlayers) {
     game.GiveItem("Key", ItemCategory::KEY_ITEMS, 2);
     EXPECT_EQ(game.ItemCount("Key"), 2);

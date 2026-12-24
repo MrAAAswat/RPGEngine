@@ -56,6 +56,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 24 | The studio: the map, the story, the palette, the inspector, problems and the history of changes as docked panels in one window |
 | 25 | Story editing: situations, what each waits for and what happens when it is reached, new flags, and a flag renamed in every file, all without JSON and undoable |
 | 26 | Palette and selection: people, props, items and tiles in tabs by name, dragged onto the map; a rectangle of things moved, copied or deleted as one step; a key for every tool; problems marked on the map; a first-run guide |
+| 27 | The story played in every order that matters: `--check` warns about a clue, flag or item that one order of play misses for good, with the steps that miss it |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

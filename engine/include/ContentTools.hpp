@@ -7,6 +7,7 @@
 #include "Rules.hpp"
 #include "Story.hpp"
 #include "StoryIndex.hpp"
+#include "StorySearch.hpp"
 #include "Triggers.hpp"
 
 #include <nlohmann/json.hpp>
@@ -24,10 +25,15 @@ namespace ContentTools {
 // checking and documenting content, not for playing. Load items.json first.
 class GameRuleSet {
 public:
-    GameRuleSet();
+    // `screen`: where effects that need the screen (warp, start_dialogue, open_screen,
+    // shop) report to; none = nowhere. StorySearch passes a SearchScreen.
+    explicit GameRuleSet(ActionScreen* screen = nullptr);
     ~GameRuleSet();
     const Rules& Get() const { return m_Rules; }
     const GameDefinition& Definition() const { return *m_Definition; }
+    // The game state the rules work on (a player without sprites, the game's modules).
+    GameContext& Context() { return *m_Game; }
+    const DialogueLibrary& Dialogues() const { return m_Dialogues; }
     // What "present" in a dialogue asks for ("clue"); "" if the game has nothing to show.
     const std::string& PresentTopic() const { return m_Dialogues.Presentable().topic; }
     StoryReach Reach() const;   // from the game's start
@@ -39,10 +45,19 @@ public:
 private:
     class NoScreen : public ActionScreen {
     public:
-        void OpenShop(const std::vector<ShopItem>&) override {}
-        void Warp(const std::string&, int, int) override {}
-        void StartDialogue(const std::string&) override {}
-        void OpenScreen(const std::string&) override {}
+        ActionScreen* to = nullptr;
+        void OpenShop(const std::vector<ShopItem>& items) override {
+            if (to) to->OpenShop(items);
+        }
+        void Warp(const std::string& map, int x, int y) override {
+            if (to) to->Warp(map, x, y);
+        }
+        void StartDialogue(const std::string& id) override {
+            if (to) to->StartDialogue(id);
+        }
+        void OpenScreen(const std::string& name) override {
+            if (to) to->OpenScreen(name);
+        }
     };
     NoScreen m_Screen;
     std::unique_ptr<Character> m_Player;
@@ -104,6 +119,15 @@ std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach);
 // All of the above (loads items.json first). `warnings`, if given, gets the
 // story's warnings (CheckWarnings has the maps').
 std::vector<std::string> CheckAll(std::vector<std::string>* warnings = nullptr);
+
+// The story played in every order on the game's rules (StorySearch): the
+// result, and --check's warnings: each lockout, and a search that stopped
+// before the end or left ways unfollowed.
+struct StoryCheck {
+    StorySearch::Result result;
+    std::vector<std::string> warnings;
+};
+StoryCheck SearchStory(int cap = StorySearch::CAP);
 
 // Things worth knowing that don't make --check fail: props so big that they
 // pop in at the screen edge, and MapChecks::Warnings of every map.

@@ -1,0 +1,1534 @@
+#include "StorySearch.hpp"
+
+#include "Character.hpp"
+#include "ContentTools.hpp"
+#include "MapGrid.hpp"
+#include "NpcRules.hpp"
+#include "Story.hpp"
+#include "Triggers.hpp"
+#include "Util/Logger.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <optional>
+#include <unordered_map>
+#include <utility>
+
+using json = nlohmann::json;
+using Key = StorySearch::Key;
+
+namespace {
+
+constexpr int MAX_CHOICES = 12;        // choices followed in one conversation
+constexpr int MAX_CONVERSATIONS = 8;   // conversations that one move leads into, one after another
+constexpr int MAX_ROUNDS = 64;         // rounds of events after one thing (App: 8 a frame, the rest in the next)
+constexpr int MAX_LINES = 1000;        // lines read without a choice: a dialogue that goes round for ever
+constexpr int MAX_STEPS = 5000;        // steps taken at once from one state
+constexpr size_t MAX_WAYS = 32;        // ways to one node of a dialogue kept apart
+
+json ReadFile(const std::string& root, const std::string& file) {
+    std::ifstream in(std::filesystem::u8path(root + "/data/" + file), std::ios::binary);
+    return in ? json::parse(in, nullptr, false) : json();
+}
+
+json ListIn(const json& file, const char* key) {
+    return file.is_object() && file.contains(key) && file[key].is_array() ? file[key] : json::array();
+}
+
+std::string Text(const json& entry, const char* key) {
+    return entry.contains(key) && entry[key].is_string() ? entry[key].get<std::string>() : "";
+}
+
+std::string CellName(const std::string& map, int x, int y) { return map + " " + std::to_string(x) + " " + std::to_string(y); }
+
+// Everything the rules read, and where the search stands in a move.
+struct State {
+    std::map<std::string, bool> flags;   // the ones set
+    std::unordered_map<std::string, InventoryData> items;
+    int money = 0;
+    std::map<std::string, json> modules;   // each module's Save()
+    json fired;                            // the search's own triggers: those that fire once and have
+    std::vector<GameEvent> events;         // waiting to be handled; none between moves
+    std::set<std::string> maps;            // reached
+    std::set<std::string> picked;          // items taken from the ground: CellName
+    std::set<Key> kept;                    // things once got that can go again, and screens once opened
+    std::string pending;                   // a dialogue that an effect started
+    bool warped = false;                   // a warp while talking: the NPC is gone, so their "then" won't run
+};
+
+struct Outcome {
+    State state;
+    std::string key;                 // Explorer::Identity
+    std::vector<std::string> said;   // the options picked on the way, in order
+};
+
+struct Npc {
+    int id = 0;
+    std::string label;       // "Chief (NPC 140)", or "NPC 140" without a name
+    NpcRules rules;
+    std::string sightFlag;   // the flagOnInteract of an NPC who sees: set when they walk up
+    bool acts = false;       // talking to them can change something
+};
+
+struct Cell {
+    int x = 0, y = 0, id = 0;
+};
+
+// What a map offers: who stands on it, what lies there, what a trigger waits for.
+struct MapInfo {
+    std::vector<Cell> npcs, items, examine;
+    std::vector<std::string> zones;
+    bool enter = false;   // a MapEntered trigger can match it
+};
+
+struct Move {
+    enum class Kind { TALK, SEEN, PICK, ENTER, ZONE, EXAMINE };
+    Move(Kind k, const Npc* who, std::string where, std::string z = "", std::string what = "", int cx = 0, int cy = 0, int i = 0)
+        : kind(k), npc(who), map(std::move(where)), zone(std::move(z)), item(std::move(what)), x(cx), y(cy), id(i) {}
+
+    Kind kind;
+    const Npc* npc;
+    std::string map, zone, item;
+    int x, y, id;
+
+    std::string Text() const {
+        const std::string at = " at " + map + " " + std::to_string(x) + "," + std::to_string(y);
+        switch (kind) {
+        case Kind::TALK: return "talk to " + npc->label + " on " + map;
+        case Kind::SEEN: return "be seen by " + npc->label + " on " + map;
+        case Kind::PICK: return "pick up " + item + at;
+        case Kind::ENTER: return "walk into " + map;
+        case Kind::ZONE: return "walk into the zone " + zone + " on " + map;
+        case Kind::EXAMINE: return "examine prop " + std::to_string(id) + at;
+        }
+        return "";
+    }
+};
+
+std::string Said(const std::vector<std::string>& said) {
+    std::string out;
+    for (size_t i = 0; i < said.size(); ++i) out += (i == 0 ? ", choosing \"" : ", then \"") + said[i] + "\"";
+    return out;
+}
+
+bool Matches(const Trigger& t, const GameEvent& e) {
+    if (t.on != e.type) return false;
+    for (const auto& [field, value] : t.match) {
+        const auto it = e.fields.find(field);
+        if (it == e.fields.end() || it->second != value) return false;
+    }
+    return true;
+}
+
+// The plainest condition that says a thing is had now: one named after its
+// topic ("flag", "situation"), then "has_<topic>", then any other that reads
+// it with the bare name (never one whose name starts with "not").
+std::optional<Conditions> ProbeFor(const Rules& rules, const std::string& topic, const std::string& name) {
+    std::vector<std::string> kinds;
+    for (const auto& kind : rules.ConditionKinds()) {
+        const KindInfo* info = rules.Info(kind);
+        if (info && info->topic == topic && info->use == KindInfo::Use::READS && kind.rfind("not", 0) != 0) kinds.push_back(kind);
+    }
+    const auto rank = [&](const std::string& k) { return k == topic ? 0 : k == "has_" + topic ? 1 : 2; };
+    std::stable_sort(kinds.begin(), kinds.end(), [&](const std::string& a, const std::string& b) { return rank(a) < rank(b); });
+    for (const auto& kind : kinds) {
+        std::vector<std::string> errors;
+        Conditions c = rules.ParseConditions(json{{kind, name}}, "", errors);
+        if (errors.empty()) return c;
+    }
+    return std::nullopt;
+}
+
+// The names an argument mentions: "x", ["x", "y"] or {"item": "x", ...} (as StoryIndex reads them).
+std::vector<std::string> NamesIn(const json& arg) {
+    std::vector<std::string> names;
+    if (arg.is_string()) names.push_back(arg.get<std::string>());
+    else if (arg.is_array()) {
+        for (const auto& a : arg)
+            if (a.is_string()) names.push_back(a.get<std::string>());
+    } else if (arg.is_object() && arg.contains("item") && arg["item"].is_string())
+        names.push_back(arg["item"].get<std::string>());
+    return names;
+}
+
+// Whether effects decide anything themselves (an "if"), or start a dialogue that might.
+bool Decides(const Effects& es) {
+    return std::any_of(es.begin(), es.end(), [](const Effect& e) {
+        return e.kind == "if" || e.kind == "start_dialogue" || Decides(e.then) || Decides(e.otherwise);
+    });
+}
+
+// ---- Which things the order of play can matter for ----
+//
+// The search takes every step that changes none of them as soon as it can
+// (such a step only ever helps: it takes nothing away and closes no way), and
+// tries every order of the steps that change one. A thing is order-sensitive if
+//  (a) something reads it under a "not" (not_flag, not) to decide what happens;
+//  (b) something takes it away;
+//  (c) it picks one way of several: the "if" of an effect with an "else", or the
+//      way into a dialogue (the start's conditions before the first way in
+//      from which every later one reaches the node too);
+//  (d) a trigger's conditions read it (a trigger runs once per event, so when it
+//      is read matters), or it is what the event of a trigger with conditions is about;
+//  (e) it is given under such a read, or under a read of something that can be taken away;
+//  (f) it decides whether an order-sensitive thing is given (applied until nothing is added).
+// A read under (a), (c) or (d) that only ever guards giving the thing it reads
+// doesn't count: an NPC who goes away once talked to, or a greeting said only
+// the first time, loses nothing by coming late, since what it gives is had.
+// A read that only opens the way is not "deciding" for (f): it can only make a
+// thing possible sooner. Such reads are an NPC's visibleIf, a choice offered
+// or a thing shown in a dialogue, and the "if" around all a plain-spoken NPC
+// does. Lines that are only said don't count. A condition whose kind names no
+// thing (case_outcome) is taken to stay as it is while the search plays, which
+// no effect of the data can change; the search checks that it does, and plays
+// every order if not.
+
+struct Reads {
+    std::map<Key, bool> deciding, opening;   // thing -> read in an order-sensitive way
+
+    void Add(const Key& thing, bool sensitive, bool decides) {
+        auto& in = decides ? deciding : opening;
+        const auto [it, fresh] = in.emplace(thing, sensitive);
+        if (!fresh) it->second = it->second || sensitive;
+    }
+    void Merge(const Reads& o) {
+        for (const auto& [k, s] : o.deciding) Add(k, s, true);
+        for (const auto& [k, s] : o.opening) Add(k, s, false);
+    }
+    bool Covers(const Reads& o) const {
+        const auto covers = [](const std::map<Key, bool>& a, const std::map<Key, bool>& b) {
+            return std::all_of(b.begin(), b.end(), [&](const auto& e) {
+                const auto it = a.find(e.first);
+                return it != a.end() && (it->second || !e.second);
+            });
+        };
+        return covers(deciding, o.deciding) && covers(opening, o.opening);
+    }
+};
+
+class Order {
+public:
+    Order(const Rules& rules, const DialogueLibrary& dialogues) : m_Rules(rules), m_Dialogues(dialogues) {
+        const auto topics = rules.Topics();
+        m_Topics = {topics.begin(), topics.end()};
+    }
+
+    // Triggers that run when someone is talked to are part of talking to them:
+    // call this before Npc, and Trigger for those after the others.
+    void Listen(const std::vector<::Trigger>& triggers) {
+        for (const auto& t : triggers) {
+            if (!AboutTalking(t)) continue;
+            if (const auto it = t.match.find("npc"); it != t.match.end()) m_Keyed.insert(it->second);
+            else if (!t.match.count("dialogue")) m_AnyKeyed = true;
+        }
+    }
+    static bool AboutTalking(const ::Trigger& t) { return t.on == "NpcTalkedTo" || t.on == "DialogueEnded"; }
+
+    void Npc(int id, const NpcRules& rules, const std::string& sightFlag) {
+        Reads open;
+        Conds(rules.visibleIf, false, How::PLAIN, false, open);
+        m_NpcOpen[std::to_string(id)] = open;
+        if (!rules.tree.empty()) Tree(rules.tree, open, false);
+        const bool alone = rules.tree.empty() && sightFlag.empty() && !m_Keyed.count(std::to_string(id)) && !m_AnyKeyed;
+        Effs(rules.then, open, false, alone);
+        if (!sightFlag.empty()) m_Given.push_back({{"flag", sightFlag}, open});
+    }
+    void Trigger(const ::Trigger& t) {
+        std::vector<Reads> ways{Reads{}};   // what it takes for the event to happen, by each way it can
+        if (AboutTalking(t)) {
+            ways.clear();
+            const auto npc = t.match.find("npc"), dialogue = t.match.find("dialogue");
+            if (npc != t.match.end()) {
+                const auto it = m_NpcOpen.find(npc->second);
+                if (it == m_NpcOpen.end()) return;   // nobody stands anywhere to be talked to
+                ways.push_back(it->second);
+            } else {
+                if (dialogue != t.match.end()) {
+                    if (const auto it = m_Starts.find(dialogue->second); it != m_Starts.end()) ways = it->second;
+                } else {
+                    for (const auto& [who, open] : m_NpcOpen) ways.push_back(open);
+                    for (const auto& [tree, starts] : m_Starts) ways.insert(ways.end(), starts.begin(), starts.end());
+                }
+                if (ways.empty()) ways.push_back({});
+            }
+        }
+        Reads g;
+        std::vector<Key> about;
+        for (const auto& [field, value] : t.match)
+            if (m_Topics.count(field)) {
+                about.push_back({field, value});
+                g.Add({field, value}, false, false);
+            }
+        Conds(t.when, false, How::ONCE, true, g);
+        const size_t given = m_Given.size(), started = m_Started;
+        for (const auto& way : ways) {
+            Reads w = g;
+            w.Merge(way);
+            Effs(t.then, w, true);
+        }
+        const bool acts = m_Given.size() > given || m_Started > started;
+        if (acts && (!t.when.empty() || Decides(t.then))) m_About.insert(about.begin(), about.end());
+    }
+    void Situation(const StorySituation& s) {
+        Reads g;
+        Conds(s.when, false, How::PLAIN, true, g);
+        for (const auto& a : s.after) g.Add({"situation", a}, false, true);
+        m_Given.push_back({{"situation", s.id}, g});
+    }
+    void Item(const std::string& name) { m_Given.push_back({{"item", name}, {}}); }
+
+    // The order-sensitive things; `namesOf` lists a topic's names (for "any thing shown").
+    std::set<Key> Sensitive(const std::function<std::set<std::string>(const std::string&)>& namesOf) const {
+        // The things read in an order-sensitive way, and whether all such reads
+        // only guard giving the thing itself (then they don't count).
+        std::map<Key, bool> onlyItself;
+        for (const auto& g : m_Given)
+            for (const auto* reads : {&g.guard.deciding, &g.guard.opening})
+                for (const auto& [k, sensitive] : *reads)
+                    if (sensitive) {
+                        const auto [it, fresh] = onlyItself.emplace(k, true);
+                        if (g.thing != k) it->second = false;
+                    }
+        const auto counts = [&](const Key& k) {
+            const auto it = onlyItself.find(k);
+            return it != onlyItself.end() && !it->second;
+        };
+        std::set<Key> n(m_Removable.begin(), m_Removable.end());
+        n.insert(m_About.begin(), m_About.end());
+        for (const auto& g : m_Given) {
+            bool tainted = false;
+            for (const auto* reads : {&g.guard.deciding, &g.guard.opening})
+                for (const auto& [k, sensitive] : *reads) {
+                    if (sensitive && counts(k)) n.insert(k);
+                    if ((sensitive && counts(k)) || m_Removable.count(k)) tainted = true;
+                }
+            if (tainted) n.insert(g.thing);
+        }
+        const auto has = [&](const Key& k) { return n.count(k) || n.count({k.first, "*"}); };
+        for (bool grew = true; grew;) {
+            grew = false;
+            for (const auto& g : m_Given)
+                if (has(g.thing))
+                    for (const auto& [k, sensitive] : g.guard.deciding)
+                        if (n.insert(k).second) grew = true;
+        }
+        std::set<Key> out;
+        for (const auto& [topic, name] : n) {
+            if (name != "*") out.insert({topic, name});
+            else
+                for (const auto& each : namesOf(topic)) out.insert({topic, each});
+        }
+        return out;
+    }
+    const std::string& Off() const { return m_Off; }   // why steps can't be taken at once ("" = they can)
+    const std::vector<Condition>& Unnamed() const { return m_Unnamed; }   // conditions that name no thing
+
+private:
+    enum class How { PLAIN, SWITCH, ONCE };   // PLAIN: sensitive only under a "not"
+    struct Given {
+        Key thing;
+        Reads guard;
+    };
+
+    void Conds(const Conditions& cs, bool negated, How how, bool decides, Reads& out) {
+        for (const auto& c : cs) {
+            if (c.kind == "all" || c.kind == "any") {
+                Conds(c.nested, negated, how, decides, out);
+                continue;
+            }
+            if (c.kind == "not") {
+                Conds(c.nested, !negated, how, decides, out);
+                continue;
+            }
+            const KindInfo* info = m_Rules.Info(c.kind);
+            if (!info || info->topic.empty() || info->use != KindInfo::Use::READS) {
+                m_Unnamed.push_back(c);
+                continue;
+            }
+            const bool no = negated != (c.kind.rfind("not", 0) == 0);
+            for (const auto& name : NamesIn(c.arg)) out.Add({info->topic, name}, how != How::PLAIN || no, decides);
+        }
+    }
+
+    // `alone`: these effects are all a step does, so an "if" without an "else"
+    // around everything they change only says whether the step does anything.
+    void Effs(const Effects& es, const Reads& guard, bool once, bool alone = false) {
+        if (alone && !once) {
+            const Effect* only = nullptr;
+            size_t changing = 0;
+            for (const auto& e : es)
+                if (e.kind != "say" && e.kind != "shop") {
+                    ++changing;
+                    only = &e;
+                }
+            if (changing == 1 && only->kind == "if" && only->otherwise.empty()) {
+                Reads then = guard;
+                Conds(only->when, false, How::PLAIN, false, then);
+                Effs(only->then, then, once, true);
+                return;
+            }
+        }
+        for (const auto& e : es) {
+            if (e.kind == "if") {
+                Reads then = guard;
+                Conds(e.when, false, once ? How::ONCE : e.otherwise.empty() ? How::PLAIN : How::SWITCH, true, then);
+                Effs(e.then, then, once);
+                if (!e.otherwise.empty()) {
+                    Reads otherwise = guard;
+                    Conds(e.when, true, once ? How::ONCE : How::SWITCH, true, otherwise);
+                    Effs(e.otherwise, otherwise, once);
+                }
+                continue;
+            }
+            if (e.kind == "start_dialogue") {
+                ++m_Started;
+                if (e.arg.is_string()) Tree(e.arg.get<std::string>(), guard, once);
+                continue;
+            }
+            if (e.kind == "warp") {
+                if (const auto target = e.arg.is_string() ? ParseWarp(e.arg.get<std::string>()) : std::nullopt)
+                    m_Given.push_back({{"map", target->mapFile}, guard});
+                continue;
+            }
+            if (e.kind == "say" || e.kind == "shop") continue;   // the search buys nothing
+            const KindInfo* info = m_Rules.Info(e.kind);
+            if (!info || info->topic.empty() || (info->use != KindInfo::Use::SETS && info->use != KindInfo::Use::CLEARS)) {
+                if (m_Off.empty()) m_Off = "the effect \"" + e.kind + "\" doesn't say what it changes";
+                continue;
+            }
+            for (const auto& name : NamesIn(e.arg)) {
+                m_Given.push_back({{info->topic, name}, guard});
+                if (info->use == KindInfo::Use::CLEARS) m_Removable.insert({info->topic, name});
+            }
+        }
+    }
+
+    // A dialogue tree: what decides each node is reached is the way in (unless
+    // every way in leads there) and the choices and things shown on the way.
+    void Tree(const std::string& id, const Reads& guard, bool once) {
+        const DialogueTree* t = m_Dialogues.Find(id);
+        if (!t) return;
+        m_Starts[id].push_back(guard);
+        if (std::find(m_Walking.begin(), m_Walking.end(), id) != m_Walking.end()) return;
+        m_Walking.push_back(id);
+        const std::string& shown = m_Dialogues.Presentable().topic;
+        // A choice offered or a thing shown only opens its own way (unless the
+        // dialogue runs once, for a trigger: then when it is offered matters).
+        const auto edges = [&](const DialogueNode& node, const std::function<void(const std::string&, const Reads&)>& to) {
+            to(node.next, {});
+            for (const auto& c : node.choices) {
+                Reads r;
+                Conds(c.when, false, once ? How::ONCE : How::PLAIN, once, r);
+                to(c.next, r);
+            }
+            if (!shown.empty())
+                for (const auto& [thing, next] : node.present) {
+                    Reads r;
+                    r.Add({shown, thing == "default" ? "*" : thing}, once, once);
+                    to(next, r);
+                }
+        };
+        // The nodes each way in reaches.
+        std::vector<std::set<std::string>> reach;
+        for (const auto& s : t->start) {
+            std::set<std::string> seen{s.node};
+            std::deque<std::string> todo{s.node};
+            while (!todo.empty()) {
+                const auto it = t->nodes.find(todo.front());
+                todo.pop_front();
+                if (it == t->nodes.end()) continue;
+                edges(it->second, [&](const std::string& next, const Reads&) {
+                    if (!next.empty() && seen.insert(next).second) todo.push_back(next);
+                });
+            }
+            reach.push_back(std::move(seen));
+        }
+        std::vector<Reads> picks;   // each way in's conditions, which pick it over the ways after it
+        for (const auto& s : t->start) {
+            Reads r;
+            Conds(s.when, false, once ? How::ONCE : How::SWITCH, true, r);
+            picks.push_back(std::move(r));
+        }
+        // What decides that each node is reached: the ways there that ask the
+        // least (a way that asks all another asks, and more, is left out).
+        std::map<std::string, std::vector<Reads>> ways;
+        std::deque<std::string> todo;
+        const auto reachVia = [&](const std::string& node, Reads r) {
+            auto& known = ways[node];
+            if (std::any_of(known.begin(), known.end(), [&](const Reads& k) { return r.Covers(k); })) return;
+            known.erase(std::remove_if(known.begin(), known.end(), [&](const Reads& k) { return k.Covers(r); }), known.end());
+            if (known.size() >= MAX_WAYS) {   // too many to keep apart: one way that asks everything they ask
+                for (const auto& k : known) r.Merge(k);
+                known.clear();
+            }
+            known.push_back(r);
+            todo.push_back(node);
+        };
+        for (const auto& s : t->start) reachVia(s.node, {});
+        while (!todo.empty()) {
+            const std::string at = todo.front();
+            todo.pop_front();
+            const auto it = t->nodes.find(at);
+            if (it == t->nodes.end()) continue;
+            const std::vector<Reads> here = ways[at];
+            edges(it->second, [&](const std::string& next, const Reads& extra) {
+                if (next.empty()) return;
+                for (const auto& way : here) {
+                    Reads r = way;
+                    r.Merge(extra);
+                    reachVia(next, r);
+                }
+            });
+        }
+        for (const auto& [name, alternatives] : ways) {
+            const auto it = t->nodes.find(name);
+            if (it == t->nodes.end()) continue;
+            // Whether the node is reached depends on the conditions of the ways
+            // in before the first from which it is reached by every later one or none.
+            size_t from = reach.size() - 1;
+            const bool last = reach[from].count(name) > 0;
+            while (from > 0 && (reach[from - 1].count(name) > 0) == last) --from;
+            Reads picked = guard;
+            for (size_t j = 0; j < from; ++j) picked.Merge(picks[j]);
+            for (const auto& way : alternatives) {
+                Reads g = picked;
+                g.Merge(way);
+                Effs(it->second.then, g, once);
+                for (const auto& c : it->second.choices) {
+                    Reads cg = g;
+                    Conds(c.when, false, once ? How::ONCE : How::PLAIN, once, cg);
+                    Effs(c.then, cg, once);
+                }
+            }
+        }
+        m_Walking.pop_back();
+    }
+
+    const Rules& m_Rules;
+    const DialogueLibrary& m_Dialogues;
+    std::set<std::string> m_Topics;
+    std::vector<Given> m_Given;
+    std::set<Key> m_Removable, m_About;
+    std::vector<Condition> m_Unnamed;
+    std::vector<std::string> m_Walking;
+    size_t m_Started = 0;
+    std::string m_Off;
+    std::set<std::string> m_Keyed;                         // NPCs a trigger listens to
+    bool m_AnyKeyed = false;                               // a trigger listens to everyone
+    std::map<std::string, Reads> m_NpcOpen;                // NPC id -> what lets them be talked to
+    std::map<std::string, std::vector<Reads>> m_Starts;    // dialogue -> what it takes to start it, each way
+};
+
+// One step of play: what the player does, what it depended on and what it changed.
+struct Step {
+    std::string text;
+    std::vector<Key> reads;
+    std::set<Key> writes;
+};
+
+struct Node {
+    State state;
+    int parent = -1;
+    std::string how;   // the move from the parent
+    // That move, then the steps taken at once after it (when steps are).
+    std::vector<Step> trail;
+    std::vector<int> next;
+    bool expanded = false;
+    int depth = 0;
+};
+
+// What changed between two Things().
+std::set<Key> Changed(const std::map<Key, std::string>& a, const std::map<Key, std::string>& b) {
+    std::set<Key> c;
+    for (const auto& [k, v] : a)
+        if (const auto it = b.find(k); it == b.end() || it->second != v) c.insert(k);
+    for (const auto& [k, v] : b)
+        if (!a.count(k)) c.insert(k);
+    return c;
+}
+
+// Quiets the log while the search runs every effect thousands of times.
+// (spdlog's own calls: PTSD's Logger::GetLevel is declared but not defined.)
+class Quiet {
+public:
+    Quiet() : m_Level(spdlog::get_level()) { spdlog::set_level(spdlog::level::critical); }
+    ~Quiet() { spdlog::set_level(m_Level); }
+    Quiet(const Quiet&) = delete;
+    Quiet& operator=(const Quiet&) = delete;
+
+private:
+    spdlog::level::level_enum m_Level;
+};
+
+class Explorer {
+public:
+    Explorer(const StorySearch::Setup& setup, bool reduce, std::string whyNot = "")
+        : m_S(setup), m_Rules(setup.rules), m_Game(setup.game), m_Screen(setup.screen), m_Reduce(reduce), m_WhyNot(std::move(whyNot)) {
+        ReadFiles();
+        Watch();
+        if (m_Reduce) FindSensitive();
+    }
+    StorySearch::Result Run();
+    // A condition that names no thing changed while it played: run again, every order.
+    bool Unsure() const { return m_Unsure; }
+    const std::string& WhyNot() const { return m_WhyNot; }   // why every order is tried ("" if it isn't)
+
+private:
+    void ReadFiles();
+    void Watch();
+    const MapInfo& Info(const std::string& map);
+    void Join(std::set<std::string>& maps) const;
+
+    void FindSensitive();
+    std::string Sensitive();       // the order-sensitive part of the state, as text
+    void Saturate();               // every step that changes none of it, until none is left
+    bool Unchanged();              // the conditions that name no thing hold as they did at the start
+    struct Memo {
+        std::vector<Key> reads;
+        std::string values;
+    };
+    std::vector<Key> Recorded(const Move& move, std::vector<Outcome>& out, std::vector<Key>* own = nullptr);
+    void Read(const Key& thing);
+    void Note(const std::string& kind, const json& arg);
+    bool Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move);
+    std::string Values(const std::vector<Key>& things);
+    std::string ValuesNow(const std::vector<Key>& things);
+    bool Available(const Move& move);
+
+    State Take();
+    void Put(const State& s);
+    std::string Identity(bool betweenMoves);
+    bool HasNow(const Key& thing) const;
+
+    std::vector<Move> Moves();
+    void Do(const Move& move, std::vector<Outcome>& out);
+    void Talk(const Npc& npc, bool seen, std::vector<Outcome>& out);
+    void Walk(const DialogueRunner& from, const Npc* npc, const std::vector<std::string>& said, int depth, int chain,
+              std::set<std::string>& seen, std::vector<Outcome>& out);
+    void End(const std::string& tree, const Npc* npc, const std::vector<std::string>& said, int chain, std::vector<Outcome>& out);
+    void StartPending(const std::vector<std::string>& before, const std::vector<std::string>& said, int chain,
+                      std::vector<Outcome>& out);
+    void Settle(const std::vector<std::string>& said, int chain, std::vector<Outcome>& out);
+    bool Absorb();
+    Outcome Finish(const std::vector<std::string>& said);
+
+    int Add(Outcome&& o, int parent, const std::string& how, std::vector<Step> trail = {});
+    void Analyse(StorySearch::Result& r);
+    std::vector<std::string> Recipe(const std::vector<int>& path, size_t closedBy) const;
+    std::map<Key, std::string> Things();   // what is had now, with how many of an item
+
+    const StorySearch::Setup& m_S;
+    const Rules& m_Rules;
+    GameContext& m_Game;
+    SearchScreen& m_Screen;
+    Triggers m_Triggers;
+    Story* m_Story = nullptr;
+
+    std::vector<Npc> m_Npcs;
+    std::map<int, size_t> m_NpcAt;   // id -> index in m_Npcs
+    std::map<int, std::pair<std::string, ItemCategory>> m_Items;
+    std::vector<std::pair<std::string, std::string>> m_Zones;   // id, map
+    std::vector<ContentTools::Warp> m_Warps;
+    std::map<std::string, MapInfo> m_MapInfo;
+
+    std::vector<Key> m_Watched;
+    std::map<Key, size_t> m_WatchAt;
+    std::vector<std::optional<Conditions>> m_Probes;   // none: a screen, had only when it opens
+    std::set<Key> m_Removable;                          // something takes it away again
+    std::set<std::string> m_WatchedScreens;
+
+    // The part of the state the game doesn't hold.
+    std::set<std::string> m_Reached, m_Picked;
+    std::set<Key> m_Kept;
+    std::string m_Pending;
+    bool m_Warped = false;
+
+    std::vector<Node> m_Nodes;
+    std::unordered_map<std::string, int> m_Ids;
+    std::deque<int> m_Queue;
+    size_t m_Cut = 0;
+
+    // Taking the steps that can't matter at once.
+    bool m_Reduce;
+    std::vector<Key> m_Sensitive;
+    std::vector<std::optional<Conditions>> m_SensitiveProbes;   // a thing whose topic has no plain way to read it
+    std::vector<std::string> m_SensitiveFired;                  // triggers with conditions: once fired, never again
+    std::set<std::string> m_SensitiveScreens;
+    std::vector<Condition> m_Unnamed;
+    std::vector<bool> m_UnnamedAtStart;
+    bool m_Unsure = false;
+    std::string m_WhyNot;
+    // What each move read when it last did nothing (m_Noop), or nothing that
+    // changes no order-sensitive thing (m_Unsafe): it does so again until one changes.
+    std::unordered_map<std::string, Memo> m_Noop, m_Unsafe;
+    std::set<Key> m_Read, m_Own;   // what a move read; of that, what its own rules read (not the story's)
+    bool m_Updating = false;
+    bool m_Recording = false;
+    std::vector<Step> m_Trail;   // the steps Saturate took
+    std::map<Key, std::optional<Conditions>> m_ProbeOf;
+};
+
+void Explorer::ReadFiles() {
+    std::vector<std::string> errors;   // the other checks report these
+    for (const auto& entry : ListIn(ReadFile(m_S.root, "npcs.json"), "npcs")) {
+        if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer()) continue;
+        Npc npc;
+        npc.id = entry["id"].get<int>();
+        const std::string name = Text(entry, "name"), id = std::to_string(npc.id);
+        npc.label = name.empty() ? "NPC " + id : name + " (NPC " + id + ")";
+        npc.rules = ParseNpcRules(entry, m_Rules, "npcs.json: NPC " + id, errors);
+        if (entry.contains("sightRange") && entry["sightRange"].is_number_integer() && entry["sightRange"].get<int>() > 0)
+            npc.sightFlag = Text(entry, "flagOnInteract");
+        m_NpcAt[npc.id] = m_Npcs.size();
+        m_Npcs.push_back(std::move(npc));
+    }
+    for (const auto& entry : ListIn(ReadFile(m_S.root, "items.json"), "items"))
+        if (entry.is_object() && entry.contains("id") && entry["id"].is_number_integer())
+            m_Items[entry["id"].get<int>()] = {Text(entry, "name"),
+                                               Text(entry, "category") == "KEY_ITEMS" ? ItemCategory::KEY_ITEMS : ItemCategory::GENERAL};
+    for (const auto& zone : ListIn(ReadFile(m_S.root, "zones.json"), "zones"))
+        if (zone.is_object()) m_Zones.emplace_back(Text(zone, "id"), Text(zone, "map"));
+    m_Warps = ContentTools::ReadWarps(m_S.root, nullptr);
+    if (const json triggers = ReadFile(m_S.root, "triggers.json"); triggers.is_object()) m_Triggers.Define(triggers, m_Rules, errors);
+    m_Story = m_Game.GetModule<Story>();
+    for (auto& npc : m_Npcs) {
+        npc.acts = !npc.rules.tree.empty() || !npc.rules.then.empty() || !npc.sightFlag.empty();
+        for (const auto& t : m_Triggers.All())
+            if ((t.on == "NpcTalkedTo" || t.on == "DialogueEnded") && (!t.match.count("npc") || t.match.at("npc") == std::to_string(npc.id)))
+                npc.acts = true;
+    }
+}
+
+void Explorer::Watch() {
+    for (const auto& [key, entries] : m_S.index.Things()) {
+        const auto has = [&](StoryIndex::Use use) {
+            return std::any_of(entries.begin(), entries.end(), [&](const StoryIndex::Entry& e) { return e.use == use && e.live; });
+        };
+        if (!has(StoryIndex::Use::SETS)) continue;   // nothing gives it: StoryReach's checks say so
+        const auto& [topic, name] = key;
+        std::optional<Conditions> probe;
+        if (topic == "screen") {
+            if (m_S.menuScreens.count(name)) continue;
+            m_WatchedScreens.insert(name);
+        } else if (!(probe = ProbeFor(m_Rules, topic, name))) {
+            continue;   // nothing can say whether it is had (a dialogue started)
+        }
+        if (has(StoryIndex::Use::CLEARS)) m_Removable.insert(key);
+        m_WatchAt[key] = m_Watched.size();
+        m_Watched.push_back(key);
+        m_Probes.push_back(std::move(probe));
+    }
+}
+
+const MapInfo& Explorer::Info(const std::string& map) {
+    if (const auto it = m_MapInfo.find(map); it != m_MapInfo.end()) return it->second;
+    MapInfo& info = m_MapInfo[map];
+    const auto anyTrigger = [&](const GameEvent& e) {
+        return std::any_of(m_Triggers.All().begin(), m_Triggers.All().end(), [&](const Trigger& t) { return Matches(t, e); });
+    };
+    const auto grid = MapGrid::LoadCsv(m_S.root + "/maps/" + map + "_props.csv");
+    for (size_t y = 0; y < grid.size(); ++y)
+        for (size_t x = 0; x < grid[y].size(); ++x) {
+            const Cell c{static_cast<int>(x), static_cast<int>(y), grid[y][x]};
+            if (c.id <= 0) continue;
+            if (m_NpcAt.count(c.id)) info.npcs.push_back(c);
+            else if (m_Items.count(c.id)) info.items.push_back(c);
+            else if (anyTrigger({"PropExamined", {{"map", map}, {"prop", std::to_string(c.id)}, {"x", std::to_string(c.x)}, {"y", std::to_string(c.y)}}}))
+                info.examine.push_back(c);
+        }
+    info.enter = anyTrigger({"MapEntered", {{"map", map}}});
+    for (const auto& [zone, zoneMap] : m_Zones)
+        if (zoneMap == map && anyTrigger({"ZoneEntered", {{"zone", zone}, {"map", map}}})) info.zones.push_back(zone);
+    return info;
+}
+
+void Explorer::Join(std::set<std::string>& maps) const {
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& w : m_Warps)
+            if (maps.count(w.from) && maps.insert(w.to).second) grew = true;
+    }
+}
+
+void Explorer::FindSensitive() {
+    Order order(m_Rules, m_S.dialogues);
+    std::set<int> placed;
+    std::set<std::string> lying;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::u8path(m_S.root + "/maps"), ec)) {
+        const std::string file = entry.path().filename().u8string(), tail = "_props.csv";
+        if (file.size() <= tail.size() || file.compare(file.size() - tail.size(), tail.size(), tail) != 0) continue;
+        for (const auto& row : MapGrid::LoadCsv(entry.path().u8string()))
+            for (const int id : row) {
+                if (m_NpcAt.count(id)) placed.insert(id);
+                else if (const auto it = m_Items.find(id); it != m_Items.end()) lying.insert(it->second.first);
+            }
+    }
+    order.Listen(m_Triggers.All());
+    for (const auto& npc : m_Npcs)
+        if (placed.count(npc.id)) order.Npc(npc.id, npc.rules, npc.sightFlag);
+    for (const bool talking : {false, true})
+        for (const auto& t : m_Triggers.All())
+            if (Order::AboutTalking(t) == talking) order.Trigger(t);
+    if (m_Story)
+        for (const auto& s : m_Story->Situations()) order.Situation(s);
+    for (const auto& item : lying) order.Item(item);
+    if (!order.Off().empty()) {
+        m_Reduce = false;
+        m_WhyNot = order.Off();
+        return;
+    }
+    for (const auto& thing : order.Sensitive([&](const std::string& topic) { return m_S.index.Names(topic); })) {
+        std::optional<Conditions> probe;
+        if (thing.first != "flag" && thing.first != "item" && thing.first != "map" && thing.first != "screen" &&
+            !(probe = ProbeFor(m_Rules, thing.first, thing.second))) {
+            m_Reduce = false;
+            m_WhyNot = "no condition says whether a " + thing.first + " is had";
+            return;
+        }
+        if (thing.first == "screen") m_SensitiveScreens.insert(thing.second);
+        m_Sensitive.push_back(thing);
+        m_SensitiveProbes.push_back(std::move(probe));
+    }
+    for (const auto& t : m_Triggers.All())
+        if (t.once && (!t.when.empty() || Decides(t.then))) m_SensitiveFired.push_back(t.id);
+    m_Unnamed = order.Unnamed();
+}
+
+std::string Explorer::Sensitive() {
+    std::string k;
+    const auto& inventory = m_Game.Player().GetInventory();
+    for (size_t i = 0; i < m_Sensitive.size(); ++i) {
+        const auto& [topic, name] = m_Sensitive[i];
+        if (topic == "flag") k += m_Game.Flag(name) ? '1' : '0';
+        else if (topic == "item") {
+            const auto it = inventory.find(name);
+            k += std::to_string(it == inventory.end() ? 0 : it->second.quantity) + ',';
+        } else if (topic == "map") k += m_Reached.count(name) ? '1' : '0';
+        else if (topic == "screen") k += m_Kept.count({"screen", name}) ? '1' : '0';
+        else k += m_Rules.Holds(*m_SensitiveProbes[i], m_Game) ? '1' : '0';
+    }
+    for (const auto& id : m_SensitiveFired) k += m_Triggers.HasFired(id) ? '1' : '0';
+    return k;
+}
+
+bool Explorer::Unchanged() {
+    for (size_t i = 0; i < m_Unnamed.size(); ++i)
+        if (m_Rules.Holds(Conditions{m_Unnamed[i]}, m_Game) != m_UnnamedAtStart[i]) {
+            m_WhyNot = "the condition \"" + m_Unnamed[i].kind + "\" names no thing and changed while the story was played";
+            return false;
+        }
+    return true;
+}
+
+// Takes every step that changes no order-sensitive thing and does change
+// something, again and again until none is left. Such a step only adds what
+// nothing reads in an order-sensitive way, so it closes no way and taking it
+// sooner only helps: which of them come first doesn't matter.
+void Explorer::Saturate() {
+    const std::string sensitive = Sensitive();
+    std::string key = Identity(true);
+    std::map<Key, std::string> have = Things();
+    int steps = 0;
+    for (bool grew = true; grew && !m_Unsure;) {
+        grew = false;
+        for (const Move& move : Moves()) {
+            const std::string name = move.Text();
+            for (bool took = true; took;) {
+                took = false;
+                if (!Available(move)) break;   // a step before closed it: gone, picked up
+                if (Still(m_Noop, name) || Still(m_Unsafe, name)) break;   // nothing it read has changed
+                const State here = Take();
+                std::vector<Outcome> out;
+                std::vector<Key> own;
+                const std::vector<Key> reads = Recorded(move, out, &own);
+                bool changes = false;
+                for (auto& o : out) {
+                    if (o.key == key) continue;
+                    changes = true;
+                    Put(o.state);
+                    if (Sensitive() != sensitive) continue;
+                    if (!Unchanged()) m_Unsure = true;
+                    if (++steps > MAX_STEPS) {   // something given without end: an item handed out every time
+                        ++m_Cut;
+                        return;
+                    }
+                    key = std::move(o.key);
+                    std::map<Key, std::string> now = Things();
+                    m_Trail.push_back({name + Said(o.said), own, Changed(have, now)});
+                    have = std::move(now);
+                    took = grew = true;
+                    break;
+                }
+                if (m_Unsure) return;
+                if (took) {
+                    m_Noop.erase(name);
+                    m_Unsafe.erase(name);
+                    continue;
+                }
+                Put(here);
+                (changes ? m_Unsafe : m_Noop)[name] = {reads, ValuesNow(reads)};
+            }
+        }
+    }
+}
+
+// Runs a move, noting every thing its rules read (and the things its effects
+// change, which they read first), the story's conditions among them.
+std::vector<Key> Explorer::Recorded(const Move& move, std::vector<Outcome>& out, std::vector<Key>* own) {
+    m_Read.clear();
+    m_Own.clear();
+    m_Recording = true;
+    if (move.npc) (void)m_Rules.Holds(move.npc->rules.visibleIf, m_Game);   // what lets them be met
+    Do(move, out);
+    m_Recording = false;
+    if (move.kind == Move::Kind::SEEN) Read({"flag", move.npc->sightFlag});
+    if (!move.map.empty()) Read({"map", move.map});
+    if (own) own->assign(m_Own.begin(), m_Own.end());
+    return {m_Read.begin(), m_Read.end()};
+}
+
+void Explorer::Read(const Key& thing) {
+    m_Read.insert(thing);
+    if (!m_Updating) m_Own.insert(thing);
+}
+
+std::map<Key, std::string> Explorer::Things() {
+    const bool recording = std::exchange(m_Recording, false);
+    std::map<Key, std::string> t;
+    for (const auto& [flag, on] : m_Game.Flags())
+        if (on) t[{"flag", flag}] = "1";
+    for (const auto& [item, data] : m_Game.Player().GetInventory())
+        if (data.quantity > 0) t[{"item", item}] = std::to_string(data.quantity);
+    for (const auto& map : m_Reached) t[{"map", map}] = "1";
+    for (const auto& k : m_Watched)
+        if (k.first != "flag" && k.first != "item" && (k.first == "screen" ? m_Kept.count(k) > 0 : HasNow(k))) t[k] = "1";
+    m_Recording = recording;
+    return t;
+}
+
+void Explorer::Note(const std::string& kind, const json& arg) {
+    if (!m_Recording) return;
+    if (kind == "warp") {
+        if (const auto target = arg.is_string() ? ParseWarp(arg.get<std::string>()) : std::nullopt) Read({"map", target->mapFile});
+        return;
+    }
+    const KindInfo* info = m_Rules.Info(kind);
+    if (!info || info->topic.empty() || info->use == KindInfo::Use::NONE) return;   // names no thing: stays as it is (Unchanged)
+    for (const auto& name : NamesIn(arg)) Read({info->topic, name});
+}
+
+// Whether a move that did nothing (or nothing safe) last time would do the same
+// now: everything it read is as it was.
+bool Explorer::Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move) {
+    const auto it = memos.find(move);
+    return it != memos.end() && ValuesNow(it->second.reads) == it->second.values;
+}
+
+// What a move's outcome depends on: what its rules read, which once-only
+// triggers have run and which situations are reached (the story checks
+// "after" itself, past the rules).
+std::string Explorer::ValuesNow(const std::vector<Key>& things) {
+    std::string v = Values(things);
+    v += '\x1f' + m_Triggers.StateKey().dump();
+    if (m_Story) v += '\x1f' + m_Story->StateKey().dump();
+    return v;
+}
+
+std::string Explorer::Values(const std::vector<Key>& things) {
+    const bool recording = std::exchange(m_Recording, false);
+    std::string v;
+    const auto& inventory = m_Game.Player().GetInventory();
+    std::function<void(const Key&)> value = [&](const Key& k) {
+        const auto& [topic, name] = k;
+        if (name == "*") {
+            for (const auto& each : m_S.index.Names(topic)) value({topic, each});
+            return;
+        }
+        if (topic == "flag") v += m_Game.Flag(name) ? '1' : '0';
+        else if (topic == "item") {
+            const auto it = inventory.find(name);
+            v += std::to_string(it == inventory.end() ? 0 : it->second.quantity) + ',';
+        } else if (topic == "map") v += m_Reached.count(name) ? '1' : '0';
+        else if (topic == "screen") v += m_Kept.count({"screen", name}) ? '1' : '0';
+        else {
+            auto it = m_ProbeOf.find(k);
+            if (it == m_ProbeOf.end()) it = m_ProbeOf.emplace(k, ProbeFor(m_Rules, topic, name)).first;
+            v += !it->second ? '?' : m_Rules.Holds(*it->second, m_Game) ? '1' : '0';
+        }
+    };
+    for (const auto& k : things) value(k);
+    m_Recording = recording;
+    return v;
+}
+
+State Explorer::Take() {
+    State s;
+    for (const auto& [flag, on] : m_Game.Flags())
+        if (on) s.flags.emplace(flag, true);
+    s.items = m_Game.Player().GetInventory();
+    s.money = m_Game.Money();
+    s.modules = m_Game.SaveModules();
+    s.fired = m_Triggers.Save();
+    s.events = m_Game.Events();
+    s.maps = m_Reached;
+    s.picked = m_Picked;
+    s.kept = m_Kept;
+    s.pending = m_Pending;
+    s.warped = m_Warped;
+    return s;
+}
+
+void Explorer::Put(const State& s) {
+    m_Game.RestoreFlags(s.flags);
+    m_Game.Player().SetInventory(s.items);
+    m_Game.Player().SetMoney(s.money);
+    m_Game.LoadModules(s.modules);
+    m_Triggers.Reset();
+    m_Triggers.Load(s.fired);
+    m_Game.TakeEvents();
+    for (const auto& e : s.events) m_Game.Emit(e);
+    m_Reached = s.maps;
+    m_Picked = s.picked;
+    m_Kept = s.kept;
+    m_Pending = s.pending;
+    m_Warped = s.warped;
+    m_Screen.Clear();
+}
+
+// The same text for states the rules can't tell apart. Between moves, of what
+// was once got only what has gone again counts (what is still had is in the
+// rest); inside a move, also the events waiting and a dialogue to start.
+std::string Explorer::Identity(bool betweenMoves) {
+    std::string k;
+    for (const auto& [flag, on] : m_Game.Flags())
+        if (on) k += flag + '\n';
+    k += '\x1e';
+    const auto inventory = m_Game.Player().GetInventory();
+    for (const auto& [item, data] : std::map<std::string, InventoryData>(inventory.begin(), inventory.end()))
+        if (data.quantity > 0) k += item + ':' + std::to_string(data.quantity) + ':' + std::to_string(static_cast<int>(data.category)) + '\n';
+    k += '\x1e' + std::to_string(m_Game.Money());
+    for (const auto& [name, key] : m_Game.StateKeys()) k += '\x1e' + name + '=' + key.dump();
+    k += '\x1e' + m_Triggers.StateKey().dump() + '\x1e';
+    for (const auto& map : m_Reached) k += map + '\n';
+    k += '\x1e';
+    for (const auto& cell : m_Picked) k += cell + '\n';
+    k += '\x1e';
+    for (const auto& thing : m_Kept)
+        if (!betweenMoves || !HasNow(thing)) k += thing.first + ':' + thing.second + '\n';
+    if (betweenMoves) return k;
+    k += '\x1e' + m_Pending + (m_Warped ? "\x1ewarped" : "");
+    for (const auto& e : m_Game.Events()) {
+        k += '\x1e' + e.type;
+        for (const auto& [field, value] : e.fields) k += ' ' + field + '=' + value;
+    }
+    return k;
+}
+
+bool Explorer::HasNow(const Key& thing) const {
+    const auto it = m_WatchAt.find(thing);
+    if (it == m_WatchAt.end()) return false;
+    const auto& probe = m_Probes[it->second];
+    return probe && m_Rules.Holds(*probe, m_Game);
+}
+
+// Whether a move of Moves() can still be made after the steps taken since.
+bool Explorer::Available(const Move& move) {
+    using K = Move::Kind;
+    switch (move.kind) {
+    case K::TALK: return m_Rules.Holds(move.npc->rules.visibleIf, m_Game);
+    case K::SEEN: return m_Rules.Holds(move.npc->rules.visibleIf, m_Game) && !m_Game.Flag(move.npc->sightFlag);
+    case K::PICK: return !m_Picked.count(CellName(move.map, move.x, move.y));
+    default: return true;   // maps reached stay reached
+    }
+}
+
+std::vector<Move> Explorer::Moves() {
+    using K = Move::Kind;
+    std::vector<Move> moves;
+    std::set<int> met;   // one person, wherever they stand
+    for (const auto& map : m_Reached) {
+        const MapInfo& info = Info(map);
+        if (info.enter) moves.push_back({K::ENTER, nullptr, map});
+        for (const auto& zone : info.zones) moves.push_back({K::ZONE, nullptr, map, zone});
+        for (const Cell& c : info.npcs) {
+            if (!met.insert(c.id).second) continue;
+            const Npc& npc = m_Npcs[m_NpcAt.at(c.id)];
+            if (!m_Rules.Holds(npc.rules.visibleIf, m_Game)) continue;
+            if (npc.acts) moves.push_back({K::TALK, &npc, map});
+            if (!npc.sightFlag.empty() && !m_Game.Flag(npc.sightFlag)) moves.push_back({K::SEEN, &npc, map});
+        }
+        for (const Cell& c : info.items)
+            if (!m_Picked.count(CellName(map, c.x, c.y))) moves.push_back({K::PICK, nullptr, map, "", m_Items.at(c.id).first, c.x, c.y, c.id});
+        for (const Cell& c : info.examine) moves.push_back({K::EXAMINE, nullptr, map, "", "", c.x, c.y, c.id});
+    }
+    return moves;
+}
+
+void Explorer::Do(const Move& move, std::vector<Outcome>& out) {
+    using K = Move::Kind;
+    switch (move.kind) {
+    case K::TALK:
+    case K::SEEN: Talk(*move.npc, move.kind == K::SEEN, out); return;
+    case K::PICK: {   // App: Map::CollectItemAt, then ItemObtained
+        m_Picked.insert(CellName(move.map, move.x, move.y));
+        const auto& [name, category] = m_Items.at(move.id);
+        m_Game.GiveItem(name, category, 1);
+        break;
+    }
+    case K::ENTER: m_Game.Emit({"MapEntered", {{"map", move.map}}}); break;
+    case K::ZONE: m_Game.Emit({"ZoneEntered", {{"zone", move.zone}, {"map", move.map}}}); break;
+    case K::EXAMINE:
+        m_Game.Emit({"PropExamined",
+                     {{"map", move.map}, {"prop", std::to_string(move.id)}, {"x", std::to_string(move.x)}, {"y", std::to_string(move.y)}}});
+        break;
+    }
+    Settle({}, 0, out);
+}
+
+// App::TalkTo, then the frames of the dialogue: every way through it.
+void Explorer::Talk(const Npc& npc, bool seen, std::vector<Outcome>& out) {
+    const NpcSpeech speech = ChooseSpeech(npc.rules, m_Rules, m_Game);
+    m_Game.Emit({"NpcTalkedTo", {{"npc", std::to_string(npc.id)}}});
+    const DialogueTree* tree = m_S.dialogues.Find(speech.dialogue);
+    DialogueRunner runner(m_Rules, m_Game, m_S.dialogues);
+    const bool talks = tree && runner.Start(*tree);
+    if (seen) m_Game.SetFlag(npc.sightFlag, true);   // after the words are chosen, as NPC::Update does
+    if (talks) {
+        std::set<std::string> been;
+        Walk(runner, &npc, {}, 0, 0, been, out);
+        return;
+    }
+    Absorb();
+    End("", &npc, {}, 0, out);   // nothing to say (or only lines): its "then" still runs
+}
+
+void Explorer::Walk(const DialogueRunner& from, const Npc* npc, const std::vector<std::string>& said, int depth, int chain,
+                    std::set<std::string>& seen, std::vector<Outcome>& out) {
+    DialogueRunner runner(from);
+    const std::string tree = runner.TreeId();
+    for (int lines = 0;; ++lines) {
+        if (Absorb() || !runner.Active()) break;   // over; or an effect opened something else, which ends it too
+        if (lines > MAX_LINES) {
+            ++m_Cut;
+            return;
+        }
+        if (runner.Options().empty()) {
+            runner.Advance();
+            continue;
+        }
+        if ((runner.Presenting() || runner.TakesThings()) && m_Recording) Read({m_S.dialogues.Presentable().topic, "*"});
+        if (!seen.insert(runner.Where() + '\x1f' + Identity(false)).second) return;   // been here: what follows is found from there
+        if (depth >= MAX_CHOICES) {
+            ++m_Cut;
+            return;
+        }
+        const State here = Take();
+        const std::vector<std::string> options = runner.Options();
+        std::set<std::string> shownTo;   // things shown that lead to the same node do the same: one of them is enough
+        for (size_t i = 0; i < options.size(); ++i) {
+            if (runner.Presenting() && !runner.ShowLeadsTo(i).empty() && !shownTo.insert(runner.ShowLeadsTo(i)).second) continue;
+            Put(here);
+            DialogueRunner next(runner);
+            next.Choose(i);
+            std::vector<std::string> nextSaid = said;
+            nextSaid.push_back(options[i]);
+            Walk(next, npc, nextSaid, depth + 1, chain, seen, out);
+        }
+        return;
+    }
+    End(tree, npc, said, chain, out);
+}
+
+// App::EndDialogue: the event, the NPC's "then", and a dialogue an effect started.
+void Explorer::End(const std::string& tree, const Npc* npc, const std::vector<std::string>& said, int chain,
+                   std::vector<Outcome>& out) {
+    if (m_Warped) npc = nullptr;   // the warp loaded a map: the NPC is gone, and so is what they would do
+    GameEvent ended{"DialogueEnded", {}};
+    if (!tree.empty()) ended.fields["dialogue"] = tree;
+    if (npc) ended.fields["npc"] = std::to_string(npc->id);
+    if (!ended.fields.empty()) m_Game.Emit(ended);
+    m_Warped = false;
+    EffectResult result;
+    if (npc) {
+        m_Rules.Run(npc->rules.then, m_Game, result);
+        Absorb();
+    }
+    if (!m_Pending.empty()) StartPending(result.dialogue, said, chain, out);
+    else Settle(said, chain, out);
+}
+
+// App::ShowResult with a dialogue to start.
+void Explorer::StartPending(const std::vector<std::string>& before, const std::vector<std::string>& said, int chain,
+                            std::vector<Outcome>& out) {
+    const std::string id = std::exchange(m_Pending, "");
+    const DialogueTree* tree = m_S.dialogues.Find(id);
+    if (tree && chain + 1 >= MAX_CONVERSATIONS) {
+        ++m_Cut;
+        return;
+    }
+    DialogueRunner runner(m_Rules, m_Game, m_S.dialogues);
+    if (tree && runner.Start(*tree, before)) {
+        std::set<std::string> been;
+        Walk(runner, nullptr, said, 0, chain + 1, been, out);
+        return;
+    }
+    Absorb();   // nothing to say: App shows nothing, and no dialogue ends
+    if (!m_Pending.empty()) StartPending({}, said, chain + 1, out);
+    else Settle(said, chain + 1, out);
+}
+
+// App::ProcessEvents, frame after frame, until nothing more happens.
+void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vector<Outcome>& out) {
+    for (int round = 0;; ++round) {
+        if (m_Story) {
+            m_Updating = true;
+            m_Story->Update(m_Game, m_Rules);
+            m_Updating = false;
+        }
+        if (!m_Game.HasEvents()) break;
+        if (round == MAX_ROUNDS) {   // triggers that keep causing each other: the rest is dropped
+            ++m_Cut;
+            m_Game.TakeEvents();
+            break;
+        }
+        EffectResult result;
+        for (const auto& e : m_Game.TakeEvents()) m_Triggers.Handle(e, m_Game, m_Rules, result);
+        Absorb();
+        if (!m_Pending.empty()) {
+            StartPending(result.dialogue, said, chain, out);
+            return;
+        }
+    }
+    out.push_back(Finish(said));
+}
+
+// What effects asked of the screen, into the state. True if it ends a conversation.
+bool Explorer::Absorb() {
+    const bool over = m_Screen.shop || !m_Screen.screens.empty() || !m_Screen.dialogue.empty();
+    for (const auto& map : m_Screen.warps) {
+        if (m_Reached.insert(map).second) Join(m_Reached);
+        m_Game.Emit({"MapEntered", {{"map", map}}});
+        m_Warped = true;
+    }
+    for (const auto& name : m_Screen.screens)
+        if (m_WatchedScreens.count(name) || m_SensitiveScreens.count(name)) m_Kept.insert({"screen", name});
+    if (!m_Screen.dialogue.empty()) m_Pending = m_Screen.dialogue;
+    m_Screen.Clear();
+    return over;
+}
+
+Outcome Explorer::Finish(const std::vector<std::string>& said) {
+    for (const auto& thing : m_Removable)
+        if (HasNow(thing)) m_Kept.insert(thing);
+    m_Warped = false;
+    Outcome o;
+    o.state = Take();
+    o.key = Identity(true);
+    o.said = said;
+    return o;
+}
+
+int Explorer::Add(Outcome&& o, int parent, const std::string& how, std::vector<Step> trail) {
+    const auto [it, fresh] = m_Ids.emplace(std::move(o.key), static_cast<int>(m_Nodes.size()));
+    if (fresh) {
+        Node n;
+        n.state = std::move(o.state);
+        n.parent = parent;
+        n.how = how + Said(o.said);
+        n.trail = std::move(trail);
+        n.depth = m_Nodes[parent].depth + 1;
+        m_Nodes.push_back(std::move(n));
+        m_Queue.push_back(it->second);
+    }
+    return it->second;
+}
+
+StorySearch::Result Explorer::Run() {
+    const auto started = std::chrono::steady_clock::now();
+    StorySearch::Result r;
+    r.watched = m_Watched;
+    const Quiet quiet;
+    FlagsGuard flags(m_Game);
+    const State before = Take();
+    struct Unwatch {
+        const Rules& rules;
+        ~Unwatch() { rules.Watch(nullptr); }
+    } unwatch{m_Rules};
+    if (m_Reduce) m_Rules.Watch([this](const std::string& kind, const json& arg) { Note(kind, arg); });
+
+    // A new game, as App::InitGameLoad starts one.
+    m_Game.ClearFlags();
+    m_Game.TakeEvents();
+    m_Game.Player().SetInventory({});
+    m_Game.ResetModules();
+    m_Triggers.Reset();
+    m_Reached = {m_S.start};
+    Join(m_Reached);
+    m_Picked.clear();
+    m_Kept.clear();
+    m_Pending.clear();
+    m_Warped = false;
+    m_Screen.Clear();
+    m_Game.Emit({"MapEntered", {{"map", m_S.start}}});
+
+    for (const auto& c : m_Unnamed) m_UnnamedAtStart.push_back(m_Rules.Holds(Conditions{c}, m_Game));
+
+    m_Nodes.emplace_back();   // the root: before the game starts
+    m_Nodes[0].expanded = true;
+    std::vector<Outcome> out;
+    Settle({}, 0, out);
+    r.tries = 1;
+    for (auto& o : out) {
+        std::vector<Step> trail{{"start a new game", {}, {}}};
+        if (m_Reduce) {
+            Put(o.state);
+            m_Trail.clear();
+            Saturate();
+            trail.insert(trail.end(), m_Trail.begin(), m_Trail.end());
+            o = Finish(o.said);
+        }
+        const int to = Add(std::move(o), 0, "start a new game", std::move(trail));   // first: Add may move m_Nodes
+        m_Nodes[0].next.push_back(to);
+    }
+
+    while (!m_Queue.empty() && !m_Unsure) {
+        if (static_cast<int>(m_Nodes.size()) - 1 >= (m_Reduce ? m_S.cap : std::min(m_S.cap, StorySearch::PLAIN_CAP))) {
+            r.capped = true;
+            break;
+        }
+        const int id = m_Queue.front();
+        m_Queue.pop_front();
+        Put(m_Nodes[id].state);
+        const std::string sensitive = m_Reduce ? Sensitive() : "", here = m_Reduce ? Identity(true) : "";
+        const std::map<Key, std::string> had = m_Reduce ? Things() : std::map<Key, std::string>{};
+        for (const Move& move : Moves()) {
+            const std::string name = move.Text();
+            Put(m_Nodes[id].state);
+            if (m_Reduce && Still(m_Noop, name)) continue;
+            out.clear();
+            std::vector<Key> own;
+            const std::vector<Key> reads = m_Reduce ? Recorded(move, out, &own) : std::vector<Key>{};
+            if (!m_Reduce) Do(move, out);
+            ++r.tries;
+            bool changes = false;
+            for (auto& o : out) {
+                std::vector<Step> trail;
+                if (m_Reduce) {
+                    if (o.key == here) continue;
+                    changes = true;
+                    Put(o.state);
+                    if (Sensitive() == sensitive) continue;   // the state has it already: it is saturated
+                    trail.push_back({name + Said(o.said), own, Changed(had, Things())});
+                    m_Trail.clear();
+                    Saturate();
+                    if (!Unchanged()) m_Unsure = true;
+                    if (m_Unsure) break;
+                    trail.insert(trail.end(), m_Trail.begin(), m_Trail.end());
+                    o = Finish(o.said);
+                }
+                const int to = Add(std::move(o), id, name, std::move(trail));
+                m_Nodes[id].next.push_back(to);
+            }
+            if (m_Unsure) break;
+            if (m_Reduce && !changes) {
+                Put(m_Nodes[id].state);
+                m_Noop[name] = {reads, ValuesNow(reads)};
+            }
+        }
+        auto& next = m_Nodes[id].next;
+        std::sort(next.begin(), next.end());
+        next.erase(std::unique(next.begin(), next.end()), next.end());
+        m_Nodes[id].expanded = true;
+    }
+    Analyse(r);
+    Put(before);
+    r.states = m_Nodes.size() - 1;
+    r.cut = m_Cut;
+    r.reduced = m_Reduce;
+    r.sensitive = m_Sensitive.size();
+    r.whyEveryOrder = m_Reduce ? "" : m_WhyNot;
+
+    r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return r;
+}
+
+void Explorer::Analyse(StorySearch::Result& r) {
+    const size_t n = m_Nodes.size(), w = m_Watched.size();
+    // What each state has got: what holds there, and what it once had.
+    std::vector<std::vector<char>> got(n, std::vector<char>(w, 0));
+    for (size_t v = 1; v < n; ++v) {
+        Put(m_Nodes[v].state);
+        for (size_t i = 0; i < w; ++i)
+            got[v][i] = m_Nodes[v].state.kept.count(m_Watched[i]) || (m_Probes[i] && m_Rules.Holds(*m_Probes[i], m_Game));
+    }
+
+    // Groups of states that lead to each other (Tarjan's strongly connected
+    // components, without recursion: a long story is a deep graph).
+    std::vector<int> index(n, -1), low(n, 0), comp(n, -1), stack;
+    std::vector<char> onStack(n, 0);
+    std::vector<std::pair<int, size_t>> calls;   // a state, and the next of its moves to follow
+    int counter = 0, comps = 0;
+    const auto visit = [&](int v) {
+        index[v] = low[v] = counter++;
+        stack.push_back(v);
+        onStack[v] = 1;
+        calls.emplace_back(v, 0);
+    };
+    for (int s = 0; s < static_cast<int>(n); ++s) {
+        if (index[s] != -1) continue;
+        visit(s);
+        while (!calls.empty()) {
+            const int v = calls.back().first;
+            const std::vector<int>& next = m_Nodes[v].next;
+            if (calls.back().second < next.size()) {
+                const int u = next[calls.back().second++];
+                if (index[u] == -1) visit(u);
+                else if (onStack[u]) low[v] = std::min(low[v], index[u]);
+                continue;
+            }
+            calls.pop_back();
+            if (!calls.empty()) low[calls.back().first] = std::min(low[calls.back().first], low[v]);
+            if (low[v] != index[v]) continue;
+            for (int u = -1; u != v;) {
+                u = stack.back();
+                stack.pop_back();
+                onStack[u] = 0;
+                comp[u] = comps;
+            }
+            ++comps;
+        }
+    }
+
+    // An end is a group nothing leads out of, all of it looked at.
+    std::vector<char> open(comps, 0);
+    std::vector<int> nearest(comps, -1);   // its state closest to the start
+    for (size_t v = 0; v < n; ++v) {
+        const int c = comp[v];
+        if (!m_Nodes[v].expanded) open[c] = 1;
+        for (const int u : m_Nodes[v].next)
+            if (comp[u] != c) open[c] = 1;
+        if (nearest[c] == -1 || m_Nodes[v].depth < m_Nodes[nearest[c]].depth) nearest[c] = static_cast<int>(v);
+    }
+    std::vector<int> ends;
+    for (int c = 0; c < comps; ++c)
+        if (!open[c]) ends.push_back(nearest[c]);
+    std::sort(ends.begin(), ends.end(), [&](int a, int b) { return m_Nodes[a].depth < m_Nodes[b].depth || (m_Nodes[a].depth == m_Nodes[b].depth && a < b); });
+    for (const int e : ends) {
+        std::set<Key> had;
+        for (size_t i = 0; i < w; ++i)
+            if (got[e][i]) had.insert(m_Watched[i]);
+        r.ends.push_back(std::move(had));
+    }
+
+    std::vector<std::vector<int>> back(n);
+    for (size_t v = 0; v < n; ++v)
+        for (const int u : m_Nodes[v].next) back[u].push_back(static_cast<int>(v));
+
+    for (size_t i = 0; i < w; ++i) {
+        // Got somewhere, but not at some end: the nearest such end shows how.
+        if (std::none_of(got.begin(), got.end(), [&](const std::vector<char>& g) { return g[i] != 0; })) continue;
+        const auto missed = std::find_if(ends.begin(), ends.end(), [&](int e) { return !got[e][i]; });
+        if (missed == ends.end()) continue;
+        // The states from which it can still be got: those with it, those that
+        // lead to one, and those not looked at (they might).
+        std::vector<char> can(n, 0);
+        std::deque<int> todo;
+        for (size_t v = 0; v < n; ++v)
+            if (got[v][i] || !m_Nodes[v].expanded) {
+                can[v] = 1;
+                todo.push_back(static_cast<int>(v));
+            }
+        while (!todo.empty()) {
+            const int v = todo.front();
+            todo.pop_front();
+            for (const int u : back[v])
+                if (!can[u]) {
+                    can[u] = 1;
+                    todo.push_back(u);
+                }
+        }
+        // The way to the nearest state from which it can't be got (the first
+        // found of the fewest moves): every state before it on the way still can.
+        int closed = *missed;
+        for (size_t v = 1; v < n; ++v)
+            if (!can[v] && m_Nodes[v].depth < m_Nodes[closed].depth) closed = static_cast<int>(v);
+        std::vector<int> path;
+        for (int v = closed; v > 0; v = m_Nodes[v].parent) path.push_back(v);
+        std::reverse(path.begin(), path.end());
+        StorySearch::Lockout lockout;
+        lockout.thing = m_Watched[i];
+        lockout.moves = Recipe(path, path.empty() ? 0 : path.size() - 1);
+        lockout.closedBy = lockout.moves.empty() ? 0 : lockout.moves.size() - 1;
+        r.lockouts.push_back(std::move(lockout));
+    }
+}
+
+}  // namespace
+
+// The steps that close it, from a new game: the moves along the path, and of
+// the steps taken at once on the way only those that a later one needed (one
+// that changed something it read). A step taken at once never closes
+// anything, so the path's last move is the one that does.
+std::vector<std::string> Explorer::Recipe(const std::vector<int>& path, size_t closedBy) const {
+    struct At {
+        Step step;
+        bool move;
+    };
+    std::vector<At> steps;
+    for (size_t k = 0; k <= closedBy && k < path.size(); ++k) {
+        const Node& node = m_Nodes[path[k]];
+        if (node.trail.empty()) {   // every order was tried: each move is one
+            steps.push_back({{node.how, {}, {}}, true});
+            continue;
+        }
+        for (size_t j = 0; j < node.trail.size() && (k < closedBy || j == 0); ++j) steps.push_back({node.trail[j], j == 0});
+    }
+    std::set<Key> needed;
+    std::vector<char> keep(steps.size(), 0);
+    const auto isNeeded = [&](const Key& k) { return needed.count(k) || needed.count({k.first, "*"}); };
+    for (size_t i = steps.size(); i-- > 0;) {
+        const Step& s = steps[i].step;
+        if (!steps[i].move && std::none_of(s.writes.begin(), s.writes.end(), isNeeded)) continue;
+        keep[i] = 1;
+        needed.insert(s.reads.begin(), s.reads.end());
+    }
+    std::vector<std::string> out;
+    for (size_t i = 0; i < steps.size(); ++i)
+        if (keep[i]) out.push_back(steps[i].step.text);
+    return out;
+}
+
+StorySearch::Result StorySearch::Run(const Setup& setup) {
+    std::string why = "asked to";
+    if (setup.reduce) {
+        Explorer first(setup, true);
+        StorySearch::Result r = first.Run();
+        if (!first.Unsure()) return r;
+        why = first.WhyNot();   // a condition that names no thing changed while it played
+    }
+    return Explorer(setup, false, why).Run();
+}
+
+std::string StorySearch::Describe(const Lockout& lockout, const StoryIndex& index, const std::string& root) {
+    std::string where;
+    for (const auto& e : index.Of(lockout.thing.first, lockout.thing.second)) {
+        if (e.use != StoryIndex::Use::SETS || !e.live) continue;
+        const auto place = e.where.Resolve(root);
+        where = (place ? std::filesystem::u8path(place->file).filename().u8string() : e.where.Text()) + ": " + e.label + ": ";
+        break;
+    }
+    std::string moves;
+    for (size_t i = 0; i <= lockout.closedBy && i < lockout.moves.size(); ++i) {
+        if (i == 0 && lockout.moves[i] == "start a new game") continue;   // said by "a player who"
+        moves += (moves.empty() ? "" : "; then ") + lockout.moves[i];
+    }
+    return where + "the " + lockout.thing.first + " \"" + lockout.thing.second +
+           "\" can be missed for good: a player who does this can never get it any more: " +
+           (moves.empty() ? "start a new game" : moves);
+}

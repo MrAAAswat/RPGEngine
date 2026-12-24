@@ -33,6 +33,8 @@ public:
 
     std::string SaveKey() const override { return "casebook"; }
     nlohmann::json Save() const override { return {{"clues", m_Clues}}; }
+    // The clues without the order they were found in: rules only ask which ones.
+    nlohmann::json StateKey() const override;
     void Load(const nlohmann::json& data) override;
     void Reset() override { m_Clues.clear(); }
 

@@ -200,3 +200,21 @@ TEST_F(LostPropertyTest, HoldsOffersPersonsInLostProperty) {
     ASSERT_TRUE(form.Add("", "served"));
     EXPECT_EQ(form.Value()[1]["served"], 1);
 }
+
+// Handing a thing over takes it away and take_back says nothing of what it
+// gives: the search tries every order, up to its smaller cap, says why, and
+// claims no lockout it isn't sure of.
+TEST_F(LostPropertyTest, SearchHandlesHandOver) {
+    const ContentTools::StoryCheck check = ContentTools::SearchStory(300);
+    EXPECT_FALSE(check.result.reduced);
+    EXPECT_NE(check.result.whyEveryOrder.find("take_back"), std::string::npos) << check.result.whyEveryOrder;
+    EXPECT_TRUE(check.result.capped);
+    EXPECT_EQ(check.result.cut, 0u);
+    EXPECT_TRUE(check.result.lockouts.empty());
+    for (const char* thing : {"A shadow", "An afternoon", "An apology", "A laugh", "A name"})
+        EXPECT_NE(std::find(check.result.watched.begin(), check.result.watched.end(), StorySearch::Key("item", thing)), check.result.watched.end())
+            << thing;
+    ASSERT_EQ(check.warnings.size(), 1u);
+    EXPECT_NE(check.warnings[0].find("every order was tried, since the effect \"take_back\" doesn't say what it changes"), std::string::npos)
+        << check.warnings[0];
+}

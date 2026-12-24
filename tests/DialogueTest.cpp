@@ -164,6 +164,25 @@ TEST_F(DialogueTest, ShowingAThing) {
     EXPECT_FALSE(run.Active());
 }
 
+TEST_F(DialogueTest, SaysWhereShowingEachThingLeads) {
+    const json nodes = {{"a", {{"lines", "Well?"},
+                               {"choices", {{{"text", "Bye."}}}},
+                               {"present", {{"letter", "caught"}, {"default", "shrug"}}}}},
+                        {"caught", {{"lines", "Where did you get that?"}}},
+                        {"shrug", {{"lines", "So?"}, {"goto", "a"}}}};
+    Begin(nodes);
+    EXPECT_TRUE(run.TakesThings());   // even with nothing to show yet
+    EXPECT_EQ(run.ShowLeadsTo(0), "");   // not showing
+    things = {{"key", "An old key"}, {"letter", "A torn letter"}};
+    Begin(nodes);
+    run.Choose(0);
+    ASSERT_TRUE(run.Presenting());
+    EXPECT_EQ(run.ShowLeadsTo(0), "shrug");    // the key: the default
+    EXPECT_EQ(run.ShowLeadsTo(1), "caught");   // the letter
+    EXPECT_EQ(run.ShowLeadsTo(2), "");         // never mind
+    EXPECT_EQ(run.Where(), "d/a#0+then+showing");
+}
+
 TEST_F(DialogueTest, StartDialogueEffect) {
     Errors({{"a", {{"lines", "Hi."}}}});
     Lines errors;

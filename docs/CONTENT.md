@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, and what one order of play can miss for good. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -160,6 +160,24 @@ failed one with the condition `{ "case_outcome": "weak" }`.
 `--check` also works out what a player could ever reach from the start map, and reports a clue nobody can
 find, a culprit who can never be accused and a proof that can't be had. It is generous (it ignores the order
 of things and walls inside a map), so what it reports is really broken.
+
+Order is what the next check is about: `--check` plays the story from a new game, on the game's own rules,
+in every order that can matter, and warns about anything one order of play misses for good. That can be a
+clue, a flag, an item, a situation or a screen that some order gets while another reaches a point from which
+nothing can give it any more. The warning says where the thing is given, then the steps that lose it:
+
+```
+warning: triggers.json: trigger "first_clue" then: the clue "ta_handed_over_card" can be missed for good: a player who does this can never get it any more: talk to NPC 116 on StartLab; then talk to NPC 119 on StartLab
+```
+
+(That is phase 12's bug, put back to try it: the TA gave their clue only to someone without a card.) Fix it
+by giving the thing another way after that point (an `else`, another way into a dialogue). If the story
+means it, the warning stays: warnings don't fail `--check`. Steps whose order can't matter are taken at once,
+which keeps the search to seconds. That needs every condition and effect to say what it reads and changes
+(its kind's documentation). When one can't, every order is tried, up to 1,000 states, and the warning says
+which: `story search: stopped after 1001 states; orders of play past those weren't tried (every order was
+tried, since the effect "take_back" doesn't say what it changes)`. Like the other check, it ignores walls
+inside a map; it buys nothing in shops, and opens a screen without playing it.
 
 ### The story's outline: situations and quests
 

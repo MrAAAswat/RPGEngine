@@ -17,6 +17,10 @@ void GameContext::SetFlag(const std::string& name, bool value) {
 
 void GameContext::ClearFlags() { GameFlags::Flags.clear(); }
 
+void GameContext::RestoreFlags(const std::map<std::string, bool>& flags) {
+    GameFlags::Flags = {flags.begin(), flags.end()};
+}
+
 void GameContext::RenameFlag(const std::string& from, const std::string& to) {
     const auto it = GameFlags::Flags.find(from);
     if (it == GameFlags::Flags.end() || from == to) return;
@@ -64,6 +68,12 @@ std::map<std::string, nlohmann::json> GameContext::SaveModules() const {
     std::map<std::string, nlohmann::json> sections;
     for (const auto& m : m_Modules) sections[m->SaveKey()] = m->Save();
     return sections;
+}
+
+std::map<std::string, nlohmann::json> GameContext::StateKeys() const {
+    std::map<std::string, nlohmann::json> keys;
+    for (const auto& m : m_Modules) keys[m->SaveKey()] = m->StateKey();
+    return keys;
 }
 
 bool GameContext::LoadModules(const std::map<std::string, nlohmann::json>& sections) {

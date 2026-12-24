@@ -55,6 +55,12 @@ bool Casebook::Has(const std::string& clue) const {
     return std::find(m_Clues.begin(), m_Clues.end(), clue) != m_Clues.end();
 }
 
+json Casebook::StateKey() const {
+    std::vector<std::string> clues = m_Clues;
+    std::sort(clues.begin(), clues.end());
+    return {{"clues", clues}};
+}
+
 void Casebook::Load(const json& data) {
     std::vector<std::string> clues;
     for (const auto& clue : data.at("clues")) {

@@ -37,6 +37,11 @@ public:
     virtual void Load(const nlohmann::json& data) = 0;
     // Back to the state of a new game.
     virtual void Reset() = 0;
+    // What the rules can tell apart, for comparing two states (StorySearch):
+    // the same key means the same behaviour. By default the save section; a
+    // module that keeps an order only for show (clues in the order found)
+    // leaves it out, or every order of play would be another state.
+    virtual nlohmann::json StateKey() const { return Save(); }
 };
 
 class GameContext {
@@ -51,6 +56,8 @@ public:
     std::map<std::string, bool> Flags() const;
     void SetFlag(const std::string& name, bool value = true);
     void ClearFlags();
+    // Replaces every flag with `flags`, without events (a search putting a state back).
+    void RestoreFlags(const std::map<std::string, bool>& flags);
     // For a save made before a flag was renamed (story.json's "was"): its value
     // moves from `from` to `to`, without events; `to` keeps a value of its own.
     void RenameFlag(const std::string& from, const std::string& to);
@@ -70,6 +77,8 @@ public:
     // The events since the last call, oldest first.
     std::vector<GameEvent> TakeEvents();
     bool HasEvents() const { return !m_Events.empty(); }
+    // The events waiting, oldest first, without taking them.
+    const std::vector<GameEvent>& Events() const { return m_Events; }
 
     // ---- Game modules ----
     // Takes ownership; returns the module. A second module with the same
@@ -88,6 +97,8 @@ public:
 
     // Each module's Save(), keyed by SaveKey().
     std::map<std::string, nlohmann::json> SaveModules() const;
+    // Each module's StateKey(), keyed by SaveKey().
+    std::map<std::string, nlohmann::json> StateKeys() const;
     // Resets every module, then loads the sections present in `sections`.
     // Sections without a module are ignored (logged). Returns false if a
     // module rejected its data; that module is left reset.
@@ -101,4 +112,19 @@ private:
     RandomService m_Random;
     std::vector<GameEvent> m_Events;
     std::vector<std::unique_ptr<GameModule>> m_Modules;
+};
+
+// Puts the flags back as they were when it was made. Flags live in one store
+// for the whole program (GameFlags), so a tool that plays a story on the side
+// (StorySearch) must leave them as it found them.
+class FlagsGuard {
+public:
+    explicit FlagsGuard(GameContext& game) : m_Game(game), m_Flags(game.Flags()) {}
+    ~FlagsGuard() { m_Game.RestoreFlags(m_Flags); }
+    FlagsGuard(const FlagsGuard&) = delete;
+    FlagsGuard& operator=(const FlagsGuard&) = delete;
+
+private:
+    GameContext& m_Game;
+    std::map<std::string, bool> m_Flags;
 };

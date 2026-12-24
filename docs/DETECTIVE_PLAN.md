@@ -614,6 +614,28 @@ Each phase is one branch with tests, as before.
   with a crash (exit 139) and wasn't seen again in the other 44, including the same sequence ten
   times. Not checked by a person yet: dragging from the palette, rectangle selection and paste by
   hand, the guide's buttons and its being remembered, the Keys window.
+- **Phase 27 — Order-aware story search** (`phase27/story-search`, done). `StorySearch` plays the story
+  from a new game on the game's own rules, in every order that can matter: talking to each NPC who is
+  there (a dialogue tree along every choice and every thing that can be shown), being seen, picking up,
+  walking into maps and zones, examining props, with events handled as `App` handles them. Something one
+  order gets and another can never get any more is a lockout; `--check` prints it as a warning naming where
+  the thing is given and the steps that lose it, from a new game. Every order of The Finals is too many
+  (the first try stopped at 20,000 states after 23 s), so the search takes at once every step that changes
+  nothing the order can matter for. The rules' `KindInfo` says which things those are: a read under a
+  not, an `if` with an `else`, the way into a dialogue, a trigger's conditions, what can be taken away,
+  and what those decide. A read that only guards giving the thing itself doesn't count (an NPC who goes away
+  once talked to, a greeting said the first time), nor does a choice, a thing shown, or an `if` around all a
+  plain-spoken NPC does. The Finals: 15 states, 6 order-sensitive things, about 5 s in a Debug build, and no
+  lockouts, so phase 12's fix holds; with that fix taken out on a copy, the search finds it: "talk to NPC
+  116 on StartLab; then talk to NPC 119 on StartLab". Where the rules can't say what an effect changes
+  (Lost Property's `take_back`), every order is tried up to 1,000 states, and the warning says so and why.
+  Decided on the way: the steps a warning lists are the order-sensitive ones and, of those taken at once,
+  only the ones a later step read something from (so the warning is a recipe, not the whole game); a
+  condition that names no thing (`case_outcome`) is taken not to change while the story is played, which
+  the search checks, trying every order if it does; the search runs in `--check` only, not in the tests
+  that check content. Checked: 573 tests, among them ten fixtures that each run one rule of the
+  reduction both ways (the same endings and the same lockouts), and the search on The Finals (every proof
+  at every end, no lockout, under 10 s) and on Lost Property (every order, capped, no lockout claimed).
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

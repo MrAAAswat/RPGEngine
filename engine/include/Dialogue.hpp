@@ -107,6 +107,13 @@ public:
     const std::vector<std::string>& Options() const { return m_Options; }
     // The options are things to show, not choices.
     bool Presenting() const { return m_Presenting; }
+    // The node takes things shown: whether it offers to depends on what there is to show.
+    bool TakesThings() const { return m_Node && !m_Node->present.empty(); }
+    // While presenting: the node that showing option `i` leads to ("" for the way back).
+    std::string ShowLeadsTo(size_t option) const;
+    // Where it stands, for a tool that walks every way through (StorySearch):
+    // "tree/node#line", "+then" once the node's effects ran, "+showing" while presenting.
+    std::string Where() const;
 
     void Advance();               // ignored while there are options
     void Choose(size_t option);   // ignored if there is no such option
@@ -127,6 +134,7 @@ private:
     std::string m_TreeId;
     const DialogueTree* m_Tree = nullptr;
     const DialogueNode* m_Node = nullptr;
+    std::string m_NodeName;
     std::vector<std::string> m_Lines;
     size_t m_Index = 0;
     bool m_RanThen = false;
