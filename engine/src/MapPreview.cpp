@@ -8,8 +8,10 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -45,9 +47,16 @@ namespace {
 LayerFile ReadLayer(const std::string& path, std::vector<MapGrid::CsvProblem>& problems) {
     LayerFile layer;
     layer.path = path;
-    layer.cells = MapGrid::LoadCsvChecked(path, problems);
     std::ifstream in(fs::u8path(path), std::ios::binary);
-    for (std::string line; std::getline(in, line);) layer.lines.push_back(line);
+    if (!in) {
+        problems.push_back({0, 0, 0, "can't open " + path});   // as MapGrid::LoadCsvChecked says it
+        return layer;
+    }
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) layer.lines.push_back(line);
+    std::istringstream cells(text);
+    layer.cells = MapGrid::ParseCsvChecked(cells, problems);
     return layer;
 }
 
@@ -120,18 +129,28 @@ std::vector<glm::ivec2> CoveredCells(const LoadedImage& img, const WorldRect& re
     if (art.w <= 0 || art.h <= 0) return {};
     const glm::vec2 origin = MapLayout::CellCentre(0, 0);
     const float pitch = GameConfig::EFFECTIVE_TILE_SIZE, pixelW = rect.w / art.w, pixelH = rect.h / art.h;
-    std::vector<int> column(art.w);
+    std::vector<int> column(art.w), row(art.h);
     for (int x = 0; x < art.w; ++x)
         column[x] = static_cast<int>(std::floor((rect.cx - rect.w / 2 + (x + 0.5f) * pixelW - origin.x) / pitch + 0.5f));
-    std::map<std::pair<int, int>, int> pixels;   // by (y, x), so row by row
+    for (int y = 0; y < art.h; ++y)
+        row[y] = static_cast<int>(std::floor((origin.y - (rect.cy + rect.h / 2 - (y + 0.5f) * pixelH)) / pitch + 0.5f));
+    // Visible pixels counted per cell, on a grid over the cells the image reaches.
+    const auto [x0, x1] = std::minmax_element(column.begin(), column.end());
+    const auto [y0, y1] = std::minmax_element(row.begin(), row.end());
+    const int left = *x0, top = *y0, w = *x1 - left + 1, h = *y1 - top + 1;
+    std::vector<int> pixels(static_cast<size_t>(w) * h, 0);
     for (int y = 0; y < art.h; ++y) {
-        const int row = static_cast<int>(std::floor((origin.y - (rect.cy + rect.h / 2 - (y + 0.5f) * pixelH)) / pitch + 0.5f));
+        int* line = &pixels[static_cast<size_t>(row[y] - top) * w];
+        const uint32_t* px = &art.px[static_cast<size_t>(y) * art.w];
         for (int x = 0; x < art.w; ++x)
-            if ((art.px[static_cast<size_t>(y) * art.w + x] >> 24) >= 32) ++pixels[{row, column[x]}];
+            if ((px[x] >> 24) >= 32) ++line[column[x] - left];
     }
-    std::vector<glm::ivec2> cells;
-    for (const auto& [cell, count] : pixels)
-        if (static_cast<float>(count) * pixelW * pixelH >= RIM) cells.push_back({cell.second, cell.first});
+    std::vector<glm::ivec2> cells;   // row by row, as (y, x) order
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            if (const int count = pixels[static_cast<size_t>(y) * w + x];
+                count > 0 && static_cast<float>(count) * pixelW * pixelH >= RIM)
+                cells.push_back({left + x, top + y});
     return cells;
 }
 
@@ -142,8 +161,9 @@ public:
         m_Scene.map = map;
     }
 
-    Scene Run(const std::vector<ContentTools::Warp>& warps) {
+    Scene Run(const std::vector<ContentTools::Warp>& warps, MapChecks::MapSet& maps) {
         MapLayers layers = ReadLayers(m_Scene.map, m_Catalog);
+        maps.Put(m_Scene.map, layers);   // the checks of this map's warps read it from there
         m_Ground = std::move(layers.ground);
         m_Props = std::move(layers.props);
         m_Scene.diagnostics = std::move(layers.problems);
@@ -154,15 +174,21 @@ public:
         m_Scene.w = std::max(Width(m_Ground.cells), Width(m_Props.cells));
         m_Scene.h = static_cast<int>(std::max(m_Ground.cells.size(), m_Props.cells.size()));
 
+        m_Scene.sprites.reserve(static_cast<size_t>(m_Scene.w) * m_Scene.h * 5 / 4);
+        m_Scene.spriteImage.reserve(m_Scene.sprites.capacity());
         for (int y = 0; y < static_cast<int>(m_Ground.cells.size()); ++y)
             for (int x = 0; x < static_cast<int>(m_Ground.cells[y].size()); ++x) AddGround(x, y);
         for (int y = 0; y < static_cast<int>(m_Props.cells.size()); ++y)
             for (int x = 0; x < static_cast<int>(m_Props.cells[y].size()); ++x) AddProp(x, y);
+        m_Solid.assign(static_cast<size_t>(m_Scene.w) * m_Scene.h, 0);
         for (int y = 0; y < m_Scene.h; ++y)
             for (int x = 0; x < m_Scene.w; ++x)
-                if (m_Catalog.StaticSolid(Ground(x, y), Prop(x, y))) m_Scene.markers.push_back({Marker::SOLID, x, y, ""});
+                if (m_Catalog.StaticSolid(Ground(x, y), Prop(x, y))) {
+                    m_Solid[static_cast<size_t>(y) * m_Scene.w + x] = 1;
+                    m_Scene.markers.push_back({Marker::SOLID, x, y, ""});
+                }
 
-        CheckWarps(warps);
+        CheckWarps(warps, maps);
         for (auto& sprite : m_Scene.sprites) sprite.order = &sprite - m_Scene.sprites.data();
         m_Scene.order = DepthOrder::MapOrder(m_Scene.sprites);
         FindBlocked();
@@ -170,6 +196,8 @@ public:
             const Sprite& a = m_Scene.sprites[w.a];
             AtCell(a.kind == EntryKind::TILE ? m_Ground : m_Props, a.x, a.y, false, w.text);
         }
+        for (const auto& [path, image] : m_Loaded) m_Scene.images.push_back(path);
+        std::sort(m_Scene.images.begin(), m_Scene.images.end());
         return std::move(m_Scene);
     }
 
@@ -185,10 +213,17 @@ private:
         m_Scene.diagnostics.push_back({e.file, e.line, e.col, error, text});
     }
 
+    // Each image is asked for once per build: every Load asks the disk for the file's time.
+    const LoadedImage& Image(const std::string& path) {
+        auto it = m_Loaded.find(path);
+        if (it == m_Loaded.end()) it = m_Loaded.emplace(path, &m_Images.Load(path)).first;
+        return *it->second;
+    }
+
     // The image's size, reporting it once if it can't be loaded or drawn by the game.
     std::pair<int, int> ImageSize(const std::string& path, const CatalogEntry& e) {
-        if (const auto known = m_Sizes.find(path); known != m_Sizes.end()) return known->second;   // one disk check per image
-        const LoadedImage& img = m_Images.Load(path);
+        if (const auto known = m_Sizes.find(path); known != m_Sizes.end()) return known->second;
+        const LoadedImage& img = Image(path);
         if (!img.problem.empty() && m_ReportedImages.insert(path).second) {
             std::ostringstream text;
             text << img.problem << "; used by " << DataFile(e.kind) << ' ' << Noun(e.kind) << ' ' << e.id << ' '
@@ -202,9 +237,13 @@ private:
         m_Scene.blocked.assign(static_cast<size_t>(m_Scene.w) * m_Scene.h, 0);
         for (int y = 0; y < m_Scene.h; ++y)
             for (int x = 0; x < m_Scene.w; ++x) {
+                const size_t at = static_cast<size_t>(y) * m_Scene.w + x;
+                if (m_Solid[at]) {
+                    m_Scene.blocked[at] = 1;
+                    continue;
+                }
                 const CatalogEntry* e = m_Catalog.Find(Prop(x, y), false);
-                m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x] =
-                    m_Catalog.StaticSolid(Ground(x, y), Prop(x, y)) || (e && MapCatalog::AlwaysBlocks(*e));
+                m_Scene.blocked[at] = e && MapCatalog::AlwaysBlocks(*e);
             }
     }
 
@@ -220,7 +259,7 @@ private:
         s.dynamicZ = dynamicZ;
         s.imageH = static_cast<float>(h);
         if (e.kind != EntryKind::TILE && !m_Scene.covers.count(e.id))
-            m_Scene.covers[e.id] = CoveredCells(m_Images.Load(image), MapLayout::Place(e, 0, 0, w, h));
+            m_Scene.covers[e.id] = CoveredCells(Image(image), MapLayout::Place(e, 0, 0, w, h));
         m_Scene.sprites.push_back(s);
         m_Scene.spriteImage.push_back(image);
     }
@@ -281,7 +320,7 @@ private:
                     break;
                 }
         const std::string sprite =
-            MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return !m_Images.Load(p).missing; });
+            MapCatalog::NpcSprite(base, e.facing, [&](const std::string& p) { return !Image(p).missing; });
         const std::string texture = fs::u8path(base).filename().u8string();
         if (sprite.empty()) {
             AtEntry(e, true, "NPC " + std::to_string(e.id) + ": no sprite for texture \"" + texture +
@@ -301,8 +340,7 @@ private:
         if (!warning.empty() && m_ReportedTall.insert(e.id).second) AtCell(m_Props, s.x, s.y, false, warning);
     }
 
-    void CheckWarps(const std::vector<ContentTools::Warp>& warps) {
-        MapChecks::MapSet maps(m_Catalog);
+    void CheckWarps(const std::vector<ContentTools::Warp>& warps, MapChecks::MapSet& maps) {
         for (const auto& w : warps) {
             const bool from = w.from == m_Scene.map, to = w.to == m_Scene.map;
             // A misspelling of this map's name is this map's problem too.
@@ -336,6 +374,8 @@ private:
     LayerFile m_Ground, m_Props;
     std::set<std::string> m_ReportedImages;
     std::map<std::string, std::pair<int, int>> m_Sizes;
+    std::unordered_map<std::string, const LoadedImage*> m_Loaded;   // valid while nothing else loads that path
+    std::vector<char> m_Solid;   // w * h: StaticSolid
     std::set<int> m_ReportedNpcs, m_ReportedTall;
 };
 
@@ -461,8 +501,10 @@ std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect) {
 }
 
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
-            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds) {
-    return Builder(mapName, catalog, images, holds).Run(warps);
+            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds, MapChecks::MapSet* maps) {
+    if (maps) return Builder(mapName, catalog, images, holds).Run(warps, *maps);
+    MapChecks::MapSet own(catalog);
+    return Builder(mapName, catalog, images, holds).Run(warps, own);
 }
 
 }  // namespace MapPreview

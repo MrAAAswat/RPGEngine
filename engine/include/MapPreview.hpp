@@ -14,6 +14,7 @@
 #include <glm/vec2.hpp>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <functional>
 #include <string>
@@ -66,6 +67,7 @@ struct Scene {
     std::vector<size_t> order;             // sprites, back to front
     std::vector<char> blocked;             // w * h: 1 where the player can't go (solid, or an NPC that always stands there)
     std::set<std::string> neighbours;      // the maps its warps join it to (they may not exist)
+    std::vector<std::string> images;       // every image file the build looked at (also ones not there), sorted
 };
 
 struct RenderOptions {
@@ -75,6 +77,11 @@ struct RenderOptions {
     bool grid = true, walls = true, warps = true, legend = true;
     glm::ivec2 camera{-1, -1};   // outline what the screen shows with the player at this cell; -1 = don't
 };
+inline bool operator==(const RenderOptions& a, const RenderOptions& b) {
+    return a.scale == b.scale && a.plain == b.plain && a.grade == b.grade && a.grid == b.grid && a.walls == b.walls &&
+           a.warps == b.warps && a.legend == b.legend && a.camera == b.camera;
+}
+inline bool operator!=(const RenderOptions& a, const RenderOptions& b) { return !(a == b); }
 
 // The cells a prop's art covers (judged by its visible pixels), and which of
 // them the player can walk on.
@@ -83,6 +90,10 @@ struct Footprint {
     glm::ivec2 placed{-1, -1};
     std::vector<glm::ivec2> cells, walkable;   // inside the map, row by row
 };
+
+namespace MapChecks {
+class MapSet;
+}
 
 namespace MapPreview {
 // One CSV layer: its cells, and its lines (to find a cell's column).
@@ -112,9 +123,11 @@ using StoryHolds = std::function<bool(const nlohmann::json& conditions)>;
 // missing file or a bad cell is a diagnostic and the rest is still built.
 // With `holds`, NPCs are drawn as they are at that moment: not at all if their
 // visibleIf doesn't hold, and in the first look whose "if" holds. Without it,
-// every NPC is drawn as its "texture".
+// every NPC is drawn as its "texture". `maps` (made with the same catalog) is
+// where the other maps and the data files the checks need are read from; without
+// it, Build reads them itself.
 Scene Build(const std::string& mapName, const MapCatalog& catalog, ImageSource& images,
-            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds = {});
+            const std::vector<ContentTools::Warp>& warps, const StoryHolds& holds = {}, MapChecks::MapSet* maps = nullptr);
 
 // "prop 8 (Tower.png): 400 world units ..." if a sprite this size pops in at the screen edge, else "".
 std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
@@ -139,6 +152,20 @@ glm::ivec2 CellToPixel(const Scene& s, const RenderOptions& o, int x, int y);
 struct PixelRect {
     int x = 0, y = 0, w = 0, h = 0;
 };
+
+// The part of the picture that Render draws differently for `after` than for
+// `before` with the same options and the same images and grade: the pixels of
+// everything drawn for one and not for the other. Empty (w = 0) if nothing
+// changed; nothing at all if the whole picture has to be drawn again: the map's
+// size or the canvas changed, the legend or the camera is drawn, or the change
+// is too big to be worth it. (Everything Render draws lands in the same pixels
+// wherever it is drawn from, which is what makes a part come out exact.)
+std::optional<PixelRect> ChangedPart(const Scene& before, const Scene& after, const RenderOptions& o);
+// Draws `part` of Render(s, ...) over the same pixels of `picture`, which is
+// Render's picture of a scene whose ChangedPart from `s` is `part`; afterwards
+// `picture` is the same as Render(s, ...) would make.
+void RenderPart(Rgba& picture, const PixelRect& part, const Scene& s, ImageSource& images, const ColorGrade& g,
+                const RenderOptions& o);
 // What the game's window shows when the player stands in cell (x, y), in the
 // pixels of the image Render makes; it may reach outside it. The camera always
 // has the player in the middle, also at the edge of a map (Map::WarpTo).

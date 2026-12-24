@@ -296,6 +296,145 @@ void DrawCamera(Rgba& img, const PixelRect& view, const Canvas& c, int scale) {
         Raster::Outline(img, left + i, top + i, right - left - 2 * i, bottom - top - 2 * i, i < scale ? WHITE : 0xFF000000);
 }
 
+// The map and its overlays (not the camera or the legend) on `img`, whose
+// top-left pixel is pixel `at` of the whole picture, laid out on `canvas`. What
+// reaches outside `img` is cut off, so a part comes out as the same pixels as
+// in the whole picture.
+void DrawMapPart(Rgba& img, glm::ivec2 at, const Scene& s, const Canvas& canvas, ImageSource& images, const ColorGrade& g,
+                 const RenderOptions& o) {
+    const int scale = Scale(o);
+    Canvas c = canvas;
+    c.ox -= at.x;
+    c.oy -= at.y;
+    Raster::Fill(img, c.ox, c.oy, Round(s.w * Pitch(scale)), Round(s.h * Pitch(scale)), NO_TILE);
+    ArtLayer art(img.w, std::clamp(canvas.h - at.y, 0, img.h), images);   // the art stops where the legend starts
+    const PixelRect inside{0, 0, img.w, img.h};
+    for (size_t i : s.order) {
+        PixelRect r = ToPixels(s.sprites[i].rect, scale);
+        r.x += c.ox;
+        r.y += c.oy;
+        if (Overlap(r, inside)) art.Draw(s.spriteImage[i], r);
+    }
+    art.Finish(img, g, o);
+    if (!o.plain) DrawMarkers(img, s, c, o);
+}
+
+// ---- What changed between two scenes ----
+
+// A rectangle grown to hold others (empty until the first).
+struct Bounds {
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool empty = true;
+    void Add(const PixelRect& r) {   // a negative size counts as its corners
+        const int ax = std::min(r.x, r.x + r.w), ay = std::min(r.y, r.y + r.h);
+        const int bx = std::max(r.x, r.x + r.w), by = std::max(r.y, r.y + r.h);
+        if (empty) {
+            x0 = ax, y0 = ay, x1 = bx, y1 = by;
+            empty = false;
+            return;
+        }
+        x0 = std::min(x0, ax), y0 = std::min(y0, ay), x1 = std::max(x1, bx), y1 = std::max(y1, by);
+    }
+    PixelRect Rect() const { return empty ? PixelRect{} : PixelRect{x0, y0, x1 - x0, y1 - y0}; }
+};
+
+bool operator==(const PixelRect& a, const PixelRect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
+
+// The pixels anything drawn for marker `m` can touch: its cell, the tags that
+// start in it (and may run past its right side), and a sight line.
+PixelRect MarkerBounds(const Marker& m, const Scene& s, const Canvas& c, int scale) {
+    auto cell = [&](int x, int y) {
+        const PixelRect r = CellRect(x, y, scale);
+        return PixelRect{c.ox + r.x, c.oy + r.y, r.w, r.h};
+    };
+    const PixelRect r = cell(m.x, m.y);
+    Bounds b;
+    b.Add({r.x - scale, r.y - scale, r.w + TextWidth(m.text, scale) + 8 * scale, r.h + 2 * scale});
+    if (m.kind == Marker::SIGHT) {
+        std::istringstream text(m.text);
+        std::string direction;
+        int range = 0;
+        text >> direction >> range;
+        const glm::ivec2 step = CellStep(direction);
+        for (int i = 1; i <= range; ++i) {
+            const int x = m.x + step.x * i, y = m.y + step.y * i;
+            if (x < 0 || y < 0 || x >= s.w || y >= s.h) break;
+            b.Add(cell(x, y));
+        }
+    }
+    return b.Rect();
+}
+
+PixelRect ZoneBounds(const Zone& z, const Scene& s, const Canvas& c, int scale) {
+    auto cell = [&](int x, int y) {
+        const PixelRect r = CellRect(x, y, scale);
+        return PixelRect{c.ox + r.x, c.oy + r.y, r.w, r.h};
+    };
+    const PixelRect from = cell(z.x, z.y), to = cell(std::min(z.x + z.w, s.w) - 1, std::min(z.y + z.h, s.h) - 1);
+    Bounds b;
+    b.Add(from);
+    b.Add(to);
+    b.Add({from.x + scale, from.y + scale, TextWidth(z.id, scale) + 2 * scale, 7 * scale});
+    return b.Rect();
+}
+
+PixelRect LabelBounds(const WarpLabel& l, const Canvas& c, int scale) {
+    const PixelRect cell = CellRect(l.x, l.y, scale);
+    Bounds b;
+    b.Add({c.ox + cell.x, c.oy + cell.y, cell.w, cell.h});
+    b.Add({c.ox + l.rect.x - 1, c.oy + l.rect.y - 1, l.rect.w + 2, l.rect.h + 2});
+    return b.Rect();
+}
+
+// Adds to `changed` the bounds of what isn't in both lists. Two lists of what
+// is drawn, in drawing order, are matched in order (an item that changed, came
+// or went is skipped over); the items matched are drawn in the same order in
+// both, so outside `changed` the two pictures are the same.
+template <typename T, typename Same, typename Where>
+void Compare(const std::vector<T>& before, const std::vector<T>& after, Same same, Where where, Bounds& changed) {
+    constexpr size_t LOOK = 64;   // how far ahead a match is looked for
+    size_t i = 0, j = 0;
+    while (i < before.size() && j < after.size()) {
+        if (same(before[i], after[j])) {
+            ++i, ++j;
+            continue;
+        }
+        size_t skip = 0;
+        bool inAfter = false;
+        for (size_t k = 1; k <= LOOK && !skip; ++k) {
+            if (j + k < after.size() && same(before[i], after[j + k])) skip = k, inAfter = true;
+            else if (i + k < before.size() && same(before[i + k], after[j])) skip = k;
+        }
+        if (!skip) {   // changed in place
+            changed.Add(where(before[i++]));
+            changed.Add(where(after[j++]));
+        } else if (inAfter) {
+            while (skip--) changed.Add(where(after[j++]));
+        } else {
+            while (skip--) changed.Add(where(before[i++]));
+        }
+    }
+    while (i < before.size()) changed.Add(where(before[i++]));
+    while (j < after.size()) changed.Add(where(after[j++]));
+}
+
+struct Drawn {   // a sprite as it is drawn
+    const std::string* image;
+    PixelRect rect;
+};
+
+std::vector<Drawn> SpritesDrawn(const Scene& s, const Canvas& c, int scale) {
+    std::vector<Drawn> out;
+    out.reserve(s.order.size());
+    for (size_t i : s.order) {
+        PixelRect r = ToPixels(s.sprites[i].rect, scale);
+        r.x += c.ox;
+        r.y += c.oy;
+        out.push_back({&s.spriteImage[i], r});
+    }
+    return out;
+}
+
 // ---- The legend ----
 
 struct LegendShape {
@@ -498,20 +637,65 @@ Rgba Render(const Scene& s, const MapCatalog& c, ImageSource& images, const Colo
     const LegendShape legend = MeasureLegend(rows.size(), canvas.w, scale);
 
     Rgba img = Rgba::Blank(std::max(canvas.w, legend.width), canvas.h + legend.height, OUTSIDE);
-    Raster::Fill(img, canvas.ox, canvas.oy, Round(s.w * Pitch(scale)), Round(s.h * Pitch(scale)), NO_TILE);
-    ArtLayer art(img.w, canvas.h, images);
-    for (size_t i : s.order) {
-        PixelRect r = ToPixels(s.sprites[i].rect, scale);
-        r.x += canvas.ox;
-        r.y += canvas.oy;
-        art.Draw(s.spriteImage[i], r);
-    }
-    art.Finish(img, g, o);
-    if (!o.plain) DrawMarkers(img, s, canvas, o);
+    DrawMapPart(img, {0, 0}, s, canvas, images, g, o);
     if (o.camera.x >= 0) DrawCamera(img, CameraView(s, o, o.camera.x, o.camera.y), canvas, scale);
     if (o.plain) return img;
     if (!rows.empty()) DrawLegend(img, rows, legend, canvas.h, images, g, o);
     return img;
+}
+
+std::optional<PixelRect> ChangedPart(const Scene& before, const Scene& after, const RenderOptions& o) {
+    if ((o.legend && !o.plain) || o.camera.x >= 0) return std::nullopt;   // the legend's counts; the camera's clamping
+    if (before.w != after.w || before.h != after.h) return std::nullopt;
+    const Canvas canvas = MeasureMap(before, o), other = MeasureMap(after, o);
+    if (canvas.ox != other.ox || canvas.oy != other.oy || canvas.w != other.w || canvas.h != other.h) return std::nullopt;
+    const int scale = Scale(o);
+    Bounds changed;
+    Compare(
+        SpritesDrawn(before, canvas, scale), SpritesDrawn(after, canvas, scale),
+        [](const Drawn& a, const Drawn& b) { return a.rect == b.rect && *a.image == *b.image; },
+        [](const Drawn& d) { return d.rect; }, changed);
+    if (!o.plain) {
+        Compare(
+            before.markers, after.markers,
+            [](const Marker& a, const Marker& b) {
+                return a.kind == b.kind && a.x == b.x && a.y == b.y && a.bad == b.bad && a.text == b.text;
+            },
+            [&](const Marker& m) { return MarkerBounds(m, m.kind == Marker::SIGHT ? after : before, canvas, scale); },
+            changed);
+        if (o.warps) {
+            Compare(
+                before.zones, after.zones,
+                [](const Zone& a, const Zone& b) { return a.id == b.id && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; },
+                [&](const Zone& z) { return ZoneBounds(z, before, canvas, scale); }, changed);
+            Compare(
+                PlaceLabels(before, o), PlaceLabels(after, o),
+                [](const WarpLabel& a, const WarpLabel& b) {
+                    return a.x == b.x && a.y == b.y && a.bad == b.bad && a.rect == b.rect && a.text == b.text;
+                },
+                [&](const WarpLabel& l) { return LabelBounds(l, canvas, scale); }, changed);
+        }
+    }
+    PixelRect part = changed.Rect();
+    const int x0 = std::max(part.x, 0), y0 = std::max(part.y, 0);
+    const int x1 = std::min(part.x + part.w, canvas.w), y1 = std::min(part.y + part.h, canvas.h);
+    if (x1 <= x0 || y1 <= y0) return PixelRect{};
+    part = {x0, y0, x1 - x0, y1 - y0};
+    // Past half the picture, drawing it all is about as quick.
+    if (static_cast<int64_t>(part.w) * part.h * 2 > static_cast<int64_t>(canvas.w) * canvas.h) return std::nullopt;
+    return part;
+}
+
+void RenderPart(Rgba& picture, const PixelRect& part, const Scene& s, ImageSource& images, const ColorGrade& g,
+                const RenderOptions& o) {
+    const int x0 = std::max(part.x, 0), y0 = std::max(part.y, 0);
+    const int x1 = std::min(part.x + part.w, picture.w), y1 = std::min(part.y + part.h, picture.h);
+    if (x1 <= x0 || y1 <= y0) return;
+    Rgba img = Rgba::Blank(x1 - x0, y1 - y0, OUTSIDE);
+    DrawMapPart(img, {x0, y0}, s, MeasureMap(s, o), images, g, o);
+    for (int y = 0; y < img.h; ++y)
+        std::copy_n(img.px.begin() + static_cast<ptrdiff_t>(y) * img.w, img.w,
+                    picture.px.begin() + static_cast<ptrdiff_t>(y0 + y) * picture.w + x0);
 }
 
 std::vector<PaletteBox> PaletteLayout(const MapCatalog& c, ImageSource& images, const RenderOptions& o) {

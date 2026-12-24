@@ -27,7 +27,8 @@ public:
 
 class PngIO : public ImageSource {
 public:
-    // Reloads a file whose modification time changed since it was cached.
+    // Reloads a file whose modification time changed since it was cached. A
+    // missing file stays missing (without trying to load it) until it appears.
     const LoadedImage& Load(const std::string& absPath) override;
 
     // "" if the game can draw an image of this SDL pixel format and width;

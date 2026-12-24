@@ -488,6 +488,23 @@ Each phase is one branch with tests, as before.
   now takes a missing file from the folder `assets-from.txt` names, as the viewer does
   (`ResourcePaths::AssetsFrom`, `Fallback`), and Lost Property has one. The hand-over itself needs a
   person: play a few minutes from a cell.
+- **Phase 21 — Editor latency** (`phase21/editor-latency`, done). From an edit to the new picture, in
+  Debug on this machine, `--map-view MAP --bench 20` (a wall on one cell, then its undo, on a copy):
+  NTUT 50x67 from median 242 / p95 283 ms to 40 / 45 ms; level 56x37 34 / 41; StartLab 13x13 from 77 /
+  99 to 11 / 13; a 200x200 map made of NTUT tiled (44 404 sprites, a scratch copy) from 356 / 427 to
+  193 / 210 ms. Both targets are met (≤ 100 ms p95 on NTUT, ≤ 250 on 200x200), so A's GPU canvas is
+  not needed for the editor. How: the catalog, grade, warps and a `MapChecks::MapSet` are kept while
+  the data files' **bytes** are the same (times weren't enough: two saves in one tick of the clock have
+  the same time, and a test caught it); `MapPreview::ChangedPart` + `RenderPart` draw only the
+  rectangle where the old and new scenes' drawing differs, and the viewer uploads only that
+  (`glTexSubImage2D`); the build got cheaper (draw-order pairs judged without a set of pairs, covered
+  cells counted on a grid, each image asked for once per build, the CSV read once and split without
+  streams, `MapDocument` keeps its text). The picture is checked: a test draws every kind of edit, its
+  undo and redo, and compares each with a whole redraw; the bench does the same at its end; every
+  `--map-image` and every play-script dump is the same as before (but `exam_office/room_south`, the
+  known walk-animation dump); a hidden viewer run with a partial upload and one with a whole upload
+  give the same screen. The viewer now also watches an NPC's other facing pictures. Not measured:
+  Release (no build tree).
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

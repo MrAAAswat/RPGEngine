@@ -60,6 +60,18 @@ TEST(CommandLineTest, PropIsAnId) {
         EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--prop", bad}, specs).error, "--map-view: --prop needs an id, such as 564") << bad;
 }
 
+TEST(CommandLineTest, BenchIsACount) {
+    const std::vector<ToolSpec> specs = {{"--map-view", 1, 1, {"--edit"}, {"--bench"}}};
+    const ParsedArgs args = ParseCommandLine({"--map-view", "NTUT", "--edit", "--bench", "20"}, specs);
+    EXPECT_EQ(args.error, "");
+    EXPECT_EQ(args.flags.at("--bench"), "20");
+    for (const char* bad : {"0", "x", "-3", "2.5", "100000"})
+        EXPECT_EQ(ParseCommandLine({"--map-view", "NTUT", "--bench", bad}, specs).error,
+                  "--map-view: --bench needs a number of rounds, 1..9999, such as 20")
+            << bad;
+    EXPECT_NE(ParseCommandLine({"--map-view", "NTUT", "--bench"}, specs).error, "");
+}
+
 TEST(CommandLineTest, EditCopyIsAFlag) {
     const std::vector<ToolSpec> specs = {
         {"--map-view", 1, 1, {"--edit", "--edit-copy"}, {"--screenshot", "--at", "--camera", "--prop", "--tile"}}};

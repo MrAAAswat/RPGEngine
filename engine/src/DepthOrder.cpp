@@ -143,30 +143,74 @@ std::vector<PairWarning> CheckPairs(const std::vector<Sprite>& sprites) {
     const float pitch = GameConfig::EFFECTIVE_TILE_SIZE;
     auto column = [&](float wx) { return static_cast<int>(std::floor((wx - GameConfig::CAMERA_START_X) / pitch + 0.5f)); };
     auto row = [&](float wy) { return static_cast<int>(std::floor((GameConfig::CAMERA_START_Y - wy) / pitch + 0.5f)); };
-    std::map<std::pair<int, int>, std::vector<size_t>> buckets;
+    // The buckets are a grid over the cells the sprites reach, visited column by
+    // column and each from the top (as a map ordered by (column, row) would be).
+    struct Reach {
+        int x0, x1, y0, y1;
+    };
+    std::vector<Reach> reach(sprites.size());
+    int minX = 0, maxX = -1, minY = 0, maxY = -1;
     for (size_t i = 0; i < sprites.size(); ++i) {
         const WorldRect& r = sprites[i].rect;
-        for (int cy = row(r.cy + r.h / 2); cy <= row(r.cy - r.h / 2); ++cy)
-            for (int cx = column(r.cx - r.w / 2); cx <= column(r.cx + r.w / 2); ++cx) buckets[{cx, cy}].push_back(i);
+        reach[i] = {column(r.cx - r.w / 2), column(r.cx + r.w / 2), row(r.cy + r.h / 2), row(r.cy - r.h / 2)};
+        if (reach[i].x1 < reach[i].x0 || reach[i].y1 < reach[i].y0) continue;
+        if (maxX < minX) {
+            minX = reach[i].x0, maxX = reach[i].x1, minY = reach[i].y0, maxY = reach[i].y1;
+        } else {
+            minX = std::min(minX, reach[i].x0), maxX = std::max(maxX, reach[i].x1);
+            minY = std::min(minY, reach[i].y0), maxY = std::max(maxY, reach[i].y1);
+        }
     }
-
     std::vector<PairWarning> warnings;
-    std::set<std::pair<size_t, size_t>> checked;
+    if (maxX < minX) return warnings;
+
+    // A pair shares a rectangle of buckets; it is judged in the first of them
+    // that is visited (its left column, then its top row), so once.
     std::set<std::pair<int, int>> warnedIds;
-    for (const auto& [cell, members] : buckets)
+    auto judge = [&](int cx, int cy, const std::vector<size_t>& members) {
         for (size_t m = 0; m < members.size(); ++m)
             for (size_t n = m + 1; n < members.size(); ++n) {
                 const size_t i = std::min(members[m], members[n]), j = std::max(members[m], members[n]);
-                if (!checked.insert({i, j}).second) continue;
                 const Sprite &a = sprites[i], &b = sprites[j];
-                if (a.kind == EntryKind::TILE && b.kind == EntryKind::TILE) continue;
+                if (a.kind == EntryKind::TILE && b.kind == EntryKind::TILE) continue;   // never compared
+                if (cx != std::max(reach[i].x0, reach[j].x0) || cy != std::max(reach[i].y0, reach[j].y0)) continue;
+                if (!Overlap(a.rect, b.rect)) continue;
                 const std::pair<int, int> ids{std::min(a.id, b.id), std::max(a.id, b.id)};
-                if (warnedIds.count(ids) || !Overlap(a.rect, b.rect)) continue;
+                if (warnedIds.count(ids)) continue;
                 std::string text = PairProblem(a, b, values);
                 if (text.empty()) continue;
                 warnedIds.insert(ids);
                 warnings.push_back({i, j, std::move(text)});
             }
+    };
+    size_t entries = 0;
+    for (const Reach& r : reach)
+        if (r.x1 >= r.x0 && r.y1 >= r.y0) entries += static_cast<size_t>(r.x1 - r.x0 + 1) * static_cast<size_t>(r.y1 - r.y0 + 1);
+    const size_t columns = static_cast<size_t>(maxX - minX + 1), rows = static_cast<size_t>(maxY - minY + 1);
+    if (columns * rows <= std::max<size_t>(entries * 4, 1 << 16)) {   // a grid, where the sprites are close together
+        std::vector<std::vector<size_t>> buckets(columns * rows);   // [column * rows + row]
+        for (size_t i = 0; i < sprites.size(); ++i)
+            for (int cy = reach[i].y0; cy <= reach[i].y1; ++cy)
+                for (int cx = reach[i].x0; cx <= reach[i].x1; ++cx)
+                    buckets[static_cast<size_t>(cx - minX) * rows + static_cast<size_t>(cy - minY)].push_back(i);
+        for (size_t bucket = 0; bucket < buckets.size(); ++bucket)
+            judge(minX + static_cast<int>(bucket / rows), minY + static_cast<int>(bucket % rows), buckets[bucket]);
+        return warnings;
+    }
+    // Far apart (an offset far off the map): only the buckets something is in, in the same order.
+    std::vector<std::tuple<int, int, size_t>> in;
+    in.reserve(entries);
+    for (size_t i = 0; i < sprites.size(); ++i)
+        for (int cy = reach[i].y0; cy <= reach[i].y1; ++cy)
+            for (int cx = reach[i].x0; cx <= reach[i].x1; ++cx) in.emplace_back(cx, cy, i);
+    std::sort(in.begin(), in.end());
+    std::vector<size_t> members;
+    for (size_t k = 0; k < in.size();) {
+        const int cx = std::get<0>(in[k]), cy = std::get<1>(in[k]);
+        members.clear();
+        for (; k < in.size() && std::get<0>(in[k]) == cx && std::get<1>(in[k]) == cy; ++k) members.push_back(std::get<2>(in[k]));
+        judge(cx, cy, members);
+    }
     return warnings;
 }
 

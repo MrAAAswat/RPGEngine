@@ -275,13 +275,29 @@ void MapViewer::Upload() {
         m_Panel.Shift(by);
         m_MarkedX = m_MarkedY = m_PinnedX = m_PinnedY = -1;
     }
+    const std::optional<MapPreview::PixelRect> redrawn = m_Model.TakeRedrawn();
     const Rgba& picture = m_Model.Picture();
-    if (picture.w <= 0 || picture.w > m_MaxTexture || picture.h > m_MaxTexture) return;
+    if (picture.w <= 0 || picture.w > m_MaxTexture || picture.h > m_MaxTexture) {
+        m_TextureW = m_TextureH = 0;
+        return;
+    }
     glBindTexture(GL_TEXTURE_2D, m_Texture);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (redrawn && m_TextureW == picture.w && m_TextureH == picture.h) {   // only the part that was drawn again
+        if (redrawn->w > 0 && redrawn->h > 0) {
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, picture.w);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, redrawn->x, redrawn->y, redrawn->w, redrawn->h, GL_BGRA,
+                            GL_UNSIGNED_INT_8_8_8_8_REV,
+                            picture.px.data() + static_cast<size_t>(redrawn->y) * picture.w + redrawn->x);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        }
+        return;
+    }
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, picture.w, picture.h, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV,
                  picture.px.data());
+    m_TextureW = picture.w;
+    m_TextureH = picture.h;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);    // shrunk to fit
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);   // crisp pixels
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

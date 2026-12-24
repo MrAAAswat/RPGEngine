@@ -5,6 +5,7 @@
 #include "ContentTools.hpp"
 #include "MapPreview.hpp"
 
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,10 +16,19 @@ namespace MapChecks {
 class MapSet {
 public:
     explicit MapSet(const MapCatalog& catalog);
+    // Forgets what changed on disk since it was read: a map whose CSVs have
+    // another time, and what came from a data file whose bytes changed. The map
+    // editor keeps one MapSet and calls this before each rebuild, so only those
+    // are read again. (The catalog must not change; make a new MapSet for a new one.)
+    void Refresh();
+    // The layers of `map` as just read (MapPreview::Build gives the map it builds).
+    void Put(const std::string& map, MapPreview::MapLayers layers);
+    // The catalog was moved to `moved` (the same entries): what was read stays.
+    void Rebind(const MapCatalog& moved) { m_Catalog = &moved; }
     bool Exists(const std::string& map) const;
     const MapPreview::MapLayers& Get(const std::string& map);   // only for a map that exists
     const std::vector<std::string>& Names() const { return m_Names; }
-    const MapCatalog& Catalog() const { return m_Catalog; }
+    const MapCatalog& Catalog() const { return *m_Catalog; }
     // Cells that a "warp" effect in npcs.json or triggers.json can put the player on.
     const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
     // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
@@ -26,11 +36,16 @@ public:
 
     // The zones of zones.json that are well formed.
     const std::vector<Zone>& AllZones();
+    // data/<file> parsed (null if it can't be read), read once until Refresh finds it changed.
+    const nlohmann::json& Data(const std::string& file);
 
 private:
-    const MapCatalog& m_Catalog;
+    const MapCatalog* m_Catalog;
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
+    std::map<std::string, nlohmann::json> m_Data;
+    std::map<std::string, std::string> m_DataBytes;                   // each data file read, as it was then
+    std::map<std::string, std::filesystem::file_time_type> m_Times;   // each map CSV read, as it was then
     std::map<std::string, std::vector<glm::ivec2>> m_EffectLandings;
     std::map<std::string, std::string> m_Music;
     std::vector<Zone> m_Zones;

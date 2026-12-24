@@ -1,8 +1,10 @@
 // MapPreview::Render and RenderPalette: pixel probes on the fixture map, and
 // the palette on the real data.
 #include "MapFixture.hpp"
+#include "GameConfig.hpp"
 #include "ResourcePaths.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -366,4 +368,47 @@ TEST_F(MapRenderTest, NpcCellsAreMarkedAsBlocking) {
     EXPECT_EQ(Cell(img, s, o, 4, 0, 8, 14), Cell(bare, s, o, 4, 0, 8, 14));
     for (int x : {1, 2}) EXPECT_EQ(outline(x), 16) << x;   // always there, also when it isn't drawn: a whole line
     for (int x : {0, 3}) EXPECT_TRUE(outline(x) > 4 && outline(x) < 14) << x << ": " << outline(x);   // dashed
+}
+
+TEST_F(MapRenderTest, ChangedPartIsWhereTheDrawingDiffers) {
+    f.Map("M", "0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n", "-1,-1,-1,-1,-1\n-1,7,-1,-1,-1\n-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1\n");
+    const Scene s = f.Build("M");
+    const RenderOptions o = NoLegend();
+    const auto nothing = MapPreview::ChangedPart(s, s, o);
+    ASSERT_TRUE(nothing.has_value());
+    EXPECT_EQ(nothing->w, 0);
+
+    // The box one cell to the right: the part holds where it was and where it is now.
+    Scene moved = s;
+    const auto box = std::find_if(moved.sprites.begin(), moved.sprites.end(), [](const Sprite& p) { return p.id == 7; });
+    ASSERT_NE(box, moved.sprites.end());
+    box->rect.cx += GameConfig::EFFECTIVE_TILE_SIZE;
+    ++box->x;
+    const auto part = MapPreview::ChangedPart(s, moved, o);
+    ASSERT_TRUE(part.has_value());
+    const glm::ivec2 was = MapPreview::CellToPixel(s, o, 1, 1), is = MapPreview::CellToPixel(s, o, 2, 1);
+    EXPECT_LE(part->x, was.x);
+    EXPECT_GE(part->x + part->w, is.x + 16);
+    EXPECT_LE(part->y, was.y - 8);   // its art reaches 8 px above its cell
+    EXPECT_LT(part->w * part->h, Draw(s, o).w * Draw(s, o).h / 2);
+    // Drawn over the old picture, that part makes the new one.
+    Rgba picture = Draw(s, o);
+    MapPreview::RenderPart(picture, *part, moved, f.images, {}, o);
+    EXPECT_EQ(picture.px, Draw(moved, o).px);
+
+    // An overlay that came: a wall's hatching.
+    Scene walled = s;
+    walled.markers.push_back({Marker::WALL, 3, 2, ""});
+    const auto wall = MapPreview::ChangedPart(s, walled, o);
+    ASSERT_TRUE(wall.has_value());
+    EXPECT_GT(wall->w, 0);
+    picture = Draw(s, o);
+    MapPreview::RenderPart(picture, *wall, walled, f.images, {}, o);
+    EXPECT_EQ(picture.px, Draw(walled, o).px);
+
+    // The whole picture is drawn again with the legend (its counts), or for a map of another size.
+    EXPECT_FALSE(MapPreview::ChangedPart(s, moved, RenderOptions{}).has_value());
+    Scene wider = s;
+    ++wider.w;
+    EXPECT_FALSE(MapPreview::ChangedPart(s, wider, o).has_value());
 }

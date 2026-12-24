@@ -41,7 +41,11 @@ const LoadedImage& PngIO::Load(const std::string& absPath) {
     std::error_code ec;
     const auto mtime = fs::last_write_time(fs::u8path(absPath), ec);
     auto it = m_Cache.find(absPath);
-    if (it != m_Cache.end() && !ec && it->second.mtime == mtime) return it->second.image;
+    if (it != m_Cache.end()) {
+        if (!ec && it->second.mtime == mtime) return it->second.image;
+        // Still missing: no need to try to load it again until it appears.
+        if (ec && it->second.image.missing) return it->second.image;
+    }
     Cached& slot = m_Cache[absPath];
     slot.mtime = ec ? fs::file_time_type::min() : mtime;
     slot.image = LoadFile(absPath);

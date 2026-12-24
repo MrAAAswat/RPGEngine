@@ -89,23 +89,27 @@ MapLayer ParseCsvChecked(std::istream& file, std::vector<CsvProblem>& problems) 
     for (int n = 1; std::getline(file, line); ++n) {
         StripCr(line);
         std::vector<int> row;
-        std::stringstream ss(line);
-        std::string cell;
-        size_t start = 0;   // where the field begins in the line
-        for (int x = 0; std::getline(ss, cell, ','); ++x) {
+        // The fields between the commas, as std::getline(..., ',') reads them:
+        // nothing after a last comma, and none in an empty line.
+        for (size_t start = 0, x = 0;; ++x) {   // start: where the field begins in the line
+            const size_t comma = line.find(',', start);
+            if (comma == std::string::npos && start == line.size()) break;
+            const size_t end = comma == std::string::npos ? line.size() : comma;
+            const std::string cell = line.substr(start, end - start);
             int value = -1;
             if (!ParseCell(cell, value)) {
                 size_t a = 0, b = cell.size();
                 while (a < b && std::isspace(static_cast<unsigned char>(cell[a]))) ++a;
                 while (b > a && std::isspace(static_cast<unsigned char>(cell[b - 1]))) --b;
                 // An empty cell is reported where it starts.
-                problems.push_back({n, static_cast<int>(start + (a < b ? a : 0)) + 1, x, cell.substr(a, b - a)});
+                problems.push_back({n, static_cast<int>(start + (a < b ? a : 0)) + 1, static_cast<int>(x), cell.substr(a, b - a)});
                 value = -1;
             }
             row.push_back(value);
-            start += cell.size() + 1;
+            if (comma == std::string::npos) break;
+            start = comma + 1;
         }
-        data.push_back(row);
+        data.push_back(std::move(row));
     }
     while (!data.empty() && data.back().empty()) data.pop_back();   // blank lines at the end
     return data;

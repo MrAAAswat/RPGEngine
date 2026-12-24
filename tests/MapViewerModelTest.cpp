@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 
 namespace fs = std::filesystem;
 
@@ -48,6 +49,8 @@ TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
         r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
         r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/data/zones.json", r + "/maps/E_ground.csv",
         r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
+        // The Chief's other facings, looked for (an NPC shows another sprite when one appears).
+        r + "/npcs/Chief_Left.png",   r + "/npcs/Chief_Right.png", r + "/npcs/Chief_Up.png",
         r + "/props/Box.png",         r + "/props/Card.png",     r + "/tiles/Grass1.png"};
     std::sort(expected.begin(), expected.end());
     EXPECT_EQ(Model().Dependencies(), expected);
@@ -895,4 +898,84 @@ TEST_F(MapViewerModelTest, ABuildCopyIsNotEditable) {
     EXPECT_EQ(Bytes(f.PropsCsv("E")), before);
     copy.editCopy = true;   // --edit-copy
     EXPECT_EQ(copy.WhyNotEditable(), "");
+}
+
+namespace {
+// Images with see-through and coloured pixels, so that drawing in a wrong order shows.
+void WritePatterned(const std::string& path, int w, int h, uint32_t a, uint32_t b) {
+    Rgba img = Rgba::Blank(w, h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) img.px[static_cast<size_t>(y) * w + x] = (x + y) % 3 == 0 ? 0 : (x / 4 + y / 4) % 2 ? a : b;
+    std::string error;
+    ASSERT_TRUE(PngIO::SavePng(img, path, error)) << error;
+}
+}  // namespace
+
+// After an edit only what changed is drawn again, and the picture is then the
+// same, pixel for pixel, as the whole picture drawn again.
+TEST_F(MapViewerModelTest, ThePartDrawnAgainIsTheWholePicture) {
+    WritePatterned(f.Root() + "/props/Box.png", 16, 16, 0xFFC04010, 0x80FFFFFF);
+    WritePatterned(f.Root() + "/npcs/Chief_Down.png", 16, 24, 0xFF2050C0, 0xC0F0E000);
+    WritePatterned(f.Root() + "/props/Card.png", 16, 16, 0xFF10A040, 0xFF000000);
+    f.Map("R", "0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n",
+          "-1,990,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,7,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1,-1\n103,-1,-1,-1,7,-1,300,-1\n"
+          "-1,-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1,-1\n");
+    f.Connections("R 1 1 -> E 0 0\nE 0 0 -> R 1 1\n");
+    f.Data("zones.json", R"({"zones": [{"id": "hall", "map": "R", "x": 2, "y": 2, "w": 3, "h": 2}]})");
+    MapViewerModel m = Model("R");
+    m.options.legend = false;   // as the viewer draws it
+    m.Redraw();
+    m.TakeRedrawn();
+    int parts = 0, checks = 0;
+    auto check = [&](const std::string& when) {
+        ++checks;
+        parts += m.TakeRedrawn().has_value();
+        const Rgba part = m.Picture();
+        m.Redraw();
+        m.TakeRedrawn();
+        ASSERT_EQ(part.w, m.Picture().w) << when;
+        ASSERT_EQ(part.h, m.Picture().h) << when;
+        size_t differ = 0;
+        for (size_t i = 0; i < part.px.size(); ++i) differ += part.px[i] != m.Picture().px[i];
+        EXPECT_EQ(differ, 0u) << when << ": pixels that differ from the whole picture";
+    };
+    const MapCatalog& c = m.Catalog();
+    const std::vector<std::pair<const char*, std::function<MapEdit(const Scene&)>>> edits = {
+        {"a wall", [](const Scene& s) { return MapEditor::PaintWalls(s, {{3, 4}}); }},
+        {"a prop over another's art", [&](const Scene& s) { return MapEditor::Place(s, c, 7, 4, 2); }},
+        {"a person", [&](const Scene& s) { return MapEditor::Place(s, c, 103, 2, 5); }},
+        {"an item", [&](const Scene& s) { return MapEditor::Place(s, c, 300, 7, 0); }},
+        {"a prop moved", [&](const Scene& s) { return MapEditor::Move(s, c, {4, 1}, {5, 2}, true); }},
+        {"a person deleted", [&](const Scene& s) { return MapEditor::Delete(s, c, 0, 3, true); }},
+        {"no ground", [&](const Scene& s) { return MapEditor::PaintGround(s, c, MapEditor::NO_TILE, {{2, 2}, {3, 2}}); }},
+        {"a wall by the door", [](const Scene& s) { return MapEditor::PaintWalls(s, {{2, 1}}); }},
+    };
+    for (const auto& [what, make] : edits) {
+        ASSERT_TRUE(m.Do(make(m.CurrentScene()))) << what << ": " << m.statusLine;
+        check(std::string("after ") + what);
+        ASSERT_TRUE(m.Undo()) << what << ": " << m.statusLine;
+        check(std::string("after undoing ") + what);
+        ASSERT_TRUE(m.Redo()) << what << ": " << m.statusLine;
+        check(std::string("after redoing ") + what);
+    }
+    EXPECT_GE(parts, checks * 2 / 3) << "most edits draw only a part";
+}
+
+// The data files are read again when their bytes change, even if their time stays the same.
+TEST_F(MapViewerModelTest, DataIsReadAgainWhenItChangesInTheSameTick) {
+    MapViewerModel m = Model();
+    ASSERT_TRUE(m.Do(MapEditor::PaintWalls(m.CurrentScene(), {{2, 0}}))) << m.statusLine;
+    EXPECT_EQ(m.Catalog().Find(9, false), nullptr);
+    const fs::path props = fs::u8path(f.Root() + "/data/props.json");
+    const auto time = fs::last_write_time(props);
+    f.Data("props.json", R"({"props": [
+            {"id": 7, "comment": "BOX", "textures": ["Box.png"], "offsetY": 24.0, "zIndex": 0.4, "dynamicZ": false, "walkable": false},
+            {"id": 9, "comment": "BOX TOO", "textures": ["Box.png"], "zIndex": 0.4, "dynamicZ": false, "walkable": false},
+            {"id": 990, "comment": "DOOR", "walkable": false},
+            {"id": 999, "comment": "WALL", "walkable": false}]})");
+    fs::last_write_time(props, time);   // saved in the same tick of the clock
+    ASSERT_TRUE(m.Undo()) << m.statusLine;
+    ASSERT_NE(m.Catalog().Find(9, false), nullptr);
+    ASSERT_TRUE(m.Do(MapEditor::Place(m.CurrentScene(), m.Catalog(), 9, 2, 0))) << m.statusLine;
+    EXPECT_EQ(m.CurrentScene().props[0][2], 9);
 }

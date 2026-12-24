@@ -148,6 +148,28 @@ TEST(DepthOrderTest, OneWarningPerIdPair) {
     EXPECT_EQ(pair, 1);
 }
 
+// A sprite far off the map (a mistyped offset) leaves the others judged the same.
+TEST(DepthOrderTest, ASpriteFarAwayChangesNothingElse) {
+    std::vector<Sprite> near;
+    for (int x = 0; x < 3; ++x) {
+        near.push_back(Make(999, EntryKind::PROP, x, 0, {x * 63.9f, 0, 64, 64}, 0.1f, false));
+        near.push_back(Make(20, EntryKind::PROP, x, 0, {x * 63.9f + 5, 0, 64, 64}, 0.1f, false));
+        near.push_back(Make(1, EntryKind::TILE, x, 0, {x * 63.9f, 0, 64, 64}, 0.1f, false));
+    }
+    std::vector<Sprite> far = near;
+    far.push_back(Make(30, EntryKind::PROP, 0, 0, {64.0f * 1000000, -64.0f * 100000, 64, 64}, 0.1f, false));
+    near = Numbered(near);
+    far = Numbered(far);
+    const auto a = DepthOrder::CheckPairs(near), b = DepthOrder::CheckPairs(far);
+    ASSERT_EQ(a.size(), b.size());
+    ASSERT_FALSE(a.empty());
+    for (size_t i = 0; i < a.size(); ++i) {
+        EXPECT_EQ(a[i].a, b[i].a);
+        EXPECT_EQ(a[i].b, b[i].b);
+        EXPECT_EQ(a[i].text, b[i].text);
+    }
+}
+
 TEST(DepthOrderTest, CameraDependentPairWarns) {
     // An NPC whose z seen from itself is just above a static 0.5 prop it overlaps.
     std::vector<Sprite> sprites = Numbered({

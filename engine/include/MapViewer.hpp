@@ -57,6 +57,7 @@ private:
     std::string m_Map;
     unsigned int m_Texture = 0;
     int m_MaxTexture = 0;
+    int m_TextureW = 0, m_TextureH = 0;   // the picture's size in m_Texture; 0 = nothing uploaded
     MapEditPanel m_Panel;
     std::unique_ptr<ContentTools::GameRuleSet> m_Game;   // the game's rules, for forms and story moments
     std::unique_ptr<StoryState> m_State;                 // the moment shown; null: every NPC, as their texture

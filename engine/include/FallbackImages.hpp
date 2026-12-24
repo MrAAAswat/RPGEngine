@@ -8,6 +8,7 @@
 #include "PngIO.hpp"
 
 #include <memory>
+#include <vector>
 #include <string>
 
 class FallbackImages : public ImageSource {
@@ -17,8 +18,11 @@ public:
     const LoadedImage& Load(const std::string& absPath) override;
     // The folder missing images come from; "" if there is none.
     const std::string& From() const { return m_From; }
+    // That folder, then the one its own assets-from.txt names, and so on.
+    const std::vector<std::string>& Chain() const { return m_Chain; }
 
 private:
     std::string m_Root, m_From;
+    std::vector<std::string> m_Chain;   // m_From, then the folder its assets-from.txt names, ...
     std::unique_ptr<ImageSource> m_Inner;
 };

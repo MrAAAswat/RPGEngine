@@ -31,6 +31,7 @@ set(SRC_FILES
     PlayScript.cpp
     Playtest.cpp
     PlayFromHere.cpp
+    EditorBench.cpp
     ProcessLauncher.cpp
     AppPlaytest.cpp
     Raster.cpp
@@ -112,6 +113,7 @@ set(INCLUDE_FILES
     PlayScript.hpp
     Playtest.hpp
     PlayFromHere.hpp
+    EditorBench.hpp
     ProcessLauncher.hpp
     Raster.hpp
     PngIO.hpp
@@ -171,6 +173,7 @@ set(TEST_FILES
     RulesTest.cpp
     PlaytestTest.cpp
     PlayFromHereTest.cpp
+    EditorBenchTest.cpp
     RasterTest.cpp
     PngIOTest.cpp
     MapCatalogTest.cpp

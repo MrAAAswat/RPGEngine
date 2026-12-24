@@ -34,6 +34,7 @@ bool MapDocument::Load(const std::string& path) {
         fields.push_back(text.substr(start, end - start));
         start = next;
     }
+    Join();
     ReadCells();
     return true;
 }
@@ -44,20 +45,25 @@ bool MapDocument::ReloadIfChanged() {
     return Load(std::string(m_Path));
 }
 
-std::string MapDocument::Text() const {
-    std::string text;
+void MapDocument::Join() {
+    size_t size = 0;
+    for (size_t y = 0; y < m_Fields.size(); ++y) {
+        for (const auto& field : m_Fields[y]) size += field.size() + 1;
+        size += m_LineEnds[y].size();
+    }
+    m_Text.clear();
+    m_Text.reserve(size);
     for (size_t y = 0; y < m_Fields.size(); ++y) {
         for (size_t x = 0; x < m_Fields[y].size(); ++x) {
-            if (x > 0) text += ',';
-            text += m_Fields[y][x];
+            if (x > 0) m_Text += ',';
+            m_Text += m_Fields[y][x];
         }
-        text += m_LineEnds[y];
+        m_Text += m_LineEnds[y];
     }
-    return text;
 }
 
 void MapDocument::ReadCells() {
-    std::istringstream text(Text());
+    std::istringstream text(m_Text);
     std::vector<MapGrid::CsvProblem> problems;   // reported by whoever draws the map
     m_Cells = MapGrid::ParseCsvChecked(text, problems);
 }
@@ -116,11 +122,13 @@ Result MapDocument::Apply(const std::vector<CellChange>& changes, const std::str
         step.fields.push_back({c.x, c.y, field, WithId(field, c.id)});
     }
     if (!step.grew && step.fields.empty()) return Result::DONE;
-    const std::string before = Text();
+    const std::string before = Text();   // (Grow changed only the fields, which Set put back)
     Set(step, true);
+    Join();
     const Result result = Write(before, error);
     if (result != Result::DONE) {
         Set(step, false);
+        Join();
         return result;
     }
     m_Steps.resize(m_Done);
@@ -134,12 +142,14 @@ Result MapDocument::Undo(std::string& what, std::string& error) {
     Step& step = m_Steps[m_Done - 1];
     const std::string before = Text();
     Set(step, false);
+    Join();
     const Result result = Write(before, error);
     if (result == Result::DONE) {
         --m_Done;
         what = step.what;
     } else {
         Set(step, true);
+        Join();
     }
     return result;
 }
@@ -149,12 +159,14 @@ Result MapDocument::Redo(std::string& what, std::string& error) {
     Step& step = m_Steps[m_Done];
     const std::string before = Text();
     Set(step, true);
+    Join();
     const Result result = Write(before, error);
     if (result == Result::DONE) {
         ++m_Done;
         what = step.what;
     } else {
         Set(step, false);
+        Join();
     }
     return result;
 }
@@ -162,8 +174,13 @@ Result MapDocument::Redo(std::string& what, std::string& error) {
 Result MapDocument::UndoAll(std::string& error) {
     const std::string before = Text();
     for (size_t i = m_Done; i-- > 0;) Set(m_Steps[i], false);
+    Join();
     const Result result = Write(before, error);
-    if (result == Result::DONE) m_Done = 0;
-    else for (size_t i = 0; i < m_Done; ++i) Set(m_Steps[i], true);
+    if (result == Result::DONE) {
+        m_Done = 0;
+    } else {
+        for (size_t i = 0; i < m_Done; ++i) Set(m_Steps[i], true);
+        Join();
+    }
     return result;
 }

@@ -79,13 +79,65 @@ std::string WhyNeverTriggers(const Warp& w, MapSet& maps) {
 bool IsGenerated(const std::string& map) { return map.rfind("GENERATED_", 0) == 0; }
 bool LandingUnused(const Warp& warp) { return IsGenerated(warp.from); }
 
-MapSet::MapSet(const MapCatalog& catalog) : m_Catalog(catalog), m_Names(ContentTools::MapNames(catalog.root)) {}
+MapSet::MapSet(const MapCatalog& catalog) : m_Catalog(&catalog), m_Names(ContentTools::MapNames(catalog.root)) {}
+
+namespace {
+fs::file_time_type TimeOf(const std::string& path) {
+    std::error_code ec;
+    const auto time = fs::last_write_time(fs::u8path(path), ec);
+    return ec ? fs::file_time_type::min() : time;
+}
+std::string LayerPath(const MapCatalog& catalog, const std::string& map, const char* layer) {
+    return catalog.root + "/maps/" + map + layer;
+}
+}  // namespace
+
+void MapSet::Refresh() {
+    m_Names = ContentTools::MapNames(m_Catalog->root);   // maps may have been added
+    auto changed = [&](const std::string& path) {
+        const auto it = m_Times.find(path);
+        return it == m_Times.end() || it->second != TimeOf(path);
+    };
+    for (auto it = m_Maps.begin(); it != m_Maps.end();)
+        if (changed(LayerPath(*m_Catalog, it->first, "_ground.csv")) || changed(LayerPath(*m_Catalog, it->first, "_props.csv")))
+            it = m_Maps.erase(it);
+        else
+            ++it;
+    bool data = false;
+    for (const auto& [file, bytes] : m_DataBytes) {
+        std::string now;
+        std::ifstream in(fs::u8path(m_Catalog->root + "/data/" + file), std::ios::binary);
+        if (in) now.assign(std::istreambuf_iterator<char>(in), {});
+        data = data || now != bytes;
+    }
+    if (data) {   // what was taken from them goes too
+        m_DataBytes.clear();
+        m_Data.clear();
+        m_EffectLandings.clear();
+        m_Music.clear();
+        m_Zones.clear();
+        m_ReadEffects = m_ReadMusic = m_ReadZones = false;
+    }
+}
 
 bool MapSet::Exists(const std::string& map) const { return std::binary_search(m_Names.begin(), m_Names.end(), map); }
 
+void MapSet::Put(const std::string& map, MapPreview::MapLayers layers) {
+    for (const char* layer : {"_ground.csv", "_props.csv"}) {
+        const std::string path = LayerPath(*m_Catalog, map, layer);
+        m_Times[path] = TimeOf(path);
+    }
+    m_Maps[map] = std::move(layers);
+}
+
 const MapPreview::MapLayers& MapSet::Get(const std::string& map) {
     const auto it = m_Maps.find(map);
-    return it != m_Maps.end() ? it->second : m_Maps.emplace(map, MapPreview::ReadLayers(map, m_Catalog)).first->second;
+    if (it != m_Maps.end()) return it->second;
+    for (const char* layer : {"_ground.csv", "_props.csv"}) {   // times first: a change while reading is seen next time
+        const std::string path = LayerPath(*m_Catalog, map, layer);
+        m_Times[path] = TimeOf(path);
+    }
+    return m_Maps.emplace(map, MapPreview::ReadLayers(map, *m_Catalog)).first->second;
 }
 
 std::vector<WarpFinding> WarpErrors(const Warp& w, MapSet& maps) {
@@ -124,11 +176,6 @@ Diagnostic AtWarp(const WarpFinding& finding, const Warp& w, const std::string& 
 namespace {
 
 using json = nlohmann::json;
-
-json ReadJson(const std::string& path) {   // null if it can't be read; the content checks say why
-    std::ifstream in(fs::u8path(path), std::ios::binary);
-    return in ? json::parse(in, nullptr, false) : json();
-}
 
 // Every {"warp": "MAP X Y"}, however deep.
 void FindWarpEffects(const json& j, std::map<std::string, std::vector<glm::ivec2>>& out) {
@@ -296,17 +343,26 @@ private:
 
 }  // namespace
 
+const json& MapSet::Data(const std::string& file) {
+    const auto it = m_Data.find(file);
+    if (it != m_Data.end()) return it->second;
+    std::string bytes;   // "" if it can't be read
+    std::ifstream in(fs::u8path(m_Catalog->root + "/data/" + file), std::ios::binary);
+    if (in) bytes.assign(std::istreambuf_iterator<char>(in), {});
+    m_DataBytes[file] = bytes;
+    return m_Data.emplace(file, in ? json::parse(bytes, nullptr, false) : json()).first->second;
+}
+
 const std::vector<glm::ivec2>& MapSet::EffectLandings(const std::string& map) {
     if (!m_ReadEffects)
-        for (const char* file : {"/data/npcs.json", "/data/triggers.json", "/data/dialogues.json"})
-            FindWarpEffects(ReadJson(m_Catalog.root + file), m_EffectLandings);
+        for (const char* file : {"npcs.json", "triggers.json", "dialogues.json"}) FindWarpEffects(Data(file), m_EffectLandings);
     m_ReadEffects = true;
     return m_EffectLandings[map];
 }
 
 const std::map<std::string, std::string>& MapSet::Music() {
     if (!m_ReadMusic)
-        if (const json music = ReadJson(m_Catalog.root + "/data/bgm_mapping.json"); music.is_object())
+        if (const json& music = Data("bgm_mapping.json"); music.is_object())
             for (const auto& [map, file] : music.items())
                 if (file.is_string()) m_Music[map] = file.get<std::string>();
     m_ReadMusic = true;
@@ -317,7 +373,7 @@ const std::vector<Zone>& MapSet::AllZones() {
     if (!m_ReadZones) {
         Zones zones;
         std::vector<std::string> formatErrors;   // the content checks report them
-        zones.Define(ReadJson(m_Catalog.root + "/data/zones.json"), formatErrors);
+        zones.Define(Data("zones.json"), formatErrors);
         m_Zones = zones.All();
     }
     m_ReadZones = true;
@@ -370,14 +426,14 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
     count(maps.EffectLandings(map).size(), "warp effect", " in the data files");
     const auto& zones = maps.AllZones();
     count(static_cast<size_t>(std::count_if(zones.begin(), zones.end(), [&](const Zone& z) { return z.map == map; })), "zone", " in zones.json");
-    if (const json file = ReadJson(maps.Catalog().root + "/data/triggers.json"); file.is_object() && file.contains("triggers"))
+    if (const json& file = maps.Data("triggers.json"); file.is_object() && file.contains("triggers") && file["triggers"].is_array())
         count(static_cast<size_t>(std::count_if(file["triggers"].begin(), file["triggers"].end(), [&](const json& t) {
                   return t.is_object() && t.contains("map") && t["map"] == map && (t.contains("x") || t.contains("y"));
               })),
               "trigger", " with x and y in triggers.json");
     std::set<int> placed;
     for (const auto& row : props) placed.insert(row.begin(), row.end());
-    const json data = ReadJson(maps.Catalog().root + "/data/npcs.json");
+    const json& data = maps.Data("npcs.json");
     if (data.is_object() && data.contains("npcs") && data["npcs"].is_array())
         for (const auto& npc : data["npcs"]) {
             if (!npc.is_object() || !npc.contains("id") || !npc["id"].is_number_integer() || !placed.count(npc["id"].get<int>())) continue;

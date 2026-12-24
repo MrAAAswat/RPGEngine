@@ -86,6 +86,7 @@ bool MapViewerModel::Open(const std::string& map) {
     m_Shift = {0, 0};
     m_Scene = Scene{};   // another map's picture must not stay up as "the last good one"
     m_Picture = Rgba{};
+    m_RedrawnAll = true;
     Rebuild();
     statusLine = "opened " + map;
     return true;
@@ -98,14 +99,9 @@ std::vector<std::string> MapViewerModel::Dependencies() const {
     for (const char* file : {"triggers.json", "zones.json", "bgm_mapping.json"}) files.insert(m_Root + "/data/" + file);   // for the warnings
     for (const auto& map : m_Scene.neighbours)   // the warps between them are checked
         for (const char* layer : {"_ground.csv", "_props.csv"}) files.insert(m_Root + "/maps/" + map + layer);
-    for (size_t i = 0; i < m_Scene.sprites.size(); ++i) {
-        files.insert(m_Scene.spriteImage[i]);
-        // An NPC shown as Grant: redraw when its own sprite appears.
-        if (m_Scene.sprites[i].kind != EntryKind::NPC) continue;
-        const CatalogEntry* e = m_Catalog.Find(m_Scene.sprites[i].id, false);
-        if (e && !e->images.empty() && m_Scene.spriteImage[i].rfind(e->images[0] + "_", 0) != 0)
-            files.insert(e->images[0] + "_Down.png");
-    }
+    // Every image the picture shows, and every one the build looked for: an NPC
+    // shown as Grant is drawn again when its own sprite appears.
+    files.insert(m_Scene.images.begin(), m_Scene.images.end());
     return {files.begin(), files.end()};
 }
 
@@ -119,48 +115,126 @@ MapViewerModel::FileTimes MapViewerModel::ReadTimes(const std::vector<std::strin
     return times;
 }
 
+std::vector<std::string> MapViewerModel::DataInputs() const {
+    std::vector<std::string> files = {m_Root + "/maps/connections.txt", m_Root + "/data/display.json"};
+    for (const char* file : DATA_FILES) files.push_back(m_Root + "/data/" + file);
+    return files;
+}
+
 void MapViewerModel::Rebuild() {
     ++m_Generation;
     m_Covers.clear();
+    const FileTimes drawnFrom = m_Times;   // the files as they were when the picture was drawn
     // Times are taken before reading, so a save during the rebuild is noticed next time.
     m_Times = ReadTimes(Dependencies());
 
-    m_OldPicture.clear();
-    for (const char* file : DATA_FILES)
-        if (m_OldPicture.empty() && !IsWholeJson(m_Root + "/data/" + file)) m_OldPicture = file;
-    std::vector<std::string> dataErrors;
-    MapCatalog catalog = MapCatalog::Load(m_Root, dataErrors);
-    const ColorGrade grade = ColorGrade::Load(m_Root + "/data/display.json", dataErrors);
-    std::vector<std::string> warpErrors;
-    const auto warps = ContentTools::ReadWarps(m_Root, &warpErrors);
-    Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps, m_Holds);
+    // The data files are read again only if one of them changed since they were last read.
+    // Their bytes are compared, not their times: two saves in one tick of the clock have the same time.
+    FileBytes dataBytes;
+    for (const auto& file : DataInputs()) {
+        std::string bytes;
+        dataBytes[file] = SafeFile::Read(file, bytes) ? std::optional<std::string>(std::move(bytes)) : std::nullopt;
+    }
+    const bool sameData = m_HaveData && dataBytes == m_DataBytes;
+    const std::string display = m_Root + "/data/display.json";
+    const bool sameGrade = m_HaveData && dataBytes[display] == m_DataBytes[display];
+    std::string broken;
+    MapCatalog loaded;
+    ColorGrade loadedGrade;
+    std::vector<ContentTools::Warp> loadedWarps;
+    std::vector<Diagnostic> dataProblems;
+    std::unique_ptr<MapChecks::MapSet> fresh;
+    if (sameData) {
+        broken = m_DataBroken;
+        dataProblems = m_DataProblems;
+        m_MapSet->Refresh();
+    } else {
+        for (const char* file : DATA_FILES)
+            if (broken.empty() && !IsWholeJson(m_Root + "/data/" + file)) broken = file;
+        std::vector<std::string> dataErrors, warpErrors;
+        loaded = MapCatalog::Load(m_Root, dataErrors);
+        loadedGrade = ColorGrade::Load(display, dataErrors);
+        loadedWarps = ContentTools::ReadWarps(m_Root, &warpErrors);
+        for (const auto& e : dataErrors) dataProblems.push_back(ContentTools::Locate(e, m_Root + "/data"));
+        for (const auto& e : warpErrors) dataProblems.push_back(ContentTools::Locate(e, m_Root + "/maps"));
+        fresh = std::make_unique<MapChecks::MapSet>(loaded);
+    }
+    const MapCatalog& catalog = sameData ? m_Catalog : loaded;
+    const std::vector<ContentTools::Warp>& warps = sameData ? m_Warps : loadedWarps;
+    MapChecks::MapSet& maps = sameData ? *m_MapSet : *fresh;
+    Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps, m_Holds, &maps);
 
-    m_Problems.clear();
-    for (const auto& e : dataErrors) m_Problems.push_back(ContentTools::Locate(e, m_Root + "/data"));
-    for (const auto& e : warpErrors) m_Problems.push_back(ContentTools::Locate(e, m_Root + "/maps"));
+    m_Problems = dataProblems;
     m_Problems.insert(m_Problems.end(), scene.diagnostics.begin(), scene.diagnostics.end());
     std::stable_sort(m_Problems.begin(), m_Problems.end(),
                      [](const Diagnostic& a, const Diagnostic& b) { return a.error && !b.error; });
 
+    m_OldPicture = broken;
     for (const auto& d : scene.diagnostics)   // the layer it couldn't read
         if (!scene.readable && m_OldPicture.empty() && d.error) m_OldPicture = FileName(d.file);
     if (!m_OldPicture.empty() && m_Picture.w > 0) {
         statusLine = "showing the last good picture (see Problems)";
         return;
     }
-    MapChecks::MapSet maps(catalog);
     m_NamedBy = MapChecks::NamesOfCells(m_Map, scene.props, warps, maps);
-    m_Warps = warps;
-    m_Catalog = std::move(catalog);
-    m_Grade = grade;
+    if (!sameData) {
+        m_Warps = std::move(loadedWarps);
+        m_Catalog = std::move(loaded);
+        m_Grade = loadedGrade;
+        m_MapSet = std::move(fresh);
+        m_MapSet->Rebind(m_Catalog);
+        m_HaveData = true;
+        m_DataBytes = std::move(dataBytes);
+        m_DataBroken = broken;
+        m_DataProblems = std::move(dataProblems);
+    }
+    // Only what changed is drawn again, if the images and the grade are as they were.
+    bool sameImages = sameGrade && m_Picture.w > 0 && m_PictureOptions == options;
+    for (const auto& [file, time] : drawnFrom) {
+        if (!sameImages) break;
+        const std::string ending = fs::u8path(file).extension().u8string();
+        if (ending == ".csv" || ending == ".json" || ending == ".txt") continue;   // they change what is drawn, not how
+        const auto now = m_Times.find(file);
+        sameImages = now == m_Times.end() || now->second == time;
+    }
+    const std::optional<MapPreview::PixelRect> part = sameImages ? MapPreview::ChangedPart(m_Scene, scene, options) : std::nullopt;
     m_Scene = std::move(scene);
-    Redraw();
+    if (part) RedrawPart(*part);
+    else Redraw();
     for (const bool ground : {false, true}) SyncLayer(m_Edits[m_Map], ground);
     SyncJournal();
-    for (const auto& [file, time] : ReadTimes(Dependencies())) m_Times.emplace(file, time);   // newly used images
+    std::vector<std::string> added;   // images used for the first time
+    for (const auto& file : Dependencies())
+        if (!m_Times.count(file)) added.push_back(file);
+    for (const auto& [file, time] : ReadTimes(added)) m_Times.emplace(file, time);
 }
 
-void MapViewerModel::Redraw() { m_Picture = MapPreview::Render(m_Scene, m_Catalog, m_Images, m_Grade, options); }
+void MapViewerModel::Redraw() {
+    m_Picture = MapPreview::Render(m_Scene, m_Catalog, m_Images, m_Grade, options);
+    m_PictureOptions = options;
+    m_RedrawnAll = true;
+}
+
+void MapViewerModel::RedrawPart(const MapPreview::PixelRect& part) {
+    if (part.w <= 0 || part.h <= 0) return;
+    MapPreview::RenderPart(m_Picture, part, m_Scene, m_Images, m_Grade, options);
+    if (m_Redrawn.w <= 0) {
+        m_Redrawn = part;
+        return;
+    }
+    const int x0 = std::min(m_Redrawn.x, part.x), y0 = std::min(m_Redrawn.y, part.y);
+    const int x1 = std::max(m_Redrawn.x + m_Redrawn.w, part.x + part.w), y1 = std::max(m_Redrawn.y + m_Redrawn.h, part.y + part.h);
+    m_Redrawn = {x0, y0, x1 - x0, y1 - y0};
+}
+
+std::optional<MapPreview::PixelRect> MapViewerModel::TakeRedrawn() {
+    const bool all = m_RedrawnAll;
+    const MapPreview::PixelRect part = m_Redrawn;
+    m_RedrawnAll = false;
+    m_Redrawn = {};
+    if (all) return std::nullopt;
+    return part;
+}
 
 bool MapViewerModel::Poll() {
     std::vector<std::string> files;
@@ -748,14 +822,16 @@ std::vector<std::string> MapViewerModel::NpcWarnings(int id) {
     const nlohmann::json entry = nlohmann::json::parse(NpcEntry(id).dump());
     return NpcEditor::Warnings(entry, [this](const std::string& file) {
         std::error_code ec;
-        return fs::exists(fs::u8path(m_Root + "/" + file), ec) ||
-               (!m_Images.From().empty() && fs::exists(fs::u8path(m_Images.From() + "/" + file), ec));
+        if (fs::exists(fs::u8path(m_Root + "/" + file), ec)) return true;
+        for (const auto& from : m_Images.Chain())
+            if (fs::exists(fs::u8path(from + "/" + file), ec)) return true;
+        return false;
     });
 }
 
 std::vector<std::string> MapViewerModel::Sprites() const {
     std::vector<std::string> roots = {m_Root};
-    if (!m_Images.From().empty()) roots.push_back(m_Images.From());
+    roots.insert(roots.end(), m_Images.Chain().begin(), m_Images.Chain().end());
     return NpcEditor::Sprites(roots);
 }
 

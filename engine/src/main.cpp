@@ -1,6 +1,7 @@
 #include "App.hpp"
 #include "CommandLine.hpp"
 #include "ContentTools.hpp"
+#include "EditorBench.hpp"
 #include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
@@ -37,7 +38,7 @@ void Usage() {
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
-                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]]\n"
+                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
@@ -52,6 +53,7 @@ void Usage() {
                  "  --person        (with --at) the person window of the NPC there\n"
                  "  --play          (with --at) that cell's Play from here menu (right-click a cell)\n"
                  "  --state         the map at a moment of the story: start, or the flags set by then\n"
+                 "  --bench N       no window: time N edits and undos (a wall on one cell) on a copy of the map\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
@@ -84,7 +86,7 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state"}},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
@@ -92,6 +94,21 @@ int RunContentTool(int argc, char** argv) {
     if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
     if (map.tool == "--map-view") {   // has a window, but no game
         auto flag = [&](const char* name) { return map.flags.count(name) ? map.flags.at(name) : ""; };
+        if (map.flags.count("--bench")) {   // no window: the edit path's times, on a copy
+            const auto names = ContentTools::MapNames();
+            const std::string name = ContentTools::MapTargetName(map.positional[0], names);
+            if (name.empty()) {
+                std::cerr << "map-view: " << ContentTools::NotAMap(map.positional[0], names) << std::endl;
+                return 2;
+            }
+            const BenchResult result = EditorBench::Run(ResourcePaths::Root(), name, std::stoi(flag("--bench")));
+            if (!result.error.empty()) {
+                std::cerr << "map-view --bench: " << result.error << std::endl;
+                return 1;
+            }
+            std::cout << EditorBench::Report(result) << std::endl;
+            return result.pixelsDiffer == 0 ? 0 : 1;
+        }
         MapViewer::Shot shot;
         shot.file = flag("--screenshot");
         shot.camera = !flag("--camera").empty();

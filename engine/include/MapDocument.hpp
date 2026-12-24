@@ -27,7 +27,7 @@ public:
     bool ReloadIfChanged();
 
     const std::string& Path() const { return m_Path; }
-    std::string Text() const;
+    const std::string& Text() const { return m_Text; }
     // The cells, as MapGrid::LoadCsvChecked reads them.
     const MapLayer& Cells() const { return m_Cells; }
 
@@ -68,10 +68,12 @@ private:
     void Set(Step& step, bool forward);
     SafeFile::Result Write(const std::string& before, std::string& error);
     void ReadCells();
+    void Join();   // m_Text from m_Fields and m_LineEnds; after every change of them
 
     std::string m_Path;
     std::vector<std::vector<std::string>> m_Fields;   // per line, split at the commas
     std::vector<std::string> m_LineEnds;              // "\r\n", "\n", or "" after the last line
+    std::string m_Text;                               // the fields and line ends joined: the file's bytes
     MapLayer m_Cells;
     std::vector<Step> m_Steps;
     size_t m_Done = 0;                                // how many of m_Steps are applied

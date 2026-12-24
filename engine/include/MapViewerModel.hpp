@@ -5,6 +5,7 @@
 #include "AssetRegistry.hpp"
 #include "EditJournal.hpp"
 #include "FallbackImages.hpp"
+#include "MapChecks.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
 #include "MapPreview.hpp"
@@ -15,6 +16,8 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -38,6 +41,10 @@ public:
     void Redraw();
 
     const Rgba& Picture() const { return m_Picture; }
+    // What of Picture() was drawn again since the last call: nothing (w = 0), a
+    // part, or (no value) all of it, perhaps at another size. After an edit only
+    // what it changed is drawn again (MapPreview::ChangedPart).
+    std::optional<MapPreview::PixelRect> TakeRedrawn();
     const Scene& CurrentScene() const { return m_Scene; }
     int Generation() const { return m_Generation; }   // goes up each time the files are read again
     const std::vector<Diagnostic>& Problems() const { return m_Problems; }
@@ -148,6 +155,9 @@ private:
     using FileTimes = std::map<std::string, std::filesystem::file_time_type>;
     FileTimes ReadTimes(const std::vector<std::string>& files) const;
     void Rebuild();
+    void RedrawPart(const MapPreview::PixelRect& part);
+    // The files the catalog, the grade and the warps are read from.
+    std::vector<std::string> DataInputs() const;
     std::string CellText(int x, int y) const;
     // One map being edited. Each layer knows its own steps; `order` says which
     // layer each step of the map was in, so that undo goes back through both. A
@@ -207,4 +217,15 @@ private:
     int m_Generation = 0;
     MapPreview::StoryHolds m_Holds;
     bool m_BuildCopy = false;                         // the root has a .copied-by-build file
+    // What the data files gave when m_Catalog, m_Grade and m_Warps were read;
+    // while those files don't change, a rebuild uses them as they are.
+    bool m_HaveData = false;
+    using FileBytes = std::map<std::string, std::optional<std::string>>;   // no value: the file wasn't there
+    FileBytes m_DataBytes;                            // DataInputs() then
+    std::string m_DataBroken;                         // the data file that wasn't whole JSON then ("" if none)
+    std::vector<Diagnostic> m_DataProblems;           // what was wrong in them then, located
+    std::unique_ptr<MapChecks::MapSet> m_MapSet;      // the other maps, read through m_Catalog
+    RenderOptions m_PictureOptions;                   // what m_Picture was drawn with
+    bool m_RedrawnAll = true;                         // for TakeRedrawn
+    MapPreview::PixelRect m_Redrawn;
 };
