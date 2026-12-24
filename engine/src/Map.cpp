@@ -6,6 +6,7 @@
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
 #include "ViewCull.hpp"
+#include "GameInput.hpp"
 #include "Prop.hpp"
 #include "GameConfig.hpp" 
 #include <cstdio> 
@@ -257,26 +258,22 @@ static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
     return {r.cx, r.cy};
 }
 
-// The one animation every water tile draws: made the first time a map has water, and
-// kept for the next maps (it is paused; Update sets its frame).
-std::shared_ptr<Util::Animation> Map::Water() {
-    static const int FRAMES = 7;
+// The one animation every water tile draws, 500 ms a frame: made the first time a map has
+// water, and kept for the next maps.
+std::shared_ptr<SpriteAnimation> Map::Water() {
     if (!m_FollowerWater) {
         std::vector<std::string> paths;
-        for (int i = 1; i <= FRAMES; ++i) paths.push_back(TILE_DIR + "/Water" + std::to_string(i) + ".png");
-        m_FollowerWater = std::make_shared<Util::Animation>(ResourcePaths::Fallback(paths), false, 500, true, 0);
+        for (int i = 1; i <= 7; ++i) paths.push_back(TILE_DIR + "/Water" + std::to_string(i) + ".png");
+        m_FollowerWater = std::make_shared<SpriteAnimation>(paths, 500, true);
     }
-    m_WaterFrameCount = FRAMES;
+    m_MapHasWater = true;
     return m_FollowerWater;
 }
 
 void Map::SpawnTilesAndProps() {
     // ── Water animation: starts again on each map; only a map with water runs it ──
-    m_WaterFrameCount = 0;        // Water() sets it when a tile needs it
-    m_WaterFrameDelay = 500.0f;   // ms between frames
-    m_WaterFrameTimer = 0.0f;
-    m_WaterCurrentFrame = 0;
-    if (m_FollowerWater) m_FollowerWater->SetCurrentFrame(0);
+    m_MapHasWater = false;   // Water() sets it when a tile needs it
+    if (m_FollowerWater) m_FollowerWater->Restart();
 
     // ── Spawn ground tiles ──────────────────────────────────────────
     for (size_t y = 0; y < m_LevelData.size(); y++) {
@@ -423,17 +420,9 @@ void Map::LoadLevel(const std::string& mapName) {
 }
 
 void Map::Update() {
-    // ── Water animation – completely independent of tile visibility ──
-    if (m_FollowerWater && m_WaterFrameCount > 0) {
-        // Fixed delta ≈ 60 FPS. Replace with your actual frame delta if available.
-        const float deltaMs = 16.666f;
-        m_WaterFrameTimer += deltaMs;
-        if (m_WaterFrameTimer >= m_WaterFrameDelay) {
-            m_WaterFrameTimer -= m_WaterFrameDelay;
-            m_WaterCurrentFrame = (m_WaterCurrentFrame + 1) % m_WaterFrameCount;
-            m_FollowerWater->SetCurrentFrame(m_WaterCurrentFrame);
-        }
-    }
+    // ── Water animation – completely independent of tile visibility, on the game's frame
+    // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
+    if (m_FollowerWater && m_MapHasWater) m_FollowerWater->Advance(GameInput::DeltaMs());
 
     // ── Culling: only what is near the screen is drawn (ViewCull) ────
     const ViewCull::ViewRect view = ViewCull::Window();

@@ -70,7 +70,7 @@ void Vehicle::LoadSprites() {
     if (m_TexturePath.empty()) return;
     
     std::vector<std::string> frames = { m_TexturePath };
-    auto anim = std::make_shared<Util::Animation>(frames, false, 100, true, 0);
+    auto anim = std::make_shared<SpriteAnimation>(frames, 100);
     
     m_AnimUp    = anim;
     m_AnimDown  = anim;

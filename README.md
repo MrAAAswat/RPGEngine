@@ -62,6 +62,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 30 | Faster drawing in PTSD: GL questions asked once instead of every draw, debug output only on request, the renderer draws only what is visible, and sprites of equal depth in a fixed order |
 | 31 | Faster map loads: a map is cleared in one pass (a 40,000-tile map in a fraction of a second instead of 17 s), props share their pictures, water is made once |
 | 32 | People and things on the ground are drawn only near the screen, as tiles and props already were: a crowd of 1,000 NPCs costs half the time a frame |
+| 33 | Walk cycles and water keep time with the game, not the wall clock: a scripted run draws the same frames every time, water no longer runs fast on fast screens, and NPCs drawn alike share their pictures (1,000 load in 0.15 s, not 2.5) |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

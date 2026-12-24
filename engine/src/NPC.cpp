@@ -3,7 +3,6 @@
 #include "GameInput.hpp"
 #include "Map.hpp"
 #include "Util/Logger.hpp"
-#include "Util/Animation.hpp"
 #include "Util/GameObject.hpp" 
 #include "Util/SFX.hpp"
 #include "Util/BGM.hpp"
@@ -313,14 +312,16 @@ void NPC::LoadSprites() {
     auto leftFrames  = BuildWalkCycle(m_SpritePath + "_Left");
     auto rightFrames = BuildWalkCycle(m_SpritePath + "_Right");
 
+    // Each NPC has its own clocks; the pictures are the image store's, shared by every NPC
+    // drawn the same way.
     if (!downFrames.empty())
-        m_AnimDown  = std::make_shared<Util::Animation>(downFrames,  false, 150, true, 0);
+        m_AnimDown  = std::make_shared<SpriteAnimation>(downFrames,  150);
     if (!upFrames.empty())
-        m_AnimUp    = std::make_shared<Util::Animation>(upFrames,    false, 150, true, 0);
+        m_AnimUp    = std::make_shared<SpriteAnimation>(upFrames,    150);
     if (!leftFrames.empty())
-        m_AnimLeft  = std::make_shared<Util::Animation>(leftFrames,  false, 150, true, 0);
+        m_AnimLeft  = std::make_shared<SpriteAnimation>(leftFrames,  150);
     if (!rightFrames.empty())
-        m_AnimRight = std::make_shared<Util::Animation>(rightFrames, false, 150, true, 0);
+        m_AnimRight = std::make_shared<SpriteAnimation>(rightFrames, 150);
 
     // Fallback cascade
     if (!m_AnimDown && m_AnimUp)    m_AnimDown  = m_AnimUp;
@@ -344,7 +345,7 @@ void NPC::LoadSprites() {
 
         auto fallbackFrames = BuildWalkCycle(fallbackBase + "_Down");
         if (!fallbackFrames.empty()) {
-            m_AnimDown  = std::make_shared<Util::Animation>(fallbackFrames, false, 150, true, 0);
+            m_AnimDown  = std::make_shared<SpriteAnimation>(fallbackFrames, 150);
             m_AnimUp    = m_AnimDown;
             m_AnimLeft  = m_AnimDown;
             m_AnimRight = m_AnimDown;

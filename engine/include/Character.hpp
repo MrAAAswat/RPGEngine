@@ -4,7 +4,7 @@
 #include "pch.hpp"
 #include "Util/GameObject.hpp"
 #include "GameConfig.hpp"
-#include "Util/Animation.hpp" 
+#include "SpriteAnimation.hpp"
 #include "Item.hpp" 
 #include <string>
 #include <vector>
@@ -86,11 +86,12 @@ protected:
     Direction m_Direction = Direction::DOWN;
     State m_State = State::IDLE;
 
-    std::shared_ptr<Util::Animation> m_AnimDown;
-    std::shared_ptr<Util::Animation> m_AnimUp;
-    std::shared_ptr<Util::Animation> m_AnimLeft;
-    std::shared_ptr<Util::Animation> m_AnimRight;
-    std::shared_ptr<Util::Animation> m_CurrentAnimation;
+    // Walk cycles, timed by the game's frame time: Update advances the one shown (phase 33).
+    std::shared_ptr<SpriteAnimation> m_AnimDown;
+    std::shared_ptr<SpriteAnimation> m_AnimUp;
+    std::shared_ptr<SpriteAnimation> m_AnimLeft;
+    std::shared_ptr<SpriteAnimation> m_AnimRight;
+    std::shared_ptr<SpriteAnimation> m_CurrentAnimation;
     float m_SpeedMultiplier = 1.0f;
     
     int m_Money = 3000; 

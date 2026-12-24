@@ -1,0 +1,24 @@
+# The walk cycle's frame comes from the game's frame time since phase 33, not
+# from the real clock, so a scripted run shows the same frame every time. CI runs
+# this twice and RPGEngine --compare-dumps must say SAME for the two runs.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp StartLab 4 8
+wait 2
+hold Right 12                 # most of a step: the walk cycle's second frame
+expect moving true
+dump walking
+wait 20
+hold Up 16                    # into the second step
+expect moving true
+dump walking_up
+wait 20
+hold SHIFT Left 6             # running: another cycle, faster
+expect moving true
+dump running
+wait 20
+expect state OVERWORLD
+expect moving false
+dump standing                 # back on the first frame

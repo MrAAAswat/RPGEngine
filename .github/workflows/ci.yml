@@ -70,6 +70,10 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           s=games/lost_property/night.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/lost_property/LostProperty --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          # The walk cycle runs on the game's frame time: a second run draws the same frames.
+          s=tests/play/walk_frames.play
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" --out playtest-again/walk_frames || { echo "::error::$s failed the second time (exit $?)"; status=1; }
+          ./build/RPGEngine --compare-dumps playtest/walk_frames playtest-again/walk_frames || { echo "::error::walk_frames.play drew other frames the second time"; status=1; }
           exit $status
 
       - name: Upload play-script results

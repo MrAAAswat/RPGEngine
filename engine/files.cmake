@@ -43,6 +43,7 @@ set(SRC_FILES
     MapCatalog.cpp
     MapLayout.cpp
     ViewCull.cpp
+    SpriteAnimation.cpp
     DepthOrder.cpp
     MapPreview.cpp
     MapChecks.cpp
@@ -138,6 +139,7 @@ set(INCLUDE_FILES
     MapCatalog.hpp
     MapLayout.hpp
     ViewCull.hpp
+    SpriteAnimation.hpp
     DepthOrder.hpp
     MapPreview.hpp
     MapChecks.hpp
@@ -209,6 +211,7 @@ set(TEST_FILES
     MapCatalogTest.cpp
     MapLayoutTest.cpp
     ViewCullTest.cpp
+    SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp
     MapChecksTest.cpp

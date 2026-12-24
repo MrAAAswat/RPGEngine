@@ -13,7 +13,7 @@
 #include "Util/GameObject.hpp"
 #include "Util/Image.hpp"
 #include "Util/Time.hpp"
-#include "Util/Animation.hpp"
+#include "SpriteAnimation.hpp"
 #include "ShopData.hpp" 
 #include <vector>
 #include <string>
@@ -189,14 +189,11 @@ private:
     void InitItemRegistry();
     void AddToRenderer(std::shared_ptr<Util::GameObject> obj);
     void SpawnTilesAndProps();
-    std::shared_ptr<Util::Animation> Water();
+    std::shared_ptr<SpriteAnimation> Water();
 
     // --- WATER ANIMATION (independent of tile visibility) ---
-    std::shared_ptr<Util::Animation> m_FollowerWater;   // the actual animation seen on all water tiles
-    int   m_WaterFrameCount   = 0;     // number of frames in the water animation
-    float m_WaterFrameTimer   = 0.0f;  // accumulator (ms)
-    int   m_WaterCurrentFrame = 0;     // which frame the follower should display
-    float m_WaterFrameDelay   = 500.0f; // milliseconds between frames
+    std::shared_ptr<SpriteAnimation> m_FollowerWater;   // the actual animation seen on all water tiles
+    bool  m_MapHasWater = false;       // only then does Update run the water's clock
 
     // --- HELPER FUNCTIONS ---
 

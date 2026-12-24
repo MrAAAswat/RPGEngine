@@ -76,15 +76,15 @@ void Player::LoadSprites() {
     };
 
         // Fast version of walk anims (80ms vs 150ms = noticeably snappier)
-    m_AnimRunDown  = std::make_shared<Util::Animation>(ResourcePaths::Fallback(RundownFrames),  false, 80, true, 0);
-    m_AnimRunUp    = std::make_shared<Util::Animation>(ResourcePaths::Fallback(RunupFrames),    false, 80, true, 0);
-    m_AnimRunLeft  = std::make_shared<Util::Animation>(ResourcePaths::Fallback(RunleftFrames),  false, 80, true, 0);
-    m_AnimRunRight = std::make_shared<Util::Animation>(ResourcePaths::Fallback(RunrightFrames), false, 80, true, 0);
+    m_AnimRunDown  = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(RundownFrames),  80);
+    m_AnimRunUp    = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(RunupFrames),    80);
+    m_AnimRunLeft  = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(RunleftFrames),  80);
+    m_AnimRunRight = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(RunrightFrames), 80);
 
-    m_AnimDown  = std::make_shared<Util::Animation>(ResourcePaths::Fallback(downFrames), false, 150, true, 0);
-    m_AnimUp    = std::make_shared<Util::Animation>(ResourcePaths::Fallback(upFrames), false, 150, true, 0);
-    m_AnimLeft  = std::make_shared<Util::Animation>(ResourcePaths::Fallback(leftFrames), false, 150, true, 0);
-    m_AnimRight = std::make_shared<Util::Animation>(ResourcePaths::Fallback(rightFrames), false, 150, true, 0);
+    m_AnimDown  = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(downFrames),  150);
+    m_AnimUp    = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(upFrames),    150);
+    m_AnimLeft  = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(leftFrames),  150);
+    m_AnimRight = std::make_shared<SpriteAnimation>(ResourcePaths::Fallback(rightFrames), 150);
 
     m_CurrentAnimation = m_AnimDown;
     m_Drawable = m_CurrentAnimation;

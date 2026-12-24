@@ -722,6 +722,25 @@ Each phase is one branch with tests, as before.
   script (dumps as phase 31's but for the known walk frames), Lost Property and the sample game (their dumps
   identical).
 
+- **Phase 33 — Animation clock** (`phase33/anim-clock`, done). `SpriteAnimation` replaces PTSD's
+  `Util::Animation` in the engine (NPCs, the player's walk and run, the car, the water): a `Core::Drawable`
+  whose frames are the image store's and whose `AnimationClock` (pure) is advanced by `Character::Update`
+  with `GameInput::DeltaMs`, and by `Map::Update` for the water, never while drawing. The clock does what
+  RPGEngine's two PTSD fixes did (the time left over is kept, also across a pause; past the last frame, the
+  first at once). In a scripted run the frame time is 1000/60 ms, so the walk cycle changes frame on the
+  same frames every run: exam_office's walking dumps, which differed between runs of one build, are now the
+  same in three runs, and `walk_frames.play` (a step right, up, a run left, standing) is run twice in CI and
+  compared. The water used a fixed 16.666 ms a frame, so it ran too fast above 60 frames a second; on the
+  game's frame time it switches on the same frames in a scripted run as before (frame 31, then every 30;
+  the dumps with water are unchanged). NPCs drawn alike now share their textures: the stress map's 1,000
+  NPCs load in **146-174 ms instead of 2.4-2.6 s** (the longest frame with `--perf`, three interleaved runs
+  each). Decided on the way: the car dumps of the plan are left out, the car having one frame; a
+  `walk_frames` dump catches the cycle's second frame (`hold Right 12`), not the first, which is the
+  standing picture. The dumps changed from phase 32's only in the player's sprite in dumps taken just after
+  a walk (its frame came from the real clock). Checked: 612 tests (`SpriteAnimationTest`: seven clock
+  tests, including the frames a 60 Hz run changes on), every play script, Lost Property and the sample game
+  (dumps identical).
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

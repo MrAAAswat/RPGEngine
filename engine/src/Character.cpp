@@ -89,8 +89,10 @@ glm::vec2 Character::Update(std::shared_ptr<Map> map) {
         }
     }
 
-    UpdateSprite(); 
-    return movement; 
+    UpdateSprite();
+    // The walk cycle runs on the game's frame time, here and never while drawing (phase 33).
+    if (m_CurrentAnimation) m_CurrentAnimation->Advance(GameInput::DeltaMs());
+    return movement;
 }
 
 void Character::StopMoving() {

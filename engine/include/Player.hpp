@@ -27,10 +27,10 @@ private:
     bool m_IsRunning = false;
     bool m_Locked = false;
     
-    std::shared_ptr<Util::Animation> m_AnimRunDown;
-    std::shared_ptr<Util::Animation> m_AnimRunUp;
-    std::shared_ptr<Util::Animation> m_AnimRunLeft;
-    std::shared_ptr<Util::Animation> m_AnimRunRight;
+    std::shared_ptr<SpriteAnimation> m_AnimRunDown;
+    std::shared_ptr<SpriteAnimation> m_AnimRunUp;
+    std::shared_ptr<SpriteAnimation> m_AnimRunLeft;
+    std::shared_ptr<SpriteAnimation> m_AnimRunRight;
 };
 
 #endif

@@ -512,6 +512,7 @@ savegame.json
 # Play-test runs (RPGEngine --script), and the story's scripts with their runs (--story-scripts)
 /playtest/
 /playtest-story/
+/playtest-again/
 
 # Map previews (RPGEngine --map-image, --map-view)
 /mapview/
