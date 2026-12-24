@@ -3,6 +3,7 @@
 #include "ResourcePaths.hpp"
 
 #include <chrono>
+#include <fstream>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -88,6 +89,21 @@ TEST_F(MapCommandTest, CameraSaysWhatTheScreenShows) {
 TEST_F(MapCommandTest, CleanMapExits0) {
     f.Map("E", "0,0\n", "-1,7\n");
     const std::string png = (out / "E.png").generic_u8string();
+    EXPECT_EQ(Image("E", {{"--out", png}}, f.Root()), 0) << text.str();
+    EXPECT_TRUE(Has(", 0 errors, 0 warnings, ")) << text.str();
+}
+
+// A game folder without pictures of its own takes them from the folder its
+// assets-from.txt names, as the game and the map viewer do.
+TEST_F(MapCommandTest, ImagesComeFromTheAssetsFromFolder) {
+    f.Map("E", "0,0\n", "-1,7\n");
+    const fs::path root = fs::u8path(f.Root()), main = root / "main";
+    fs::create_directories(main);
+    for (const char* folder : {"tiles", "props", "npcs"}) fs::rename(root / folder, main / folder);
+    const std::string png = (out / "E.png").generic_u8string();
+    EXPECT_EQ(Image("E", {{"--out", png}}, f.Root()), 1);
+    EXPECT_TRUE(Has("Box.png")) << text.str();
+    std::ofstream(root / "assets-from.txt") << "main\n";
     EXPECT_EQ(Image("E", {{"--out", png}}, f.Root()), 0) << text.str();
     EXPECT_TRUE(Has(", 0 errors, 0 warnings, ")) << text.str();
 }

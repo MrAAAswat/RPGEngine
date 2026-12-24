@@ -1,7 +1,9 @@
 #pragma once
 // Where each thing of the story is set, read and cleared: every flag, item,
-// screen and other KindInfo topic, found in npcs.json, dialogues.json,
-// triggers.json, the maps and whatever the game adds (GameDefinition::AddStoryUses).
+// screen, situation and other KindInfo topic, found in npcs.json, dialogues.json,
+// triggers.json, story.json, the maps and whatever the game adds (GameDefinition::AddStoryUses).
+// A situation is "set" by story.json itself and "read" by the `after` of others,
+// the condition `situation` and SituationReached triggers.
 // Each use carries a StoryRef, so a tool can say exactly where it is.
 // The story report is drawn from it; editors take their lists of names from it.
 #include "Rules.hpp"
@@ -70,6 +72,7 @@ public:
 private:
     void ReadNpcs(const nlohmann::json& file, const std::map<int, std::vector<std::string>>& placed);
     void ReadTriggers(const nlohmann::json& file);
+    void ReadSituations(const nlohmann::json& file);   // story.json
 
     const Rules& m_Rules;
     std::string m_PresentTopic;

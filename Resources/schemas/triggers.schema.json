@@ -66,6 +66,11 @@
           "description": "true if the flag is not set. Argument: \"flag_name\"",
           "minLength": 1,
           "type": "string"
+        },
+        "situation": {
+          "description": "true once the story has reached this situation (story.json). Argument: \"situation_id\"",
+          "minLength": 1,
+          "type": "string"
         }
       },
       "type": "object"
@@ -532,6 +537,34 @@
             "if": {
               "properties": {
                 "on": {
+                  "const": "SituationReached"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "situation": {
+                  "description": "Only when the event's situation is this",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "propertyNames": {
+                "enum": [
+                  "id",
+                  "on",
+                  "if",
+                  "then",
+                  "once",
+                  "situation"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "on": {
                   "const": "ZoneEntered"
                 }
               }
@@ -572,7 +605,7 @@
             "$ref": "#/definitions/conditions"
           },
           "on": {
-            "description": "The event that runs it: Accused when the player accuses a suspect; ClueAdded when a clue goes into the casebook; DialogueEnded when a dialogue closes; FlagChanged when a flag is set or cleared; ItemObtained when the player gets an item; MapEntered when the player arrives in a map; NpcTalkedTo when the player starts talking to an NPC; PropExamined when the player examines a prop; ZoneEntered when the player stands still in a zone of zones.json",
+            "description": "The event that runs it: Accused when the player accuses a suspect; ClueAdded when a clue goes into the casebook; DialogueEnded when a dialogue closes; FlagChanged when a flag is set or cleared; ItemObtained when the player gets an item; MapEntered when the player arrives in a map; NpcTalkedTo when the player starts talking to an NPC; PropExamined when the player examines a prop; SituationReached when a situation of story.json is reached; ZoneEntered when the player stands still in a zone of zones.json",
             "enum": [
               "Accused",
               "ClueAdded",
@@ -582,6 +615,7 @@
               "MapEntered",
               "NpcTalkedTo",
               "PropExamined",
+              "SituationReached",
               "ZoneEntered"
             ]
           },

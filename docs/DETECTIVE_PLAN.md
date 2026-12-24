@@ -505,6 +505,30 @@ Each phase is one branch with tests, as before.
   known walk-animation dump); a hidden viewer run with a partial upload and one with a whole upload
   give the same screen. The viewer now also watches an NPC's other facing pictures. Not measured:
   Release (no build tree).
+- **Phase 22 — Story module** (`phase22/story-module`, done). `Resources/data/story.json` (optional,
+  any game): `quests` (`main` marks the game's), `situations` with `after` (reached first), `when`
+  (conditions), `ends`, `title` and `about`, and `flags`, a registry of what each flag means
+  (`strictFlags` makes it complete). The engine module `Story` reaches a situation once its `after`
+  are reached and its `when` holds, for good, and emits `SituationReached{situation}`; the condition
+  `situation` reads it; saved as `modules.story.reached` without a save-version bump (unknown ids
+  dropped). The game calls `Update` at the start of every round of events; a loaded game catches up
+  without events. *The Finals* has one: 16 situations, 14 in the main quest from `case_assigned` to
+  the three endings (`solved`, `not_enough`, `wrong_one`), 2 in the gang's, and its 22 flags
+  described. Decided on the way: the suspects get a situation each when they become accusable
+  (`bill_questioned`, `guard_questioned`, `clerk_questioned`, `professor_questioned`), beyond the
+  analysis' 14; the TA's card isn't a situation (it is no step of either quest); a flag missing from
+  the registry is a warning only when it is two letters from a listed one (the map names' looser
+  match, a third of the letters, would call a new `questioned_guard` a typo of
+  `questioned_gym_guard`), an error only with `strictFlags`; a
+  situation needs nobody to react to it, so the story report never lists one as "set but never read".
+  `--check` judges the outline (an unreachable main situation or end is a problem, with the `after`
+  or `when` to blame; a side quest's a warning) and every trigger field that names a situation, clue
+  or dialogue. Found on the way: `--check` and `--map-image` didn't follow `assets-from.txt`, so the
+  sample game's source folder failed `--check` with 6 missing pictures the game itself finds; they use
+  `FallbackImages` now. Checked: 499 tests; `story.play` (new game to the Chief: `case_assigned`,
+  `sent_to_ntut`; a clue that waits for `on_campus`; reached stays reached); every other play script
+  passes unchanged and their pictures are the same (but the known walk-animation dumps); every map
+  picture the same.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

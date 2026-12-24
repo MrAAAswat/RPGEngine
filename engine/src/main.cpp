@@ -2,6 +2,7 @@
 #include "CommandLine.hpp"
 #include "ContentTools.hpp"
 #include "EditorBench.hpp"
+#include "FallbackImages.hpp"
 #include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
 #include "Core/Context.hpp"
@@ -144,11 +145,13 @@ int RunContentTool(int argc, char** argv) {
 
     if (tool == "--check") {
         if (!arg.empty()) SetEnv("RPGENGINE_RESOURCE_DIR", arg);   // before anything reads the root
-        const auto problems = ContentTools::CheckAll();
+        std::vector<std::string> storyWarnings;
+        const auto problems = ContentTools::CheckAll(&storyWarnings);
         for (const auto& p : problems) std::cout << p << '\n';
         std::vector<std::string> ignored;   // CheckAll has reported these
-        PngIO images;
-        const auto warnings = ContentTools::CheckWarnings(MapCatalog::Load(ResourcePaths::Root(), ignored), images);
+        FallbackImages images(ResourcePaths::Root());
+        auto warnings = ContentTools::CheckWarnings(MapCatalog::Load(ResourcePaths::Root(), ignored), images);
+        warnings.insert(warnings.end(), storyWarnings.begin(), storyWarnings.end());
         for (const auto& w : warnings) std::cout << "warning: " << w << '\n';
         std::cout << (problems.empty() ? "OK: no problems" : std::to_string(problems.size()) + " problem(s)");
         if (!warnings.empty()) std::cout << " (" << warnings.size() << (warnings.size() == 1 ? " warning)" : " warnings)");

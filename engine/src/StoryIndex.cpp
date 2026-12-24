@@ -127,6 +127,23 @@ void StoryIndex::ReadTriggers(const json& file) {
     }
 }
 
+void StoryIndex::ReadSituations(const json& file) {
+    for (const auto& s : ListIn(file, "situations")) {
+        if (!s.is_object() || !s.contains("id") || !s["id"].is_string()) continue;
+        const std::string id = s["id"].get<std::string>();
+        const StoryRef ref{"situation", id, ""};
+        const std::string label = "situation \"" + id + "\"";
+        Add("situation", id, Use::SETS, ref, "story.json");   // reached when its "when" holds
+        const json after = s.value("after", json());
+        const std::vector<std::string> before = NamesIn(after);
+        for (size_t i = 0; i < before.size(); ++i) {
+            const StoryRef at = after.is_array() ? ref.Child("after").Child(i) : ref.Child("after");
+            Add("situation", before[i], Use::READS, at, label + " after");
+        }
+        if (s.contains("when")) Walk(s["when"], ref.Child("when"), label + " when");
+    }
+}
+
 void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
     // Where each id stands, and the items lying on the maps.
     std::map<int, std::string> itemIds;
@@ -152,6 +169,7 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
         Walk(dialogue, {"dialogue", id, ""}, "dialogue \"" + id + "\"");
     }
     ReadTriggers(ReadFile(root + "/data/triggers.json"));
+    ReadSituations(ReadFile(root + "/data/story.json"));
     if (game) game->AddStoryUses(m_Rules, *this);
 }
 

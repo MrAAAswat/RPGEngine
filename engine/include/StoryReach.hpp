@@ -1,7 +1,8 @@
 #pragma once
 // What a player could ever get to: maps, and the flags, items, screens and
 // other things (KindInfo topics) that some effect can still give them, found by following warps,
-// NPCs, dialogues, triggers and zones until nothing new turns up.
+// NPCs, dialogues, triggers and zones until nothing new turns up. A situation of
+// story.json is got ("situation", id) once its `after` are and its `when` can hold.
 //
 // It is generous: the order of things, conditions with "not", and walls inside
 // a map are ignored. So what it calls out of reach really is.

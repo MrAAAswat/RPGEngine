@@ -66,6 +66,7 @@ set(SRC_FILES
     UiWidgets.cpp
     GameDefinition.cpp
     Zones.cpp
+    Story.cpp
     StoryIndex.cpp
     StoryReach.cpp
     StoryRef.cpp
@@ -144,6 +145,7 @@ set(INCLUDE_FILES
     UiWidgets.hpp
     GameDefinition.hpp
     Zones.hpp
+    Story.hpp
     StoryIndex.hpp
     StoryReach.hpp
     StoryRef.hpp
@@ -196,6 +198,7 @@ set(TEST_FILES
     CasebookTest.cpp
     CaseTest.cpp
     ZonesTest.cpp
+    StoryTest.cpp
     StoryIndexTest.cpp
     StoryReachTest.cpp
     RandomServiceTest.cpp

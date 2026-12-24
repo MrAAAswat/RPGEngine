@@ -81,6 +81,24 @@ TEST_F(DataConsistencyTest, DialoguesAndTheGamesOwnFilesAreValid) {
     for (const auto& error : game.set.Errors()) ADD_FAILURE() << error;
 }
 
+// story.json parses with the game's rules (its errors are the set's), and the
+// triggers' event fields name situations, clues and dialogues that exist.
+TEST_F(DataConsistencyTest, StoryIsValid) {
+    GameRules game;
+    const Story& story = game.set.Outline();
+    EXPECT_GE(story.Situations().size(), 14u);
+    ASSERT_NE(story.FindQuest("the_finals"), nullptr);
+    EXPECT_TRUE(story.FindQuest("the_finals")->main);
+    for (const auto& s : story.Situations()) {
+        EXPECT_NE(story.FindQuest(s.quest), nullptr) << s.id << ": every situation of The Finals has a quest";
+        EXPECT_FALSE(s.title.empty()) << s.id;
+    }
+    Triggers triggers;
+    std::vector<std::string> errors;
+    triggers.Define(LoadJson("data/triggers.json"), game.rules, errors);
+    for (const auto& error : ContentTools::CheckTriggerNames(triggers.All(), game.rules)) ADD_FAILURE() << error;
+}
+
 TEST_F(DataConsistencyTest, ItemCategoriesAreKnown) {
     for (const auto& item : s_Items["items"]) {
         const std::string category = item.value("category", "GENERAL");

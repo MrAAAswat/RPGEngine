@@ -1,0 +1,370 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "condition": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "all": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if every condition holds"
+        },
+        "any": {
+          "$ref": "#/definitions/conditions",
+          "description": "true if at least one condition holds"
+        },
+        "case_outcome": {
+          "description": "true if the last accusation ended like this. Argument: \"solved\", \"weak\" or \"wrong\"",
+          "enum": [
+            "solved",
+            "weak",
+            "wrong"
+          ]
+        },
+        "flag": {
+          "description": "true if the flag is set. Argument: \"flag_name\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "has_clue": {
+          "description": "true if the clue is in the casebook. Argument: \"clue_id\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "has_item": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "item": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "true if the player has the item (count, default 1). Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "not": {
+          "$ref": "#/definitions/condition",
+          "description": "true if the condition doesn't hold"
+        },
+        "not_flag": {
+          "description": "true if the flag is not set. Argument: \"flag_name\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "situation": {
+          "description": "true once the story has reached this situation (story.json). Argument: \"situation_id\"",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "conditions": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/condition"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/condition"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "A condition or a list of them (all must hold)"
+    },
+    "effect": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "add_clue": {
+          "description": "adds a clue to the casebook (once). Argument: \"clue_id\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "clear_flag": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "clears one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "else": {
+          "$ref": "#/definitions/effects"
+        },
+        "give_item": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "item": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "gives the player an item from items.json. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "if": {
+          "$ref": "#/definitions/conditions",
+          "description": "with \"then\" and/or \"else\": runs one of them"
+        },
+        "open_screen": {
+          "description": "opens a screen of the game (notebook, accusation). Argument: \"name\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "say": {
+          "description": "shows lines after the effects run. Argument: \"line\" or [\"line\", ...]",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "array"
+          ]
+        },
+        "set_flag": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "sets one or more flags. Argument: \"name\" or [\"name\", ...]"
+        },
+        "shop": {
+          "description": "opens a shop. Argument: [{\"itemName\": \"Item\", \"quantity\": N}, ...]",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "itemName": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "quantity": {
+                "minimum": -1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "itemName"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "start_dialogue": {
+          "description": "opens a dialogue from dialogues.json, after any `say` lines. Argument: \"dialogue_id\"",
+          "minLength": 1,
+          "type": "string"
+        },
+        "take_item": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "item": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "takes an item, only if the player has enough. Argument: \"Item\" or {\"item\": \"Item\", \"count\": N}"
+        },
+        "then": {
+          "$ref": "#/definitions/effects"
+        },
+        "warp": {
+          "description": "moves the player to a map. Argument: \"MapName X Y\"",
+          "pattern": "^\\S+ -?[0-9]+ -?[0-9]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "effects": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/effect"
+        },
+        {
+          "items": {
+            "$ref": "#/definitions/effect"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "An effect or a list of them, run in order"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "flags": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "description": "What it means",
+            "type": "string"
+          },
+          "situation": {
+            "description": "The situation it belongs to",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "description": "What each flag means: name -> about it",
+      "type": "object"
+    },
+    "quests": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "main": {
+            "description": "The quest the game is about",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "situations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "description": "What happens here, for people",
+            "type": "string"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Situations reached before this one can be"
+          },
+          "ends": {
+            "description": "This ends its quest",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "What the condition \"situation\" and SituationReached triggers name",
+            "minLength": 1,
+            "type": "string"
+          },
+          "quest": {
+            "description": "The id of one of \"quests\"",
+            "type": "string"
+          },
+          "title": {
+            "description": "A heading for people and the story view",
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/definitions/conditions",
+            "description": "Reached once these hold (and \"after\" is reached); none = at once"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "strictFlags": {
+      "description": "--check wants every flag the content uses listed in \"flags\"",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "situations"
+  ],
+  "title": "story.json",
+  "type": "object"
+}

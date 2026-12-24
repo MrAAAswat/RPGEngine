@@ -1,0 +1,73 @@
+# The story's outline (story.json): situations are reached as the game goes,
+# each after the ones it waits for, and stay reached.
+wait_until state TITLE max 60
+wait 5
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+expect modules.story.reached []
+
+# Home, and out
+walk Right 8
+walk Up 4
+walk Left 1
+wait_until map PlayerHouse max 60
+wait_until state DIALOGUE max 5
+press Z
+walk Left 7
+walk Down 7
+walk Down 1
+wait_until map StartTown max 60
+wait 5
+
+# A case file from the Chief's table: the first situation
+walk Down 1
+walk Right 12
+walk Up 1
+wait_until map StartLab max 60
+wait 5
+walk Up 9
+walk Right 2
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+expect state OVERWORLD
+expect flags.took_case_file true
+wait 2
+expect modules.story.reached ["case_assigned"]
+
+# The Chief: notebook and student card
+walk Down 1
+walk Left 3
+press Up
+press Z
+wait_until state DIALOGUE max 5
+press Z
+press Z
+press Z
+press Z
+expect state OVERWORLD
+wait 2
+expect modules.story.reached ["case_assigned", "sent_to_ntut"]
+dump sent_to_ntut
+
+# A clue before its situation can be reached: it waits for "on_campus"
+do {"add_clue": "unbroken_seal"}
+wait 2
+expect modules.story.reached ["case_assigned", "sent_to_ntut"]
+
+# Past the tree and the guard: on campus, and the waiting one with it
+flag treeblock1_cleared
+wait 2
+expect modules.story.reached ["case_assigned", "sent_to_ntut"]
+flag roadblock_cleared
+wait 2
+expect modules.story.reached ["case_assigned", "sent_to_ntut", "on_campus", "folder_examined"]
+
+# Reached stays reached
+do {"clear_flag": "roadblock_cleared"}
+wait 2
+expect modules.story.reached ["case_assigned", "sent_to_ntut", "on_campus", "folder_examined"]
+expect state OVERWORLD
+dump folder_examined

@@ -2,6 +2,7 @@
 // them and --check. Declared in ContentTools.hpp.
 #include "ColorGrade.hpp"
 #include "ContentTools.hpp"
+#include "FallbackImages.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
 #include "MapPreview.hpp"
@@ -74,7 +75,7 @@ std::vector<ImageProblem> FindImageProblems(const MapCatalog& catalog, ImageSour
 class Session {
 public:
     Session(const std::string& root, std::ostream& out)
-        : out(out), m_Cwd(fs::current_path().generic_u8string()) {
+        : out(out), images(root.empty() ? ResourcePaths::Root() : root), m_Cwd(fs::current_path().generic_u8string()) {
         std::vector<std::string> errors, gradeErrors, warpErrors;
         catalog = MapCatalog::Load(root.empty() ? ResourcePaths::Root() : root, errors);
         grade = ColorGrade::Load(catalog.root + "/data/display.json", gradeErrors);
@@ -134,7 +135,7 @@ public:
     MapCatalog catalog;
     ColorGrade grade;
     std::vector<Warp> warps;
-    PngIO images;
+    FallbackImages images;   // the game's, then those assets-from.txt's folder has
     bool failed = false;
 
 private:
@@ -219,7 +220,7 @@ std::string NotAMap(const std::string& target, const std::vector<std::string>& m
     return "\"" + target + "\" is not a map; open a Resources/maps/<Name>_ground.csv or _props.csv";
 }
 
-std::string ClosestName(const std::string& name, const std::vector<std::string>& names) {
+std::string ClosestName(const std::string& name, const std::vector<std::string>& names, size_t maxWrong) {
     auto lower = [](std::string s) {
         for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return s;
@@ -240,7 +241,8 @@ std::string ClosestName(const std::string& name, const std::vector<std::string>&
         return row[b.size()];
     };
     std::string closest;
-    size_t best = std::max<size_t>(name.size() / 3, 1) + 1;   // a third of the letters may be wrong
+    // By default a third of the letters may be wrong.
+    size_t best = (maxWrong ? maxWrong : std::max<size_t>(name.size() / 3, 1)) + 1;
     for (const auto& candidate : names) {
         const size_t d = distance(lower(name), lower(candidate));
         if (d >= best || d >= name.size()) continue;

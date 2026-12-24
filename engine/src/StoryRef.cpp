@@ -16,7 +16,7 @@ struct ListFile {
 constexpr ListFile LIST_FILES[] = {
     {"npc", "npcs.json", "npcs"},          {"dialogue", "dialogues.json", "dialogues"}, {"trigger", "triggers.json", "triggers"},
     {"zone", "zones.json", "zones"},       {"item", "items.json", "items"},             {"prop", "props.json", "props"},
-    {"tile", "tiles.json", "tiles"},
+    {"tile", "tiles.json", "tiles"},       {"situation", "story.json", "situations"},   {"quest", "story.json", "quests"},
 };
 
 std::string Escape(const std::string& key) {   // RFC 6901

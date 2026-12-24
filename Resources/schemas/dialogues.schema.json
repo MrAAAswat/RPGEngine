@@ -66,6 +66,11 @@
           "description": "true if the flag is not set. Argument: \"flag_name\"",
           "minLength": 1,
           "type": "string"
+        },
+        "situation": {
+          "description": "true once the story has reached this situation (story.json). Argument: \"situation_id\"",
+          "minLength": 1,
+          "type": "string"
         }
       },
       "type": "object"

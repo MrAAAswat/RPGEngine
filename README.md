@@ -51,6 +51,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 19 | Quest flags on people in the editor: a window for everything an NPC is and does, and the map shown at a moment of the story |
 | 20 | Play from here: right-click a cell in the map viewer and play the game from there, at the story moment shown |
 | 21 | A quicker map editor: an edit redraws only what it changed (NTUT from about 240 ms to 40 ms), checked against a whole redraw |
+| 22 | The story's outline in `story.json`: quests and situations reached as the story moves on, which triggers can react to and `--check` can judge |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

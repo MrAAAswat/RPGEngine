@@ -2,9 +2,12 @@
 #include "Casebook.hpp"
 #include "ContentTools.hpp"
 #include "MapFixture.hpp"
+#include "Story.hpp"
+#include "StoryIndex.hpp"
 #include "StoryReach.hpp"
 #include "TestHelpers.hpp"
 
+using json = nlohmann::json;
 using Lines = std::vector<std::string>;
 
 class StoryReachTest : public GameDataTest {
@@ -92,4 +95,92 @@ TEST_F(StoryReachTest, TheCaseCanBeSolved) {
                      "case.json: the case can't be solved: nothing opens the screen \"accusation\"",
                      "case.json: the case can't be solved: the culprit \"professor\" can never be accused",
                      "case.json: the case can't be solved: the player can never get the proof \"red_ink\""}));
+}
+
+// story.json: a situation is reached once its "after" are and its "when" can
+// hold; triggers on SituationReached and the condition "situation" follow it.
+TEST_F(StoryReachTest, SituationsAreReachedWhenTheirAfterAndWhenCanBe) {
+    f.Data("story.json", R"({"situations": [
+        {"id": "asked", "after": ["met"], "when": [{"flag": "asked"}]},
+        {"id": "met", "when": {"flag": "met"}},
+        {"id": "far", "when": [{"flag": "far"}]},
+        {"id": "after_far", "after": "far"},
+        {"id": "start"}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "1", "on": "SituationReached", "situation": "asked", "then": [{"add_clue": "letter"}]},
+        {"id": "2", "on": "SituationReached", "situation": "after_far", "then": [{"add_clue": "nowhere"}]},
+        {"id": "3", "on": "MapEntered", "if": [{"situation": "start"}], "then": [{"add_clue": "nothing"}]}]})");
+    Story story;
+    RegisterStoryRules(rules, story);
+    const StoryReach r = Find();
+    EXPECT_TRUE(r.Got("situation", "met"));
+    EXPECT_TRUE(r.Got("situation", "asked"));   // after one later in the file
+    EXPECT_TRUE(r.Got("situation", "start"));   // no "when": at once
+    EXPECT_FALSE(r.Got("situation", "far"));
+    EXPECT_FALSE(r.Got("situation", "after_far"));
+    EXPECT_TRUE(r.Got("clue", "letter"));
+    EXPECT_FALSE(r.Got("clue", "nowhere"));
+    EXPECT_TRUE(r.Got("clue", "nothing"));   // the condition "situation"
+}
+
+TEST_F(StoryReachTest, OutlineChecksNameWhatCantBeReached) {
+    const char* text = R"({
+        "quests": [{"id": "main", "main": true}, {"id": "side"}],
+        "situations": [
+            {"id": "met", "quest": "main", "when": [{"flag": "met"}]},
+            {"id": "far", "quest": "main", "after": "met", "when": [{"flag": "far"}]},
+            {"id": "end", "quest": "main", "after": "far", "ends": true},
+            {"id": "lost", "quest": "side", "when": [{"flag": "never"}]},
+            {"id": "found", "quest": "side", "after": "lost", "ends": true}],
+        "flags": {"met": {"about": "Met 103"}, "asked": {}, "unused": {}}})";
+    f.Data("story.json", text);
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "dialogue": "ask", "then": [{"set_flag": "met"}, {"set_flag": "aksed"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "far"}]}]})");
+    Story story;
+    RegisterStoryRules(rules, story);
+    const json file = json::parse(text);
+    Lines errors;
+    story.ReadIds(file);
+    story.Define(file, rules, errors);
+    ASSERT_EQ(errors, Lines{});
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    auto found = ContentTools::CheckStoryOutline(story, Find(), index, f.Root());
+    EXPECT_EQ(found.problems, (Lines{
+                                  "story.json: situation \"far\" (main quest): can never be reached: its \"when\" can never hold",
+                                  "story.json: situation \"end\" (main quest): can never be reached: \"far\", before it, can't be",
+                                  "story.json: quest \"main\": none of its ends (end) can be reached",
+                              }));
+    EXPECT_EQ(found.warnings,
+              (Lines{
+                  "story.json: situation \"lost\": can never be reached: its \"when\" can never hold",
+                  "story.json: situation \"found\": can never be reached: \"lost\", before it, can't be",
+                  "story.json: quest \"side\": none of its ends (found) can be reached",
+                  "story.json: flags: \"unused\" is never set or read",
+                  "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags; "
+                  "is it a typo of \"asked\"? (If not, list it there.)",
+              }));
+
+    // With strictFlags every flag the content uses must be listed.
+    json strict = file;
+    strict["strictFlags"] = true;
+    story.Define(strict, rules, errors);
+    found = ContentTools::CheckStoryOutline(story, Find(), index, f.Root());
+    EXPECT_EQ(found.problems.size(), 6u);   // the three above, and "aksed", "far" and "never" aren't listed
+    EXPECT_EQ(found.problems[3],
+              "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags (strictFlags); "
+              "did you mean \"asked\"?");
+}
+
+// The real story: every situation of The Finals can be reached, and the outline has nothing to say.
+TEST_F(StoryReachTest, EveryMainSituationOfTheFinalsIsReachable) {
+    ContentTools::GameRuleSet set;
+    const Story& story = set.Outline();
+    ASSERT_GE(story.Situations().size(), 14u);
+    const StoryReach reach = set.Reach();
+    for (const auto& s : story.Situations()) EXPECT_TRUE(reach.Got("situation", s.id)) << s.id;
+    const auto found = ContentTools::CheckStoryOutline(story, reach, set.Story(), ResourcePaths::Root());
+    EXPECT_EQ(found.problems, Lines{});
+    EXPECT_EQ(found.warnings, Lines{});
 }

@@ -27,7 +27,7 @@ std::vector<Value> FinalsRules() {
     std::function<void(const ordered_json&, const std::string&)> walk = [&](const ordered_json& j, const std::string& at) {
         if (j.is_object()) {
             for (const auto& [key, v] : j.items()) {
-                if (key == "if" || key == "visibleIf") out.push_back({at + "/" + key, Mode::CONDITIONS, v});
+                if (key == "if" || key == "visibleIf" || key == "when") out.push_back({at + "/" + key, Mode::CONDITIONS, v});
                 else if (key == "then" || key == "else") out.push_back({at + "/" + key, Mode::EFFECTS, v});
                 else walk(v, at + "/" + key);
             }
@@ -35,7 +35,7 @@ std::vector<Value> FinalsRules() {
             for (size_t i = 0; i < j.size(); ++i) walk(j[i], at + "/" + std::to_string(i));
         }
     };
-    for (const char* file : {"npcs.json", "dialogues.json", "triggers.json", "case.json"}) {
+    for (const char* file : {"npcs.json", "dialogues.json", "triggers.json", "case.json", "story.json"}) {
         std::ifstream in(ResourcePath(std::string("data/") + file));
         const ordered_json data = ordered_json::parse(in);
         walk(data, file);

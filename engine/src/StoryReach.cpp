@@ -39,6 +39,7 @@ public:
         m_Triggers = ReadList(root, "triggers.json", "triggers");
         m_Zones = ReadList(root, "zones.json", "zones");
         m_Items = ReadList(root, "items.json", "items");
+        m_Situations = ReadList(root, "story.json", "situations");
         m_Warps = ContentTools::ReadWarps(root, nullptr);
     }
 
@@ -51,6 +52,12 @@ public:
             for (const auto& map : std::set<std::string>(r.maps)) Visit(map);
             for (const auto& t : m_Triggers)
                 if (t.is_object() && Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
+            for (const auto& s : m_Situations) {   // story.json: once its "after" are reached and its "when" can hold
+                if (!s.is_object() || !s.contains("id") || !s["id"].is_string() || !Holds(s, "when")) continue;
+                const auto before = Names(s.value("after", json()));
+                if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return r.Got("situation", b); }))
+                    r.got.insert({"situation", s["id"].get<std::string>()});
+            }
         }
         return r;
     }
@@ -146,7 +153,7 @@ private:
     const std::string m_Root, m_PresentTopic;
     const Rules& m_Rules;
     const std::vector<std::string> m_Topics;
-    json m_Npcs, m_Dialogues, m_Triggers, m_Zones, m_Items;
+    json m_Npcs, m_Dialogues, m_Triggers, m_Zones, m_Items, m_Situations;
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked

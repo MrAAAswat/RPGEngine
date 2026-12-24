@@ -215,6 +215,17 @@ TEST_F(ContentToolsTest, StoryReportReadsTheCaseProof) {
     }
 }
 
+// story.json's situations are a topic of their own: set by the file, read by
+// the `after` of others; nobody needs to react to one, so none is "never read".
+TEST_F(ContentToolsTest, StoryReportListsSituations) {
+    const std::string report = ContentTools::StoryReport(rules);
+    EXPECT_FALSE(Section(report, "Situations").empty());
+    const std::string row = Row(report, "on_campus");
+    EXPECT_EQ(row.rfind("| `on_campus` | story.json | situation \"bill_questioned\" after", 0), 0u) << row;
+    EXPECT_NE(Row(report, "questioned_professor").find("situation \"professor_questioned\" when"), std::string::npos);
+    for (const auto& line : Section(report, "Set but never read")) EXPECT_EQ(line.find("situation `"), std::string::npos) << line;
+}
+
 TEST_F(ContentToolsTest, StoryReportShowsEveryTrigger) {
     const std::string report = ContentTools::StoryReport(rules);
     size_t rows = 0;

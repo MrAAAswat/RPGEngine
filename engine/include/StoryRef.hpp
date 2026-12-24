@@ -2,6 +2,7 @@
 // A place in the content, written "kind:id#/pointer":
 //   npc:101#/then/0/set_flag      an entry of a data file's list, found by its id
 //   trigger:first_clue#/if
+//   situation:solved#/when/0      an entry of story.json's situations (quest: of its quests)
 //   data:case.json#/proof/1       a whole data file, for files the engine doesn't know
 //   map:StartLab#/4/3             a map's props layer, row 4, column 3
 // The pointer (a JSON pointer inside the entry) may be left out. Story tools
@@ -10,7 +11,7 @@
 #include <string>
 
 struct StoryRef {
-    std::string kind;      // npc, dialogue, trigger, zone, item, prop, tile, data or map
+    std::string kind;      // npc, dialogue, trigger, zone, item, prop, tile, situation, quest, data or map
     std::string id;        // the entry's id, the file name (data) or the map name (map)
     std::string pointer;   // "" or "/..."
 

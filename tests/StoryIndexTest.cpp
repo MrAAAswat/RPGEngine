@@ -46,6 +46,14 @@ TEST_F(GameDataTest, RefsResolveToFileAndPointer) {
     EXPECT_EQ(caseFile->pointer, "/proof/1");
     EXPECT_EQ(StoryRef({"map", "StartLab", "/4/3"}).Resolve(root)->file, "maps/StartLab_props.csv");
 
+    std::ifstream sin(root + "/data/story.json");
+    const auto story = nlohmann::json::parse(sin);
+    const auto solved = StoryRef::Parse("situation:solved#/when/0")->Resolve(root);
+    ASSERT_TRUE(solved);
+    EXPECT_EQ(solved->file, "data/story.json");
+    EXPECT_EQ(story.at(nlohmann::json::json_pointer(solved->pointer)), nlohmann::json::parse(R"({"case_outcome": "solved"})"));
+    EXPECT_EQ(StoryRef({"quest", "the_finals", "/title"}).Resolve(root)->pointer, "/quests/0/title");
+
     EXPECT_FALSE(StoryRef({"npc", "99999", ""}).Resolve(root));
     EXPECT_FALSE(StoryRef({"spell", "x", ""}).Resolve(root));
 }

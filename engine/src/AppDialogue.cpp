@@ -70,12 +70,13 @@ void App::InitRules() {
     m_Game->Random().Seed(GameInput::IsScripted() ? 1u : std::random_device{}());
     std::vector<std::string> errors;
     SetUpGame(*m_Definition, *m_Game, m_Rules, m_Dialogues, *this, errors);
+    m_Story = m_Game->GetModule<Story>();
     m_Triggers = &m_Game->AddModule(std::make_unique<Triggers>());
     m_Triggers->Define(LoadDataFile("triggers.json", errors), m_Rules, errors);
     m_Zones.Define(LoadDataFile("zones.json", errors), errors);
     m_Dialogue = std::make_unique<DialogueRunner>(m_Rules, *m_Game, m_Dialogues);
     for (const auto& error : errors) LOG_ERROR("{}", error);
-    LOG_INFO("Triggers: {} loaded", m_Triggers->All().size());
+    LOG_INFO("Triggers: {} loaded, {} situations in the story", m_Triggers->All().size(), m_Story->Situations().size());
 
     m_Map->SetGame(m_Rules, *m_Game);   // loads npcs.json; logs its problems
 }
@@ -111,6 +112,7 @@ void App::ProcessEvents() {
     // Effects can cause more events; a few rounds settle chains, more is a loop.
     for (int round = 0; round < 8; ++round) {
         if (m_CurrentState != State::UPDATE) return;
+        m_Story->Update(*m_Game, m_Rules);   // what the last round changed may reach a situation
         const auto events = m_Game->TakeEvents();
         if (events.empty()) return;
         EffectResult result;

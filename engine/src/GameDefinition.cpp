@@ -1,6 +1,7 @@
 #include "GameDefinition.hpp"
 
 #include "ResourcePaths.hpp"
+#include "Story.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -9,6 +10,23 @@ nlohmann::json LoadDataFile(const std::string& name, std::vector<std::string>& e
     std::ifstream file(std::filesystem::u8path(ResourcePath("/data/" + name)));
     if (!file.is_open()) {
         errors.push_back(name + ": missing");
+        return nullptr;
+    }
+    try {
+        return nlohmann::json::parse(file);
+    } catch (const nlohmann::json::exception& e) {
+        errors.push_back(name + ": not valid JSON: " + e.what());
+        return nullptr;
+    }
+}
+
+nlohmann::json LoadOwnDataFile(const std::string& name, std::vector<std::string>& errors) {
+    const auto path = std::filesystem::u8path(ResourcePaths::Root() + "/data/" + name);
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return nullptr;
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        errors.push_back(name + ": can't be read");
         return nullptr;
     }
     try {
@@ -29,11 +47,16 @@ void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, Dial
                std::vector<std::string>& errors) {
     const nlohmann::json dialogueFile = LoadDataFile("dialogues.json", errors);
     dialogues.ReadIds(dialogueFile);   // before anything that can name one is parsed
+    const nlohmann::json storyFile = LoadOwnDataFile("story.json", errors);
+    Story& story = game.AddModule(std::make_unique<Story>());
+    story.ReadIds(storyFile);   // the same for situations
     RegisterEngineRules(rules, screen);
     RegisterDialogueRules(rules, dialogues, screen);
+    RegisterStoryRules(rules, story);
     std::vector<std::string> screens;
     for (const auto& s : definition.Screens()) screens.push_back(s.name);
     RegisterScreenRules(rules, screen, screens);
     definition.SetUp(game, rules, dialogues, errors);
     if (!dialogueFile.is_null()) dialogues.Define(dialogueFile, rules, errors);
+    story.Define(storyFile, rules, errors);   // after the game's kinds: a situation's "when" may use them
 }

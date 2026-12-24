@@ -60,9 +60,13 @@ public:
 
 std::unique_ptr<GameDefinition> MakeGame();
 
-// The engine's rules, then the game's, then dialogues.json. Problems go to `errors`.
+// The engine's rules, then the game's, then dialogues.json and story.json (the
+// Story module, which it adds to `game`). Problems go to `errors`.
 void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, DialogueLibrary& dialogues, ActionScreen& screen,
                std::vector<std::string>& errors);
 
 // Resources/data/<name> as JSON; null, and a message in `errors`, if it is missing or broken.
 nlohmann::json LoadDataFile(const std::string& name, std::vector<std::string>& errors);
+// A data file a game may leave out (story.json): only the game's own folder,
+// never the one assets-from.txt names; null without a message if it isn't there.
+nlohmann::json LoadOwnDataFile(const std::string& name, std::vector<std::string>& errors);

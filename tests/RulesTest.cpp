@@ -2,8 +2,10 @@
 #include "Casebook.hpp"
 #include "GameFlags.hpp"
 #include "NpcRules.hpp"
+#include "ContentTools.hpp"
 #include "Rules.hpp"
 #include "StoryState.hpp"
+#include "Story.hpp"
 #include "TestHelpers.hpp"
 #include "Triggers.hpp"
 
@@ -363,6 +365,55 @@ TEST_F(TriggersTest, ProblemsAreReportedAndBrokenTriggersLeftOut) {
                       }));
     ASSERT_EQ(triggers.All().size(), 1u);
     EXPECT_EQ(triggers.All()[0].id, "ok");
+}
+
+// ---- Story (story.json) ----
+
+TEST_F(RulesTest, SituationConditionChecksTheId) {
+    Story story;
+    story.ReadIds(json::parse(R"({"situations": [{"id": "hired"}, {"id": "solved"}]})"));
+    RegisterStoryRules(rules, story);
+    std::vector<std::string> errors;
+    const Conditions hired = rules.ParseConditions(json::parse(R"({"situation": "hired"})"), "npcs.json: NPC 7: visibleIf", errors);
+    rules.ParseConditions(json::parse(R"([{"situation": "fired"}, {"situation": 3}])"), "npcs.json: NPC 7: visibleIf", errors);
+    EXPECT_EQ(errors, (std::vector<std::string>{
+                          "npcs.json: NPC 7: visibleIf[0]: situation: no situation \"fired\" in story.json",
+                          "npcs.json: NPC 7: visibleIf[1]: situation: expected a name, got 3",
+                      }));
+    EXPECT_FALSE(rules.Holds(hired, game));
+    story.Define(json::parse(R"({"situations": [{"id": "hired"}, {"id": "solved", "after": "hired"}]})"), rules, errors);
+    story.Update(game, rules);
+    EXPECT_TRUE(rules.Holds(hired, game));
+    ASSERT_NE(rules.Info("situation"), nullptr);
+    EXPECT_EQ(rules.Info("situation")->topic, "situation");
+    EXPECT_EQ(rules.Names("situation"), (std::vector<std::string>{"hired", "solved"}));
+}
+
+TEST_F(TriggersTest, SituationReachedTriggersFire) {
+    Story story;
+    const json file = json::parse(R"({"situations": [
+        {"id": "hired", "when": [{"flag": "took_file"}]}, {"id": "solved", "after": "hired", "when": [{"flag": "named"}]}]})");
+    story.ReadIds(file);
+    RegisterStoryRules(rules, story);
+    std::vector<std::string> errors;
+    story.Define(file, rules, errors);
+    ASSERT_TRUE(Define(R"({ "triggers": [
+        { "id": "a", "on": "SituationReached", "situation": "hired", "then": [{ "say": "A new case." }] },
+        { "id": "b", "on": "SituationReached", "situation": "solved", "then": [{ "say": "Case closed." }] },
+        { "id": "c", "on": "SituationReached", "situation": "fired", "then": [] }
+    ]})").empty());
+    // The trigger "c" names a situation there isn't: --check says so.
+    EXPECT_EQ(ContentTools::CheckTriggerNames(triggers.All(), rules),
+              std::vector<std::string>{"triggers.json: trigger \"c\": situation \"fired\" doesn't exist; did you mean \"hired\"?"});
+
+    game.SetFlag("took_file");
+    game.SetFlag("named");
+    game.TakeEvents();
+    story.Update(game, rules);
+    std::vector<std::string> said;
+    for (const auto& event : game.TakeEvents())
+        for (const auto& line : Fire(event)) said.push_back(event.fields.at("situation") + ": " + line);
+    EXPECT_EQ(said, (std::vector<std::string>{"hired: A new case.", "solved: Case closed."}));
 }
 
 // ---- Casebook ----

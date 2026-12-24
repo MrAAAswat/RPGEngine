@@ -5,7 +5,9 @@
 #include "CommandLine.hpp"
 #include "GameDefinition.hpp"
 #include "Rules.hpp"
+#include "Story.hpp"
 #include "StoryIndex.hpp"
+#include "Triggers.hpp"
 
 #include <nlohmann/json.hpp>
 #include <iosfwd>
@@ -30,6 +32,7 @@ public:
     const std::string& PresentTopic() const { return m_Dialogues.Presentable().topic; }
     StoryReach Reach() const;   // from the game's start
     StoryIndex Story() const;   // where everything is set and read, the game's own files included
+    const ::Story& Outline() const { return *m_Game->GetModule<::Story>(); }   // story.json
     // Problems in the files read on the way: dialogues.json and the game's own.
     const std::vector<std::string>& Errors() const { return m_Errors; }
 
@@ -71,7 +74,11 @@ std::vector<Warp> ReadWarps(std::vector<std::string>* errors);   // in ResourceP
 // ---- --check: every problem as "file: where: problem" ----
 
 std::vector<std::string> CheckNpcs(const Rules& rules);       // npcs.json
-std::vector<std::string> CheckTriggers(const Rules& rules);  // and the zones they name   // triggers.json
+// triggers.json, the zones they name and the names their event fields give (a situation, a clue...).
+std::vector<std::string> CheckTriggers(const Rules& rules);
+// Event fields that name something the rules have a list of (Rules::AddNames)
+// but name nothing in it: "situation": "x" of a SituationReached trigger.
+std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules);
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids.
@@ -81,8 +88,19 @@ std::vector<std::string> CheckDisplay();  // display.json
 std::vector<std::string> CheckWarps(const MapCatalog& catalog);
 // Images the game can't load or draw, and NPCs without a sprite.
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
-// All of the above (loads items.json first).
-std::vector<std::string> CheckAll();
+// story.json against the rest of the content. Problems: a situation of the
+// main quest that can never be reached, a quest whose ends can't be, and with
+// "strictFlags" a flag the content uses that "flags" doesn't list. Warnings: the
+// same for a side quest, a listed flag nothing uses, and a flag that isn't listed
+// but looks like a typo of one that is.
+struct StoryFindings {
+    std::vector<std::string> problems, warnings;
+};
+// `index` is read from `root` (a Resources folder), as `reach` is.
+StoryFindings CheckStoryOutline(const ::Story& story, const StoryReach& reach, const StoryIndex& index, const std::string& root);
+// All of the above (loads items.json first). `warnings`, if given, gets the
+// story's warnings (CheckWarnings has the maps').
+std::vector<std::string> CheckAll(std::vector<std::string>* warnings = nullptr);
 
 // Things worth knowing that don't make --check fail: props so big that they
 // pop in at the screen edge, and MapChecks::Warnings of every map.
@@ -97,7 +115,8 @@ Diagnostic Locate(const std::string& message, const std::string& folder);
 // any folder (with / or \\). "" if it isn't one of `mapNames`.
 std::string MapTargetName(const std::string& target, const std::vector<std::string>& mapNames);
 // The name in `names` that `name` is probably a typo of; "" if none is close.
-std::string ClosestName(const std::string& name, const std::vector<std::string>& names);
+// At most `maxWrong` letters added, dropped or changed (0: a third of them).
+std::string ClosestName(const std::string& name, const std::vector<std::string>& names, size_t maxWrong = 0);
 // What to say about a target that isn't a map.
 std::string NotAMap(const std::string& target, const std::vector<std::string>& mapNames);
 // Draw a map (or "all"), or the id palette, into PNGs. Problems and a summary
@@ -121,6 +140,7 @@ int CompareDumpsCommand(const ParsedArgs& args, std::ostream& out);
 nlohmann::json NpcsSchema(const Rules& rules);
 nlohmann::json TriggersSchema(const Rules& rules);
 nlohmann::json DialoguesSchema(const Rules& rules);
+nlohmann::json StorySchema(const Rules& rules);
 // Every schema, the game's own included, by the name of its data file ("npcs").
 std::vector<std::pair<std::string, nlohmann::json>> AllSchemas(const GameRuleSet& rules);
 

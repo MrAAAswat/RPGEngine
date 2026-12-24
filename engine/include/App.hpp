@@ -6,6 +6,7 @@
 #include "ColorGradePass.hpp"
 #include "Dialogue.hpp"
 #include "DialogueScreen.hpp"
+#include "Story.hpp"
 #include "Triggers.hpp"
 #include "GameConfig.hpp"
 #include "GameContext.hpp"
@@ -74,6 +75,7 @@ private:
     Rules m_Rules;
     // triggers.json; a module of m_Game (which "once" triggers fired is saved).
     Triggers* m_Triggers = nullptr;
+    Story* m_Story = nullptr;   // story.json's situations (SetUpGame adds the module)
     const ColorGradePass* m_GradePass = nullptr;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.

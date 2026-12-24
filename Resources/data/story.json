@@ -1,0 +1,159 @@
+{
+  "$schema": "../schemas/story.schema.json",
+  "quests": [
+    { "id": "the_finals", "title": "The Finals", "main": true },
+    { "id": "the_gang", "title": "The gang that runs the town" }
+  ],
+  "situations": [
+    {
+      "id": "case_assigned",
+      "quest": "the_finals",
+      "title": "A file from the Chief's table",
+      "about": "In StartLab the player picks one of the case files on the Chief's table.",
+      "when": [{ "flag": "took_case_file" }]
+    },
+    {
+      "id": "sent_to_ntut",
+      "quest": "the_finals",
+      "after": ["case_assigned"],
+      "title": "Notebook and student card",
+      "about": "The Chief puts the file aside: NTUT called. A notebook, and a student card to get in.",
+      "when": [{ "flag": "received_notebook" }]
+    },
+    {
+      "id": "on_campus",
+      "quest": "the_finals",
+      "after": ["sent_to_ntut"],
+      "title": "Past the tree and the guard",
+      "about": "On the road to NTUT: the axe for the tree, the student card for the guard.",
+      "when": [{ "flag": "treeblock1_cleared" }, { "flag": "roadblock_cleared" }]
+    },
+    {
+      "id": "bill_questioned",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "In the lab all night, he says",
+      "about": "Bill comes over by himself with an alibi nobody asked for. He can be accused from now on.",
+      "when": [{ "flag": "questioned_night_student" }]
+    },
+    {
+      "id": "guard_questioned",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Locked at ten, locked at six",
+      "about": "The office guard: nobody forced the door. The guard can be accused from now on.",
+      "when": [{ "flag": "questioned_office_guard" }]
+    },
+    {
+      "id": "folder_examined",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Sealed, and empty",
+      "about": "The folder marked FINALS is empty and its seal is whole: it was empty when it was sealed.",
+      "when": [{ "has_clue": "unbroken_seal" }]
+    },
+    {
+      "id": "clerk_questioned",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Three keys",
+      "about": "The clerk names the three keys to the office. The clerk can be accused from now on.",
+      "when": [{ "flag": "questioned_exam_clerk" }]
+    },
+    {
+      "id": "seal_explained",
+      "quest": "the_finals",
+      "after": ["folder_examined", "clerk_questioned"],
+      "title": "The professor sealed it",
+      "about": "Shown the unbroken seal, the clerk remembers who sealed the folder: the first proof.",
+      "when": [{ "has_clue": "sealed_by_professor" }]
+    },
+    {
+      "id": "ink_on_the_desk",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Red ink at the back of the class",
+      "about": "Drops of red ink lead to the professor's desk: the second proof.",
+      "when": [{ "has_clue": "red_ink" }]
+    },
+    {
+      "id": "professor_questioned",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Home by nine, he says",
+      "about": "The professor's alibi, and a finger pointed at the clerk. He can be accused from now on.",
+      "when": [{ "flag": "questioned_professor" }]
+    },
+    {
+      "id": "ready_to_accuse",
+      "quest": "the_finals",
+      "after": ["seal_explained", "ink_on_the_desk", "professor_questioned"],
+      "title": "Enough to name him",
+      "about": "Both proofs found and the professor heard: the Chief in the hallway takes the accusation."
+    },
+    {
+      "id": "solved",
+      "quest": "the_finals",
+      "after": ["ready_to_accuse"],
+      "ends": true,
+      "title": "Case closed",
+      "about": "The professor, with the seal and the ink as proof.",
+      "when": [{ "case_outcome": "solved" }]
+    },
+    {
+      "id": "not_enough",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "title": "Not enough",
+      "about": "The right man without the proof: the Chief sends the player back to find it.",
+      "when": [{ "case_outcome": "weak" }]
+    },
+    {
+      "id": "wrong_one",
+      "quest": "the_finals",
+      "after": ["on_campus"],
+      "ends": true,
+      "title": "The wrong one",
+      "about": "Somebody who didn't do it is taken away; the finals are sold again.",
+      "when": [{ "case_outcome": "wrong" }]
+    },
+    {
+      "id": "gang_tip",
+      "quest": "the_gang",
+      "title": "Where the gang meets",
+      "about": "A student on the road talks about the wooden house.",
+      "when": [{ "has_clue": "tip_wooden_house" }]
+    },
+    {
+      "id": "boss_confronted",
+      "quest": "the_gang",
+      "title": "Face to face with the boss",
+      "about": "Under the wooden house: the boss hears what the player knows, and laughs.",
+      "when": [{ "has_clue": "boss_confronted" }]
+    }
+  ],
+  "flags": {
+    "confronted_boss": { "about": "Told the gang's boss what I know, under the wooden house", "situation": "boss_confronted" },
+    "confronted_grunt": { "about": "Faced down the gang's man on the road to NTUT" },
+    "confronted_grunt2": { "about": "Faced down the gang's man at the wooden house" },
+    "event_enterNTUT": { "about": "The Chief met me at the NTUT gate (he walks up by himself)" },
+    "examined_exam_folder": { "about": "Looked inside the folder marked FINALS", "situation": "folder_examined" },
+    "found_answered_paper": { "about": "Found the answered exam paper behind a cabinet in the exam office" },
+    "met_ta1": { "about": "Talked to the teaching assistant who wanted a student card" },
+    "questioned_exam_clerk": { "about": "Questioned the clerk; makes the clerk accusable (case.json)", "situation": "clerk_questioned" },
+    "questioned_gym_guard": { "about": "Asked the guard at the gym" },
+    "questioned_gym_regular": { "about": "Asked a regular at the gym about the man upstairs" },
+    "questioned_librarian": { "about": "Asked the librarian about the torn newspapers" },
+    "questioned_night_student": { "about": "Heard Bill's alibi; makes him accusable (case.json)", "situation": "bill_questioned" },
+    "questioned_office_guard": { "about": "Questioned the office guard; makes the guard accusable (case.json)", "situation": "guard_questioned" },
+    "questioned_professor": { "about": "Heard the professor's alibi; makes him accusable (case.json)", "situation": "professor_questioned" },
+    "questioned_route_student": { "about": "Asked the student on the road about the gang", "situation": "gang_tip" },
+    "received_notebook": { "about": "The Chief gave me the notebook and a student card", "situation": "sent_to_ntut" },
+    "reported_to_lab_ta": { "about": "Asked the lab's assistant about the night" },
+    "roadblock_cleared": { "about": "Showed the student card to the guard on the road to NTUT", "situation": "on_campus" },
+    "smelled_coffee": { "about": "Noticed the burnt coffee at home, the first morning" },
+    "took_case_file": { "about": "Picked a case file off the Chief's table", "situation": "case_assigned" },
+    "treeblock1_cleared": { "about": "Cut down the tree on the road to NTUT", "situation": "on_campus" },
+    "treeblock2_cleared": { "about": "Cut down the tree on the first route" }
+  }
+}

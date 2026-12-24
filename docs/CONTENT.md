@@ -9,8 +9,8 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
-| `RPGEngine --story-report [FILE.md]` | For every flag, clue and item: what sets it, what reads it, what clears it (the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
 | `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
@@ -20,7 +20,7 @@ All of them run without opening the game window.
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
 
-`npcs.json`, `dialogues.json`, `clues.json` and `triggers.json` start with `"$schema"`, so VS Code (and other editors that read
+`npcs.json`, `dialogues.json`, `clues.json`, `triggers.json` and `story.json` start with `"$schema"`, so VS Code (and other editors that read
 JSON Schema) autocompletes condition and effect names, shows what each one does, and underlines
 mistakes as you type.
 
@@ -33,7 +33,9 @@ mistakes as you type.
 - **Effect**: a change, such as `{"set_flag": "x"}`, `{"give_item": "StudentCard"}`, `{"say": "..."}`.
   `{"if": [...], "then": [...], "else": [...]}` picks one branch.
 - **Event**: something that happened (`MapEntered`, `NpcTalkedTo`, `DialogueEnded`, `ItemObtained`,
-  `FlagChanged`, `PropExamined`, `ZoneEntered`, `ClueAdded`). **Triggers** react to events.
+  `FlagChanged`, `PropExamined`, `ZoneEntered`, `SituationReached`, `ClueAdded`). **Triggers** react to events.
+- **Situation**: a moment of the story in `Resources/data/story.json` ("the professor sealed it"),
+  reached once its conditions hold, and from then on for good. **Quests** group them.
 
 The full list, with arguments, is in `Resources/schemas/*.schema.json` (generated from the code).
 
@@ -157,6 +159,46 @@ failed one with the condition `{ "case_outcome": "weak" }`.
 `--check` also works out what a player could ever reach from the start map, and reports a clue nobody can
 find, a culprit who can never be accused and a proof that can't be had. It is generous (it ignores the order
 of things and walls inside a map), so what it reports is really broken.
+
+### The story's outline: situations and quests
+
+`Resources/data/story.json` (optional) names the moments a story goes through and groups them in
+quests. The game runs without it; with it, triggers can react to how far the story has come,
+`--check` finds the parts of the story nobody can reach, and the story report lists them.
+
+```json
+{
+  "$schema": "../schemas/story.schema.json",
+  "quests": [{ "id": "the_finals", "title": "The Finals", "main": true }],
+  "situations": [
+    { "id": "folder_examined", "quest": "the_finals", "after": ["on_campus"],
+      "title": "Sealed, and empty", "when": [{ "has_clue": "unbroken_seal" }] },
+    { "id": "solved", "quest": "the_finals", "after": ["ready_to_accuse"], "ends": true,
+      "title": "Case closed", "when": [{ "case_outcome": "solved" }] }
+  ],
+  "flags": { "examined_exam_folder": { "about": "Looked inside the folder", "situation": "folder_examined" } }
+}
+```
+
+- A situation is **reached** the first time every situation in its `after` has been reached and its
+  `when` holds (no `when`: at once). It stays reached even if the conditions stop holding. Several
+  situations after the same one, with conditions that exclude each other, are branches (`solved`,
+  `not_enough` and `wrong_one` are).
+- Reaching one is the event `SituationReached` (field `situation`), once:
+  `{ "id": "x", "on": "SituationReached", "situation": "folder_examined", "then": [...] }`.
+  Anywhere else, the condition `{ "situation": "folder_examined" }` asks whether it has been reached.
+- Which situations are reached is saved with the game. A save from before a situation existed catches
+  up when it is loaded, without the events, so old saves fire no triggers.
+- `ends` marks a situation that ends its quest; `main` the quest the game is about. `title` and
+  `about` are for people.
+- `flags` says what each flag means (optional). Once it has entries, `--check` warns about a flag the
+  content uses that isn't listed but looks like a typo of one that is; with `"strictFlags": true`
+  every flag the content uses must be listed.
+
+`--check` reports a situation of the main quest that can never be reached (and says which `after` or
+`when` is to blame), a quest none of whose ends can be reached, an `after` that names no situation or
+goes round in a circle, and a trigger that waits for a situation there isn't; for side quests the same
+are warnings. The story report lists every situation, what it waits for and what reacts to it.
 
 ### Looking at something
 

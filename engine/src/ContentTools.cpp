@@ -2,6 +2,7 @@
 
 #include "Character.hpp"
 #include "ColorGrade.hpp"
+#include "FallbackImages.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -146,6 +147,28 @@ std::vector<std::string> CheckTriggers(const Rules& rules) {
             errors.push_back("triggers.json: trigger \"" + t.id + "\": no zone \"" + it->second + "\" in zones.json" +
                              (closest.empty() ? "" : "; did you mean \"" + closest + "\"?"));
         }
+    const auto names = CheckTriggerNames(triggers.All(), rules);
+    errors.insert(errors.end(), names.begin(), names.end());
+    return errors;
+}
+
+std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules) {
+    std::vector<std::string> errors;
+    const auto sources = rules.NameSources();
+    for (const auto& t : triggers) {
+        const EventInfo* info = rules.Event(t.on);
+        for (const ArgSpec& field : info ? info->fields : std::vector<ArgSpec>{}) {
+            const auto it = t.match.find(field.key);
+            if (it == t.match.end() || field.type != ArgSpec::Type::NAME ||
+                !std::binary_search(sources.begin(), sources.end(), field.names))
+                continue;
+            const auto names = rules.Names(field.names);
+            if (std::binary_search(names.begin(), names.end(), it->second)) continue;
+            const std::string closest = ClosestName(it->second, names);
+            errors.push_back("triggers.json: trigger \"" + t.id + "\": " + field.names + " \"" + it->second + "\" doesn't exist" +
+                             (closest.empty() ? "" : "; did you mean \"" + closest + "\"?"));
+        }
+    }
     return errors;
 }
 
@@ -203,15 +226,83 @@ std::vector<std::string> CheckWarps(const MapCatalog& catalog) {
     return errors;
 }
 
-std::vector<std::string> CheckAll() {
+namespace {
+
+// The data file a place is in, as people name it: "npcs.json", "maps/X_props.csv".
+std::string FileOf(const StoryRef& ref, const std::string& root) {
+    const auto place = ref.Resolve(root);
+    if (!place) return ref.Text();
+    return place->file.rfind("data/", 0) == 0 ? place->file.substr(5) : place->file;
+}
+
+// Why a situation can't be reached: the first of its `after` that can't, or its `when`.
+std::string WhyNot(const StorySituation& s, const StoryReach& reach) {
+    for (const auto& before : s.after)
+        if (!reach.Got("situation", before)) return "\"" + before + "\", before it, can't be";
+    return "its \"when\" can never hold";
+}
+
+}  // namespace
+
+StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, const StoryIndex& index, const std::string& root) {
+    StoryFindings out;
+    for (const auto& s : story.Situations()) {
+        if (reach.Got("situation", s.id)) continue;
+        const StoryQuest* quest = story.FindQuest(s.quest);
+        const bool main = quest && quest->main;
+        (main ? out.problems : out.warnings)
+            .push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
+                       WhyNot(s, reach));
+    }
+    for (const auto& q : story.Quests()) {
+        std::vector<std::string> ends;
+        bool one = false;
+        for (const auto& s : story.Situations())
+            if (s.ends && s.quest == q.id) {
+                ends.push_back(s.id);
+                one = one || reach.Got("situation", s.id);
+            }
+        if (ends.empty() || one) continue;
+        std::string list;
+        for (const auto& e : ends) list += (list.empty() ? "" : ", ") + e;
+        (q.main ? out.problems : out.warnings)
+            .push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
+    }
+
+    const auto& listed = story.Flags();
+    if (listed.empty() && !story.StrictFlags()) return out;
+    std::vector<std::string> names;
+    for (const auto& [name, about] : listed) {
+        names.push_back(name);
+        if (index.Of("flag", name).empty()) out.warnings.push_back("story.json: flags: \"" + name + "\" is never set or read");
+    }
+    for (const auto& name : index.Names("flag")) {
+        if (listed.count(name)) continue;
+        const StoryIndex::Entry first = index.Of("flag", name).front();
+        const std::string where = FileOf(first.where, root) + ": " + first.label + " (" + first.where.Text() +
+                                  "): flag \"" + name + "\" is not in story.json's flags";
+        const std::string typo = ClosestName(name, names, 2);
+        if (story.StrictFlags())
+            out.problems.push_back(where + " (strictFlags)" + (typo.empty() ? "" : "; did you mean \"" + typo + "\"?"));
+        else if (!typo.empty())
+            out.warnings.push_back(where + "; is it a typo of \"" + typo + "\"? (If not, list it there.)");
+    }
+    return out;
+}
+
+std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
+    const StoryReach reach = rules.Reach();
+    const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
+    if (warnings) warnings->insert(warnings->end(), outline.warnings.begin(), outline.warnings.end());
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(), rules.Definition().CheckStory(rules.Get(), rules.Reach()), CheckItems(), CheckIds(),
+    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(),
+                      rules.Definition().CheckStory(rules.Get(), reach), outline.problems, CheckItems(), CheckIds(),
                       CheckDisplay()})
         all.insert(all.end(), part.begin(), part.end());
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
-    PngIO images;
+    FallbackImages images(ResourcePaths::Root());   // as the game finds them: also from assets-from.txt's folder
     for (auto part : {CheckMaps(catalog), CheckWarps(catalog), CheckImages(catalog, images)})
         all.insert(all.end(), part.begin(), part.end());
     MapChecks::MapSet maps(catalog);
@@ -440,11 +531,50 @@ json ZonesSchema() {
 }
 }  // namespace
 
+json StorySchema(const Rules& rules) {
+    const json text = {{"type", "string"}}, id = {{"type", "string"}, {"minLength", 1}};
+    json quest = {{"type", "object"}, {"required", {"id"}}, {"additionalProperties", false}};
+    quest["properties"] = {{"id", id},
+                           {"title", text},
+                           {"main", {{"type", "boolean"}, {"description", "The quest the game is about"}}}};
+    json situation = {{"type", "object"}, {"required", {"id"}}, {"additionalProperties", false}};
+    situation["properties"] = {
+        {"id", {{"type", "string"}, {"minLength", 1}, {"description", "What the condition \"situation\" and SituationReached triggers name"}}},
+        {"quest", {{"type", "string"}, {"description", "The id of one of \"quests\""}}},
+        {"title", {{"type", "string"}, {"description", "A heading for people and the story view"}}},
+        {"about", {{"type", "string"}, {"description", "What happens here, for people"}}},
+        {"after",
+         {{"description", "Situations reached before this one can be"},
+          {"anyOf", {id, {{"type", "array"}, {"items", id}}}}}},
+        {"when", {{"description", "Reached once these hold (and \"after\" is reached); none = at once"},
+                  {"$ref", "#/definitions/conditions"}}},
+        {"ends", {{"type", "boolean"}, {"description", "This ends its quest"}}},
+    };
+    json flag = {{"type", "object"}, {"additionalProperties", false}};
+    flag["properties"] = {{"about", {{"type", "string"}, {"description", "What it means"}}},
+                          {"situation", {{"type", "string"}, {"description", "The situation it belongs to"}}}};
+    json schema = {
+        {"$schema", "http://json-schema.org/draft-07/schema#"},
+        {"title", "story.json"},
+        {"type", "object"},
+        {"required", {"situations"}},
+        {"additionalProperties", false},
+        {"properties",
+         {{"$schema", text},
+          {"quests", {{"type", "array"}, {"items", quest}}},
+          {"situations", {{"type", "array"}, {"items", situation}}},
+          {"flags", {{"type", "object"}, {"additionalProperties", flag}, {"description", "What each flag means: name -> about it"}}},
+          {"strictFlags", {{"type", "boolean"}, {"description", "--check wants every flag the content uses listed in \"flags\""}}}}}};
+    schema["definitions"] = Definitions(rules);
+    return schema;
+}
+
 std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
     std::vector<std::pair<std::string, json>> all = {{"npcs", NpcsSchema(rules.Get())},
                                                      {"triggers", TriggersSchema(rules.Get())},
                                                      {"dialogues", DialoguesSchema(rules.Get())},
-                                                     {"zones", ZonesSchema()}};
+                                                     {"zones", ZonesSchema()},
+                                                     {"story", StorySchema(rules.Get())}};
     for (auto& own : rules.Definition().Schemas()) all.push_back(std::move(own));
     return all;
 }
@@ -503,7 +633,9 @@ std::string StoryReport(const GameRuleSet& rules) {
             if (liveRead && !liveSet)
                 warnings.push_back(topic + " `" + key.second + "` is read but nothing sets it" +
                                    (sets.empty() ? "" : " on a map") + ": " + Join(reads));
-            if (liveSet && !liveRead && story.Readable(topic)) unused.push_back(topic + " `" + key.second + "`");
+            // A situation needs nobody to react to it: it marks how far the story has come.
+            if (liveSet && !liveRead && story.Readable(topic) && topic != "situation")
+                unused.push_back(topic + " `" + key.second + "`");
         }
     }
 
