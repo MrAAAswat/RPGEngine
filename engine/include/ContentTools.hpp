@@ -128,6 +128,8 @@ struct StoryCheck {
     std::vector<std::string> warnings;
 };
 StoryCheck SearchStory(int cap = StorySearch::CAP);
+// The search's setup on the game's rules (`rules` made with `screen`, `index` its Story()).
+StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap = StorySearch::CAP);
 
 // Things worth knowing that don't make --check fail: props so big that they
 // pop in at the screen edge, and MapChecks::Warnings of every map.

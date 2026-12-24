@@ -80,6 +80,29 @@ jobs:
           path: playtest/
           if-no-files-found: ignore
 
+      # One script per situation of story.json, from a new game along the way
+      # the story search found, checking everything the search says the game
+      # then holds: the game and the search agree. Written afresh each run.
+      - name: Story scripts
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          ./build/RPGEngine --story-scripts playtest-story/scripts
+          status=0
+          for s in playtest-story/scripts/*.play; do
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" --out "playtest-story/$(basename "$s" .play)" || { echo "::error::$s failed (exit $?)"; status=1; }
+          done
+          exit $status
+
+      - name: Upload story-script results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-story-linux
+          path: playtest-story/
+          if-no-files-found: ignore
+
       # For information only: this pull request's dumps against those of the last
       # green run on main (--compare-dumps). It never fails the job: Mesa can change
       # pixels between runs, and the real check is the local before/after comparison.

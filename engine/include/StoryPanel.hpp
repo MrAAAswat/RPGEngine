@@ -9,7 +9,8 @@
 // waiting for it, and a flag's entry, are changed in the panel; situations and
 // flags are made, a flag renamed in every file, a situation taken away. Each
 // change is written at once (StoryEditor's files, through an EditJournal) as
-// one step of the panel's own undo.
+// one step of the panel's own undo. "Play this situation" starts the game on a
+// script that plays from a new game to the selected situation (StoryScript).
 // --story-view shows it alone (StoryViewer); the logic is in StoryViewerModel
 // and StoryEditor.
 #include "ContentTools.hpp"
@@ -17,6 +18,7 @@
 #include "EditorShell.hpp"
 #include "RuleForm.hpp"
 #include "StoryEditor.hpp"
+#include "StoryScript.hpp"
 #include "StoryViewerModel.hpp"
 
 #include <nlohmann/json.hpp>
@@ -84,6 +86,13 @@ private:
     void DrawFlagForm(const std::string& name);
     void DrawForms();
     KindCatalog Catalog() const;   // kinds and names for the rule forms
+
+    // ---- Play this situation ----
+    void PlaySituation(const std::string& id);
+    std::string m_PlayWanted;   // started once the status line saying so has been drawn
+    int m_PlayWait = 0;
+    std::unique_ptr<StoryScript::Written> m_Plays;   // the scripts of the last search, while the files are as they were
+    Stamps m_PlaysStamps;
 
     std::string m_Root;
     std::unique_ptr<ContentTools::GameRuleSet> m_Game;

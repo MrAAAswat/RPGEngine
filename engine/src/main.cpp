@@ -11,6 +11,7 @@
 #include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
+#include "StoryScript.hpp"
 #include "Playtest.hpp"
 #include "RenderStats.hpp"
 #include "PngIO.hpp"
@@ -44,9 +45,13 @@ void Usage() {
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]\n"
                  "                 [--guide]] | --bench N\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--screenshot FILE [--form NAME]]\n"
+                 "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
+                 "  --story-script  a play script from a new game to a situation of story.json, checking what the\n"
+                 "                  game then holds (--play: ending with the game in the player's hands)\n"
+                 "  --story-scripts one such script per situation, into DIR\n"
                  "  --map-text      print a map as text with a legend of NPCs, items and warps\n"
                  "  --map-image     draw a map as a PNG (mapview/<Map>.png) with its walls, doors, warps and ids\n"
                  "  --map-palette   draw every id that can be placed on a map (mapview/palette.png)\n"
@@ -108,11 +113,14 @@ int RunContentTool(int argc, char** argv) {
          {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
+         {"--story-script", 1, 1, {"--play"}, {"--out"}},
+         {"--story-scripts", 1, 1, {"--play"}, {}},
          {"--story-view", 0, 0, {"--edit", "--edit-copy"}, {"--select", "--screenshot", "--form"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
     if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
+    if (map.tool == "--story-script" || map.tool == "--story-scripts") return StoryScript::Command(map, std::cout);
     if (map.tool == "--story-view") {   // a window, but no game
         StoryViewer::Shot shot;
         if (const auto it = map.flags.find("--screenshot"); it != map.flags.end()) shot.file = it->second;

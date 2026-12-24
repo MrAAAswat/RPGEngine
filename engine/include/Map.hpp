@@ -94,6 +94,8 @@ public:
     int GetTileType(int gridX, int gridY);
     void LoadLevel(const std::string& mapName);
     std::shared_ptr<NPC> GetNPCAt(int gridX, int gridY);
+    // The NPC with this id who is there now (visibleIf holds), wherever they stand; null if none.
+    std::shared_ptr<NPC> FindNPC(int id) const;
     std::string GetCurrentLevelPath() const { return m_CurrentLevelPath; }
     std::string CollectItemAt(int gridX, int gridY, Character& player);
     void SetRenderer(std::weak_ptr<Util::Renderer> renderer);

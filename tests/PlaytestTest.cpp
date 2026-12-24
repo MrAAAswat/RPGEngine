@@ -4,6 +4,7 @@
 #include "Playtest.hpp"
 #include <filesystem>
 #include <fstream>
+#include <utility>
 #include <gtest/gtest.h>
 
 using json = nlohmann::json;
@@ -370,4 +371,213 @@ TEST_F(PlaytestTest, RenderCountsCanBeExpected) {
     for (const auto& line : run->Report()) report += line + "\n";
     EXPECT_NE(report.find("render.drawn"), std::string::npos) << report;
     EXPECT_NE(report.find("506"), std::string::npos) << report;
+}
+
+// ---- Talking: talk, interact, answer, settle ----
+
+TEST(PlayScriptTest, ParsesTalkInteractAnswerAndSettle) {
+    const auto script = ParsePlayScript("talk 119\ninteract 3 4\nanswer \"Yes # sure\"\nanswer No thanks\nsettle\nsettle max 90\n", "t.play");
+    ASSERT_TRUE(script.errors.empty()) << script.errors[0];
+    const auto& c = script.commands;
+    ASSERT_EQ(c.size(), 6u);
+    EXPECT_EQ(c[0].kind, Kind::TALK);
+    EXPECT_EQ(c[0].value, 119);
+    EXPECT_EQ(c[1].kind, Kind::INTERACT);
+    EXPECT_EQ(c[1].value, json::parse("[3, 4]"));
+    EXPECT_EQ(c[2].kind, Kind::ANSWER);
+    EXPECT_EQ(c[2].name, "Yes # sure");   // a JSON string keeps its '#'
+    EXPECT_EQ(c[3].name, "No thanks");
+    EXPECT_EQ(c[4].kind, Kind::SETTLE);
+    EXPECT_EQ(c[4].count, 600);
+    EXPECT_EQ(c[5].count, 90);
+
+    const auto bad = ParsePlayScript("talk\ninteract 1\nanswer\nanswer \"open\nsettle soon\n", "s.play");
+    EXPECT_EQ(bad.errors, (std::vector<std::string>{"s.play:1: expected: talk NPC_ID", "s.play:2: expected: interact X Y",
+                                                    "s.play:3: expected: answer TEXT",
+                                                    "s.play:4: expected: answer TEXT (a quoted one is JSON: \"Yes.\")",
+                                                    "s.play:5: expected: settle [max FRAMES]"}));
+}
+
+namespace {
+
+// A game whose dialogues are lines, then choices; a trigger can open another
+// one a few frames after one closes, and an NPC can be walking up.
+class TalkingGame : public PlaytestHost {
+public:
+    std::string state = "OVERWORLD";
+    std::vector<std::string> lines, choices, picked;
+    std::vector<std::string> after;   // choices shown at once after one is picked (the next question)
+    int cursor = 0;
+    int nextIn = 0;   // overworld frames until the next dialogue opens; 0: none
+    std::vector<std::string> nextLines, nextChoices;
+    int walkingUp = 0;   // overworld frames until an NPC who saw the player arrives
+    std::vector<int> talkedTo;
+    std::vector<std::pair<int, int>> used;
+
+    void Open(std::vector<std::string> l, std::vector<std::string> c = {}) {
+        lines = std::move(l);
+        choices = std::move(c);
+        cursor = 0;
+        state = "DIALOGUE";
+    }
+    void Update(const InputSource& in) {
+        if (state == "OVERWORLD") {
+            if (walkingUp > 0 && --walkingUp == 0) Open({"I saw you."});
+            else if (nextIn > 0 && --nextIn == 0) Open(nextLines, nextChoices);
+            return;
+        }
+        if (!lines.empty()) {
+            if (in.IsKeyDown(Keycode::Z)) lines.erase(lines.begin());
+        } else if (!choices.empty()) {
+            if (in.IsKeyDown(Keycode::DOWN) && cursor + 1 < static_cast<int>(choices.size())) ++cursor;
+            if (in.IsKeyDown(Keycode::UP) && cursor > 0) --cursor;
+            if (in.IsKeyDown(Keycode::Z)) {
+                picked.push_back(choices[static_cast<size_t>(cursor)]);
+                choices = std::exchange(after, {});
+                cursor = 0;
+            }
+        }
+        if (lines.empty() && choices.empty()) state = "OVERWORLD";
+    }
+
+    json Snapshot() const override {
+        json j = {{"state", state}, {"choices", json::array()}, {"choice", nullptr}, {"approaching", walkingUp > 0}};
+        if (state == "DIALOGUE" && lines.empty()) {
+            j["choices"] = choices;
+            if (!choices.empty()) j["choice"] = choices[static_cast<size_t>(cursor)];
+        }
+        return j;
+    }
+    bool SaveScreenshot(const std::string&, int& missing) override {
+        missing = 0;
+        return true;
+    }
+    std::string Do(const json&) override { return ""; }
+    std::vector<std::string> CheckMap(const std::string&) override { return {}; }
+    std::string Talk(int npc) override {
+        if (npc == 99) return "NPC 99 isn't on test now";
+        talkedTo.push_back(npc);
+        Open({"Hello."}, {"Who are you?", "Bye."});
+        return "";
+    }
+    std::string Interact(int x, int y) override {
+        used.push_back({x, y});
+        Open({"A folder."});
+        return "";
+    }
+};
+
+class TalkTest : public ::testing::Test {
+protected:
+    TalkingGame game;
+    std::unique_ptr<Playtest> run;
+    fs::path out = fs::temp_directory_path() / "rpgengine_talk_test";
+
+    void SetUp() override { fs::create_directories(out); }
+    void TearDown() override {
+        std::error_code ec;
+        fs::remove_all(out, ec);
+    }
+    void Start(const std::string& text) {
+        auto script = ParsePlayScript(text, "t.play");
+        ASSERT_TRUE(script.errors.empty()) << script.errors[0];
+        run = std::make_unique<Playtest>(std::move(script), out.u8string());
+    }
+    int RunAll(int maxFrames = 2000) {
+        int frames = 0;
+        for (; frames < maxFrames && !run->Finished(); ++frames) {
+            game.Update(*run);
+            run->EndFrame(game);
+        }
+        return frames;
+    }
+    bool Reported(const std::string& part) const {
+        for (const auto& line : run->Report())
+            if (line.find(part) != std::string::npos) return true;
+        return false;
+    }
+};
+
+}  // namespace
+
+TEST_F(TalkTest, SettleClosesDialoguesUntilNothingIsAboutToHappen) {
+    game.Open({"One.", "Two."});
+    game.nextLines = {"A trigger speaks."};
+    game.nextIn = 2;   // opens two overworld frames after the first closes
+    Start("settle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.state, "OVERWORLD");
+    EXPECT_EQ(game.nextIn, 0);   // the trigger's dialogue opened, and was closed too
+    EXPECT_TRUE(Reported("settle: OK"));
+
+    game.walkingUp = 10;   // nothing on screen, but someone is coming
+    Start("settle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.walkingUp, 0);
+    EXPECT_EQ(game.state, "OVERWORLD");
+}
+
+TEST_F(TalkTest, SettlePicksTheChoiceUnderTheCursorAndSaysSo) {
+    game.Open({"Well?"}, {"Yes.", "No."});
+    Start("settle");
+    RunAll();
+    EXPECT_EQ(game.picked, std::vector<std::string>{"Yes."});
+    EXPECT_TRUE(Reported("picked \"Yes.\" of [\"Yes.\",\"No.\"]"));
+}
+
+TEST_F(TalkTest, SettleGivesUpAfterItsFrames) {
+    game.Open(std::vector<std::string>(100, "Blah."));
+    Start("settle max 20\nexpect state OVERWORLD");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);   // it stopped the run: the expect after it didn't run
+    EXPECT_TRUE(Reported("still DIALOGUE after 20 frames (run stopped)"));
+}
+
+TEST_F(TalkTest, AnswerMovesToTheChoiceAndPicksIt) {
+    game.Open({"Well?", "Choose."}, {"Yes.", "No.", "Maybe # so."});
+    Start("answer \"Maybe \\u0023 so.\"\nsettle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.picked, std::vector<std::string>{"Maybe # so."});
+
+    game.nextLines = {"Later."};
+    game.nextChoices = {"Here.", "There."};
+    game.nextIn = 5;   // a dialogue about to open: answer waits for it
+    Start("answer There.");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.picked.back(), "There.");
+}
+
+TEST_F(TalkTest, AnswersInARowAreEachANewPress) {
+    game.Open({}, {"Show a clue.", "Bye."});
+    game.after = {"A seal", "Never mind."};   // the next list comes in the frame the first is picked
+    Start("answer \"Show a clue.\"\nanswer \"A seal\"\nsettle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.picked, (std::vector<std::string>{"Show a clue.", "A seal"}));
+}
+
+TEST_F(TalkTest, AnswerStopsTheRunWhenTheChoiceIsNotThere) {
+    game.Open({}, {"Yes.", "No."});
+    Start("answer Perhaps.");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_TRUE(Reported("the choices are [\"Yes.\",\"No.\"] (run stopped)"));
+}
+
+TEST_F(TalkTest, TalkAndInteractGoToTheGame) {
+    Start("talk 5\nanswer Bye.\ninteract 3 4\nsettle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.talkedTo, std::vector<int>{5});
+    EXPECT_EQ(game.picked, std::vector<std::string>{"Bye."});
+    EXPECT_EQ(game.used, (std::vector<std::pair<int, int>>{{3, 4}}));
+
+    Start("talk 99\nsettle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_TRUE(Reported("NPC 99 isn't on test now (run stopped)"));
 }

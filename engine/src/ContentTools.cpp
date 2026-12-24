@@ -321,15 +321,18 @@ std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
     return all;
 }
 
+StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap) {
+    std::set<std::string> menu;   // screens the start menu opens at any time
+    for (const auto& s : rules.Definition().Screens())
+        if (!s.menuLabel.empty()) menu.insert(s.name);
+    return {ResourcePaths::Root(), rules.Definition().Start().map, rules.Get(), rules.Dialogues(), rules.Context(), screen, index, menu, cap};
+}
+
 StoryCheck SearchStory(int cap) {
     SearchScreen screen;
     GameRuleSet rules(&screen);
     const StoryIndex index = rules.Story();
-    std::set<std::string> menu;
-    for (const auto& s : rules.Definition().Screens())
-        if (!s.menuLabel.empty()) menu.insert(s.name);
-    const StorySearch::Setup setup{ResourcePaths::Root(), rules.Definition().Start().map, rules.Get(), rules.Dialogues(),
-                                   rules.Context(), screen, index, menu, cap};
+    const StorySearch::Setup setup = SearchSetup(rules, screen, index, cap);
     StoryCheck check;
     check.result = StorySearch::Run(setup);
     for (const auto& lockout : check.result.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));

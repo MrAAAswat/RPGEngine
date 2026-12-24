@@ -16,9 +16,11 @@
 // joins is reachable), a screen is opened but not played (an accusation ends
 // the game: it is no move), and nothing is bought in shops.
 //
-// Two states are one when the rules can't tell them apart: the flags set, the
-// items, money, every module's StateKey, the maps reached, the items picked
-// up, and what was once got and has gone again. At most `cap` states are
+// A map that a MapEntered trigger waits for is entered before anything is done
+// on it, as walking in does. Two states are one when the rules can't tell them
+// apart: the flags set, the items, money, every module's StateKey, the maps
+// reached and entered, the items picked up, and what was once got and has gone
+// again. At most `cap` states are
 // visited; a search that stops there says so, and reports only the lockouts
 // it is sure of.
 //
@@ -36,6 +38,7 @@
 #include "Rules.hpp"
 #include "StoryIndex.hpp"
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -76,6 +79,34 @@ struct StorySearch {
         std::set<std::string> menuScreens;   // screens the start menu opens at any time: never missed
         int cap = CAP;
         bool reduce = true;                  // take at once the steps whose order can't matter (false: try every order)
+        bool ways = false;                   // find a way to each situation (Result::ways)
+    };
+
+    // One thing a player does, as a play script can do it (StoryScript).
+    struct Action {
+        enum class Kind {
+            WARP,      // go to `map` (a warp: MapEntered)
+            TALK,      // talk to `npc` (on `map`, where the player is)
+            SEEN,      // stand where `npc` sees the player; they walk up and talk; `flag` is then set
+            PICK,      // pick up `item` at x, y
+            ZONE,      // stand in `zone` (go there: MapEntered, then ZoneEntered)
+            EXAMINE,   // examine prop `id` at x, y
+        };
+        Kind kind = Kind::WARP;
+        std::string map, zone, item, flag;
+        int npc = 0, x = 0, y = 0, id = 0;
+        std::vector<std::string> said;   // the options picked on the way, in order
+        std::string text;                // "talk to Chief (NPC 119) on StartLab"
+    };
+
+    // How to reach a situation from a new game, and what the game then holds.
+    struct Way {
+        std::vector<Action> actions;     // every warp included: what a script does, in order
+        size_t steps = 0;                // the steps of the search's way, before those not needed were left out
+        std::map<std::string, bool> flags;   // the flags set
+        std::map<std::string, int> items;    // item -> how many
+        int money = 0;
+        std::map<std::string, nlohmann::json> modules;   // each module's Save(), the triggers' among them
     };
 
     // Something that some order of play gets and another can miss for good.
@@ -97,6 +128,11 @@ struct StorySearch {
         std::vector<std::set<Key>> ends;   // what has been got at each end: a point the player can't leave
         std::vector<Lockout> lockouts;     // one per thing, in the order of `watched`
         std::vector<Key> watched;          // what the search looked out for
+        // With Setup::ways: the shortest way to each situation reached (in the
+        // fewest steps whose order matters, then only the steps it needs),
+        // checked by playing it again. `noWay`: those it has none to, and why.
+        std::map<std::string, Way> ways;
+        std::map<std::string, std::string> noWay;
     };
 
     static Result Run(const Setup& setup);

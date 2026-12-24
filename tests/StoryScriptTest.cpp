@@ -1,0 +1,127 @@
+// Play scripts to a situation of the story (StoryScript), on The Finals. That
+// the game passes them is checked by running them (CI's story step, and
+// docs/CONTENT.md); here, what is written.
+#include "ContentTools.hpp"
+#include "ResourcePaths.hpp"
+#include "Story.hpp"
+#include "StoryScript.hpp"
+#include "TestHelpers.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <sstream>
+
+using json = nlohmann::json;
+
+namespace {
+
+const StoryScript::Written& Checks() {
+    static const StoryScript::Written written = [] {
+        InitDatabasesOnce();
+        return StoryScript::ForGame(StoryScript::Ending::CHECK);
+    }();
+    return written;
+}
+
+std::vector<std::string> Lines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+
+bool Has(const std::vector<std::string>& lines, const std::string& line) {
+    return std::find(lines.begin(), lines.end(), line) != lines.end();
+}
+
+}  // namespace
+
+TEST(StoryScriptTest, EverySituationReachedWithoutAScreenHasAScript) {
+    const auto& w = Checks();
+    EXPECT_EQ(w.scripts.size(), 13u);
+    for (const char* ending : {"solved", "not_enough", "wrong_one"}) {   // only an accusation reaches them
+        ASSERT_TRUE(w.missing.count(ending)) << ending;
+        EXPECT_NE(w.missing.at(ending).find("doesn't play it"), std::string::npos) << w.missing.at(ending);
+    }
+    EXPECT_EQ(w.missing.size(), 3u);
+}
+
+TEST(StoryScriptTest, SealExplainedScriptSetsItsPath) {
+    const auto& w = Checks();
+    ASSERT_TRUE(w.scripts.count("seal_explained"));
+    const auto lines = Lines(w.scripts.at("seal_explained"));
+    // The clerk, shown the unbroken seal, says the professor sealed it.
+    const auto talk = std::find(lines.begin(), lines.end(), "talk 142");
+    ASSERT_NE(talk, lines.end());
+    const auto seal = std::find(talk, lines.end(), "answer \"An unbroken seal\"");
+    EXPECT_NE(seal, lines.end());
+    // The folder is examined (where the seal comes from) before the clerk sees it.
+    EXPECT_LT(std::find(lines.begin(), lines.end(), "talk 143"), talk);
+    // A new game first; every step settles; it ends checking what the game holds.
+    EXPECT_EQ(lines[3], "wait_until state TITLE max 600");
+    EXPECT_TRUE(Has(lines, "expect modules.story {\"reached\":[\"case_assigned\",\"sent_to_ntut\",\"on_campus\","
+                           "\"folder_examined\",\"clerk_questioned\",\"seal_explained\"]}"));
+    EXPECT_TRUE(Has(lines, "expect flags.questioned_exam_clerk true"));
+    EXPECT_EQ(lines.back(), "dump reached");
+    for (size_t i = 0; i + 1 < lines.size(); ++i)
+        if (lines[i].rfind("talk ", 0) == 0 || lines[i].rfind("interact ", 0) == 0 || lines[i].rfind("warp ", 0) == 0) {
+            size_t j = i + 1;
+            while (j < lines.size() && lines[j].rfind("answer ", 0) == 0) ++j;
+            ASSERT_LT(j, lines.size());
+            EXPECT_EQ(lines[j], "settle") << "after line " << i + 1 << ": " << lines[i];
+        }
+}
+
+TEST(StoryScriptTest, AWayHasOnlyTheStepsItNeeds) {
+    InitDatabasesOnce();
+    SearchScreen screen;
+    ContentTools::GameRuleSet rules(&screen);
+    const StoryIndex index = rules.Story();
+    StorySearch::Setup setup = ContentTools::SearchSetup(rules, screen, index);
+    setup.ways = true;
+    const auto r = StorySearch::Run(setup);
+    ASSERT_TRUE(r.ways.count("case_assigned"));
+    const auto& way = r.ways.at("case_assigned");
+    // From the start: go to the Chief's office and take the case file. The search's
+    // own way took every step that couldn't matter as well (24 of them).
+    ASSERT_EQ(way.actions.size(), 2u);
+    EXPECT_EQ(way.actions[0].kind, StorySearch::Action::Kind::WARP);
+    EXPECT_EQ(way.actions[0].map, "StartLab");
+    EXPECT_EQ(way.actions[1].kind, StorySearch::Action::Kind::TALK);
+    EXPECT_EQ(way.actions[1].npc, 116);
+    EXPECT_GT(way.steps, way.actions.size());
+    EXPECT_EQ(way.flags, (std::map<std::string, bool>{{"took_case_file", true}}));
+    EXPECT_EQ(way.modules.at("story"), json::parse(R"({"reached": ["case_assigned"]})"));
+    EXPECT_TRUE(way.modules.count("triggers"));   // the game saves its once-only triggers there too
+
+    // The way to on_campus has the axe for the trees and the Chief's card for the
+    // roadblock, and leaves out the gang boss whom the Chief's words read.
+    ASSERT_TRUE(r.ways.count("on_campus"));
+    std::vector<std::string> done;
+    for (const auto& a : r.ways.at("on_campus").actions) done.push_back(a.text);
+    EXPECT_TRUE(Has(done, "pick up Axe_Item at FirstRoute 18,4"));
+    EXPECT_TRUE(Has(done, "talk to Chief (NPC 119) on StartLab") || Has(done, "talk to NPC 119 on StartLab"));
+    EXPECT_FALSE(Has(done, "talk to NPC 128 on woodB1"));
+}
+
+TEST(StoryScriptTest, APlayScriptEndsWithThePlayer) {
+    InitDatabasesOnce();
+    StorySearch::Way way;
+    StorySearch::Action talk;
+    talk.kind = StorySearch::Action::Kind::TALK;
+    talk.map = "StartLab";
+    talk.npc = 119;
+    talk.said = {"Yes # sir", "Say \"no\""};
+    talk.text = "talk to NPC 119 on StartLab";
+    way.actions = {talk};
+    std::string error;
+    const std::string script =
+        StoryScript::Write(ResourcePaths::Root(), "The Finals", "x", "", way, StoryScript::Ending::PLAY, error);
+    EXPECT_EQ(error, "");
+    const auto lines = Lines(script);
+    EXPECT_EQ(lines.back(), "play");
+    EXPECT_TRUE(Has(lines, "answer \"Yes \\u0023 sir\""));   // a '#' would start a comment
+    EXPECT_TRUE(Has(lines, "answer \"Say \\\"no\\\"\""));
+    EXPECT_EQ(StoryScript::FileName("seal_explained"), "seal_explained.play");
+}

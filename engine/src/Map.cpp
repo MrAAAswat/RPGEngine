@@ -603,6 +603,12 @@ std::shared_ptr<NPC> Map::GetNPCAt(int x, int y) {
     return nullptr;
 }
 
+std::shared_ptr<NPC> Map::FindNPC(int id) const {
+    for (const auto& npc : m_NPCs)
+        if (npc->IsActive() && npc->GetId() == id) return npc;
+    return nullptr;
+}
+
 std::string Map::CollectItemAt(int gridX, int gridY, Character& player) {
     int propID = GetPropType(gridX, gridY);
     if (m_ItemRegistry.count(propID) == 0) return "";

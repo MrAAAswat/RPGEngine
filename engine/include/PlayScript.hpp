@@ -19,6 +19,16 @@
 //   warp MAP X Y            same as do {"warp": "MAP X Y"}
 //   check_map MAP|all       load the map (or each one) and compare everything on it
 //                           with the map preview; each map with differences fails
+//   talk NPC                talk to the NPC with this id on the map, as walking up
+//                           to them and pressing Z does (wherever the player stands)
+//   interact X Y            what pressing Z facing cell X,Y does: talk to who stands
+//                           there, pick up what lies there, or examine the prop
+//   answer TEXT             in the dialogue (pressing Z through its lines, waiting
+//                           while one is about to open): move to the choice TEXT
+//                           and pick it; TEXT may be a JSON string ("Yes.")
+//   settle [max N]          press Z until no dialogue is open and nothing is about
+//                           to happen (no NPC walking up), at most N frames (600);
+//                           a choice is answered with the one under the cursor
 //   quit                    end the run (also at the end of the file)
 //   play                    end the script and give the game to the player: the
 //                           keyboard and the clock are real again and the window
@@ -35,16 +45,16 @@
 #include <vector>
 
 struct PlayCommand {
-    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, CHECK_MAP, QUIT, PLAY };
+    enum class Kind { WAIT, PRESS, HOLD, WALK, WAIT_UNTIL, EXPECT, DUMP, DO, CHECK_MAP, QUIT, PLAY, TALK, INTERACT, ANSWER, SETTLE };
 
     Kind kind = Kind::WAIT;
     int line = 0;                      // 1-based line in the script
     std::string text;                  // the line as written, for messages
-    int count = 0;                     // frames (WAIT, HOLD, WAIT_UNTIL), tiles (WALK)
+    int count = 0;                     // frames (WAIT, HOLD, WAIT_UNTIL, ANSWER, SETTLE), tiles (WALK)
     std::vector<Util::Keycode> keys;   // PRESS, HOLD, WALK (one key)
     std::string path;                  // EXPECT, WAIT_UNTIL
-    nlohmann::json value;              // EXPECT, WAIT_UNTIL; DO: the effects
-    std::string name;                  // DUMP, CHECK_MAP
+    nlohmann::json value;              // EXPECT, WAIT_UNTIL; DO: the effects; TALK: the NPC's id; INTERACT: [x, y]
+    std::string name;                  // DUMP, CHECK_MAP; ANSWER: the choice
 };
 
 struct PlayScript {

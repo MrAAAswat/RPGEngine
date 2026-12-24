@@ -636,6 +636,24 @@ Each phase is one branch with tests, as before.
   that check content. Checked: 573 tests, among them ten fixtures that each run one rule of the
   reduction both ways (the same endings and the same lockouts), and the search on The Finals (every proof
   at every end, no lockout, under 10 s) and on Lost Property (every order, capped, no lockout claimed).
+- **Phase 28 — Situation scripts** (`phase28/story-scripts`, done). The story search now also finds a way
+  to each situation: the first state that reaches it, with the steps it took backwards from what the
+  situation reads, then each step left out that the situation is still reached without, every candidate
+  played again from a new game. `StoryScript` writes the way as a play script that does what a player
+  does: warps to a map (the free cell nearest a door's landing, out of every NPC's sight and zone), `talk`s
+  to people and `answer`s their choices, `interact`s with items and props, steps into a line of sight or a
+  zone, and `settle`s each dialogue. Those four commands are new in play scripts. **Play this situation**
+  in the story view starts the game on such a script, ending in `play`. `--story-scripts DIR` writes one per
+  situation, ending in checks of every module, flag, item and money the search says the game holds; CI
+  runs them all. The Finals has 13 (the three endings need the accusation screen played, which the search
+  doesn't do), and all pass in the game: the story's rules as the search plays them and the game agree.
+  `case_assigned` is two steps (go to StartLab, take the file); `seal_explained` fourteen, out of the
+  twenty-six the search took. Decided on the way: nothing is done on a map a `MapEntered` trigger waits for
+  before it is entered (the search had let a player act on a map before walking in); a way through a
+  dialogue reads only the thing it shows, not everything that could be shown; a command that presses a key
+  ends a frame after letting it go (two `answer`s in a row lost the second press otherwise). The search
+  takes about 2 s in a Debug build with the ways. Checked: 585 tests, the 13 scripts in the game,
+  and every earlier play script.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

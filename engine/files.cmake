@@ -71,6 +71,7 @@ set(SRC_FILES
     StoryIndex.cpp
     StoryReach.cpp
     StorySearch.cpp
+    StoryScript.cpp
     StoryRef.cpp
     StoryGraph.cpp
     StoryLayout.cpp
@@ -161,6 +162,7 @@ set(INCLUDE_FILES
     StoryIndex.hpp
     StoryReach.hpp
     StorySearch.hpp
+    StoryScript.hpp
     StoryRef.hpp
     StoryGraph.hpp
     StoryLayout.hpp
@@ -226,6 +228,7 @@ set(TEST_FILES
     StoryIndexTest.cpp
     StoryReachTest.cpp
     StorySearchTest.cpp
+    StoryScriptTest.cpp
     StoryGraphTest.cpp
     StoryViewerModelTest.cpp
     EditorShellTest.cpp

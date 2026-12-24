@@ -132,6 +132,8 @@ private:
     bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;
     std::string Do(const nlohmann::json& effects) override;
     std::vector<std::string> CheckMap(const std::string& map) override;
+    std::string Talk(int npc) override;
+    std::string Interact(int x, int y) override;
 
     // State Processing Delegates
     void ProcessDialogueState();

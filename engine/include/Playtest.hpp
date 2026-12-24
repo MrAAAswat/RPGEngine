@@ -23,6 +23,13 @@ public:
     // Loads a map ("all": each one) and returns how it differs from the map
     // preview, one message per map; empty if it doesn't.
     virtual std::vector<std::string> CheckMap(const std::string& map) = 0;
+    // Talks to the NPC with this id on the current map, as walking up to them
+    // and pressing Z does. An error message, or "".
+    virtual std::string Talk(int npc) { return "talk: this game can't (NPC " + std::to_string(npc) + ")"; }
+    // What pressing Z facing cell (x, y) does. An error message, or "".
+    virtual std::string Interact(int x, int y) {
+        return "interact: this game can't (" + std::to_string(x) + "," + std::to_string(y) + ")";
+    }
 };
 
 // Pixels in the pink of PTSD's missing-texture checkerboard (255, 0, 220 and
@@ -38,6 +45,10 @@ public:
     // More missing-texture pixels than this in a dump fails it (the texture is
     // drawn in large squares, so a real one is far above this).
     static constexpr int MISSING_TEXTURE_LIMIT = 16;
+    // settle: frames in a row in the overworld with nothing about to happen
+    // (events are handled at the start of the next overworld frame, a zone
+    // entered on the one after).
+    static constexpr int SETTLE_QUIET = 4;
 
     // `outDir` receives dumps; it must exist.
     Playtest(PlayScript script, std::string outDir);
@@ -82,6 +93,12 @@ private:
     bool m_HandedOver = false;
     int m_Failures = 0;
     std::vector<std::string> m_Report;
+
+    // ANSWER, SETTLE: a key held for one frame is let go in the next.
+    void Press(Util::Keycode key);
+    bool m_Pressed = false;
+    bool m_Chose = false;   // ANSWER: the choice was picked
+    int m_Quiet = 0;        // SETTLE: quiet overworld frames in a row
 
     // WALK
     int m_Moved = 0;

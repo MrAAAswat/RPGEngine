@@ -1,6 +1,7 @@
 #include "StoryPanel.hpp"
 
 #include "ItemDatabase.hpp"
+#include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
 #include "RuleFormWidget.hpp"
 #include "ToolWindow.hpp"
@@ -230,6 +231,7 @@ void StoryPanel::Draw(EditorContext& context) {
         if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) m_Step = 1;
     }
     DrawForms();
+    if (m_PlayWait > 0 && --m_PlayWait == 0) PlaySituation(std::exchange(m_PlayWanted, ""));
     // Written now that nothing drawn this frame points into what reading the files again replaces.
     WriteQueued();
     if (m_Step != 0) {
@@ -239,6 +241,40 @@ void StoryPanel::Draw(EditorContext& context) {
         if (result == SafeFile::Result::DONE) Reload(false);
         m_Status = status;
     }
+}
+
+void StoryPanel::PlaySituation(const std::string& id) {
+    namespace fs = std::filesystem;
+    if (!m_Plays || m_PlaysStamps != m_Stamps) {   // the files changed since the last search
+        m_Plays = std::make_unique<StoryScript::Written>(StoryScript::ForGame(StoryScript::Ending::PLAY));
+        m_PlaysStamps = m_Stamps;
+    }
+    const auto it = m_Plays->scripts.find(id);
+    if (it == m_Plays->scripts.end()) {
+        const auto why = m_Plays->missing.find(id);
+        m_Status = "Play this situation: " +
+                   (why != m_Plays->missing.end() ? "no way to \"" + id + "\": " + why->second : "no situation \"" + id + "\"") + ".";
+        return;
+    }
+    std::error_code ec;
+    const fs::path dir = fs::absolute(fs::u8path("mapview") / "play", ec);
+    fs::create_directories(dir, ec);
+    const fs::path script = dir / fs::u8path(StoryScript::FileName(id));
+    {
+        std::ofstream f(script, std::ios::binary);
+        f << it->second;
+        if (!f) {
+            m_Status = "Play this situation: cannot write " + script.u8string();
+            return;
+        }
+    }
+    const std::string self = ProcessLauncher::SelfPath();
+    const std::string error =
+        self.empty() ? "can't find this program's file"
+                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
+                                               (dir / "run.log").u8string());
+    m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
+                             : "Play this situation: " + error;
 }
 
 void StoryPanel::DrawToolbar() {
@@ -501,6 +537,17 @@ void StoryPanel::DrawDetails(EditorContext& context, float width, float height) 
         if (ImGui::Button("Open in VS Code")) Open(d.where);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s; right-click to copy the place", d.where.Text().c_str());
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(d.where);
+        if (d.topic == "situation") {
+            ImGui::SameLine();
+            if (ImGui::Button("Play this situation") && m_PlayWait == 0) {
+                m_PlayWanted = d.name;
+                m_PlayWait = 2;   // this frame and the next show the line below
+                m_Status = "Working out a way to \"" + d.name + "\" (the story search plays every order: a few seconds)...";
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("start the game, play it from a new game until this situation is reached\n"
+                                  "(the shortest way the story search finds), then give you the keyboard");
+        }
     }
     std::string pick;   // chosen in a list below
     auto list = [&](const char* heading, const std::vector<std::string>& ids) {

@@ -175,6 +175,36 @@ PlayScript ParsePlayScript(const std::string& text, const std::string& file) {
             } catch (const json::exception&) {
                 error = "expected: do {effect} or do [effects] (JSON)";
             }
+        } else if (verb == "TALK") {
+            cmd.kind = Kind::TALK;
+            const auto id = words.size() == 2 ? Number(words[1]) : std::nullopt;
+            if (!id) error = "expected: talk NPC_ID";
+            else cmd.value = *id;
+        } else if (verb == "INTERACT") {
+            cmd.kind = Kind::INTERACT;
+            const auto x = words.size() == 3 ? Number(words[1]) : std::nullopt;
+            const auto y = words.size() == 3 ? Number(words[2]) : std::nullopt;
+            if (!x || !y) error = "expected: interact X Y";
+            else cmd.value = {*x, *y};
+        } else if (verb == "ANSWER") {
+            cmd.kind = Kind::ANSWER;
+            cmd.count = 600;
+            cmd.name = AfterWords(line, 1);
+            if (!cmd.name.empty() && cmd.name.front() == '"') {
+                try {
+                    const json text = json::parse(cmd.name);
+                    if (text.is_string()) cmd.name = text.get<std::string>();
+                    else error = "expected: answer TEXT";
+                } catch (const json::exception&) {
+                    error = "expected: answer TEXT (a quoted one is JSON: \"Yes.\")";
+                }
+            }
+            if (error.empty() && cmd.name.empty()) error = "expected: answer TEXT";
+        } else if (verb == "SETTLE") {
+            cmd.kind = Kind::SETTLE;
+            cmd.count = 600;
+            if (words.size() == 3 && Upper(words[1]) == "MAX" && Number(words[2])) cmd.count = *Number(words[2]);
+            else if (words.size() != 1) error = "expected: settle [max FRAMES]";
         } else if (verb == "QUIT") {
             cmd.kind = Kind::QUIT;
         } else if (verb == "PLAY") {

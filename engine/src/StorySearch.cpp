@@ -55,6 +55,8 @@ struct State {
     json fired;                            // the search's own triggers: those that fire once and have
     std::vector<GameEvent> events;         // waiting to be handled; none between moves
     std::set<std::string> maps;            // reached
+    std::set<std::string> entered;         // maps a MapEntered trigger waits for, once walked into
+    std::string here;                      // the map the player was last put on (not part of the identity)
     std::set<std::string> picked;          // items taken from the ground: CellName
     std::set<Key> kept;                    // things once got that can go again, and screens once opened
     std::string pending;                   // a dialogue that an effect started
@@ -65,6 +67,7 @@ struct Outcome {
     State state;
     std::string key;                 // Explorer::Identity
     std::vector<std::string> said;   // the options picked on the way, in order
+    std::vector<Key> reads;          // what its own rules read on this way through (while recording)
 };
 
 struct Npc {
@@ -529,7 +532,34 @@ struct Step {
     std::string text;
     std::vector<Key> reads;
     std::set<Key> writes;
+    std::optional<StorySearch::Action> action;   // none: starting the game
 };
+
+StorySearch::Action ActionOf(const Move& m, const std::vector<std::string>& said) {
+    using K = StorySearch::Action::Kind;
+    StorySearch::Action a;
+    a.map = m.map;
+    a.zone = m.zone;
+    a.item = m.item;
+    a.x = m.x;
+    a.y = m.y;
+    a.id = m.id;
+    a.said = said;
+    a.text = m.Text();
+    switch (m.kind) {
+    case Move::Kind::TALK: a.kind = K::TALK; break;
+    case Move::Kind::SEEN: a.kind = K::SEEN; break;
+    case Move::Kind::PICK: a.kind = K::PICK; break;
+    case Move::Kind::ENTER: a.kind = K::WARP; break;
+    case Move::Kind::ZONE: a.kind = K::ZONE; break;
+    case Move::Kind::EXAMINE: a.kind = K::EXAMINE; break;
+    }
+    if (m.npc) {
+        a.npc = m.npc->id;
+        if (m.kind == Move::Kind::SEEN) a.flag = m.npc->sightFlag;
+    }
+    return a;
+}
 
 struct Node {
     State state;
@@ -592,7 +622,7 @@ private:
         std::vector<Key> reads;
         std::string values;
     };
-    std::vector<Key> Recorded(const Move& move, std::vector<Outcome>& out, std::vector<Key>* own = nullptr);
+    std::vector<Key> Recorded(const Move& move, std::vector<Outcome>& out);
     void Read(const Key& thing);
     void Note(const std::string& kind, const json& arg);
     bool Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move);
@@ -619,6 +649,17 @@ private:
 
     int Add(Outcome&& o, int parent, const std::string& how, std::vector<Step> trail = {});
     void Analyse(StorySearch::Result& r);
+    void FindWays(StorySearch::Result& r);
+    std::set<Key> Goal(const std::string& situation) const;
+    void LeavesOf(const Conditions& cs, std::set<Key>& out) const;
+    bool Replay(const std::vector<StorySearch::Action>& plan, const std::string& goal, StorySearch::Way& way, std::string& why);
+    bool Arrive(const std::string& map, const std::vector<std::string>* want, std::vector<std::string>& said, std::string& why);
+    Move MoveOf(const StorySearch::Action& a) const;
+    bool Inside(const std::string& map) { return !Info(map).enter || m_Entered.count(map) > 0; }
+    void Enter(const std::string& map) {
+        m_Here = map;
+        if (Info(map).enter) m_Entered.insert(map);
+    }
     std::vector<std::string> Recipe(const std::vector<int>& path, size_t closedBy) const;
     std::map<Key, std::string> Things();   // what is had now, with how many of an item
 
@@ -643,7 +684,9 @@ private:
     std::set<std::string> m_WatchedScreens;
 
     // The part of the state the game doesn't hold.
-    std::set<std::string> m_Reached, m_Picked;
+    std::set<std::string> m_Reached, m_Picked, m_Entered;
+    std::string m_Here;
+    State m_Start;   // a new game, before its first events are handled
     std::set<Key> m_Kept;
     std::string m_Pending;
     bool m_Warped = false;
@@ -845,8 +888,7 @@ void Explorer::Saturate() {
                 if (Still(m_Noop, name) || Still(m_Unsafe, name)) break;   // nothing it read has changed
                 const State here = Take();
                 std::vector<Outcome> out;
-                std::vector<Key> own;
-                const std::vector<Key> reads = Recorded(move, out, &own);
+                const std::vector<Key> reads = Recorded(move, out);
                 bool changes = false;
                 for (auto& o : out) {
                     if (o.key == key) continue;
@@ -860,7 +902,7 @@ void Explorer::Saturate() {
                     }
                     key = std::move(o.key);
                     std::map<Key, std::string> now = Things();
-                    m_Trail.push_back({name + Said(o.said), own, Changed(have, now)});
+                    m_Trail.push_back({name + Said(o.said), o.reads, Changed(have, now), ActionOf(move, o.said)});
                     have = std::move(now);
                     took = grew = true;
                     break;
@@ -880,16 +922,15 @@ void Explorer::Saturate() {
 
 // Runs a move, noting every thing its rules read (and the things its effects
 // change, which they read first), the story's conditions among them.
-std::vector<Key> Explorer::Recorded(const Move& move, std::vector<Outcome>& out, std::vector<Key>* own) {
+std::vector<Key> Explorer::Recorded(const Move& move, std::vector<Outcome>& out) {
     m_Read.clear();
     m_Own.clear();
     m_Recording = true;
     if (move.npc) (void)m_Rules.Holds(move.npc->rules.visibleIf, m_Game);   // what lets them be met
-    Do(move, out);
-    m_Recording = false;
     if (move.kind == Move::Kind::SEEN) Read({"flag", move.npc->sightFlag});
     if (!move.map.empty()) Read({"map", move.map});
-    if (own) own->assign(m_Own.begin(), m_Own.end());
+    Do(move, out);
+    m_Recording = false;
     return {m_Read.begin(), m_Read.end()};
 }
 
@@ -977,6 +1018,8 @@ State Explorer::Take() {
     s.fired = m_Triggers.Save();
     s.events = m_Game.Events();
     s.maps = m_Reached;
+    s.entered = m_Entered;
+    s.here = m_Here;
     s.picked = m_Picked;
     s.kept = m_Kept;
     s.pending = m_Pending;
@@ -994,6 +1037,8 @@ void Explorer::Put(const State& s) {
     m_Game.TakeEvents();
     for (const auto& e : s.events) m_Game.Emit(e);
     m_Reached = s.maps;
+    m_Entered = s.entered;
+    m_Here = s.here;
     m_Picked = s.picked;
     m_Kept = s.kept;
     m_Pending = s.pending;
@@ -1016,6 +1061,8 @@ std::string Explorer::Identity(bool betweenMoves) {
     for (const auto& [name, key] : m_Game.StateKeys()) k += '\x1e' + name + '=' + key.dump();
     k += '\x1e' + m_Triggers.StateKey().dump() + '\x1e';
     for (const auto& map : m_Reached) k += map + '\n';
+    k += '\x1e';
+    for (const auto& map : m_Entered) k += map + '\n';
     k += '\x1e';
     for (const auto& cell : m_Picked) k += cell + '\n';
     k += '\x1e';
@@ -1040,6 +1087,7 @@ bool Explorer::HasNow(const Key& thing) const {
 // Whether a move of Moves() can still be made after the steps taken since.
 bool Explorer::Available(const Move& move) {
     using K = Move::Kind;
+    if (move.kind != K::ENTER && !move.map.empty() && !Inside(move.map)) return false;   // walk in first
     switch (move.kind) {
     case K::TALK: return m_Rules.Holds(move.npc->rules.visibleIf, m_Game);
     case K::SEEN: return m_Rules.Holds(move.npc->rules.visibleIf, m_Game) && !m_Game.Flag(move.npc->sightFlag);
@@ -1055,6 +1103,7 @@ std::vector<Move> Explorer::Moves() {
     for (const auto& map : m_Reached) {
         const MapInfo& info = Info(map);
         if (info.enter) moves.push_back({K::ENTER, nullptr, map});
+        if (!Inside(map)) continue;   // nothing there is done before walking in: a trigger waits for that
         for (const auto& zone : info.zones) moves.push_back({K::ZONE, nullptr, map, zone});
         for (const Cell& c : info.npcs) {
             if (!met.insert(c.id).second) continue;
@@ -1081,7 +1130,10 @@ void Explorer::Do(const Move& move, std::vector<Outcome>& out) {
         m_Game.GiveItem(name, category, 1);
         break;
     }
-    case K::ENTER: m_Game.Emit({"MapEntered", {{"map", move.map}}}); break;
+    case K::ENTER:
+        Enter(move.map);
+        m_Game.Emit({"MapEntered", {{"map", move.map}}});
+        break;
     case K::ZONE: m_Game.Emit({"ZoneEntered", {{"zone", move.zone}, {"map", move.map}}}); break;
     case K::EXAMINE:
         m_Game.Emit({"PropExamined",
@@ -1122,7 +1174,10 @@ void Explorer::Walk(const DialogueRunner& from, const Npc* npc, const std::vecto
             runner.Advance();
             continue;
         }
-        if ((runner.Presenting() || runner.TakesThings()) && m_Recording) Read({m_S.dialogues.Presentable().topic, "*"});
+        // Whether there is anything to show, and what: the move as a whole reads every thing
+        // (m_Read); a way through only the thing it shows.
+        const std::string topic = m_S.dialogues.Presentable().topic;
+        if ((runner.Presenting() || runner.TakesThings()) && m_Recording) m_Read.insert({topic, "*"});
         if (!seen.insert(runner.Where() + '\x1f' + Identity(false)).second) return;   // been here: what follows is found from there
         if (depth >= MAX_CHOICES) {
             ++m_Cut;
@@ -1130,16 +1185,24 @@ void Explorer::Walk(const DialogueRunner& from, const Npc* npc, const std::vecto
         }
         const State here = Take();
         const std::vector<std::string> options = runner.Options();
+        std::vector<std::pair<std::string, std::string>> things;   // while presenting: option i shows things[i]
+        if (runner.Presenting() && m_S.dialogues.Presentable().list) things = m_S.dialogues.Presentable().list(m_Game);
         std::set<std::string> shownTo;   // things shown that lead to the same node do the same: one of them is enough
+        const std::set<Key> before = m_Own;
+        std::set<Key> all = m_Own;
         for (size_t i = 0; i < options.size(); ++i) {
             if (runner.Presenting() && !runner.ShowLeadsTo(i).empty() && !shownTo.insert(runner.ShowLeadsTo(i)).second) continue;
             Put(here);
+            m_Own = before;   // this way through reads what the ways before it read, and its own
+            if (m_Recording && i < things.size()) m_Own.insert({topic, things[i].first});
             DialogueRunner next(runner);
             next.Choose(i);
             std::vector<std::string> nextSaid = said;
             nextSaid.push_back(options[i]);
             Walk(next, npc, nextSaid, depth + 1, chain, seen, out);
+            all.insert(m_Own.begin(), m_Own.end());
         }
+        m_Own = all;
         return;
     }
     End(tree, npc, said, chain, out);
@@ -1213,6 +1276,7 @@ bool Explorer::Absorb() {
     const bool over = m_Screen.shop || !m_Screen.screens.empty() || !m_Screen.dialogue.empty();
     for (const auto& map : m_Screen.warps) {
         if (m_Reached.insert(map).second) Join(m_Reached);
+        Enter(map);
         m_Game.Emit({"MapEntered", {{"map", map}}});
         m_Warped = true;
     }
@@ -1231,6 +1295,7 @@ Outcome Explorer::Finish(const std::vector<std::string>& said) {
     o.state = Take();
     o.key = Identity(true);
     o.said = said;
+    if (m_Recording) o.reads.assign(m_Own.begin(), m_Own.end());
     return o;
 }
 
@@ -1270,12 +1335,15 @@ StorySearch::Result Explorer::Run() {
     m_Triggers.Reset();
     m_Reached = {m_S.start};
     Join(m_Reached);
+    m_Entered.clear();
+    Enter(m_S.start);
     m_Picked.clear();
     m_Kept.clear();
     m_Pending.clear();
     m_Warped = false;
     m_Screen.Clear();
     m_Game.Emit({"MapEntered", {{"map", m_S.start}}});
+    m_Start = Take();
 
     for (const auto& c : m_Unnamed) m_UnnamedAtStart.push_back(m_Rules.Holds(Conditions{c}, m_Game));
 
@@ -1285,7 +1353,7 @@ StorySearch::Result Explorer::Run() {
     Settle({}, 0, out);
     r.tries = 1;
     for (auto& o : out) {
-        std::vector<Step> trail{{"start a new game", {}, {}}};
+        std::vector<Step> trail{{"start a new game", {}, {}, std::nullopt}};
         if (m_Reduce) {
             Put(o.state);
             m_Trail.clear();
@@ -1312,19 +1380,19 @@ StorySearch::Result Explorer::Run() {
             Put(m_Nodes[id].state);
             if (m_Reduce && Still(m_Noop, name)) continue;
             out.clear();
-            std::vector<Key> own;
-            const std::vector<Key> reads = m_Reduce ? Recorded(move, out, &own) : std::vector<Key>{};
+            const std::vector<Key> reads = m_Reduce ? Recorded(move, out) : std::vector<Key>{};
             if (!m_Reduce) Do(move, out);
             ++r.tries;
             bool changes = false;
             for (auto& o : out) {
                 std::vector<Step> trail;
+                if (!m_Reduce) trail.push_back({name + Said(o.said), {}, {}, ActionOf(move, o.said)});
                 if (m_Reduce) {
                     if (o.key == here) continue;
                     changes = true;
                     Put(o.state);
                     if (Sensitive() == sensitive) continue;   // the state has it already: it is saturated
-                    trail.push_back({name + Said(o.said), own, Changed(had, Things())});
+                    trail.push_back({name + Said(o.said), o.reads, Changed(had, Things()), ActionOf(move, o.said)});
                     m_Trail.clear();
                     Saturate();
                     if (!Unchanged()) m_Unsure = true;
@@ -1347,6 +1415,7 @@ StorySearch::Result Explorer::Run() {
         m_Nodes[id].expanded = true;
     }
     Analyse(r);
+    if (m_S.ways && !m_Unsure) FindWays(r);
     Put(before);
     r.states = m_Nodes.size() - 1;
     r.cut = m_Cut;
@@ -1484,7 +1553,7 @@ std::vector<std::string> Explorer::Recipe(const std::vector<int>& path, size_t c
     for (size_t k = 0; k <= closedBy && k < path.size(); ++k) {
         const Node& node = m_Nodes[path[k]];
         if (node.trail.empty()) {   // every order was tried: each move is one
-            steps.push_back({{node.how, {}, {}}, true});
+            steps.push_back({{node.how, {}, {}, std::nullopt}, true});
             continue;
         }
         for (size_t j = 0; j < node.trail.size() && (k < closedBy || j == 0); ++j) steps.push_back({node.trail[j], j == 0});
@@ -1502,6 +1571,203 @@ std::vector<std::string> Explorer::Recipe(const std::vector<int>& path, size_t c
     for (size_t i = 0; i < steps.size(); ++i)
         if (keep[i]) out.push_back(steps[i].step.text);
     return out;
+}
+
+// ---- A way to each situation ----
+
+// The first state (states are made in order of depth) in which each situation
+// is reached; the steps there, less those it doesn't need; played again to be sure.
+void Explorer::FindWays(StorySearch::Result& r) {
+    if (!m_Story) return;
+    std::map<std::string, int> first;
+    for (size_t v = 1; v < m_Nodes.size(); ++v) {
+        Put(m_Nodes[v].state);
+        for (const auto& s : m_Story->Situations())
+            if (!first.count(s.id) && m_Story->Reached(s.id)) first[s.id] = static_cast<int>(v);
+    }
+    for (const auto& s : m_Story->Situations()) {
+        const auto at = first.find(s.id);
+        if (at == first.end()) {
+            r.noWay[s.id] = r.capped ? "the search stopped before any way of playing reached it"
+                                     : "no way of playing reaches it (the search opens a screen but doesn't play it)";
+            continue;
+        }
+        std::vector<int> path;
+        for (int v = at->second; v > 0; v = m_Nodes[static_cast<size_t>(v)].parent) path.push_back(v);
+        std::vector<const Step*> steps;
+        for (auto v = path.rbegin(); v != path.rend(); ++v)
+            for (const Step& step : m_Nodes[static_cast<size_t>(*v)].trail)
+                if (step.action) steps.push_back(&step);
+
+        // Backwards from the situation: a step is needed if it changed something a needed one read.
+        std::set<Key> need = Goal(s.id);
+        const auto needed = [&](const std::set<Key>& writes) {
+            return std::any_of(writes.begin(), writes.end(),
+                               [&](const Key& w) { return need.count(w) || need.count({w.first, "*"}); });
+        };
+        std::vector<StorySearch::Action> kept;
+        for (size_t i = steps.size(); i-- > 0;) {
+            if (!needed(steps[i]->writes)) continue;
+            kept.push_back(*steps[i]->action);
+            need.insert(steps[i]->reads.begin(), steps[i]->reads.end());
+        }
+        std::reverse(kept.begin(), kept.end());
+
+        StorySearch::Way way;
+        std::string why;
+        if (!Replay(kept, s.id, way, why)) {   // something left out was needed after all: the whole way
+            kept.clear();
+            for (const Step* step : steps) kept.push_back(*step->action);
+            if (!Replay(kept, s.id, way, why)) {
+                r.noWay[s.id] = "the way the search found can't be played again: " + why;
+                continue;
+            }
+        }
+        // What was read is no proof of need (a line chosen by a flag it didn't
+        // need): each step is left out if the situation is still reached without it.
+        for (size_t i = 0; i < kept.size();) {
+            std::vector<StorySearch::Action> fewer = kept;
+            fewer.erase(fewer.begin() + static_cast<std::ptrdiff_t>(i));
+            StorySearch::Way shorter;
+            std::string ignored;
+            if (Replay(fewer, s.id, shorter, ignored)) {
+                kept = std::move(fewer);
+                way = std::move(shorter);
+            } else {
+                ++i;
+            }
+        }
+        way.steps = steps.size();
+        r.ways[s.id] = std::move(way);
+    }
+}
+
+// What reaching a situation reads: its "when" and those of the situations it comes after.
+std::set<Key> Explorer::Goal(const std::string& situation) const {
+    std::set<Key> need;
+    std::set<std::string> seen;
+    std::function<void(const std::string&)> add = [&](const std::string& id) {
+        const StorySituation* s = seen.insert(id).second ? m_Story->Find(id) : nullptr;
+        if (!s) return;
+        need.insert({"situation", id});
+        LeavesOf(s->when, need);
+        for (const auto& before : s->after) add(before);
+    };
+    add(situation);
+    return need;
+}
+
+void Explorer::LeavesOf(const Conditions& cs, std::set<Key>& out) const {
+    for (const auto& c : cs) {
+        if (c.kind == "all" || c.kind == "any" || c.kind == "not") {
+            LeavesOf(c.nested, out);
+            continue;
+        }
+        const KindInfo* info = m_Rules.Info(c.kind);
+        if (!info || info->topic.empty()) continue;
+        for (const auto& name : NamesIn(c.arg)) out.insert({info->topic, name});
+    }
+}
+
+Move Explorer::MoveOf(const StorySearch::Action& a) const {
+    using K = StorySearch::Action::Kind;
+    const Npc* npc = m_NpcAt.count(a.npc) ? &m_Npcs[m_NpcAt.at(a.npc)] : nullptr;
+    switch (a.kind) {
+    case K::TALK: return {Move::Kind::TALK, npc, a.map};
+    case K::SEEN: return {Move::Kind::SEEN, npc, a.map};
+    case K::PICK: return {Move::Kind::PICK, nullptr, a.map, "", a.item, a.x, a.y, a.id};
+    case K::ZONE: return {Move::Kind::ZONE, nullptr, a.map, a.zone};
+    case K::EXAMINE: return {Move::Kind::EXAMINE, nullptr, a.map, "", "", a.x, a.y, a.id};
+    case K::WARP: break;
+    }
+    return {Move::Kind::ENTER, nullptr, a.map};
+}
+
+// A warp to `map`: MapEntered, and what it starts. In a dialogue that opens,
+// the options in `want` are picked, or else the first each time (as a play
+// script's settle does); they are added to `said`.
+bool Explorer::Arrive(const std::string& map, const std::vector<std::string>* want, std::vector<std::string>& said,
+                      std::string& why) {
+    std::vector<Outcome> out;
+    Do({Move::Kind::ENTER, nullptr, map}, out);
+    const auto it = want ? std::find_if(out.begin(), out.end(), [&](const Outcome& o) { return o.said == *want; }) : out.begin();
+    if (it == out.end()) {
+        why = "going to " + map + (want ? Said(*want) + " goes another way then" : " leads nowhere");
+        return false;
+    }
+    Put(it->state);
+    said.insert(said.end(), it->said.begin(), it->said.end());
+    return true;
+}
+
+// Plays `plan` from a new game, going to each map before anything is done on
+// it, as a script must; `way` gets what was done and the state at the end.
+bool Explorer::Replay(const std::vector<StorySearch::Action>& plan, const std::string& goal, StorySearch::Way& way,
+                      std::string& why) {
+    using K = StorySearch::Action::Kind;
+    way = {};
+    Put(m_Start);
+    std::vector<Outcome> out;
+    Settle({}, 0, out);
+    if (out.empty()) {
+        why = "a new game doesn't start";
+        return false;
+    }
+    Put(out.front().state);
+    for (const auto& a : plan) {
+        StorySearch::Action done = a;
+        done.said.clear();
+        const bool goes = a.kind == K::WARP || a.kind == K::SEEN || a.kind == K::ZONE;
+        if (!m_Reached.count(a.map)) {   // no door leads there yet: only what the step before it did would
+            why = a.map + " can't be reached by then";
+            return false;
+        }
+        if (!goes && a.map != m_Here) {
+            StorySearch::Action go;
+            go.kind = K::WARP;
+            go.map = a.map;
+            go.text = "go to " + a.map;
+            if (!Arrive(a.map, nullptr, go.said, why)) return false;
+            way.actions.push_back(std::move(go));
+        }
+        if (a.kind == K::WARP) {
+            if (!Arrive(a.map, &a.said, done.said, why)) return false;
+            way.actions.push_back(std::move(done));
+            continue;
+        }
+        if (goes && !Arrive(a.map, nullptr, done.said, why)) return false;
+        const Move move = MoveOf(a);
+        if ((move.kind == Move::Kind::TALK || move.kind == Move::Kind::SEEN) && !move.npc) {
+            why = "there is no NPC " + std::to_string(a.npc);
+            return false;
+        }
+        if (!Available(move)) {
+            why = "one can't " + a.text + " then";
+            return false;
+        }
+        out.clear();
+        Do(move, out);
+        const auto it = std::find_if(out.begin(), out.end(), [&](const Outcome& o) { return o.said == a.said; });
+        if (it == out.end()) {
+            why = a.text + Said(a.said) + " goes another way then";
+            return false;
+        }
+        Put(it->state);
+        done.said.insert(done.said.end(), a.said.begin(), a.said.end());
+        way.actions.push_back(std::move(done));
+    }
+    if (!m_Story->Reached(goal)) {
+        why = "it isn't reached at the end";
+        return false;
+    }
+    for (const auto& [flag, on] : m_Game.Flags())
+        if (on) way.flags[flag] = true;
+    for (const auto& [item, data] : m_Game.Player().GetInventory())
+        if (data.quantity > 0) way.items[item] = data.quantity;
+    way.money = m_Game.Money();
+    way.modules = m_Game.SaveModules();
+    way.modules[m_Triggers.SaveKey()] = m_Triggers.Save();
+    return true;
 }
 
 StorySearch::Result StorySearch::Run(const Setup& setup) {

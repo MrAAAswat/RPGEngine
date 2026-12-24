@@ -20,6 +20,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
+| `RPGEngine --story-script SITUATION` | Prints a play script that plays from a new game until that situation of story.json is reached, then checks everything the game should hold. `--out FILE` writes it; `--play` ends it with the game in your hands instead. `--story-scripts DIR` writes one per situation. See "Playing from a moment of the story". |
 
 `npcs.json`, `dialogues.json`, `clues.json`, `triggers.json` and `story.json` start with `"$schema"`, so VS Code (and other editors that read
 JSON Schema) autocompletes condition and effect names, shows what each one does, and underlines
@@ -178,6 +179,28 @@ which keeps the search to seconds. That needs every condition and effect to say 
 which: `story search: stopped after 1001 states; orders of play past those weren't tried (every order was
 tried, since the effect "take_back" doesn't say what it changes)`. Like the other check, it ignores walls
 inside a map; it buys nothing in shops, and opens a screen without playing it.
+
+### Playing from a moment of the story
+
+In the story view (or the studio's Story tab), select a situation and press **Play this situation**. The game
+opens, plays itself from a new game until the story reaches that situation, and gives you the keyboard. It
+goes the shortest way the story search found, with only the steps the situation needs: it warps from map to
+map (past roadblocks, which the search doesn't see), talks to people and picks the answers that matter.
+The script is `mapview/play/<situation>.play`, and the game's saves go to `mapview/play/run/user`, so yours
+are never touched. A situation that only playing a screen reaches, such as an ending after the accusation,
+has no script, and the status line says so.
+
+`RPGEngine --story-scripts DIR` writes such a script for every situation, ending in checks of every flag,
+clue, item and module the search says the game should hold. Run them with `RPGEngine --script DIR/X.play
+--hidden`. CI runs them all on every push, so a change that makes the game and the story's rules disagree
+fails there. The new commands they use work in your own scripts too:
+
+```
+talk 119                 # talk to NPC 119 on this map, as walking up to them and pressing Z does
+answer "Show a clue."    # Z through the lines, then pick that choice (quoted: JSON)
+interact 1 1             # what pressing Z facing cell 1,1 does: pick up, examine, talk
+settle                   # Z until no dialogue is open and nobody is walking up
+```
 
 ### The story's outline: situations and quests
 

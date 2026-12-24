@@ -57,6 +57,7 @@ json App::Snapshot() const {
     state["y"] = m_Character->GetGridY();
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
+    state["approaching"] = m_Map->IsNPCApproachActive();   // an NPC who saw the player walks up
     state["dialogue"] = nullptr;
     state["screen"] = nullptr;
     if (m_CurrentState == State::SCREEN) {
@@ -122,6 +123,27 @@ std::string App::Do(const json& effects) {
     const Effects parsed = m_Rules.ParseEffects(effects, "do", errors);
     if (!errors.empty()) return errors.front();
     RunEffects(parsed);
+    return "";
+}
+
+std::string App::Talk(int npc) {
+    if (m_CurrentState != State::UPDATE)
+        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    const auto who = m_Map->FindNPC(npc);
+    if (!who)
+        return "NPC " + std::to_string(npc) + " isn't on " + fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string() + " now";
+    m_Character->StopMoving();
+    TalkTo(who);
+    return "";
+}
+
+std::string App::Interact(int x, int y) {
+    if (m_CurrentState != State::UPDATE)
+        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (!m_Map->GetNPCAt(x, y) && m_Map->GetPropType(x, y) <= 0)
+        return "nothing at " + std::to_string(x) + "," + std::to_string(y) + " on " +
+               fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
+    HandleOverworldInteraction(x, y);
     return "";
 }
 

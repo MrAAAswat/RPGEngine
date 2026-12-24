@@ -1,6 +1,7 @@
 #include "Playtest.hpp"
 
 #include "Util/Logger.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -106,6 +107,8 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
         }
 
         case Kind::DO:
+        case Kind::TALK:
+        case Kind::INTERACT:
             // Changes the game, then gives it one frame so a dump after it
             // shows the change in both the JSON and the picture.
             if (tick == 0) {
@@ -113,6 +116,83 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
                 return false;
             }
             return true;
+
+        case Kind::ANSWER: {
+            if (tick == 0) {
+                m_Pressed = false;
+                m_Chose = false;
+            }
+            if (m_Pressed) {   // a frame without keys after each press
+                m_Pressed = false;
+                return false;
+            }
+            if (m_Chose) {   // done once a frame without keys has passed, so a press after it is a new one
+                Note(cmd, "OK after " + std::to_string(tick) + " frames");
+                return true;
+            }
+            const json state = host.Snapshot();
+            if (tick >= cmd.count) {
+                Abort(cmd, "no choice \"" + cmd.name + "\" after " + std::to_string(cmd.count) + " frames (" +
+                               state.value("state", "?") + ")");
+                return true;
+            }
+            if (state.value("state", "") != "DIALOGUE") return false;   // one may be about to open
+            const json choices = state.value("choices", json::array());
+            if (choices.empty()) {
+                Press(Util::Keycode::Z);   // a line: on to the next
+                return false;
+            }
+            const auto at = [&](const json& text) {
+                const auto it = std::find(choices.begin(), choices.end(), text);
+                return it == choices.end() ? -1 : static_cast<int>(it - choices.begin());
+            };
+            const int want = at(json(cmd.name)), cursor = at(state.value("choice", json()));
+            if (want < 0) {
+                Abort(cmd, "the choices are " + choices.dump());
+                return true;
+            }
+            if (cursor == want) {
+                Press(Util::Keycode::Z);
+                m_Chose = true;
+            } else {
+                Press(cursor < want ? Util::Keycode::DOWN : Util::Keycode::UP);
+            }
+            return false;
+        }
+
+        case Kind::SETTLE: {
+            if (tick == 0) {
+                m_Pressed = false;
+                m_Quiet = 0;
+            }
+            if (m_Pressed) {
+                m_Pressed = false;
+                return false;
+            }
+            const json state = host.Snapshot();
+            const std::string now = state.value("state", "");
+            if (now == "OVERWORLD" && !state.value("approaching", false)) {
+                if (++m_Quiet >= SETTLE_QUIET) {
+                    Note(cmd, "OK after " + std::to_string(tick) + " frames");
+                    return true;
+                }
+                return false;
+            }
+            m_Quiet = 0;
+            if (tick >= cmd.count) {
+                Abort(cmd, "still " + now + " after " + std::to_string(cmd.count) + " frames");
+                return true;
+            }
+            if (now == "DIALOGUE") {
+                const json choices = state.value("choices", json::array());
+                if (!choices.empty()) Note(cmd, "picked " + state.value("choice", json()).dump() + " of " + choices.dump());
+                Press(Util::Keycode::Z);
+            } else if (now != "OVERWORLD") {
+                Abort(cmd, "the game is in " + now + ": settle only closes dialogues");
+                return true;
+            }
+            return false;
+        }
 
         case Kind::EXPECT:
         case Kind::DUMP:
@@ -167,6 +247,16 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
         case Kind::DO:
             if (const auto error = host.Do(cmd.value); !error.empty()) Abort(cmd, error);
             break;
+        case Kind::TALK:
+            if (const auto error = host.Talk(cmd.value.get<int>()); !error.empty()) Abort(cmd, error);
+            else Note(cmd, "OK");
+            break;
+        case Kind::INTERACT:
+            if (const auto error = host.Interact(cmd.value[0].get<int>(), cmd.value[1].get<int>()); !error.empty())
+                Abort(cmd, error);
+            else
+                Note(cmd, "OK");
+            break;
         case Kind::QUIT:
             Note(cmd, "quit");
             m_Finished = true;
@@ -179,6 +269,11 @@ void Playtest::RunInstant(const PlayCommand& cmd, PlaytestHost& host) {
         default:
             break;
     }
+}
+
+void Playtest::Press(Util::Keycode key) {
+    m_Next = {key};
+    m_Pressed = true;
 }
 
 void Playtest::Note(const PlayCommand& cmd, const std::string& message) {
