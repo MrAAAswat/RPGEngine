@@ -131,6 +131,8 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --screenshot storyview/finals.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select seal_explained --screenshot storyview/seal_explained.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --edit --select seal_explained --screenshot storyview/edit.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select flag:questioned_professor --form rename --screenshot storyview/rename.png
           RPGENGINE_RESOURCE_DIR=build/games/sample/Resources xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/games/sample/RPGEngineSample --story-view --screenshot storyview/sample.png
 

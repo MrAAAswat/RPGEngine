@@ -150,6 +150,7 @@ void App::InitGameLoad(int slot) {
             static_cast<Character::Direction>(loadedState.direction));
         m_Character->SetInventory(loadedState.inventory);
         m_Game->LoadModules(loadedState.modules);
+        m_Story->CarryOver(*m_Game);           // flags saved under a name they had before
         m_Story->CatchUp(*m_Game, m_Rules);   // situations the save's flags reach, without their events
         m_Zones.Place(m_Map->Name(), loadedState.gridX, loadedState.gridY);   // walked in before saving
         m_ActiveSaveSlot  = slot;   // remember which file to overwrite on save

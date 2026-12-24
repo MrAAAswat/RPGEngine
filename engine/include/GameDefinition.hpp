@@ -53,9 +53,9 @@ public:
     // problems that only the whole story shows.
     virtual std::vector<std::pair<std::string, nlohmann::json>> Schemas() const { return {}; }
     virtual std::vector<std::string> CheckStory(const Rules&, const StoryReach&) const { return {}; }
-    // Adds where the game's own data files set and read things (StoryIndex::Add, Walk),
-    // for the story report and the editors.
-    virtual void AddStoryUses(const Rules&, StoryIndex&) const {}
+    // Adds where the game's own data files under `root` (a Resources folder)
+    // set and read things (StoryIndex::Add, Walk), for the story report and the editors.
+    virtual void AddStoryUses(const Rules&, StoryIndex&, const std::string& /*root*/) const {}
 };
 
 std::unique_ptr<GameDefinition> MakeGame();

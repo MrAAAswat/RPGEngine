@@ -8,7 +8,8 @@
 //         "when": [{ "flag": "took_file" }] },
 //       { "id": "solved", "quest": "main", "after": ["hired"], "ends": true,
 //         "when": [{ "flag": "named_the_thief" }] } ],
-//     "flags": { "took_file": { "about": "Picked up the file", "situation": "hired" } } }
+//     "flags": { "took_file": { "about": "Picked up the file", "situation": "hired",
+//                               "was": ["took_folder"] } } }
 //
 // A situation is reached the first time its `after` situations have all been
 // reached and its `when` conditions hold (none = at once). It stays reached,
@@ -20,6 +21,8 @@
 // `ends` marks a situation that ends its quest; `main` the quest the game is
 // about. `flags` is an optional registry of what each flag means; with
 // "strictFlags": true, --check wants every flag the content uses listed there.
+// A flag's "was" lists names it had before: a save made then is carried over
+// to the new name when it loads (CarryOver), so renaming a flag is save-safe.
 // Nothing here is needed to run a game: without story.json there are no
 // situations.
 #include "GameContext.hpp"
@@ -46,6 +49,7 @@ struct StorySituation {
 
 struct StoryFlag {
     std::string about, situation;   // either may be ""
+    std::vector<std::string> was;   // its names before
 };
 
 class Story : public GameModule {
@@ -65,6 +69,10 @@ public:
     const std::vector<StoryQuest>& Quests() const { return m_Quests; }
     const std::vector<StorySituation>& Situations() const { return m_Situations; }   // in file order
     const std::map<std::string, StoryFlag>& Flags() const { return m_Flags; }
+    // Old name -> the flag's name now, from the registry's "was".
+    const std::map<std::string, std::string>& Renamed() const { return m_Renamed; }
+    // Moves a loaded save's flags from their old names to the new ones.
+    void CarryOver(GameContext& game) const;
     bool StrictFlags() const { return m_StrictFlags; }
     const StorySituation* Find(const std::string& id) const;
     const StoryQuest* FindQuest(const std::string& id) const;
@@ -93,6 +101,7 @@ private:
     std::vector<StoryQuest> m_Quests;
     std::vector<StorySituation> m_Situations;
     std::map<std::string, StoryFlag> m_Flags;
+    std::map<std::string, std::string> m_Renamed;
     bool m_StrictFlags = false;
     std::set<std::string> m_Reached;
 };

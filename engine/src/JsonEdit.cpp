@@ -1,6 +1,7 @@
 #include "JsonEdit.hpp"
 
 #include <algorithm>
+#include <map>
 
 using nlohmann::json;
 using nlohmann::ordered_json;
@@ -147,22 +148,24 @@ std::string Spaces(const std::string& text, size_t at) {   // the indentation of
 
 bool OneLine(const std::string& text, size_t from, size_t to) { return text.find('\n', from) >= to; }
 
-// On one line: {"a": 1, "b": [1, 2]}; the outer braces of an entry get spaces inside.
-std::string Compact(const ordered_json& v, bool outer = false) {
+// On one line: {"a": 1, "b": [1, 2]}; the outer braces of an entry get spaces
+// inside, and with `spaced` every object's do: [{ "flag": "x" }].
+std::string Compact(const ordered_json& v, bool outer = false, bool spaced = false) {
     if (v.is_object()) {
         if (v.empty()) return "{}";
-        std::string s = outer ? "{ " : "{";
+        const bool pad = outer || spaced;
+        std::string s = pad ? "{ " : "{";
         bool first = true;
         for (const auto& [k, x] : v.items()) {
-            s += (first ? "" : ", ") + json(k).dump() + ": " + Compact(x);
+            s += (first ? "" : ", ") + json(k).dump() + ": " + Compact(x, false, spaced);
             first = false;
         }
-        return s + (outer ? " }" : "}");
+        return s + (pad ? " }" : "}");
     }
     if (v.is_array()) {
         if (v.empty()) return "[]";
         std::string s = "[";
-        for (size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + Compact(v[i]);
+        for (size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + Compact(v[i], false, spaced);
         return s + "]";
     }
     return v.dump();
@@ -212,16 +215,63 @@ const Field* FindField(const Entry& e, const std::string& key) {
     return nullptr;
 }
 
-// A field's value as written in place of `old` [from, to): on one line if the old one was.
+// A field's value as written in place of `old` [from, to): on one line if the
+// old one was (with spaces inside its objects' braces if it had them).
 std::string ValueText(const std::string& text, const ordered_json& value, size_t from, size_t to, const Style& style) {
-    if (!value.is_structured() || OneLine(text, from, to)) return Compact(value);
+    if (!value.is_structured() || OneLine(text, from, to))
+        return Compact(value, false, text.substr(from, to - from).find("{ ") != std::string::npos);
     return Multi(value, Spaces(text, from), style.step, style.newline);
+}
+
+// How a list's entries write a field's value that holds something ([...] or
+// {...}): on one line or over several, with spaces inside braces or not. The
+// first entry that has the field says.
+struct ValueStyle {
+    bool oneLine = false, spaced = false;
+};
+using ValueStyles = std::map<std::string, ValueStyle>;
+
+ValueStyles StylesOf(const std::string& text, const ListSpan& list) {
+    ValueStyles out;
+    for (const auto& e : list.entries)
+        for (const auto& f : e.fields) {
+            if (out.count(f.key) || f.valueFrom >= f.valueTo) continue;
+            const char first = text[f.valueFrom];
+            if (first != '[' && first != '{') continue;
+            const std::string value = text.substr(f.valueFrom, f.valueTo - f.valueFrom);
+            if (value.find_first_not_of(" \t\r\n", 1) == value.size() - 1) continue;   // [] or {}: says nothing
+            out[f.key] = {OneLine(text, f.valueFrom, f.valueTo), value.find("{ ") != std::string::npos};
+        }
+    return out;
+}
+
+// A field's new value in a multi-line entry whose fields start at `indent`.
+std::string NewValueText(const std::string& key, const ordered_json& value, const std::string& indent, const Style& style,
+                         const ValueStyles* styles) {
+    if (!value.is_structured() || value.empty()) return Compact(value);
+    const auto it = styles ? styles->find(key) : ValueStyles::const_iterator();
+    if (styles && it != styles->end() && it->second.oneLine) return Compact(value, false, it->second.spaced);
+    return Multi(value, indent, style.step, style.newline);
+}
+
+// A new entry over several lines, its first line at `indent`; each field as the list writes it.
+std::string EntryText(const ordered_json& entry, const std::string& indent, const Style& style, const ValueStyles& styles) {
+    if (entry.empty()) return "{}";
+    const std::string inner = indent + std::string(static_cast<size_t>(style.step), ' ');
+    std::string s = "{";
+    bool first = true;
+    for (const auto& [k, v] : entry.items()) {
+        s += (first ? "" : ",") + style.newline + inner + json(k).dump() + ": " + NewValueText(k, v, inner, style, &styles);
+        first = false;
+    }
+    return s + style.newline + indent + "}";
 }
 
 // One change, made to the text; false with `error` if it can't be.
 bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& error);
 
-bool SetField(std::string& text, const Entry& e, const std::string& key, const ordered_json& value, const Style& style) {
+bool SetField(std::string& text, const Entry& e, const std::string& key, const ordered_json& value, const Style& style,
+              const ValueStyles* styles = nullptr) {
     if (const Field* f = FindField(e, key)) {
         if (json::parse(text.substr(f->valueFrom, f->valueTo - f->valueFrom)) == json::parse(value.dump())) return true;
         text = text.substr(0, f->valueFrom) + ValueText(text, value, f->valueFrom, f->valueTo, style) + text.substr(f->valueTo);
@@ -238,8 +288,7 @@ bool SetField(std::string& text, const Entry& e, const std::string& key, const o
         added = ", " + name + Compact(value);
     } else {
         const std::string indent = Spaces(text, e.fields.front().keyFrom);
-        added = "," + style.newline + indent + name +
-                (value.is_structured() ? Multi(value, indent, style.step, style.newline) : value.dump());
+        added = "," + style.newline + indent + name + NewValueText(key, value, indent, style, styles);
     }
     text.insert(last.valueTo, added);
     return true;
@@ -292,14 +341,15 @@ bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& e
             }
             ++anchorIndex;
         }
+        const ValueStyles styles = StylesOf(text, list);
         if (anchor) {
             const bool oneLine = OneLine(text, anchor->from, anchor->to);
             const std::string indent = Spaces(text, anchor->from);
             text.insert(anchor->to, "," + style.newline + indent +
-                                        (oneLine ? Compact(c.value, true) : Multi(c.value, indent, style.step, style.newline)));
+                                        (oneLine ? Compact(c.value, true) : EntryText(c.value, indent, style, styles)));
         } else {
             const std::string outer = Spaces(text, list.open), indent = outer + std::string(static_cast<size_t>(style.step), ' ');
-            text = text.substr(0, list.open + 1) + style.newline + indent + Multi(c.value, indent, style.step, style.newline) +
+            text = text.substr(0, list.open + 1) + style.newline + indent + EntryText(c.value, indent, style, styles) +
                    style.newline + outer + text.substr(list.close);
         }
         parsedList.insert(parsedList.begin() + static_cast<std::ptrdiff_t>(anchorIndex), json::parse(c.value.dump()));
@@ -351,7 +401,8 @@ bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& e
         error = "an entry keeps its id";
         return false;
     }
-    SetField(text, *e, c.field, c.value, style);
+    const ValueStyles styles = StylesOf(text, list);
+    SetField(text, *e, c.field, c.value, style, &styles);
     entry[c.field] = json::parse(c.value.dump());
     return true;
 }
@@ -385,18 +436,18 @@ Location LocationOf(const std::string& text, size_t at) {
     return loc;
 }
 
-}  // namespace
-
-std::optional<Location> LocatePointer(const std::string& text, const std::string& pointer) {
+// Where the value `pointer` names starts (`at`), and where it is shown: for a
+// field, its name (`shown`). False if `text` isn't JSON or has no such value.
+bool Walk(const std::string& text, const std::string& pointer, size_t& at, size_t& shown) {
     const json parsed = json::parse(text, nullptr, false);
-    if (parsed.is_discarded()) return std::nullopt;
+    if (parsed.is_discarded()) return false;
     try {
-        if (!parsed.contains(json::json_pointer(pointer))) return std::nullopt;
+        if (!parsed.contains(json::json_pointer(pointer))) return false;
     } catch (const json::exception&) {
-        return std::nullopt;
+        return false;
     }
     const Scanner scan(text);
-    size_t at = scan.Ws(0), shown = at;
+    at = shown = scan.Ws(0);
     size_t from = 1;
     while (from <= pointer.size() && !pointer.empty()) {
         const size_t to = std::min(pointer.find('/', from), pointer.size());
@@ -413,7 +464,7 @@ std::optional<Location> LocatePointer(const std::string& text, const std::string
                     shown = f.keyFrom;
                     found = true;
                 }
-            if (!found) return std::nullopt;
+            if (!found) return false;
         } else if (text[at] == '[') {
             size_t i = scan.Ws(at + 1);
             for (size_t k = std::stoul(token); k > 0; --k) {
@@ -422,10 +473,139 @@ std::optional<Location> LocatePointer(const std::string& text, const std::string
             }
             at = shown = i;
         } else {
-            return std::nullopt;
+            return false;
         }
     }
+    return true;
+}
+
+// The object at `pointer` as an Entry (its fields found), or false with `error`.
+bool ObjectAt(const std::string& text, const std::string& pointer, Entry& e, std::string& error) {
+    size_t at = 0, shown = 0;
+    if (!Walk(text, pointer, at, shown)) {
+        error = "nothing at \"" + pointer + "\" in this file";
+        return false;
+    }
+    if (text[at] != '{') {
+        error = "\"" + pointer + "\" isn't an object";
+        return false;
+    }
+    e.from = at;
+    e.object = true;
+    e.fields = Scanner(text).Fields(at, e.to);
+    return true;
+}
+
+// `now` is the result if it reads back as `expected`.
+bool Checked(std::string& now, const json& expected, std::string& out, std::string& error) {
+    if (json::parse(now, nullptr, false) != expected) {
+        error = "the file couldn't be changed safely; nothing was written";
+        return false;
+    }
+    out = std::move(now);
+    return true;
+}
+
+// Every string value equal to `from` in `v` becomes `to`; returns how many.
+int Rename(json& v, const std::string& from, const std::string& to) {
+    if (v.is_string()) {
+        if (v.get<std::string>() != from) return 0;
+        v = to;
+        return 1;
+    }
+    int n = 0;
+    if (v.is_structured())
+        for (auto& x : v) n += Rename(x, from, to);
+    return n;
+}
+
+}  // namespace
+
+std::optional<Location> LocatePointer(const std::string& text, const std::string& pointer) {
+    size_t at = 0, shown = 0;
+    if (!Walk(text, pointer, at, shown)) return std::nullopt;
     return LocationOf(text, shown);
+}
+
+bool SetMember(const std::string& text, const std::string& object, const std::string& key, const ordered_json& value,
+               std::string& out, std::string& error) {
+    Entry e;
+    if (!ObjectAt(text, object, e, error)) return false;
+    json expected = json::parse(text);
+    expected[json::json_pointer(object)][key] = json::parse(value.dump());
+    std::string now = text;
+    SetField(now, e, key, value, StyleOf(text));
+    return Checked(now, expected, out, error);
+}
+
+bool RemoveMember(const std::string& text, const std::string& object, const std::string& key, std::string& out,
+                  std::string& error) {
+    Entry e;
+    if (!ObjectAt(text, object, e, error)) return false;
+    const auto it = std::find_if(e.fields.begin(), e.fields.end(), [&](const Field& f) { return f.key == key; });
+    if (it == e.fields.end()) {
+        error = "\"" + object + "\" has no \"" + key + "\"";
+        return false;
+    }
+    json expected = json::parse(text);
+    expected[json::json_pointer(object)].erase(key);
+    std::string now = text;
+    const size_t i = static_cast<size_t>(it - e.fields.begin());
+    const bool hasPrev = i > 0, hasNext = i + 1 < e.fields.size();
+    Cut(now, it->keyFrom, it->valueTo, hasPrev ? e.fields[i - 1].valueTo : 0, hasNext ? e.fields[i + 1].keyFrom : 0, hasPrev,
+        hasNext);
+    return Checked(now, expected, out, error);
+}
+
+bool RenameMember(const std::string& text, const std::string& object, const std::string& from, const std::string& to,
+                  std::string& out, std::string& error) {
+    Entry e;
+    if (!ObjectAt(text, object, e, error)) return false;
+    const Field* f = FindField(e, from);
+    if (!f) {
+        error = "\"" + object + "\" has no \"" + from + "\"";
+        return false;
+    }
+    if (FindField(e, to)) {
+        error = "\"" + object + "\" already has \"" + to + "\"";
+        return false;
+    }
+    json expected = json::parse(text);
+    json& o = expected[json::json_pointer(object)];
+    o[to] = o[from];
+    o.erase(from);
+    std::string now = text;
+    const size_t keyTo = Scanner(text).String(f->keyFrom);
+    now.replace(f->keyFrom, keyTo - f->keyFrom, json(to).dump());
+    return Checked(now, expected, out, error);
+}
+
+bool ReplaceString(const std::string& text, const std::string& pointer, const std::string& from, const std::string& to,
+                   std::string& out, std::string& error) {
+    size_t at = 0, shown = 0;
+    if (!Walk(text, pointer, at, shown)) {
+        error = "nothing at \"" + pointer + "\" in this file";
+        return false;
+    }
+    json expected = json::parse(text);
+    if (Rename(expected[json::json_pointer(pointer)], from, to) == 0) {
+        error = "no \"" + from + "\" at \"" + pointer + "\"";
+        return false;
+    }
+    const Scanner scan(text);
+    const size_t end = scan.Value(at);
+    std::vector<std::pair<size_t, size_t>> spans;   // the strings to replace, [from, to)
+    for (size_t i = at; i < end; ++i) {
+        if (text[i] != '"') continue;
+        const size_t close = scan.String(i);
+        const size_t next = scan.Ws(close);
+        const bool name = next < text.size() && text[next] == ':';   // a field's name, not a value
+        if (!name && json::parse(text.substr(i, close - i)).get<std::string>() == from) spans.push_back({i, close});
+        i = close - 1;
+    }
+    std::string now = text;
+    for (auto it = spans.rbegin(); it != spans.rend(); ++it) now.replace(it->first, it->second - it->first, json(to).dump());
+    return Checked(now, expected, out, error);
 }
 
 std::optional<Location> Locate(const std::string& text, const std::string& list, const json& key, const std::string& field) {

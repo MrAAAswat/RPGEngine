@@ -274,6 +274,13 @@
           "situation": {
             "description": "The situation it belongs to",
             "type": "string"
+          },
+          "was": {
+            "description": "Names it had before: saves made then are carried over",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"

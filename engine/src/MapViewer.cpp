@@ -85,6 +85,8 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     m_PinnedY = shot.y;
     m_Model.showCamera = shot.camera;
     if (edit) SetEditing(true);
+    m_Story->AllowBuildCopy(editCopy);
+    if (edit) m_Story->SetEditing(true);   // the Story panel's EDIT too
     if (shot.state) SetStory(shot.state);
     if (shot.person && m_PinnedX >= 0) {
         const int id = MapGrid::CellAt(m_Model.CurrentScene().props, m_PinnedX, m_PinnedY, -1);

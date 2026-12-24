@@ -43,4 +43,23 @@ std::optional<Location> Locate(const std::string& text, const std::string& list,
 // `text` isn't valid JSON or has no such value.
 std::optional<Location> LocatePointer(const std::string& text, const std::string& pointer);
 
+// Changes at a JSON pointer, for what isn't a list of entries with ids (such as
+// story.json's "flags", an object keyed by name) and for a name inside any
+// value. Each, like Apply, leaves every other byte alone and returns false,
+// with `error` and `out` untouched, unless the result reads back as the old
+// file with exactly that change.
+//
+// Sets `key` of the object at `object` to `value` (added after its last field, in their style).
+bool SetMember(const std::string& text, const std::string& object, const std::string& key,
+               const nlohmann::ordered_json& value, std::string& out, std::string& error);
+bool RemoveMember(const std::string& text, const std::string& object, const std::string& key, std::string& out,
+                  std::string& error);
+// Renames the field `from` of the object at `object`, keeping its value and place.
+bool RenameMember(const std::string& text, const std::string& object, const std::string& from, const std::string& to,
+                  std::string& out, std::string& error);
+// Every string inside the value at `pointer` (the value itself, or any in it;
+// never a field's name) that is `from` becomes `to`. False if there is none.
+bool ReplaceString(const std::string& text, const std::string& pointer, const std::string& from, const std::string& to,
+                   std::string& out, std::string& error);
+
 }  // namespace JsonEdit

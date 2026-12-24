@@ -61,6 +61,9 @@ namespace ResourcePaths {
         std::string ReadAssetsFrom(const std::string& root);
         // Get()'s path for `relative` (no leading slash) with these folders.
         std::string Resolve(const std::string& root, const std::string& from, const std::string& relative);
+        // For tests that need the whole game on a copy: Root() (and AssetsFrom())
+        // are `root` until the next call. Returns the root before.
+        std::string UseRoot(const std::string& root);
     }
 
 } // namespace ResourcePaths

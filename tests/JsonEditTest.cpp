@@ -184,3 +184,55 @@ TEST(JsonEditTest, AddressedByIdNotIndex) {
     EXPECT_EQ(JsonEdit::Locate(NPCS, "npcs", 101)->line, 3);
     EXPECT_FALSE(JsonEdit::Locate(NPCS, "npcs", 999));
 }
+
+TEST(JsonEditTest, PointerEditsKeepEveryOtherByte) {
+    const std::string text = "{\r\n  \"flags\": {\r\n    \"a\": { \"about\": \"A\" },\r\n    \"b\": {}\r\n  },\r\n"
+                             "  \"list\": [{\"if\": [{\"flag\": \"a\"}, {\"not\": {\"flag\": \"a\"}}], \"say\": \"a\"}]\r\n}\r\n";
+    std::string out, error;
+    ASSERT_TRUE(JsonEdit::SetMember(text, "/flags", "c", nlohmann::ordered_json{{"about", "C"}}, out, error)) << error;
+    EXPECT_EQ(out, "{\r\n  \"flags\": {\r\n    \"a\": { \"about\": \"A\" },\r\n    \"b\": {},\r\n    \"c\": {\r\n"
+                   "      \"about\": \"C\"\r\n    }\r\n  },\r\n"
+                   "  \"list\": [{\"if\": [{\"flag\": \"a\"}, {\"not\": {\"flag\": \"a\"}}], \"say\": \"a\"}]\r\n}\r\n");
+    ASSERT_TRUE(JsonEdit::SetMember(text, "/flags/b", "about", "B", out, error)) << error;
+    EXPECT_NE(out.find("\"b\": { \"about\": \"B\" }\r\n"), std::string::npos) << out;
+    ASSERT_TRUE(JsonEdit::RenameMember(text, "/flags", "a", "z", out, error)) << error;
+    EXPECT_NE(out.find("    \"z\": { \"about\": \"A\" },\r\n"), std::string::npos) << out;
+    EXPECT_FALSE(JsonEdit::RenameMember(text, "/flags", "a", "b", out, error));   // there is a "b"
+    ASSERT_TRUE(JsonEdit::RemoveMember(text, "/flags", "a", out, error)) << error;
+    EXPECT_EQ(out.find("\"a\": {"), std::string::npos);
+    EXPECT_NE(out.find("\"flags\": {\r\n    \"b\": {}\r\n  }"), std::string::npos) << out;
+    // Names inside a value: never a field's name, never outside it.
+    ASSERT_TRUE(JsonEdit::ReplaceString(text, "/list/0/if", "a", "met", out, error)) << error;
+    EXPECT_NE(out.find("[{\"if\": [{\"flag\": \"met\"}, {\"not\": {\"flag\": \"met\"}}], \"say\": \"a\"}]"),
+              std::string::npos) << out;
+    EXPECT_NE(out.find("\"a\": { \"about\": \"A\" }"), std::string::npos);
+    EXPECT_FALSE(JsonEdit::ReplaceString(text, "/list/0/if", "zzz", "met", out, error));
+    EXPECT_EQ(error, "no \"zzz\" at \"/list/0/if\"");
+    EXPECT_FALSE(JsonEdit::SetMember(text, "/nothing", "x", 1, out, error));
+}
+
+// A new field or entry is written as the list's other entries write that field:
+// on one line (spaces inside braces too) or over several.
+TEST(JsonEditTest, NewValuesFollowHowTheListWritesThatField) {
+    const std::string text = "{\n  \"situations\": [\n    {\n      \"id\": \"a\",\n      \"after\": [\"x\"],\n"
+                             "      \"when\": [{ \"flag\": \"f\" }],\n      \"then\": [\n        { \"say\": \"hi\" }\n      ]\n"
+                             "    },\n    {\n      \"id\": \"b\"\n    }\n  ]\n}\n";
+    std::string out, error;
+    ASSERT_TRUE(JsonEdit::Apply(text, {JsonEdit::Change::Set("situations", "b", "after", nlohmann::ordered_json::array({"a"})),
+                                       JsonEdit::Change::Set("situations", "b", "when",
+                                                             nlohmann::ordered_json::parse(R"([{"flag": "g"}])")),
+                                       JsonEdit::Change::Set("situations", "b", "then",
+                                                             nlohmann::ordered_json::parse(R"([{"say": "yo"}])"))},
+                                out, error))
+        << error;
+    EXPECT_NE(out.find("      \"id\": \"b\",\n      \"after\": [\"a\"],\n      \"when\": [{ \"flag\": \"g\" }],\n"
+                       "      \"then\": [\n        {\n          \"say\": \"yo\"\n        }\n      ]\n"),
+              std::string::npos)
+        << out;
+    const auto entry = nlohmann::ordered_json::parse(R"({"id": "c", "after": ["b"], "then": [{"say": "c"}], "about": "C"})");
+    ASSERT_TRUE(JsonEdit::Apply(text, {JsonEdit::Change::Insert("situations", entry)}, out, error)) << error;
+    EXPECT_NE(out.find("    {\n      \"id\": \"c\",\n      \"after\": [\"b\"],\n      \"then\": [\n        {\n"
+                       "          \"say\": \"c\"\n        }\n      ],\n      \"about\": \"C\"\n    }\n  ]\n}\n"),
+              std::string::npos)
+        << out;
+}

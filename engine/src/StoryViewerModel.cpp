@@ -94,6 +94,7 @@ bool StoryViewerModel::Known(const std::string& id) const {
     if (topic.empty() || !m_Index) return false;
     if (topic == "situation") return m_Story && m_Story->Find(name);
     if (m_Index->Things().count({topic, name})) return true;
+    if (topic == "flag" && m_Story && m_Story->Flags().count(name)) return true;   // listed in story.json, used nowhere yet
     if (topic == "dialogue")
         for (const auto& s : m_Index->Starts())
             if (s.dialogue == name) return true;

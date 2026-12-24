@@ -172,7 +172,7 @@ TEST_F(StoryTest, ErrorsNameFileAndField) {
                   "story.json: situation \"d\": unexpected \"wen\" (id, quest, title, about, after, when, ends)",
                   "story.json: flags: \"x\": situation: no situation \"e\"",
                   "story.json: flags: \"y\": expected an object with \"about\" and/or \"situation\"",
-                  "story.json: flags: \"z\": unexpected \"note\" (about, situation)",
+                  "story.json: flags: \"z\": unexpected \"note\" (about, situation, was)",
                   "story.json: strictFlags: expected true or false",
               }));
     // What was fine is kept.
@@ -205,4 +205,27 @@ TEST_F(StoryTest, CycleInAfterIsAnError) {
     EXPECT_EQ(story->Find("b")->after, Lines{});
     EXPECT_EQ(story->Find("a")->after, (Lines{"start", "c"}));
     EXPECT_EQ(story->Update(game, rules), (Lines{"start", "b", "c", "end", "a"}));
+}
+
+// A flag renamed with "was": a save made before carries over to the new name, quietly.
+TEST_F(StoryTest, AFlagRenamedWithWasCarriesOverASave) {
+    EXPECT_TRUE(Define(R"({"situations": [], "flags": {
+        "heard_alibi": {"about": "Heard it", "was": ["questioned", "asked"]}, "other": {}}})").empty());
+    EXPECT_EQ(story->Renamed(), (std::map<std::string, std::string>{{"asked", "heard_alibi"}, {"questioned", "heard_alibi"}}));
+    GameFlags::Flags = {{"questioned", true}, {"other", true}};   // as a save made before loads them
+    story->CarryOver(game);
+    EXPECT_TRUE(game.Flag("heard_alibi"));
+    EXPECT_EQ(game.Flags().count("questioned"), 0u);
+    EXPECT_TRUE(game.Flag("other"));
+    EXPECT_TRUE(game.TakeEvents().empty());   // no FlagChanged: nothing reacts to a load
+    GameFlags::Flags = {{"questioned", true}, {"heard_alibi", false}};   // the new name has a value of its own
+    story->CarryOver(game);
+    EXPECT_FALSE(game.Flag("heard_alibi"));
+
+    const Lines errors = Define(R"({"situations": [], "flags": {
+        "a": {"was": ["b", 3]}, "b": {}, "c": {"was": ["d"]}, "e": {"was": ["d"]}, "f": {"was": "g"}}})");
+    EXPECT_EQ(errors, (Lines{"story.json: flags: \"a\": was[0]: \"b\" is a flag of its own",
+                             "story.json: flags: \"a\": was[1]: expected a flag's old name",
+                             "story.json: flags: \"e\": was[0]: \"d\" was already renamed to \"c\"",
+                             "story.json: flags: \"f\": was: expected a list of the names it had before"}));
 }

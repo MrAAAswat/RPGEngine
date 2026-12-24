@@ -217,7 +217,28 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
                     errors.push_back(where + ": situation: no situation \"" + id + "\"");
                 else flag.situation = id;
             }
-            Unexpected(f, {"about", "situation"}, where, errors);
+            if (f.contains("was")) {
+                if (!f["was"].is_array()) errors.push_back(where + ": was: expected a list of the names it had before");
+                for (size_t i = 0; f["was"].is_array() && i < f["was"].size(); ++i) {
+                    const std::string at = where + ": was[" + std::to_string(i) + "]";
+                    if (!IsName(f["was"][i])) {
+                        errors.push_back(at + ": expected a flag's old name");
+                        continue;
+                    }
+                    const std::string old = f["was"][i].get<std::string>();
+                    if (old == name || file["flags"].contains(old)) {
+                        errors.push_back(at + ": \"" + old + "\" is a flag of its own");
+                        continue;
+                    }
+                    if (const auto it = m_Renamed.find(old); it != m_Renamed.end()) {
+                        errors.push_back(at + ": \"" + old + "\" was already renamed to \"" + it->second + "\"");
+                        continue;
+                    }
+                    m_Renamed[old] = name;
+                    flag.was.push_back(old);
+                }
+            }
+            Unexpected(f, {"about", "situation", "was"}, where, errors);
             m_Flags[name] = std::move(flag);
         }
     Bool(file, "strictFlags", m_StrictFlags, fileName, errors);
@@ -251,6 +272,10 @@ std::vector<std::string> Story::Update(GameContext& game, const Rules& rules) {
 }
 
 void Story::CatchUp(const GameContext& game, const Rules& rules) { Latch(game, rules); }
+
+void Story::CarryOver(GameContext& game) const {
+    for (const auto& [old, name] : m_Renamed) game.RenameFlag(old, name);
+}
 
 std::vector<std::string> Story::ReachedInOrder() const {
     std::vector<std::string> ids;

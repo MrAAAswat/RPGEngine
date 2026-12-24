@@ -1,0 +1,188 @@
+// The Story panel driven as a person would: its forms typed into and Enter
+// pressed, Ctrl+Z, headless (ImGui without a window), on a copy of the game's
+// files (ResourcePaths::Detail::UseRoot), so a change reaches the files and
+// the panel reads them again.
+#include "ContentTools.hpp"
+#include "EditorContext.hpp"
+#include "ResourcePaths.hpp"
+#include "StoryPanel.hpp"
+#include "TestHelpers.hpp"
+
+#include <gtest/gtest.h>
+#include <imgui.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <map>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::map<std::string, std::string> DataOf(const fs::path& dir) {
+    std::map<std::string, std::string> out;
+    for (const auto& e : fs::directory_iterator(dir / "data")) {
+        std::ifstream in(e.path(), std::ios::binary);
+        out[e.path().filename().u8string()] = std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    }
+    return out;
+}
+
+class StoryPanelTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        InitDatabasesOnce();
+        const std::string real = ResourcePaths::Root();
+        m_Dir = fs::temp_directory_path() /
+                ("rpgengine_story_panel_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(m_Dir);
+        for (const char* folder : {"data", "maps", "schemas"})
+            fs::copy(fs::u8path(real) / folder, m_Dir / folder, fs::copy_options::recursive);
+        std::ofstream(m_Dir / "assets-from.txt") << real << "\n";   // fonts and pictures from the real folder
+        Prepare();
+        m_Real = ResourcePaths::Detail::UseRoot(m_Dir.generic_u8string());
+        m_ImGui = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(1280, 720);
+        io.IniFilename = nullptr;
+        panel = std::make_unique<StoryPanel>(Root(), (m_Dir / "backup").generic_u8string());
+        unsigned char* pixels = nullptr;
+        int w = 0, h = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+        context.root = Root();
+        before = DataOf(m_Dir);
+    }
+    void TearDown() override {
+        panel.reset();
+        ImGui::DestroyContext(m_ImGui);
+        ResourcePaths::Detail::UseRoot(m_Real);
+        std::error_code ec;
+        fs::remove_all(m_Dir, ec);
+    }
+    virtual void Prepare() {}   // the copy, before the panel reads it
+    std::string Root() const { return m_Dir.generic_u8string(); }
+    std::map<std::string, std::string> Data() const { return DataOf(m_Dir); }
+
+    // One frame of the panel in a window as big as the screen.
+    void Frame() {
+        ImGuiIO& io = ImGui::GetIO();
+        io.DeltaTime = 1.0f / 60;
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("story view", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
+        panel->Draw(context);
+        ImGui::End();
+        ImGui::Render();
+    }
+    void Frames(int n) {
+        for (int i = 0; i < n; ++i) Frame();
+    }
+    // A key pressed (with Ctrl) for a frame, then let go of.
+    void Press(ImGuiKey key, bool ctrl = false, bool shift = false) {
+        ImGuiIO& io = ImGui::GetIO();
+        if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
+        io.AddKeyEvent(key, true);
+        Frame();
+        io.AddKeyEvent(key, false);
+        if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        if (shift) io.AddKeyEvent(ImGuiMod_Shift, false);
+        Frame();
+    }
+    void Type(const char* text) {
+        Press(ImGuiKey_A, true);   // over what the box holds
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+        Frame();
+    }
+
+    std::unique_ptr<StoryPanel> panel;
+    EditorContext context;
+    std::map<std::string, std::string> before;
+
+private:
+    fs::path m_Dir;
+    std::string m_Real;
+    ImGuiContext* m_ImGui = nullptr;
+};
+
+}  // namespace
+
+TEST_F(StoryPanelTest, RenamingAFlagInItsFormAndCtrlZ) {
+    ASSERT_TRUE(panel->Select("flag:questioned_professor"));
+    Frames(2);
+    ASSERT_TRUE(panel->OpenForm("rename"));
+    EXPECT_TRUE(panel->Editing());
+    Frames(3);   // the form appears, its box takes the keys
+    Type("heard_the_alibi");
+    Press(ImGuiKey_Enter);
+    EXPECT_EQ(panel->Status(),
+              "Saved: renamed the flag \"questioned_professor\" to \"heard_the_alibi\" (4 places in 3 files; saves made before carry over).");
+    EXPECT_EQ(panel->Selected(), "flag:heard_the_alibi");
+    const auto after = Data();
+    for (const auto& [file, text] : after) {
+        const bool changed = file == "case.json" || file == "dialogues.json" || file == "story.json";
+        EXPECT_EQ(text != before.at(file), changed) << file;
+    }
+    EXPECT_EQ(ContentTools::CheckAll(), std::vector<std::string>{});   // --check on the renamed copy
+    Frames(2);
+    Press(ImGuiKey_Z, true);   // undo: all three files back
+    EXPECT_EQ(Data(), before);
+    EXPECT_EQ(panel->Selected(), "");   // the renamed flag is gone again
+    Press(ImGuiKey_Y, true);   // redo
+    EXPECT_EQ(Data(), after);
+}
+
+TEST_F(StoryPanelTest, ANewSituationFromItsFormIsSelected) {
+    ASSERT_TRUE(panel->Select("situation:seal_explained"));
+    Frames(2);
+    ASSERT_TRUE(panel->OpenForm("situation"));
+    Frames(3);
+    Type("The clerk's second look");
+    Press(ImGuiKey_Enter);
+    EXPECT_EQ(panel->Selected(), "situation:the_clerk_s_second_look") << panel->Status();
+    const std::string story = Data().at("story.json");
+    const size_t at = story.find("\"id\": \"the_clerk_s_second_look\"");
+    ASSERT_NE(at, std::string::npos);
+    EXPECT_LT(story.find("\"id\": \"seal_explained\""), at);   // after the situation it comes after
+    EXPECT_NE(story.find("\"after\": [\"seal_explained\"]", at), std::string::npos) << story.substr(at, 300);
+    Frames(2);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), before);
+}
+
+TEST_F(StoryPanelTest, ARefusedFormSaysWhyAndWritesNothing) {
+    ASSERT_TRUE(panel->Select("flag:questioned_professor"));
+    Frames(2);
+    ASSERT_TRUE(panel->OpenForm("rename"));
+    Frames(3);
+    Type("met_ta1");   // another flag's name
+    Press(ImGuiKey_Enter);
+    EXPECT_EQ(Data(), before);
+    EXPECT_EQ(panel->Selected(), "flag:questioned_professor");
+    Press(ImGuiKey_Escape);   // the form closes; nothing was written
+    EXPECT_EQ(Data(), before);
+    EXPECT_FALSE(panel->OpenForm("remove"));   // a flag is selected, not a situation
+}
+
+namespace {
+class StoryPanelOnABuildCopyTest : public StoryPanelTest {
+protected:
+    void Prepare() override { std::ofstream(fs::u8path(Root()) / ".copied-by-build") << "copied\n"; }
+};
+}  // namespace
+
+// The next build overwrites a build folder's copy: the story isn't changed there, as the map isn't.
+TEST_F(StoryPanelOnABuildCopyTest, IsNotEditedUnlessAllowed) {
+    ASSERT_TRUE(panel->Select("flag:questioned_professor"));
+    panel->SetEditing(true);
+    EXPECT_FALSE(panel->Editing());
+    EXPECT_NE(panel->Status().find("build folder's copy"), std::string::npos) << panel->Status();
+    EXPECT_FALSE(panel->OpenForm("rename"));
+    Frames(2);
+    EXPECT_EQ(Data(), before);
+    panel->AllowBuildCopy(true);   // --edit-copy
+    EXPECT_TRUE(panel->OpenForm("rename"));
+    EXPECT_TRUE(panel->Editing());
+}

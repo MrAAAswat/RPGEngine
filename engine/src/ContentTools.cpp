@@ -269,6 +269,12 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
             .push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
     }
 
+    for (const auto& [old, name] : story.Renamed())   // a rename left half done
+        if (!index.Of("flag", old).empty()) {
+            const StoryIndex::Entry first = index.Of("flag", old).front();
+            out.problems.push_back(FileOf(first.where, root) + ": " + first.label + " (" + first.where.Text() + "): flag \"" +
+                                   old + "\" was renamed to \"" + name + "\" (story.json: flags: \"" + name + "\": was)");
+        }
     const auto& listed = story.Flags();
     if (listed.empty() && !story.StrictFlags()) return out;
     std::vector<std::string> names;
@@ -552,7 +558,10 @@ json StorySchema(const Rules& rules) {
     };
     json flag = {{"type", "object"}, {"additionalProperties", false}};
     flag["properties"] = {{"about", {{"type", "string"}, {"description", "What it means"}}},
-                          {"situation", {{"type", "string"}, {"description", "The situation it belongs to"}}}};
+                          {"situation", {{"type", "string"}, {"description", "The situation it belongs to"}}},
+                          {"was", {{"type", "array"},
+                                   {"items", {{"type", "string"}}},
+                                   {"description", "Names it had before: saves made then are carried over"}}}};
     json schema = {
         {"$schema", "http://json-schema.org/draft-07/schema#"},
         {"title", "story.json"},

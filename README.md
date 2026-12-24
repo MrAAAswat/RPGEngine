@@ -54,6 +54,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 22 | The story's outline in `story.json`: quests and situations reached as the story moves on, which triggers can react to and `--check` can judge |
 | 23 | The story view: the situations as blocks on a timeline, with what each waits for and where it is set and read, one click from VS Code |
 | 24 | The studio: the map, the story, the palette, the inspector, problems and the history of changes as docked panels in one window |
+| 25 | Story editing: situations, what each waits for and what happens when it is reached, new flags, and a flag renamed in every file, all without JSON and undoable |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -114,12 +115,14 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 - **Red** cells are blocked, **cyan** cells hold an NPC, a blue **D** is a door, and a green ring is where the player arrives.
 - **EDIT** lets you make a new map, add your own pictures as props and tiles, paint the ground with tiles (past the edge makes the map bigger), pick a prop, NPC or item from a list and click to place it, drag one to move it, drag invisible walls, join maps with warps, delete and undo. Every click is saved in the CSV.
 - **Problems** lists mistakes such as unknown ids and broken warps; click one to go to its cell. **screen** outlines what the player sees.
+- The **Story** tab shows the story's situations as blocks on a timeline. Its **EDIT** changes them: a situation's title, what it comes after, when it is reached and what happens then; new situations and flags; a flag renamed in every file that names it. Each change is saved at once and can be undone.
 
 The same tools on the command line:
 
 ```sh
 ./build/RPGEngine --map-view ExamOffice    # the studio: the map, the story and their panels
 ./build/RPGEngine --map-view ExamOffice --edit   # ready to place props
+./build/RPGEngine --story-view --edit      # the story alone, ready to change
 ./build/RPGEngine --map-image ExamOffice   # mapview/ExamOffice.png (or: all)
 ./build/RPGEngine --map-palette            # mapview/palette.png: every id at its real size, and the free ids
 ./build/RPGEngine --check                  # checks all maps, dialogue, items and triggers

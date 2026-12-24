@@ -61,13 +61,19 @@ std::vector<std::string> EditJournal::History() const {
     return what;
 }
 
+SafeFile::Result EditJournal::Put(const FileStep& f, bool back, std::string& error) {
+    if (back && f.made) return SafeFile::Remove(f.path, f.after, error);
+    return SafeFile::Replace(f.path, back ? f.after : f.before, back ? f.before : f.after, error);
+}
+
 SafeFile::Result EditJournal::WriteAll(const std::vector<FileStep>& files, bool undo, std::string& status) {
     auto from = [undo](const FileStep& f) -> const std::string& { return undo ? f.after : f.before; };
     auto to = [undo](const FileStep& f) -> const std::string& { return undo ? f.before : f.after; };
     // Every file must still hold what it did, before any is written.
     for (const auto& f : files) {
-        std::string now;
-        if (!SafeFile::Read(f.path, now)) {
+        std::string now;   // (a file that isn't there holds "")
+        std::error_code ec;
+        if (fs::exists(fs::u8path(f.path), ec) && !SafeFile::Read(f.path, now)) {
             status = "nothing was changed: can't read " + FileName(f.path);
             return SafeFile::Result::FAILED;
         }
@@ -78,10 +84,10 @@ SafeFile::Result EditJournal::WriteAll(const std::vector<FileStep>& files, bool 
     }
     std::string error;
     for (size_t i = 0; i < files.size(); ++i) {
-        const auto result = SafeFile::Replace(files[i].path, from(files[i]), to(files[i]), error);
+        const auto result = Put(files[i], undo, error);
         if (result == SafeFile::Result::DONE) continue;
         std::string ignored;
-        for (size_t j = i; j-- > 0;) SafeFile::Replace(files[j].path, to(files[j]), from(files[j]), ignored);
+        for (size_t j = i; j-- > 0;) Put(files[j], !undo, ignored);
         status = result == SafeFile::Result::CHANGED ? FileName(files[i].path) + " was changed outside; nothing was written"
                                                      : "nothing was changed: " + error;
         return result;
@@ -96,7 +102,12 @@ SafeFile::Result EditJournal::Do(const std::vector<Write>& writes, const std::st
     step.what = what;
     for (const auto& w : writes) {
         const std::string& before = Text(w.path);
-        if (before != w.after) step.files.push_back({w.path, before, w.after});
+        if (w.before && *w.before != before) {
+            status = FileName(w.path) + " was changed outside; nothing was written";
+            return SafeFile::Result::CHANGED;
+        }
+        std::error_code ec;
+        if (before != w.after) step.files.push_back({w.path, before, w.after, !fs::exists(fs::u8path(w.path), ec)});
     }
     if (step.files.empty()) {
         status = what + ": nothing to change";
@@ -105,7 +116,7 @@ SafeFile::Result EditJournal::Do(const std::vector<Write>& writes, const std::st
     // A copy of each file before its first change, as undo ends with the window.
     std::string copies;
     for (const auto& f : step.files) {
-        if (m_BackedUp.count(f.path)) continue;
+        if (m_BackedUp.count(f.path) || f.before.empty()) continue;   // (a new file has nothing to keep)
         const fs::path p = fs::u8path(f.path);
         std::string where;
         if (!KeepCopy(m_Backups, p.stem().u8string(), p.extension().u8string(), f.before, where)) {

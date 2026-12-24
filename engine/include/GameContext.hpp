@@ -51,6 +51,9 @@ public:
     std::map<std::string, bool> Flags() const;
     void SetFlag(const std::string& name, bool value = true);
     void ClearFlags();
+    // For a save made before a flag was renamed (story.json's "was"): its value
+    // moves from `from` to `to`, without events; `to` keeps a value of its own.
+    void RenameFlag(const std::string& from, const std::string& to);
 
     // ---- Inventory and money (the player's) ----
     int ItemCount(const std::string& item) const;

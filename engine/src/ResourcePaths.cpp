@@ -141,14 +141,26 @@ std::string Resolve(const std::string& root, const std::string& from, const std:
 
 namespace ResourcePaths {
 
-const std::string& Root() {
-    static const std::string root = Detail::FindRoot();
+namespace {
+std::string& RootSlot() {
+    static std::string root = Detail::FindRoot();
     return root;
 }
-
-const std::string& AssetsFrom() {
-    static const std::string from = Detail::ReadAssetsFrom(Root());
+std::string& FromSlot() {
+    static std::string from = Detail::ReadAssetsFrom(RootSlot());
     return from;
+}
+}  // namespace
+
+const std::string& Root() { return RootSlot(); }
+
+const std::string& AssetsFrom() { return FromSlot(); }
+
+std::string Detail::UseRoot(const std::string& root) {
+    std::string before = RootSlot();
+    RootSlot() = root;
+    FromSlot() = ReadAssetsFrom(root);
+    return before;
 }
 
 std::string Fallback(const std::string& path) {

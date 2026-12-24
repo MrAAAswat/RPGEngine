@@ -6,8 +6,10 @@
 #include "SafeFile.hpp"
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class EditJournal {
@@ -15,7 +17,12 @@ public:
     explicit EditJournal(std::string backupDir);
 
     struct Write {
-        std::string path, after;   // the whole new text of a file
+        Write(std::string path_, std::string after_, std::optional<std::string> before_ = std::nullopt)
+            : path(std::move(path_)), after(std::move(after_)), before(std::move(before_)) {}
+        std::string path, after;   // the whole new text of a file ("": no file)
+        // The text the change was made from, if the caller read it itself:
+        // nothing is written if the file holds something else by now.
+        std::optional<std::string> before;
     };
     // Writes the files in order, as one step. If one can't be written, those
     // already written go back. `status` says what happened, for people.
@@ -54,7 +61,10 @@ public:
 private:
     struct FileStep {
         std::string path, before, after;
+        bool made = false;   // the step made the file: undoing it takes the file away
     };
+    // Writes one file of a step forwards, or back.
+    static SafeFile::Result Put(const FileStep& f, bool back, std::string& error);
     struct Step {
         int id = 0;
         std::string what;

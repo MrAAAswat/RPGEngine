@@ -17,7 +17,7 @@ public:
     std::vector<std::pair<std::string, nlohmann::json>> Schemas() const override;
     // Every clue can be found, and the culprit accused and proved.
     std::vector<std::string> CheckStory(const Rules& rules, const StoryReach& reach) const override;
-    void AddStoryUses(const Rules& rules, StoryIndex& index) const override;
+    void AddStoryUses(const Rules& rules, StoryIndex& index, const std::string& root) const override;
 
 private:
     const Casebook* m_Casebook = nullptr;   // set by SetUp; owned by the GameContext

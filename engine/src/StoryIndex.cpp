@@ -170,7 +170,7 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
     }
     ReadTriggers(ReadFile(root + "/data/triggers.json"));
     ReadSituations(ReadFile(root + "/data/story.json"));
-    if (game) game->AddStoryUses(m_Rules, *this);
+    if (game) game->AddStoryUses(m_Rules, *this, root);
 }
 
 std::vector<StoryIndex::Entry> StoryIndex::Of(const std::string& topic, const std::string& name) const {

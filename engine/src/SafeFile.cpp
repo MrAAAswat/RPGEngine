@@ -31,7 +31,8 @@ Result Replace(const std::string& path, const std::string& expected, const std::
     }
     // Compared last, right before the file is replaced.
     std::string now;
-    if (!Read(path, now)) {
+    const bool there = fs::exists(fs::u8path(path), ec);
+    if (there && !Read(path, now)) {
         error = "can't read " + name;
         fs::remove(tmp, ec);
         return Result::FAILED;
@@ -44,6 +45,21 @@ Result Replace(const std::string& path, const std::string& expected, const std::
     if (!ec) return Result::DONE;
     error = "can't replace " + name + ": " + ec.message();
     fs::remove(tmp, ec);
+    return Result::FAILED;
+}
+
+Result Remove(const std::string& path, const std::string& expected, std::string& error) {
+    const std::string name = fs::u8path(path).filename().u8string();
+    std::error_code ec;
+    if (!fs::exists(fs::u8path(path), ec)) return expected.empty() ? Result::DONE : Result::CHANGED;
+    std::string now;
+    if (!Read(path, now)) {
+        error = "can't read " + name;
+        return Result::FAILED;
+    }
+    if (now != expected) return Result::CHANGED;
+    if (fs::remove(fs::u8path(path), ec)) return Result::DONE;
+    error = "can't remove " + name + ": " + ec.message();
     return Result::FAILED;
 }
 

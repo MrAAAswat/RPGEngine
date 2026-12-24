@@ -111,6 +111,15 @@ TEST(StoryViewerModelTest, BadgesComeFromWhatCanBeReached) {
     EXPECT_EQ(model.Badge("flag:lost"), "only people who stand on no map set it");
     EXPECT_EQ(model.Findings()[0].node, "situation:far");
     EXPECT_EQ(model.Describe("situation:end").before, (Ids{"situation:hired", "situation:far"}));
+
+    // A flag only story.json's list names (just made, used nowhere yet) can be selected.
+    const json listed = json::parse(R"({ "situations": [], "flags": { "noted": { "about": "Wrote it down" } } })");
+    story.ReadIds(listed);
+    story.Define(listed, rules, errors);
+    model.Show(rules, story, index, reach, {});
+    EXPECT_TRUE(model.Select("flag:noted"));
+    EXPECT_TRUE(model.Describe("flag:noted").uses.empty());
+    EXPECT_FALSE(model.Select("flag:unlisted"));
 }
 
 TEST(StoryViewerModelTest, LocatesWhereAUseIsWritten) {

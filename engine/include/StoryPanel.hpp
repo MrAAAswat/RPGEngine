@@ -4,11 +4,22 @@
 // (for a game without story.json, a view derived from its data). Clicking a
 // block or a name shows what it waits for and where it is set and read; each
 // place opens in VS Code and, in the studio (--map-view), can be shown on the
-// map. It only reads, and reads the files again when one is saved (Poll).
-// --story-view shows it alone (StoryViewer); the logic is in StoryViewerModel.
+// map. It reads the files again when one is saved (Poll). With EDIT on, the
+// selected situation's fields, what it comes after, its `when` and the triggers
+// waiting for it, and a flag's entry, are changed in the panel; situations and
+// flags are made, a flag renamed in every file, a situation taken away. Each
+// change is written at once (StoryEditor's files, through an EditJournal) as
+// one step of the panel's own undo.
+// --story-view shows it alone (StoryViewer); the logic is in StoryViewerModel
+// and StoryEditor.
 #include "ContentTools.hpp"
+#include "EditJournal.hpp"
 #include "EditorShell.hpp"
+#include "RuleForm.hpp"
+#include "StoryEditor.hpp"
 #include "StoryViewerModel.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include <cstdint>
 #include <map>
@@ -22,7 +33,8 @@ struct ImFont;
 class StoryPanel : public EditorPanel {
 public:
     // Reads the files under `root` and adds the blocks' font: make it before the first frame.
-    explicit StoryPanel(std::string root);
+    // A file is copied to `backups` before the panel first changes it.
+    explicit StoryPanel(std::string root, std::string backups = "mapview/backup");
     const char* Title() const override { return "Story"; }
     Dock Home() const override { return Dock::CENTRE; }
     void Draw(EditorContext& context) override;
@@ -32,6 +44,18 @@ public:
     // Selects a block or a thing (StoryViewerModel::Select) and brings it into view.
     bool Select(const std::string& id);
     const std::string& GameTitle() const { return m_Title; }
+    const std::string& Status() const { return m_Status; }   // the line under the panel
+    std::string Selected() const { return m_Model->Selected(); }
+    bool Editing() const { return m_Editing; }
+    // Turns editing on (if the folder may be changed: else the status says why) or off.
+    void SetEditing(bool on);
+    // Why the files can't be changed here, or "": a Resources folder a build
+    // copied (it has a .copied-by-build file) isn't, unless allowed (--edit-copy).
+    std::string WhyNotEditable() const;
+    void AllowBuildCopy(bool allow) { m_EditCopy = allow; }
+    // Opens one of the forms, as its button does: "situation", "flag", "rename"
+    // (the selected flag) or "remove" (the selected situation). False if it can't be.
+    bool OpenForm(const std::string& form);
 
 private:
     using Stamps = std::map<std::string, std::pair<std::uintmax_t, long long>>;   // file -> size, time
@@ -47,6 +71,19 @@ private:
     void Choose(const std::string& id);   // select from the panels, remembering the last for "back"
     void Open(const StoryRef& ref);        // in VS Code
     void Copy(const StoryRef& ref);        // "path:line:col" to the clipboard
+    std::string NameOf(const std::string& id) const;   // a block's title and name, for lists
+
+    // ---- Editing ----
+    // An edit is written after the frame is drawn (writing reads everything again).
+    void Queue(StoryEditor::Edit edit, std::string select = "");
+    void WriteQueued();
+    void Refresh();   // the selection's entries as the files have them
+    void DrawEditTools();
+    void DrawSituationForm(const std::string& id, std::string& pick);   // its fields and what it comes after
+    void DrawSituationRules(const std::string& id);                      // its when, and what happens when reached
+    void DrawFlagForm(const std::string& name);
+    void DrawForms();
+    KindCatalog Catalog() const;   // kinds and names for the rule forms
 
     std::string m_Root;
     std::unique_ptr<ContentTools::GameRuleSet> m_Game;
@@ -61,4 +98,30 @@ private:
     float m_Zoom = 1, m_PanX = 0, m_PanY = 0;
     bool m_Dragged = false;
     std::string m_CentreOn;   // a block to bring into view on the next frame
+
+    // ---- Editing ----
+    EditJournal m_Journal;
+    bool m_Editing = false;
+    bool m_BuildCopy = false, m_EditCopy = false;   // the root has a .copied-by-build file; may change it anyway
+    int m_Generation = 0;   // counts the times the files were read
+    struct Queued {
+        StoryEditor::Edit edit;
+        std::string select;   // what to select once it is written
+    };
+    std::vector<Queued> m_Queued;
+    int m_Step = 0;                              // -1 undo, 1 redo, after the frame
+    std::vector<std::string> m_Flags, m_Maps;    // names for the rule forms
+    nlohmann::ordered_json m_StoryFile;          // story.json as written (null without one)
+    struct Written {                             // the selection, as the files have it
+        std::string id;
+        int generation = -1;
+        nlohmann::ordered_json entry;                    // its story.json entry (null: none)
+        std::vector<nlohmann::ordered_json> triggers;    // waiting for the situation
+        std::vector<std::string> before;                 // what can be put in its `after`
+    } m_Written;
+    // The forms (one at a time).
+    std::string m_Form, m_OpenForm;   // shown; to open on the next frame
+    std::string m_FormError, m_FormFrom, m_FormQuest, m_FormAfter, m_FormSituation;
+    char m_TypedName[96] = "", m_TypedAbout[256] = "";
+    int m_FirstUse = 0;               // StoryEditor::FirstUse
 };

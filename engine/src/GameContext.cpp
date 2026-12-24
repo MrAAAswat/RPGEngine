@@ -17,6 +17,14 @@ void GameContext::SetFlag(const std::string& name, bool value) {
 
 void GameContext::ClearFlags() { GameFlags::Flags.clear(); }
 
+void GameContext::RenameFlag(const std::string& from, const std::string& to) {
+    const auto it = GameFlags::Flags.find(from);
+    if (it == GameFlags::Flags.end() || from == to) return;
+    const bool value = it->second;
+    GameFlags::Flags.erase(it);
+    GameFlags::Flags.emplace(to, value);   // (does nothing if `to` has a value)
+}
+
 int GameContext::ItemCount(const std::string& item) const { return m_Player->GetItemCount(item); }
 
 void GameContext::GiveItem(const std::string& item, ItemCategory category, int amount) {

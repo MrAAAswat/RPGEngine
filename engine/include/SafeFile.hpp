@@ -12,5 +12,8 @@ enum class Result {
 };
 // The file's bytes; false if it can't be read.
 bool Read(const std::string& path, std::string& bytes);
+// A file that isn't there holds "": with `expected` "" it is made.
 Result Replace(const std::string& path, const std::string& expected, const std::string& bytes, std::string& error);
+// Takes the file away if it still holds `expected` (one that isn't there holds "").
+Result Remove(const std::string& path, const std::string& expected, std::string& error);
 }  // namespace SafeFile

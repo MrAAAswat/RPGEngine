@@ -42,7 +42,7 @@ void Usage() {
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID] [--reveal REF]\n"
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
-                 "       RPGEngine --story-view [--select ID] [--screenshot FILE]\n"
+                 "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--screenshot FILE [--form NAME]]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
@@ -63,6 +63,10 @@ void Usage() {
                  "                  or what the data says without one; reads the files again when they are saved\n"
                  "  --select ID     (story view, or the studio's Story panel) that block or thing selected:\n"
                  "                  situation:solved, flag:met_ta1\n"
+                 "  --edit          (story view) ready to change the story: every change is saved in its file at once\n"
+                 "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
+                 "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
+                 "                  selected), remove (a situation selected)\n"
                  "  --reveal REF    (studio) show where a place of the story is on the map: npc:101, zone:hall,\n"
                  "                  trigger:ID, dialogue:ID, map:NTUT#/12/30\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
@@ -100,7 +104,7 @@ int RunContentTool(int argc, char** argv) {
          {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
-         {"--story-view", 0, 0, {}, {"--select", "--screenshot"}}});
+         {"--story-view", 0, 0, {"--edit", "--edit-copy"}, {"--select", "--screenshot", "--form"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
@@ -109,6 +113,9 @@ int RunContentTool(int argc, char** argv) {
         StoryViewer::Shot shot;
         if (const auto it = map.flags.find("--screenshot"); it != map.flags.end()) shot.file = it->second;
         if (const auto it = map.flags.find("--select"); it != map.flags.end()) shot.select = it->second;
+        if (const auto it = map.flags.find("--form"); it != map.flags.end()) shot.form = it->second;
+        shot.editCopy = map.flags.count("--edit-copy") > 0;
+        shot.edit = map.flags.count("--edit") > 0 || shot.editCopy || !shot.form.empty();
         return RunStoryViewer(shot);
     }
     if (map.tool == "--map-view") {   // has a window, but no game

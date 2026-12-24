@@ -6,6 +6,9 @@
 #include "NotebookScreen.hpp"
 #include "StoryIndex.hpp"
 
+#include <filesystem>
+#include <fstream>
+
 std::unique_ptr<GameDefinition> MakeGame() { return std::make_unique<DetectiveGame>(); }
 
 void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dialogues, std::vector<std::string>& errors) {
@@ -49,15 +52,22 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
 }
 
 // case.json: who can be accused (each suspect's "if") and the proof.
-void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index) const {
+void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index, const std::string& root) const {
+    // case.json as it is in `root` now (an editor's folder may have changed since the game read it).
+    std::ifstream in(std::filesystem::u8path(root + "/data/case.json"), std::ios::binary);
+    const nlohmann::json caseFile = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+    if (!caseFile.is_object()) return;
     const StoryRef file{"data", "case.json", ""};
-    for (size_t i = 0; i < m_Suspects.size(); ++i)
-        if (m_Suspects[i].is_object() && m_Suspects[i].contains("if"))
-            index.Walk(m_Suspects[i]["if"], file.Child("suspects").Child(i).Child("if"),
-                       "case.json suspect \"" + m_Suspects[i].value("id", "?") + "\" if");
-    const auto& proof = m_Case->Definition().proof;
-    for (size_t i = 0; i < proof.size(); ++i)
-        index.Add("clue", proof[i], StoryIndex::Use::READS, file.Child("proof").Child(i), "case.json proof");
+    const nlohmann::json suspects = caseFile.value("suspects", nlohmann::json::array());
+    for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i)
+        if (suspects[i].is_object() && suspects[i].contains("if"))
+            index.Walk(suspects[i]["if"], file.Child("suspects").Child(i).Child("if"),
+                       "case.json suspect \"" + suspects[i].value("id", "?") + "\" if");
+    const nlohmann::json proof = caseFile.value("proof", nlohmann::json::array());
+    for (size_t i = 0; proof.is_array() && i < proof.size(); ++i)
+        if (proof[i].is_string())
+            index.Add("clue", proof[i].get<std::string>(), StoryIndex::Use::READS, file.Child("proof").Child(i),
+                      "case.json proof");
 }
 
 std::unique_ptr<GameScreen> DetectiveGame::MakeScreen(const std::string& name, std::shared_ptr<Util::Renderer> renderer,

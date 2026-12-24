@@ -567,6 +567,30 @@ Each phase is one branch with tests, as before.
   sample game and Lost Property; every play script passes with the same pictures (but the known
   walk dump); the editor bench unchanged. Not checked by a person yet: dragging tabs, the layout
   kept between runs, and the keys with each panel focused.
+- **Phase 25 — Story editing** (`phase25/story-edit`, done). The Story panel got an **EDIT** switch:
+  a selected situation's title, quest, `ends`, about, `after` (only situations that make no circle
+  are offered) and `when` (the rule form) are changed in place; **+ do something when it is
+  reached** makes a `SituationReached` trigger whose `if` and `then` are rule forms too; **+
+  situation** and **+ flag** are forms, a new flag with its first use (set when a situation is
+  reached, or waited for in its `when`) in the same step; **Rename...** renames a flag in every
+  file that names it (dialogues.json, case.json and story.json for `questioned_professor`) as one
+  undo step; a situation can be taken away while nothing outside story.json names it. The rules are
+  `StoryEditor` (pure: the files before and after each change), written through an `EditJournal`
+  with the text each change was made from, so a file saved meanwhile is refused. Decided on the
+  way: a renamed flag keeps its old names in the registry's `"was"`, and loading a save moves a flag
+  set under an old name to the new one (`Story::CarryOver`), so renames need no `SAVE_VERSION`;
+  `--check` reports content still using an old name. The panel has its own undo (not the map's
+  History): the standalone story view needs one, and the two never touch the same step. New values
+  are written the way the list's other entries write that field (story.json's short lists on one
+  line, triggers' `then` over several). A build folder's copy isn't edited unless `--edit-copy`.
+  Found on the way: the game's case.json uses came from the folder the game had loaded, not the one
+  being indexed (`AddStoryUses` now gets the folder); a flag listed only in story.json couldn't be
+  selected. Checked: 531 tests, among them the panel driven headlessly on a copy of the game (the
+  rename form typed into, Enter, `--check`'s checks on the renamed copy, Ctrl+Z restoring all
+  three files byte for byte, Ctrl+Y); screenshots of the edit form, each of the four forms, the
+  studio and a build copy refused; every play script passes with the same pictures (but the known
+  walk dump). Not checked by a person yet: editing by hand with the mouse (the rule forms' lists,
+  the wrapped *about* box), and an outside save while the story view is open.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

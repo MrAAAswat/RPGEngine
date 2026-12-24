@@ -54,6 +54,7 @@ public:
     const StoryLayout& Layout() const { return m_Layout; }
     const std::vector<Finding>& Findings() const { return m_Findings; }
     bool Derived() const { return m_Graph.derived; }
+    const StoryIndex* Index() const { return m_Index.get(); }   // null before Show
     // Why a block can never be reached, or "" if it can.
     std::string Badge(const std::string& node) const;
 

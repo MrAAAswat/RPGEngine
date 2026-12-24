@@ -22,6 +22,15 @@ int StoryViewer::Run(const Shot& shot) {
         std::cerr << "story-view: nothing in the story is called " << shot.select << std::endl;
         return 2;
     }
+    panel.AllowBuildCopy(shot.editCopy);
+    panel.SetEditing(shot.edit);
+    if (!shot.form.empty() && !panel.OpenForm(shot.form)) {
+        const std::string why = panel.WhyNotEditable();
+        std::cerr << "story-view: --form " << shot.form << ": "
+                  << (why.empty() ? "no such form, or nothing selected it is for" : "can't change the story here: " + why)
+                  << std::endl;
+        return 2;
+    }
     SDL_SetWindowTitle(window, ("Story: " + panel.GameTitle()).c_str());
     EditorContext editor;   // no map here
     editor.root = ResourcePaths::Root();
