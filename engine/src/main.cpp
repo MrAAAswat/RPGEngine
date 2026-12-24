@@ -40,7 +40,8 @@ void Usage() {
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
-                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
+                 "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID] [--reveal REF]\n"
+                 "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
                  "       RPGEngine --story-view [--select ID] [--screenshot FILE]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
@@ -48,7 +49,8 @@ void Usage() {
                  "  --map-text      print a map as text with a legend of NPCs, items and warps\n"
                  "  --map-image     draw a map as a PNG (mapview/<Map>.png) with its walls, doors, warps and ids\n"
                  "  --map-palette   draw every id that can be placed on a map (mapview/palette.png)\n"
-                 "  --map-view      a window with the map that redraws when its files are saved\n"
+                 "  --map-view      the studio: the map, redrawn when its files are saved, with docked panels\n"
+                 "                  (palette, inspector, problems, history, the story view; View menu)\n"
                  "  --edit          open it ready to paint ground and place props and walls (every change is saved in the map's CSV)\n"
                  "  --edit-copy     the same, in a Resources folder a build copied (the next build overwrites it)\n"
                  "  --camera X,Y    outline what the screen shows with the player at that cell\n"
@@ -59,7 +61,10 @@ void Usage() {
                  "  --bench N       no window: time N edits and undos (a wall on one cell) on a copy of the map\n"
                  "  --story-view    a window with the story's situations as blocks on a timeline (story.json),\n"
                  "                  or what the data says without one; reads the files again when they are saved\n"
-                 "  --select ID     (story view) that block or thing selected: situation:solved, flag:met_ta1\n"
+                 "  --select ID     (story view, or the studio's Story panel) that block or thing selected:\n"
+                 "                  situation:solved, flag:met_ta1\n"
+                 "  --reveal REF    (studio) show where a place of the story is on the map: npc:101, zone:hall,\n"
+                 "                  trigger:ID, dialogue:ID, map:NTUT#/12/30\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
@@ -92,7 +97,8 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench"}},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"},
+          {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-view", 0, 0, {}, {"--select", "--screenshot"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
@@ -136,6 +142,8 @@ int RunContentTool(int argc, char** argv) {
         }
         shot.person = map.flags.count("--person") > 0;
         shot.play = map.flags.count("--play") > 0;
+        shot.select = flag("--select");
+        shot.reveal = flag("--reveal");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
             std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;

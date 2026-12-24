@@ -549,6 +549,24 @@ Each phase is one branch with tests, as before.
   script passes and their pictures are the same (but `exam_office/room_middle`, a known walk dump);
   the map viewer's screenshot unchanged. Not checked by a person yet: opening VS Code from the
   window, and the window reading the files again after a save.
+- **Phase 24 — Studio** (`phase24/studio-shell`, done). `--map-view` became one window of docked
+  panels (`EditorShell` on ImGui's docking): Map, Story (the story view as `StoryPanel`), Palette,
+  Inspector, Problems and a new History (this map's steps, oldest first; a click goes back to just
+  after one). The View menu opens closed panels and resets the layout, which is kept in
+  `mapview/studio.ini`. Panels share an `EditorContext`; its `Reveal` shows a place of the story on
+  the map (an NPC's cells in every map, a zone, a map cell, a trigger's place, whoever starts a
+  conversation): the Story panel has a **map** button on each such use. Decided on the way: the
+  Story panel is a tab beside the Map (revealing brings the Map forward) rather than a split, so
+  both get the room; its details go under the blocks when the panel is narrow; the editor's keys
+  (Ctrl+Z, Delete, Esc) are ignored while the Story panel has the keyboard; the window is titled
+  "Studio: MAP"; `--select` and `--reveal` were added to `--map-view` so CI can draw both. Found
+  on the way: an NPC's summary in the inspector wrapped its value a letter a line when the label
+  was long (now under the label). Checked: 514 tests (the shell drawn headlessly with ImGui: front
+  tabs, focus, the layout file); screenshots of the studio viewing, editing, with a prop in hand,
+  the person window, the Play from here menu, a selected situation and flag, a revealed NPC, the
+  sample game and Lost Property; every play script passes with the same pictures (but the known
+  walk dump); the editor bench unchanged. Not checked by a person yet: dragging tabs, the layout
+  kept between runs, and the keys with each panel focused.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

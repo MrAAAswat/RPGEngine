@@ -53,6 +53,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 21 | A quicker map editor: an edit redraws only what it changed (NTUT from about 240 ms to 40 ms), checked against a whole redraw |
 | 22 | The story's outline in `story.json`: quests and situations reached as the story moves on, which triggers can react to and `--check` can judge |
 | 23 | The story view: the situations as blocks on a timeline, with what each waits for and where it is set and read, one click from VS Code |
+| 24 | The studio: the map, the story, the palette, the inspector, problems and the history of changes as docked panels in one window |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -117,7 +118,7 @@ Maps are CSV files edited in VS Code, and you can see them without starting the 
 The same tools on the command line:
 
 ```sh
-./build/RPGEngine --map-view ExamOffice    # the viewer window
+./build/RPGEngine --map-view ExamOffice    # the studio: the map, the story and their panels
 ./build/RPGEngine --map-view ExamOffice --edit   # ready to place props
 ./build/RPGEngine --map-image ExamOffice   # mapview/ExamOffice.png (or: all)
 ./build/RPGEngine --map-palette            # mapview/palette.png: every id at its real size, and the free ids
@@ -165,6 +166,7 @@ To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md
 │   ├── Triggers          triggers.json ("on this event, if …, then …")
 │   ├── ContentTools      --check, --schema, --story-report, --map-text, --map-image (see docs/CONTENT.md)
 │   ├── MapViewer, MapPreview, MapChecks   The map viewer window, how maps are drawn without the game, map checks
+│   ├── EditorShell, EditorContext, StoryPanel   The studio: that window's docked panels, and the story view as one
 │   ├── MapEditor, MapDocument, MapEditPanel   Editing maps in that window, saved in the CSVs
 │   ├── NewMap, AssetRegistry, MapForms   New maps, and new props and tiles in the JSON files
 │   ├── SaveSystem        Save slots (JSON)

@@ -27,6 +27,12 @@ public:
     bool CanRedo() const { return m_Done < m_Steps.size(); }
     int NextUndo() const { return CanUndo() ? m_Steps[m_Done - 1].id : 0; }   // the step Undo would take back
     int NextRedo() const { return CanRedo() ? m_Steps[m_Done].id : 0; }
+    // What the step with this id did, as given to Do; "" if it isn't kept (any more).
+    std::string What(int id) const {
+        for (const auto& s : m_Steps)
+            if (s.id == id) return s.what;
+        return "";
+    }
     bool Has(int id) const;
     void ForgetRedo() { m_Steps.resize(m_Done); }
     // Drops a step from the history without writing anything (its files stay as they are).

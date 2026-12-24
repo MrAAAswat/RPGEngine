@@ -77,6 +77,15 @@ public:
     bool Undo();      // the last step, of whichever layer
     bool Redo();
     bool UndoAll();   // back to the CSVs as they were read
+    // This map's steps, oldest first: what each did (its status words), and
+    // whether it is done (else Redo would do it again).
+    struct Step {
+        std::string what;
+        bool done = true;
+    };
+    std::vector<Step> History() const;
+    // Undoes or redoes steps until `done` of them are done; false if one can't be (statusLine says why).
+    bool StepTo(size_t done);
     bool CanUndo() const;
     bool CanRedo() const;
     // Adds the form's prop or tile to its data file, or changes it, and gives
@@ -174,6 +183,7 @@ private:
         std::vector<Turn> order;
         size_t done = 0;
         MapDocument& Layer(bool isGround) { return isGround ? ground : props; }
+        const MapDocument& Layer(bool isGround) const { return isGround ? ground : props; }
     };
     // Writes whole files as one step of this map's undo.
     bool WriteFiles(const std::vector<EditJournal::Write>& writes, const std::string& done);

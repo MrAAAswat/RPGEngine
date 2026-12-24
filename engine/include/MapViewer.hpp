@@ -1,10 +1,12 @@
 #pragma once
-// The map viewer window (RPGEngine --map-view MAP): shows a map as the game
-// draws it, redraws when its files are saved, and says what is under the
-// mouse. A development tool, not a game screen: it has its own event loop and
-// reads the mouse from ImGui. The logic is in MapViewerModel. Its Edit switch
-// turns it into the map editor (MapEditPanel).
+// The studio (RPGEngine --map-view MAP): a window of docked panels (EditorShell)
+// around a map shown as the game draws it, redrawn when its files are saved,
+// saying what is under the mouse: Map, Palette, Inspector, Problems, History
+// and Story. A development tool, not a game screen: it has its own event loop
+// and reads the mouse from ImGui. The logic is in MapViewerModel. The Map
+// panel's EDIT switch turns it into the map editor (MapEditPanel).
 #include "ContentTools.hpp"
+#include "EditorShell.hpp"
 #include "MapEditPanel.hpp"
 #include "MapViewerModel.hpp"
 #include "StoryState.hpp"
@@ -27,6 +29,8 @@ public:
         std::optional<std::set<std::string>> state;   // the map at this moment of the story (these flags set)
         bool person = false;   // with the NPC at (x, y) in the person window
         bool play = false;     // with the "Play from here" menu of (x, y) open
+        std::string select;    // the Story panel in front, with this selected (StoryPanel::Select)
+        std::string reveal;    // a StoryRef: shown on the map, as the Story panel's "map" buttons do
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -34,7 +38,14 @@ public:
 private:
     void Show(const std::string& map);
     void Upload();
+    void AddPanels();
     void DrawFrame();
+    void DrawMapPanel();
+    void DrawPalette();
+    void DrawInspector();
+    void DrawHistory();
+    // Reveal's last step: shows `place` (its map, its cells outlined) in the Map panel.
+    void ShowPlace(const MapPlace& place);
     void DrawToolbar();
     void DrawMap(float width, float height);
     // What pointing at a cell shows: the cell, the footprint of the prop there, and the game's screen.
@@ -45,7 +56,7 @@ private:
     // What is selected, the prop in hand over cell (x, y), and the wall stroke.
     void DrawEditing(float originX, float originY, int x, int y);
     void SetEditing(bool on);
-    void DrawProblems(float height);
+    void DrawProblems();
     void CentreOn(int x, int y);
     void DrawStory();   // the toolbar's story moment
     void SetStory(std::optional<std::set<std::string>> flags);
@@ -59,6 +70,11 @@ private:
     int m_MaxTexture = 0;
     int m_TextureW = 0, m_TextureH = 0;   // the picture's size in m_Texture; 0 = nothing uploaded
     MapEditPanel m_Panel;
+    EditorShell m_Shell;
+    EditorContext m_Context;
+    class StoryPanel* m_Story = nullptr;   // in m_Shell
+    bool m_Changed = false;                // a panel changed the map this frame: upload it
+    std::vector<glm::ivec2> m_Revealed;    // cells a panel asked to see (Reveal), outlined
     std::unique_ptr<ContentTools::GameRuleSet> m_Game;   // the game's rules, for forms and story moments
     std::unique_ptr<StoryState> m_State;                 // the moment shown; null: every NPC, as their texture
     bool m_Editing = false;

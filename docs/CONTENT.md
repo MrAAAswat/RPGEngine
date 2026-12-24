@@ -13,7 +13,7 @@ All of them run without opening the game window.
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
-| `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
+| `RPGEngine --map-view MAP` | Opens the studio: a window with the same picture, redrawn when you save the map or its data, and panels around it (the story, a palette, an inspector, problems, the history of your changes) that you can move, close and open again from **View**. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. `--select ID` opens it on the Story panel with that selected, `--reveal npc:101` (or `zone:`, `trigger:`, `dialogue:`, `map:NAME#/row/col`) shows where that is on the map. |
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
 | `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own, and Lost Property's no fonts: their `assets-from.txt` lets the viewer, and the game run on that folder (**Play from here**), take them from the main game's `Resources/`. |
 | `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits. |
@@ -319,13 +319,21 @@ asks, trust the folder (tasks don't run otherwise) and install the recommended e
 
 **The viewer window.** Open a map's CSV and click **Map viewer** in the status bar at the bottom
 (the button comes from the recommended *Tasks* extension, `actboy168.tasks`; without it, use
-*Terminal → Run Task… → `map: open viewer`*). Keep the window beside VS Code:
+*Terminal → Run Task… → `map: open viewer`*). It opens the studio: the **Map** in the middle, with
+the **Story** as a second tab, the **Palette** on the left, the **Inspector** on the right, and
+**Problems** and **History** below. Drag a tab to put it elsewhere (beside another, or out as its
+own window); **View** opens a closed one again and puts them all back (*Reset the layout*). Where
+they are is kept for next time. In the **Story** tab, the **map** button before a place shows it on
+the map (a person, a zone, a trigger's cell, whoever starts a conversation), outlined in blue. Keep
+the window beside VS Code:
 - it redraws within a second of saving the CSVs, the data JSONs or an image on the map;
 - point at a cell to see its `x, y`, what is there, the warps, and the prop whose art covers it;
   mouse wheel zooms, dragging moves;
 - click a cell to keep it pointed at while you type in VS Code; click it again to let go;
 - **screen** outlines what the game's screen shows with the player in the cell you point at;
 - click a line under **Problems** to go to its cell;
+- **History** lists your changes to this map, oldest first; while editing, click one to go back to
+  just after it (later ones stay listed, greyed, and can be done again the same way);
 - a half-typed cell keeps the last good picture up until the next save;
 - clicking the button on another map switches the same window to it.
 

@@ -1,0 +1,73 @@
+#pragma once
+// The studio (RPGEngine --map-view): one window whose panels (the map, the
+// palette, the inspector, problems, history, the story) are docked tabs that
+// can be moved, split, closed and opened again from the View menu. Where they
+// are is kept in mapview/studio.ini; a screenshot uses the default layout. A
+// panel is added with Add and draws itself; ImGui only.
+#include "EditorContext.hpp"
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+// One panel of the studio: a dock window with a title of its own.
+class EditorPanel {
+public:
+    enum class Dock { LEFT, CENTRE, RIGHT, BOTTOM };   // where the default layout puts it
+
+    virtual ~EditorPanel() = default;
+    virtual const char* Title() const = 0;   // its tab, and its window's id
+    virtual Dock Home() const { return Dock::CENTRE; }
+    // Inside its window, when its tab is showing.
+    virtual void Draw(EditorContext& context) = 0;
+
+    bool open = true;   // the View menu shows and hides it
+};
+
+// A panel drawn by a function: the map viewer's panels share its state.
+class FunctionPanel : public EditorPanel {
+public:
+    FunctionPanel(std::string title, Dock home, std::function<void(EditorContext&)> draw)
+        : m_Title(std::move(title)), m_Home(home), m_Draw(std::move(draw)) {}
+    const char* Title() const override { return m_Title.c_str(); }
+    Dock Home() const override { return m_Home; }
+    void Draw(EditorContext& context) override { m_Draw(context); }
+
+private:
+    std::string m_Title;
+    Dock m_Home;
+    std::function<void(EditorContext&)> m_Draw;
+};
+
+class EditorShell {
+public:
+    EditorShell() = default;
+    EditorShell(const EditorShell&) = delete;
+    EditorShell& operator=(const EditorShell&) = delete;
+    ~EditorShell();   // writes the layout and lets go of the file's name
+
+    void Add(std::unique_ptr<EditorPanel> panel);
+    EditorPanel* Find(const std::string& title) const;
+    // Opens that panel and brings its tab to the front on the next frame.
+    void Focus(const std::string& title);
+    // Keeps the layout in `path`, read at the first frame. "" (the default):
+    // the default layout, kept nowhere. Call before the first frame.
+    void KeepLayoutIn(const std::string& path);
+
+    // The whole window: a menu bar (View: each panel, Reset the layout), the
+    // dock space, `status` on the last line, then `overlay` (forms and windows
+    // of the panels' own, drawn whichever tabs are showing); then each open panel.
+    void Draw(EditorContext& context, const std::string& status, const std::function<void()>& overlay = nullptr);
+    // The title of the panel that has the keyboard (its window or one inside it); "" if none.
+    std::string FocusedPanel() const;
+
+private:
+    void Layout(unsigned int dock, float width, float height);
+
+    std::vector<std::unique_ptr<EditorPanel>> m_Panels;
+    std::string m_Ini;
+    bool m_Laid = false, m_Reset = false;
+    std::vector<std::string> m_Focus;   // bring these tabs to the front on the next frame
+};

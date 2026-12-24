@@ -2,6 +2,7 @@
 
 #include "ContentTools.hpp"
 #include "GameConfig.hpp"
+#include "ToolWindow.hpp"
 #include "pch.hpp"   // ImGui
 
 #include <algorithm>
@@ -24,10 +25,15 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
         ImGui::TextColored(RED, "%s", off.c_str());
         return false;
     }
+    bool first = true;   // each item after the first goes on the same line if it fits
+    auto next = [&](float width, float gap = -1.0f) {
+        if (!first) ToolWindow::SameLineIfFits(width, gap);
+        first = false;
+    };
     auto tool = [&](const char* label, Tool value, const char* help) {
+        next(ToolWindow::CheckWidth(label));
         if (ImGui::RadioButton(label, m_Tool == value)) m_Tool = value;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
-        ImGui::SameLine();
     };
     tool("Ground", Tool::GROUND, "Choose a floor tile in the list, then drag over cells");
     tool("Select", Tool::SELECT, "Click a prop, NPC or item; click again for the one behind it; drag it to move it");
@@ -36,19 +42,20 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     tool("Warp", Tool::WARP, "Click a door, open the other map, click the door it leads to");
 
     bool changed = false;
-    auto button = [&](const char* label, bool enabled, bool (MapViewerModel::*action)()) {
+    auto button = [&](const char* label, bool enabled, bool (MapViewerModel::*action)(), float gap = -1.0f) {
+        next(ToolWindow::ButtonWidth(label), gap);
         ImGui::BeginDisabled(!enabled);
         if (ImGui::Button(label)) changed |= (model.*action)();
         ImGui::EndDisabled();
-        ImGui::SameLine();
     };
-    ImGui::SameLine(0, 24);
-    button("Undo", model.CanUndo(), &MapViewerModel::Undo);
+    button("Undo", model.CanUndo(), &MapViewerModel::Undo, 24);
     button("Redo", model.CanRedo(), &MapViewerModel::Redo);
     button("Undo all", model.CanUndo(), &MapViewerModel::UndoAll);
+    next(ToolWindow::ButtonWidth("New map..."));
     if (ImGui::Button("New map...")) m_Forms.OpenNewMap(m_Tile >= 0 ? m_Tile : 0);
-    ImGui::SameLine();
-    ImGui::TextColored(DIM, "  every change is saved in %s", model.LayerCsv(m_Tool == Tool::GROUND).c_str());
+    const std::string saved = "every change is saved in " + model.LayerCsv(m_Tool == Tool::GROUND);
+    next(ImGui::CalcTextSize(saved.c_str()).x, 16);
+    ImGui::TextColored(DIM, "%s", saved.c_str());
     return changed;
 }
 
@@ -310,8 +317,11 @@ void MapEditPanel::DrawPerson(MapViewerModel& model, int id, glm::ivec2 cell) {
     }
     for (const auto& [what, value] : m_Summary) {
         ImGui::TextColored(DIM, "%s:", what.c_str());
-        ImGui::SameLine();
+        const bool beside = ImGui::GetItemRectSize().x < ImGui::GetContentRegionAvail().x * 0.45f;
+        if (beside) ImGui::SameLine();   // else under it, or the value would wrap a letter a line
+        else ImGui::Indent();
         ImGui::TextWrapped("%s", value.c_str());
+        if (!beside) ImGui::Unindent();
     }
     const auto elsewhere = model.PlacesOf(id, cell);
     if (elsewhere.empty()) {

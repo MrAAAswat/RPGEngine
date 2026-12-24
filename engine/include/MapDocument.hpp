@@ -47,6 +47,9 @@ public:
     void ForgetSteps() { m_Steps.clear(); m_Done = 0; }
     bool CanUndo() const { return m_Done > 0; }
     bool CanRedo() const { return m_Done < m_Steps.size(); }
+    size_t Steps() const { return m_Steps.size(); }   // done and undone
+    // What step `i` (0 = the first) did, as given to Apply; "" if there is no such step.
+    std::string What(size_t i) const { return i < m_Steps.size() ? m_Steps[i].what : ""; }
 
     bool backedUp = false;   // for the owner of the document; Load clears it
 

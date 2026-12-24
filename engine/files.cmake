@@ -75,6 +75,9 @@ set(SRC_FILES
     StoryViewerModel.cpp
     StoryViewer.cpp
     ToolWindow.cpp
+    EditorContext.cpp
+    EditorShell.cpp
+    StoryPanel.cpp
     TextWrap.cpp
     AssetRegistry.cpp
     MapViewerModel.cpp
@@ -159,6 +162,9 @@ set(INCLUDE_FILES
     StoryViewerModel.hpp
     StoryViewer.hpp
     ToolWindow.hpp
+    EditorContext.hpp
+    EditorShell.hpp
+    StoryPanel.hpp
     GameScreen.hpp
     TextWrap.hpp
     AssetRegistry.hpp
@@ -213,6 +219,7 @@ set(TEST_FILES
     StoryReachTest.cpp
     StoryGraphTest.cpp
     StoryViewerModelTest.cpp
+    EditorShellTest.cpp
     RandomServiceTest.cpp
     AssetRegistryTest.cpp
     JsonEditTest.cpp

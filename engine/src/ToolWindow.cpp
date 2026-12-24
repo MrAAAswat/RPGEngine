@@ -32,4 +32,18 @@ bool SaveFrame(const std::string& path, std::string& error) {
     return PngIO::SavePng(flipped, path, error);
 }
 
+void SameLineIfFits(float width, float gap) {
+    const float spacing = gap < 0 ? ImGui::GetStyle().ItemSpacing.x : gap;
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetItemRectMax().x + spacing + width <= right) ImGui::SameLine(0, spacing);
+}
+
+float CheckWidth(const char* label) {
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
+}
+
+float ButtonWidth(const char* label) {
+    return ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
+}
+
 }  // namespace ToolWindow

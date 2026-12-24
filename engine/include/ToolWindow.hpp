@@ -14,4 +14,10 @@ SDL_Window* Prepare(bool hidden);
 // made if needed). False, with `error`, if it can't be written.
 bool SaveFrame(const std::string& path, std::string& error);
 
+// For rows of widgets that wrap when their window is narrow: SameLine, with
+// `gap` (-1: the style's), if an item `width` wide still fits on this line.
+void SameLineIfFits(float width, float gap = -1.0f);
+float CheckWidth(const char* label);    // a checkbox's or a radio button's, with its label
+float ButtonWidth(const char* label);
+
 }  // namespace ToolWindow

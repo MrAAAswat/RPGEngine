@@ -565,6 +565,40 @@ bool MapViewerModel::Undo() {
     return AfterWrite(result, turn.ground, "undone: " + what, error);
 }
 
+std::vector<MapViewerModel::Step> MapViewerModel::History() const {
+    std::vector<Step> out;
+    const auto it = m_Edits.find(m_Map);
+    if (it == m_Edits.end()) return out;
+    const Edits& edits = it->second;
+    size_t props = 0, ground = 0;   // the layers' steps taken by the turns before
+    for (size_t i = 0; i < edits.order.size(); ++i) {
+        const Turn& turn = edits.order[i];
+        std::string what;
+        if (turn.journal) {
+            what = m_Journal.What(turn.journal);
+            props += turn.cell ? 1 : 0;
+        } else if (turn.both) {
+            what = edits.Layer(turn.ground).What(turn.ground ? ground : props);
+            ++ground;
+            ++props;
+        } else {
+            what = turn.ground ? edits.ground.What(ground++) : edits.props.What(props++);
+        }
+        out.push_back({what.empty() ? "a change" : what, i < edits.done});
+    }
+    return out;
+}
+
+bool MapViewerModel::StepTo(size_t done) {
+    const auto it = m_Edits.find(m_Map);
+    if (it == m_Edits.end()) return done == 0;
+    while (it->second.done > done)
+        if (!Undo()) return false;
+    while (it->second.done < done)
+        if (!Redo()) return false;
+    return true;
+}
+
 bool MapViewerModel::Redo() {
     if (!CanRedo() || !WhyNotEditable().empty()) return false;
     std::string what, error;

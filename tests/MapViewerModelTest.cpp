@@ -979,3 +979,40 @@ TEST_F(MapViewerModelTest, DataIsReadAgainWhenItChangesInTheSameTick) {
     ASSERT_TRUE(m.Do(MapEditor::Place(m.CurrentScene(), m.Catalog(), 9, 2, 0))) << m.statusLine;
     EXPECT_EQ(m.CurrentScene().props[0][2], 9);
 }
+
+TEST_F(MapViewerModelTest, HistoryListsEachStepAndGoesBackToAnyOfThem) {
+    f.Map("P", "0,0,0\n0,0,0\n", "-1,-1,-1\n-1,-1,-1\n");
+    f.Connections("");
+    MapViewerModel m = Model("P");
+    const std::string props = Bytes(f.PropsCsv("P")), ground = Bytes(f.Root() + "/maps/P_ground.csv");
+    EXPECT_TRUE(m.History().empty());
+    ASSERT_TRUE(m.Do({{{0, 0, 7}}, "a box"}));
+    ASSERT_TRUE(m.Do({{{1, 1, -1}}, "a hole", true}));
+    ASSERT_TRUE(m.StartWarp({2, 0})) << m.statusLine;            // a door: the props layer
+    ASSERT_TRUE(m.FinishWarp({0, 1}, false)) << m.statusLine;    // connections.txt: the journal
+    auto whats = [&] {
+        std::vector<std::string> out;
+        for (const auto& s : m.History()) out.push_back(s.what + (s.done ? "" : " (undone)"));
+        return out;
+    };
+    const auto all = whats();
+    ASSERT_EQ(all.size(), 4u);
+    EXPECT_EQ(all[0], "a box");
+    EXPECT_EQ(all[1], "a hole");
+    EXPECT_NE(all[2], "a change");   // the door's own words
+    EXPECT_EQ(all[3], "joined P 2,1 to P 0,1, one way");
+
+    ASSERT_TRUE(m.StepTo(1)) << m.statusLine;   // back to just after the box
+    EXPECT_EQ(whats(), (std::vector<std::string>{"a box", "a hole (undone)", all[2] + " (undone)",
+                                                 all[3] + " (undone)"}));
+    EXPECT_EQ(m.CurrentScene().props[0][0], 7);
+    EXPECT_EQ(m.CurrentScene().ground[1][1], 0);
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "");
+    ASSERT_TRUE(m.StepTo(4)) << m.statusLine;   // and forward again
+    EXPECT_EQ(Bytes(f.Root() + "/maps/connections.txt"), "P 2 1 -> P 0 1\n");
+    EXPECT_EQ(m.History().back().done, true);
+    ASSERT_TRUE(m.StepTo(0)) << m.statusLine;   // the files as they were read
+    EXPECT_EQ(Bytes(f.PropsCsv("P")), props);
+    EXPECT_EQ(Bytes(f.Root() + "/maps/P_ground.csv"), ground);
+    EXPECT_EQ(m.History().size(), 4u);   // all can be done again
+}
