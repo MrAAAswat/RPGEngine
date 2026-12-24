@@ -38,6 +38,40 @@
       "problemMatcher": []
     },
     {
+      "label": "story: open story view",
+      "type": "process",
+      "command": "${workspaceFolder}/build/viewer/RPGEngine-viewer",
+      "windows": {
+        "command": "${workspaceFolder}/build/viewer/RPGEngine-viewer.exe"
+      },
+      "args": [
+        "--story-view"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "RPGENGINE_RESOURCE_DIR": "${workspaceFolder}/Resources"
+        },
+        "statusbar": {
+          "label": "$(type-hierarchy) Story view",
+          "detail": "The story's situations as blocks on a timeline; it reads the files again when you save",
+          "filePattern": "[\\\\/]data[\\\\/][^\\\\/]+\\.json$"
+        }
+      },
+      "dependsOn": "map: copy the viewer",
+      "isBackground": true,
+      "runOptions": {
+        "instanceLimit": 5
+      },
+      "presentation": {
+        "reveal": "never",
+        "panel": "new",
+        "showReuseMessage": false,
+        "close": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "map: copy the viewer",
       "type": "process",
       "command": "cmake",

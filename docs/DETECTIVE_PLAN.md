@@ -529,6 +529,26 @@ Each phase is one branch with tests, as before.
   `sent_to_ntut`; a clue that waits for `on_campus`; reached stays reached); every other play script
   passes unchanged and their pictures are the same (but the known walk-animation dumps); every map
   picture the same.
+- **Phase 23 — Story view** (`phase23/story-view`, done). `RPGEngine --story-view`: a read-only
+  tool window that draws story.json's situations as blocks on a timeline (a lane per quest, the
+  main one first; a column per step of the longest chain of `after`s), on its own `ImDrawList`
+  canvas (no node-editor library). A click shows what a block waits for, its `when` in words, the
+  flags and clues it reads and every place that sets, reads or clears it; each place opens in VS
+  Code at its line (`vscode://` link) or is copied as `file:line:col`. Unreachable blocks carry a red
+  `!` with the reason; the problems of story.json, npcs.json, triggers.json and the outline are
+  listed and lead to their block. It reads the files again when one is saved. *The Finals*: 16
+  blocks in 7 columns (column 3 holds the eight steps open once on campus), the gang's 2 below.
+  A game without story.json gets a view derived from its data: the sample game shows `Axe` and the
+  conversation `cook` leading to `helped`. Decided on the way: the derived view's blocks are
+  things and conversations (not people or triggers), one lane per topic; a conversation's arrows
+  go to what it sets; the derived view counts each block's setters and readers instead of
+  repeating its name; positions are computed, never stored (the plan's choice), and are the same
+  whatever order story.json lists its situations in (tested by shuffling). The window shares its
+  set-up and screenshot code with the map viewer (`ToolWindow`). Checked: 508 tests; screenshots of
+  The Finals, a selected situation, a selected flag, the sample game and Lost Property; every play
+  script passes and their pictures are the same (but `exam_office/room_middle`, a known walk dump);
+  the map viewer's screenshot unchanged. Not checked by a person yet: opening VS Code from the
+  window, and the window reading the files again after a save.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

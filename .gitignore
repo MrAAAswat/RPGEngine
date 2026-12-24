@@ -514,3 +514,5 @@ savegame.json
 
 # Map previews (RPGEngine --map-image, --map-view)
 /mapview/
+# The story view's screenshots (CI: RPGEngine --story-view --screenshot storyview/...)
+/storyview/

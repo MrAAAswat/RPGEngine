@@ -40,6 +40,7 @@ struct StorySituation {
     std::string id, quest, title, about;
     std::vector<std::string> after;   // reached before this one can be
     Conditions when;
+    nlohmann::json whenWritten;       // the "when" as story.json has it (null: none), for tools
     bool ends = false;
 };
 

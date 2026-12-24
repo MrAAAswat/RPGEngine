@@ -10,6 +10,7 @@
 #include "GameSettings.hpp"
 #include "MapCatalog.hpp"
 #include "MapViewer.hpp"
+#include "StoryViewer.hpp"
 #include "Playtest.hpp"
 #include "RenderStats.hpp"
 #include "PngIO.hpp"
@@ -40,6 +41,7 @@ void Usage() {
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--state start|F1,F2]] | --bench N\n"
+                 "       RPGEngine --story-view [--select ID] [--screenshot FILE]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
@@ -55,6 +57,9 @@ void Usage() {
                  "  --play          (with --at) that cell's Play from here menu (right-click a cell)\n"
                  "  --state         the map at a moment of the story: start, or the flags set by then\n"
                  "  --bench N       no window: time N edits and undos (a wall on one cell) on a copy of the map\n"
+                 "  --story-view    a window with the story's situations as blocks on a timeline (story.json),\n"
+                 "                  or what the data says without one; reads the files again when they are saved\n"
+                 "  --select ID     (story view) that block or thing selected: situation:solved, flag:met_ta1\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
@@ -88,11 +93,18 @@ int RunContentTool(int argc, char** argv) {
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
          {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play"}, {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench"}},
-         {"--compare-dumps", 2, 2, {}, {"--max-pixels"}}});
+         {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
+         {"--story-view", 0, 0, {}, {"--select", "--screenshot"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
     if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
+    if (map.tool == "--story-view") {   // a window, but no game
+        StoryViewer::Shot shot;
+        if (const auto it = map.flags.find("--screenshot"); it != map.flags.end()) shot.file = it->second;
+        if (const auto it = map.flags.find("--select"); it != map.flags.end()) shot.select = it->second;
+        return RunStoryViewer(shot);
+    }
     if (map.tool == "--map-view") {   // has a window, but no game
         auto flag = [&](const char* name) { return map.flags.count(name) ? map.flags.at(name) : ""; };
         if (map.flags.count("--bench")) {   // no window: the edit path's times, on a copy

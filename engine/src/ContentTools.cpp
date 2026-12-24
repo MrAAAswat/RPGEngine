@@ -236,13 +236,13 @@ std::string FileOf(const StoryRef& ref, const std::string& root) {
 }
 
 // Why a situation can't be reached: the first of its `after` that can't, or its `when`.
-std::string WhyNot(const StorySituation& s, const StoryReach& reach) {
+}  // namespace
+
+std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach) {
     for (const auto& before : s.after)
         if (!reach.Got("situation", before)) return "\"" + before + "\", before it, can't be";
     return "its \"when\" can never hold";
 }
-
-}  // namespace
 
 StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, const StoryIndex& index, const std::string& root) {
     StoryFindings out;
@@ -252,7 +252,7 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         const bool main = quest && quest->main;
         (main ? out.problems : out.warnings)
             .push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
-                       WhyNot(s, reach));
+                       WhyUnreachable(s, reach));
     }
     for (const auto& q : story.Quests()) {
         std::vector<std::string> ends;

@@ -114,6 +114,26 @@ jobs:
       - name: Map editor
         run: xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view ExamOffice --prop 308 --at 11,3 --screenshot mapview/editor-window.png
 
+      # The story view: The Finals' situations, one selected, and the sample
+      # game's view derived from its data (it has no story.json).
+      - name: Story view
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --screenshot storyview/finals.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select seal_explained --screenshot storyview/seal_explained.png
+          RPGENGINE_RESOURCE_DIR=build/games/sample/Resources xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/games/sample/RPGEngineSample --story-view --screenshot storyview/sample.png
+
+      - name: Upload story view
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storyview-linux
+          path: storyview/
+          if-no-files-found: ignore
+
       - name: Upload map previews
         if: always()
         uses: actions/upload-artifact@v4

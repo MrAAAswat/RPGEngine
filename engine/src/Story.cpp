@@ -158,7 +158,10 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
                     else situation.after.push_back(before);
                 }
             }
-            if (s.contains("when")) situation.when = rules.ParseConditions(s["when"], where + ": when", errors);
+            if (s.contains("when")) {
+                situation.when = rules.ParseConditions(s["when"], where + ": when", errors);
+                situation.whenWritten = s["when"];
+            }
             Bool(s, "ends", situation.ends, where, errors);
             Unexpected(s, {"id", "quest", "title", "about", "after", "when", "ends"}, where, errors);
             m_Situations.push_back(std::move(situation));

@@ -98,6 +98,9 @@ struct StoryFindings {
 };
 // `index` is read from `root` (a Resources folder), as `reach` is.
 StoryFindings CheckStoryOutline(const ::Story& story, const StoryReach& reach, const StoryIndex& index, const std::string& root);
+// Why a situation `reach` doesn't get can never be reached: "\"y\", before it,
+// can't be" (the first of its `after` that can't), or "its \"when\" can never hold".
+std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach);
 // All of the above (loads items.json first). `warnings`, if given, gets the
 // story's warnings (CheckWarnings has the maps').
 std::vector<std::string> CheckAll(std::vector<std::string>* warnings = nullptr);

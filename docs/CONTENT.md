@@ -16,6 +16,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-view MAP` | Opens a window with the same picture. It redraws when you save the map or its data. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. |
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
 | `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own, and Lost Property's no fonts: their `assets-from.txt` lets the viewer, and the game run on that folder (**Play from here**), take them from the main game's `Resources/`. |
+| `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits. |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
@@ -198,7 +199,8 @@ quests. The game runs without it; with it, triggers can react to how far the sto
 `--check` reports a situation of the main quest that can never be reached (and says which `after` or
 `when` is to blame), a quest none of whose ends can be reached, an `after` that names no situation or
 goes round in a circle, and a trigger that waits for a situation there isn't; for side quests the same
-are warnings. The story report lists every situation, what it waits for and what reacts to it.
+are warnings. The story report lists every situation, what it waits for and what reacts to it, and
+`RPGEngine --story-view` draws them as blocks on a timeline.
 
 ### Looking at something
 

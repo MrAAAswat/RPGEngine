@@ -38,5 +38,9 @@ struct Location {
 // Where an entry (its '{') or one of its fields (its name) starts.
 std::optional<Location> Locate(const std::string& text, const std::string& list, const nlohmann::json& key,
                                const std::string& field = "");
+// Where the value a JSON pointer names starts ("/situations/3/when/0"); for a
+// field of an object, where its name starts. "" is the whole file. nullopt if
+// `text` isn't valid JSON or has no such value.
+std::optional<Location> LocatePointer(const std::string& text, const std::string& pointer);
 
 }  // namespace JsonEdit

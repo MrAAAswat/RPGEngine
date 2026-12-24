@@ -375,6 +375,59 @@ bool Apply(const std::string& text, const std::vector<Change>& changes, std::str
     return true;
 }
 
+namespace {
+
+Location LocationOf(const std::string& text, size_t at) {
+    Location loc;
+    loc.line = 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
+    const size_t start = text.rfind('\n', at);
+    loc.col = 1 + static_cast<int>(start == std::string::npos ? at : at - start - 1);
+    return loc;
+}
+
+}  // namespace
+
+std::optional<Location> LocatePointer(const std::string& text, const std::string& pointer) {
+    const json parsed = json::parse(text, nullptr, false);
+    if (parsed.is_discarded()) return std::nullopt;
+    try {
+        if (!parsed.contains(json::json_pointer(pointer))) return std::nullopt;
+    } catch (const json::exception&) {
+        return std::nullopt;
+    }
+    const Scanner scan(text);
+    size_t at = scan.Ws(0), shown = at;
+    size_t from = 1;
+    while (from <= pointer.size() && !pointer.empty()) {
+        const size_t to = std::min(pointer.find('/', from), pointer.size());
+        std::string token = pointer.substr(from, to - from);
+        for (size_t k = 0; (k = token.find('~', k)) != std::string::npos; ++k)
+            token.replace(k, 2, token.compare(k, 2, "~1") == 0 ? "/" : "~");
+        from = to + 1;
+        if (text[at] == '{') {
+            size_t end = 0;
+            bool found = false;
+            for (const Field& f : scan.Fields(at, end))
+                if (f.key == token) {   // the last of a repeated name, as the parser keeps it
+                    at = f.valueFrom;
+                    shown = f.keyFrom;
+                    found = true;
+                }
+            if (!found) return std::nullopt;
+        } else if (text[at] == '[') {
+            size_t i = scan.Ws(at + 1);
+            for (size_t k = std::stoul(token); k > 0; --k) {
+                i = scan.Ws(scan.Value(i));
+                if (i < text.size() && text[i] == ',') i = scan.Ws(i + 1);
+            }
+            at = shown = i;
+        } else {
+            return std::nullopt;
+        }
+    }
+    return LocationOf(text, shown);
+}
+
 std::optional<Location> Locate(const std::string& text, const std::string& list, const json& key, const std::string& field) {
     const json parsed = json::parse(text, nullptr, false);
     if (!parsed.is_object() || !parsed.contains(list) || !parsed[list].is_array()) return std::nullopt;
@@ -387,11 +440,7 @@ std::optional<Location> Locate(const std::string& text, const std::string& list,
         if (!f) return std::nullopt;
         at = f->keyFrom;
     }
-    Location loc;
-    loc.line = 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
-    const size_t start = text.rfind('\n', at);
-    loc.col = 1 + static_cast<int>(start == std::string::npos ? at : at - start - 1);
-    return loc;
+    return LocationOf(text, at);
 }
 
 }  // namespace JsonEdit
