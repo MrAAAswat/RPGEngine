@@ -10,6 +10,7 @@ This file describes the repo as of phase 10, merged into `main` on 2026-12-21. I
 
 ### Working on the plan
 
+- Phases 11–41 follow `docs/superpowers/plans/2026-12-23-engine-plan/` (`PLAN.md` and the three design reports it draws on); its `README.md` says where the work stands and what is left, so read it first when resuming.
 - One phase = one branch (`phase<N>/<topic>`) = one pull request to `origin` (`MrAAAswat/RPGEngine`). `upstream` is the original PokemonLikeEngine; push is disabled there.
 - Each phase ships headless tests for its logic, a `CLAUDE.md` update, and a play-test before merging.
 - New game rules go in plain classes with no SDL/rendering that take a `GameContext&` (as the `Rules` conditions and effects do), so they can be tested headlessly; `App` only draws and reads input. Each phase also adds play scripts (`tests/play/`) for what it changes on screen.

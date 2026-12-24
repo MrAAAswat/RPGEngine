@@ -1,0 +1,10 @@
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp BIG100 50 50
+wait 5
+expect map BIG100
+dump start
+wait 1
+dump end

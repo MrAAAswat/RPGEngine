@@ -1,0 +1,13 @@
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag event_enterNTUT
+wait 2
+warp NTUT0 14 52
+wait 5
+expect state OVERWORLD
+expect map NTUT0
+dump start
+wait 1
+dump end

@@ -1,0 +1,11 @@
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp StartLab 4 12
+wait 5
+expect state OVERWORLD
+dump start
+wait 600
+expect state OVERWORLD
+dump end

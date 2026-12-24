@@ -1,0 +1,24 @@
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp NTUT 14 52
+wait_until state DIALOGUE max 200
+press Z
+wait 20
+press Z
+wait 20
+press Z
+wait 20
+press Z
+wait 20
+press Z
+wait 20
+press Z
+wait 20
+wait 5
+expect state OVERWORLD
+dump start
+wait 600
+expect state OVERWORLD
+dump end

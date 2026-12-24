@@ -405,7 +405,8 @@ gives the same numbers on every platform. **Still open:** the origin of the old 
 Three analyses (rendering, the editor and NPCs, a story graph) were merged into one roadmap of
 phases 11 to 41: friendly map creation with people, props and tiles; quest flags on NPCs edited by
 picking conditions; the story as situation blocks in a timeline with branches; then faster drawing.
-Each phase is one branch with tests, as before.
+Each phase is one branch with tests, as before. The roadmap, the three analyses and where the work
+stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
 
 - **Phase 11 — Editor safety** (`phase11/editor-safety`, done). A Resources folder copied by a build
   (`.copied-by-build`) refuses edits unless `--edit-copy` is given; the viewer lock records the program

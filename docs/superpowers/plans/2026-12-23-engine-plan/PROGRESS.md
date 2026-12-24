@@ -1,0 +1,24 @@
+# Progress on "complete all the remaining features" (2026-12-24)
+
+User asked (after phase 20): "let's complete all the remaining features" = PLAN.md phases 21-41.
+Owner decisions: 34 + 35 are core (anyone authors). Others: PLAN.md section 4 defaults.
+Rules: one branch per phase chained from the previous; don't push (push question unanswered);
+leave Resources/maps/wood_props.csv (user's uncommitted prop 58) out of every commit.
+
+| Phase | Branch | Commit | Tests after | Notes |
+|---|---|---|---|---|
+| 20 | phase20/play-from-here | d80c53a | 476 | done before this request |
+| 21 | phase21/editor-latency | cf675ba | 484 | NTUT p95 283->45 ms, BIG200 427->210 ms; pixel-exact partial redraw |
+| 22 | phase22/story-module | 9b53e29 | 499 | story.json + Story module; The Finals 16 situations; --check/--map-image follow assets-from |
+| 23 | phase23/story-view | b35fcc9 | 508 | --story-view: situations on a timeline, derived view without story.json, Open in VS Code |
+| 24 | phase24/studio-shell | 32d8de2 | 514 | studio: docked Map/Story/Palette/Inspector/Problems/History, Reveal, studio.ini, --select/--reveal |
+| 25 | phase25/story-edit | 039ba41 | 531 | story editing: EDIT in Story panel, StoryEditor, rename flag across files + "was", new situation/flag/trigger, build copy refused |
+| 26 | phase26/palette-selection | 3f371d6 | 549 | palette tabs by name + drag/drop, rectangle select, MoveMany/DeleteMany/Copy/Stamp, EditorKeys, problem marks, first-run guide in studio.ini |
+| 27 | phase27/story-search | 10f8d4f | 573 | StorySearch: every order that matters (Order analysis + saturation + read memo), lockout warnings with recipes in --check; Finals 15 states ~5 s; LP every order capped 1000 (take_back opaque) |
+| 28 | phase28/story-scripts | 9652075 | 585 | ways to each situation (trim by reads, drop-and-replay), StoryScript (talk/interact/answer/settle), Play this situation, --story-scripts + CI step; 13/13 Finals scripts pass in game; entered-map rule |
+| 29 | phase29/zones-tool | 1a0aa22 | 594 | ZoneEditor (grips, add/change/rename-with-triggers/remove via JsonEdit), Zones tool key Z, TriggerNote on x,y triggers, --tool; JsonEdit only-entry removal fix |
+| 30 | phase30/ptsd-hot-path | 9568391 | 598 | PTSD: u_UVRect/validate/texture-limit once, GL debug on PTSD_GL_DEBUG, renderer draw list (visible+drawable, stable z, last added on top), RemoveChildren, LastFrame/render.drawCalls; NTUT p50 10→4.2 ms; seams-only dump diffs |
+| 31 | phase31/load-memory | 19324e5 | 598 | ClearMap via RemoveChildren, props from image store (NTUT 488→48 textures), water lazily once, NPC FileExists cached + warn once; NTUT round trip 222-248→27-56 ms, BIG200 3 trips 53.9→1.0-1.5 s; load_cycle.play, render.sceneObjects |
+| 32 | phase32/cull-npcs | b65da62 | 605 | ViewCull (window, InView, margins moved), NPC SetInView/ApplyVisibility, items culled by size; 1000 NPCs p50 14→7 ms, 1010→81 drawn; culling.play; render_counts/load_cycle NTUT counts updated |
+| 33 | phase33/anim-clock | 5cbc036 | 612 | SpriteAnimation/AnimationClock (DeltaMs, store frames) for NPC/player/car/water; deterministic walk frames (exam_office 3 runs same), walk_frames.play x2 in CI; water on DeltaMs (same frames in scripts); 1000-NPC load 2.5 s→0.16 s |
+| 34 | phase34/novice-pack | (not committed) | 621 of 622 | in progress: SpriteImport, FriendlyErrors, Import pictures form, View > Simple mode; NamesAreExactCase expects too few files (see README) |
