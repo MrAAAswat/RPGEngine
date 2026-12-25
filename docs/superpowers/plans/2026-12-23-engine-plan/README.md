@@ -19,10 +19,10 @@ what each finished phase did; this folder has the plan those phases follow.
 
 ## Where it stands (2026-12-25)
 
-- **Phases 11 to 33 are done**, each committed on its own local branch, each branch started from the
-  one before (`phase11/editor-safety` ... `phase33/anim-clock`); `fix/cave-save` is separate. None is
-  pushed or merged: whether to push them to `MrAAAswat/RPGEngine` and open pull requests is the
-  owner's call, still to be asked.
+- **Phases 11 to 41 and `fix/cave-save` are merged into `main`** (2026-12-25), a fast-forward
+  of the chain plus one merge commit for the cave fix: 687 tests.
+- **Phases 11 to 33** were built one after the other, each on its own branch started from the one
+  before (`phase11/editor-safety` ... `phase33/anim-clock`).
 - **Phases 34 to 41 are done** (2026-12-25), one branch each, each started from the one before:
   `phase34/novice-pack` ... `phase41/lights-particles` (PROGRESS.md has each commit and test count;
   680 tests after phase 41). Phases 35-41 were built in parallel by agents, each in a worktree under

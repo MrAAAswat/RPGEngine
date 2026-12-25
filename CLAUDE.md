@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 10, merged into `main` on 2026-12-21. If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 41, merged into `main` on 2026-12-25. If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -294,7 +294,7 @@ Every name used across files (items given by NPCs, items sold) must exist. `Data
 
 ## 6. Current state and roadmap
 
-Verified on Windows (MinGW) after phase 41: 680 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings; the story search finds no lockout), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot), `ta_after_chief` (the TA's clue when the Chief's card came first), `render_counts`, `load_cycle` (twenty NTUT round trips leave nothing behind), `culling` (NPCs drawn only near the screen), `walk_frames` (the walk cycle's frames, the same in every run), `map_parity`, `static_ground` (the ground drawn from its buffer: water frames, a walk), `from_here` (the map viewer's Play from here script, with checks) and `story` (story.json's situations reached as the case begins) pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
+Verified on Windows (MinGW) after phase 41 and the generated-cave save fix: 687 tests pass with `ctest`, `RPGEngine --check` reports no problems (9 warnings; the story search finds no lockout), `--map-image all` draws every map without errors and matches the running game (StartLab and NTUT, compared by pixel), and the play scripts `new_game`, `talk_to_ta`, `bag`, `map_edges`, `clues`, `exam_office`, `notebook`, `accusation`, `zones`, `first_case` (the whole case on foot), `ta_after_chief` (the TA's clue when the Chief's card came first), `render_counts`, `load_cycle` (twenty NTUT round trips leave nothing behind), `culling` (NPCs drawn only near the screen), `walk_frames` (the walk cycle's frames, the same in every run), `map_parity`, `static_ground` (the ground drawn from its buffer: water frames, a walk), `from_here` (the map viewer's Play from here script, with checks) and `story` (story.json's situations reached as the case begins) pass with `--hidden` and the noir grade (title → new game → stairs, with a once-only `MapEntered` trigger; NPC dialogue, its once-only item, the clue a `DialogueEnded` trigger adds, and flagged second dialogue; start menu and bag; walking to the edges of StartLab and FirstRoute; the exam office: in by the hallway door, its people, folders and three clues, and out). The play scripts and map steps pass in Linux CI. The engine parts listed in §3 work: maps and warps, flag-conditioned NPC dialogue, line of sight, NPC actions, inventory, shop, saves (with corrupt-save handling and migration), runtime resource and user-folder paths, packaging. Not yet covered by a script: the shop and changing settings.
 
 ### Roadmap (`docs/DETECTIVE_PLAN.md`)
 
@@ -316,37 +316,37 @@ Verified on Windows (MinGW) after phase 41: 680 tests pass with `ctest`, `RPGEng
 | 8 — Trigger zones (`zones.json`); the Tiled loader is deferred, the map editor does its job | `phase8/zones` | merged |
 | 9 — The first case, *The Finals*: content, `StoryReach`, title page, a script that plays it all | `phase9/first-case` | merged |
 | 10 — `engine/` and `games/` split, a sample game, seeded `RandomService` | `phase10/engine-split` | merged |
-| 11 — Editor safety: build copies refuse edits, one viewer per game, `FallbackImages` for the sample | `phase11/editor-safety` | done, not merged |
-| 12 — The TA's clue whatever the order (found by searching the story in every order) | `phase12/ta-lockout-fix` | done, not merged |
-| 13 — Measure drawing: `--perf`, `render.*` counts, `--compare-dumps` (local gate, CI for information) | `phase13/render-measure` | done, not merged |
-| 14 — Story index: `StoryIndex`/`StoryRef`, a correct story report (case.json, `looks`, dialogue trees, every trigger) | `phase14/story-index` | done, not merged |
-| 15 — JSON edits and undo across files: `JsonEdit`, `EditJournal`; new props, tiles and warps can be undone | `phase15/json-journal` | done, not merged |
-| 16 — Typed kind metadata: `ArgSpec` on every kind and event, name sources, typed schemas | `phase16/kind-metadata` | done, not merged |
-| 17 — NPC names and New person: optional `"name"`, the New person form, *New person like this*, the NPC inspector | `phase17/npc-names` | done, not merged |
-| 18 — Rule form: `RuleForm`, `KindCatalog`, `RuleFormWidget` (conditions and effects without JSON) | `phase18/rule-form` | done, not merged |
-| 19 — Person window: every NPC field and their quest flags without JSON; the map at a story moment (`--state`) | `phase19/npc-inspector` | done, not merged |
-| 20 — Play from here: the play-script command `play`, `PlayFromHere`, `ProcessLauncher`; games run on their source folders (`assets-from.txt`) | `phase20/play-from-here` | done, not merged |
-| 21 — Editor latency: only the part an edit changed is drawn and uploaded; data kept while unchanged; `--bench N` | `phase21/editor-latency` | done, not merged |
-| 22 — Story module: `story.json` (quests, situations, a flag registry), the `Story` module, `situation`, `SituationReached` | `phase22/story-module` | done, not merged |
-| 23 — Story view: `--story-view` (situations as blocks on a timeline, or a view derived from the data), `StoryGraph`, `StoryLayout`, `StoryViewerModel` | `phase23/story-view` | done, not merged |
-| 24 — Studio: `--map-view` as docked panels (Map, Story, Palette, Inspector, Problems, History), `EditorShell`, `EditorContext::Reveal`, `mapview/studio.ini` | `phase24/studio-shell` | done, not merged |
-| 25 — Story editing: situations, `after`, `when` and `SituationReached` triggers in the Story panel; new flags; a flag renamed in every file (`"was"`), `StoryEditor` | `phase25/story-edit` | done, not merged |
-| 26 — Palette and selection: palette tabs by name, drag and drop, rectangle select, `MoveMany`/`DeleteMany`/`Copy`/`Stamp`, `EditorKeys`, problems on the map, a first-run guide | `phase26/palette-selection` | done, not merged |
-| 27 — Order-aware story search: `StorySearch` plays the story in every order that matters; lockouts become `--check` warnings with the steps that cause them | `phase27/story-search` | done, not merged |
-| 28 — Situation scripts: a way to each situation as a play script (`StoryScript`, `talk`/`interact`/`answer`/`settle`), run in CI; **Play this situation** in the story view | `phase28/story-scripts` | done, not merged |
-| 29 — Zones tool: zones drawn, moved, resized, renamed (with their triggers) and deleted in the editor (`ZoneEditor`); edits that break a trigger's x,y say so; `--tool` | `phase29/zones-tool` | done, not merged |
-| 30 — PTSD hot path: per-draw GL queries once, GL debug output on request, the renderer's draw list (visible only, stable z order with ties defined), `RemoveChildren`, `render.drawCalls` | `phase30/ptsd-hot-path` | done, not merged |
-| 31 — Load and memory: a map cleared in one pass, props sharing images, water made once, NPC file checks kept; `load_cycle.play` | `phase31/load-memory` | done, not merged |
-| 32 — Cull NPCs and items: `ViewCull` (the margins in one place), NPCs and items drawn only near the screen; `culling.play` | `phase32/cull-npcs` | done, not merged |
-| 33 — Animation clock: `SpriteAnimation`/`AnimationClock` on the game's frame time for walk cycles, the car and the water; shared NPC textures; `walk_frames.play` run twice in CI | `phase33/anim-clock` | done, not merged |
-| 34 — Non-programmer pack: pictures imported into a look (`SpriteImport`, the pictures form, files dropped on the studio), View > Simple mode, problems in plain words (`FriendlyErrors`) | `phase34/novice-pack` | done, not merged |
-| 35 — Dialogue canvas: conversations as boxes and arrows in the Story panel; nodes renamed (arrows follow), lines, choices, `present` and the start edited, nodes added and taken away (`DialogueGraph`, `DialogueEditor`) | `phase35/dialogue-canvas` | done, not merged |
-| 36 — Batched map renderer: `TextureAtlas` pages read with `texelFetch`, `Camera`, `MapDrawList`, `SpriteBatch` (`MapRenderer`); items' z from `items.json`; NTUT in 1 draw call, dumps the same to the pixel | `phase36/batched-renderer` | done, not merged |
-| 37 — Static ground: `MapGroundMesh` (one x a column, one y a row), the ground uploaded once a map and drawn from its buffer, culled by rows; BIG200 p50 7.4-9.1 → 0.7 ms, dumps the same to the pixel | `phase37/static-ground` | done, not merged |
-| 38 — Pacing and window: `App::Step`/`Draw`, `FramePacer` (60 Hz steps), `StepInput`, a 1280x720 virtual screen (`ScreenTarget`, `PresentRect`), a resizable window, `--window WxH`, display settings (fullscreen, vsync, scale) on the Settings screen | `phase38/pacing-window` | done, not merged |
-| 39 — Developer overlay: `DevOverlay` (panes over the game, drawn after the script's checks: never in a dump), F1 / `--overlay`, frame times, drawing, game state and events panes (`DevPanes`) | `phase39/dev-overlay` | done, not merged |
-| 40 — Story pane: the overlay's situations reached, what those that could come next still lack (`StoryStatusNow`), and **set up** buttons that put the game where the story search's way ends | `phase40/story-pane` | done, not merged |
-| 41 — Lights and particles: `display.json` `lighting`, props' `light` and `particles`, a light map multiplied over the map (`MapEffectsPass`) and the same maths in the preview (`LightMaths`), a seeded `ParticleSystem`; woodB1 lit | `phase41/lights-particles` | done, not merged |
+| 11 — Editor safety: build copies refuse edits, one viewer per game, `FallbackImages` for the sample | `phase11/editor-safety` | merged |
+| 12 — The TA's clue whatever the order (found by searching the story in every order) | `phase12/ta-lockout-fix` | merged |
+| 13 — Measure drawing: `--perf`, `render.*` counts, `--compare-dumps` (local gate, CI for information) | `phase13/render-measure` | merged |
+| 14 — Story index: `StoryIndex`/`StoryRef`, a correct story report (case.json, `looks`, dialogue trees, every trigger) | `phase14/story-index` | merged |
+| 15 — JSON edits and undo across files: `JsonEdit`, `EditJournal`; new props, tiles and warps can be undone | `phase15/json-journal` | merged |
+| 16 — Typed kind metadata: `ArgSpec` on every kind and event, name sources, typed schemas | `phase16/kind-metadata` | merged |
+| 17 — NPC names and New person: optional `"name"`, the New person form, *New person like this*, the NPC inspector | `phase17/npc-names` | merged |
+| 18 — Rule form: `RuleForm`, `KindCatalog`, `RuleFormWidget` (conditions and effects without JSON) | `phase18/rule-form` | merged |
+| 19 — Person window: every NPC field and their quest flags without JSON; the map at a story moment (`--state`) | `phase19/npc-inspector` | merged |
+| 20 — Play from here: the play-script command `play`, `PlayFromHere`, `ProcessLauncher`; games run on their source folders (`assets-from.txt`) | `phase20/play-from-here` | merged |
+| 21 — Editor latency: only the part an edit changed is drawn and uploaded; data kept while unchanged; `--bench N` | `phase21/editor-latency` | merged |
+| 22 — Story module: `story.json` (quests, situations, a flag registry), the `Story` module, `situation`, `SituationReached` | `phase22/story-module` | merged |
+| 23 — Story view: `--story-view` (situations as blocks on a timeline, or a view derived from the data), `StoryGraph`, `StoryLayout`, `StoryViewerModel` | `phase23/story-view` | merged |
+| 24 — Studio: `--map-view` as docked panels (Map, Story, Palette, Inspector, Problems, History), `EditorShell`, `EditorContext::Reveal`, `mapview/studio.ini` | `phase24/studio-shell` | merged |
+| 25 — Story editing: situations, `after`, `when` and `SituationReached` triggers in the Story panel; new flags; a flag renamed in every file (`"was"`), `StoryEditor` | `phase25/story-edit` | merged |
+| 26 — Palette and selection: palette tabs by name, drag and drop, rectangle select, `MoveMany`/`DeleteMany`/`Copy`/`Stamp`, `EditorKeys`, problems on the map, a first-run guide | `phase26/palette-selection` | merged |
+| 27 — Order-aware story search: `StorySearch` plays the story in every order that matters; lockouts become `--check` warnings with the steps that cause them | `phase27/story-search` | merged |
+| 28 — Situation scripts: a way to each situation as a play script (`StoryScript`, `talk`/`interact`/`answer`/`settle`), run in CI; **Play this situation** in the story view | `phase28/story-scripts` | merged |
+| 29 — Zones tool: zones drawn, moved, resized, renamed (with their triggers) and deleted in the editor (`ZoneEditor`); edits that break a trigger's x,y say so; `--tool` | `phase29/zones-tool` | merged |
+| 30 — PTSD hot path: per-draw GL queries once, GL debug output on request, the renderer's draw list (visible only, stable z order with ties defined), `RemoveChildren`, `render.drawCalls` | `phase30/ptsd-hot-path` | merged |
+| 31 — Load and memory: a map cleared in one pass, props sharing images, water made once, NPC file checks kept; `load_cycle.play` | `phase31/load-memory` | merged |
+| 32 — Cull NPCs and items: `ViewCull` (the margins in one place), NPCs and items drawn only near the screen; `culling.play` | `phase32/cull-npcs` | merged |
+| 33 — Animation clock: `SpriteAnimation`/`AnimationClock` on the game's frame time for walk cycles, the car and the water; shared NPC textures; `walk_frames.play` run twice in CI | `phase33/anim-clock` | merged |
+| 34 — Non-programmer pack: pictures imported into a look (`SpriteImport`, the pictures form, files dropped on the studio), View > Simple mode, problems in plain words (`FriendlyErrors`) | `phase34/novice-pack` | merged |
+| 35 — Dialogue canvas: conversations as boxes and arrows in the Story panel; nodes renamed (arrows follow), lines, choices, `present` and the start edited, nodes added and taken away (`DialogueGraph`, `DialogueEditor`) | `phase35/dialogue-canvas` | merged |
+| 36 — Batched map renderer: `TextureAtlas` pages read with `texelFetch`, `Camera`, `MapDrawList`, `SpriteBatch` (`MapRenderer`); items' z from `items.json`; NTUT in 1 draw call, dumps the same to the pixel | `phase36/batched-renderer` | merged |
+| 37 — Static ground: `MapGroundMesh` (one x a column, one y a row), the ground uploaded once a map and drawn from its buffer, culled by rows; BIG200 p50 7.4-9.1 → 0.7 ms, dumps the same to the pixel | `phase37/static-ground` | merged |
+| 38 — Pacing and window: `App::Step`/`Draw`, `FramePacer` (60 Hz steps), `StepInput`, a 1280x720 virtual screen (`ScreenTarget`, `PresentRect`), a resizable window, `--window WxH`, display settings (fullscreen, vsync, scale) on the Settings screen | `phase38/pacing-window` | merged |
+| 39 — Developer overlay: `DevOverlay` (panes over the game, drawn after the script's checks: never in a dump), F1 / `--overlay`, frame times, drawing, game state and events panes (`DevPanes`) | `phase39/dev-overlay` | merged |
+| 40 — Story pane: the overlay's situations reached, what those that could come next still lack (`StoryStatusNow`), and **set up** buttons that put the game where the story search's way ends | `phase40/story-pane` | merged |
+| 41 — Lights and particles: `display.json` `lighting`, props' `light` and `particles`, a light map multiplied over the map (`MapEffectsPass`) and the same maths in the preview (`LightMaths`), a seeded `ParticleSystem`; woodB1 lit | `phase41/lights-particles` | merged |
 
 Update this table when a phase starts or merges.
 

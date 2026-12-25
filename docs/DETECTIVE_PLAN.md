@@ -408,17 +408,17 @@ picking conditions; the story as situation blocks in a timeline with branches; t
 Each phase is one branch with tests, as before. The roadmap, the three analyses and where the work
 stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
 
-- **Phase 11 — Editor safety** (`phase11/editor-safety`, done). A Resources folder copied by a build
+- **Phase 11 — Editor safety** (`phase11/editor-safety`, merged 2026-12-25). A Resources folder copied by a build
   (`.copied-by-build`) refuses edits unless `--edit-copy` is given; the viewer lock records the program
   and folder, so Lost Property's viewer keeps it; `FallbackImages` lets the sample's source folder draw
   with the main game's pictures.
-- **Phase 12 — The TA's clue in any order** (`phase12/ta-lockout-fix`, done). A search of every order
+- **Phase 12 — The TA's clue in any order** (`phase12/ta-lockout-fix`, merged 2026-12-25). A search of every order
   of play found that a player who got the student card from the Chief first could never get the clue
   `ta_handed_over_card`: NPC 101 set `met_ta1` only when it gave the card. It now sets it either way
   (`else`), and the clue's words fit both (the plan's default fix; the new words await the owner's
   reading). The 13
   `flagOnInteract` fields on NPCs without `sight` do nothing; removing them waits for its own commit.
-- **Phase 13 — Measure drawing** (`phase13/render-measure`, done): numbers and a screenshot comparison
+- **Phase 13 — Measure drawing** (`phase13/render-measure`, merged 2026-12-25): numbers and a screenshot comparison
   before any change to how the game draws. `--perf` (frame times in report.txt), `render.*` in the play-script
   state (what the map drew: NTUT draws 503 of its 4,071 objects from the landing cell), `--compare-dumps`
   (before/after dumps; the gate for every later phase that draws), and the same comparison in CI against
@@ -426,27 +426,27 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   taken just after a walk (`exam_office`: up to 2,752 pixels), because the walk animation's frame comes from
   the real clock. The analysis had thought dumps of a standing player safe; phase 33 (the animation clock)
   makes them exact.
-- **Phase 14 — Story index** (`phase14/story-index`, done). `StoryIndex` records every place a flag,
+- **Phase 14 — Story index** (`phase14/story-index`, merged 2026-12-25). `StoryIndex` records every place a flag,
   clue, item or screen is set and read, as a `StoryRef` (`npc:101#/then/0`) that resolves to a file and a
   JSON pointer: the base for the story graph and for the editors' name lists. The story report is drawn
   from it and fixed: `flagOnInteract` counts only on NPCs with `sightRange` (6 of 19; the other 13 are
   listed under "Does nothing"), NPC `looks` and case.json (`GameDefinition::AddStoryUses`) are read, an
   NPC's dialogue tree is linked, every trigger is shown, and Mermaid labels escape quotes. `red_ink` and the
   screen `accusation` are no longer "set but never read".
-- **Phase 15 — JSON edits and undo across files** (`phase15/json-journal`, done). `JsonEdit` changes an
+- **Phase 15 — JSON edits and undo across files** (`phase15/json-journal`, merged 2026-12-25). `JsonEdit` changes an
   entry of a data file's list by id and leaves every other byte alone (checked on every entry of the three
   games' data files); `EditJournal` makes one user action one undo step over any number of whole files, all
   or none, with a backup before each file's first change. The editor's new props, tiles and warps now go
   through it, so they can be undone like cells. The NPC and story editors of the later phases write through
   the same two.
-- **Phase 16 — Typed kind metadata** (`phase16/kind-metadata`, done). Every condition and effect kind
+- **Phase 16 — Typed kind metadata** (`phase16/kind-metadata`, merged 2026-12-25). Every condition and effect kind
   (20) and every event (10) now says what its argument or fields are (`ArgSpec`: a name and where names
   come from, an item, a map cell, lines, a choice, a number, an object, a list), and modules list their names
   (`Rules::AddNames`: items, dialogues, screens, clues, suspects, Lost Property's people and things). The
   schemas are typed from it, so VS Code now flags `{"case_outcome": "maybe"}` or a trigger's `"value": "yes"`;
   the three games' data validate. This is what phase 18's condition picker reads. Next: phase 17, NPC names
   and New person.
-- **Phase 17 — NPC names and New person** (`phase17/npc-names`, done). `npcs.json` entries may have a
+- **Phase 17 — NPC names and New person** (`phase17/npc-names`, merged 2026-12-25). `npcs.json` entries may have a
   `"name"` (optional; the editor's list, hover, `--map-text` and the story report call the NPC by it). The
   editor's **+ New person...** form asks for a name, a picture from `Resources/npcs`, the facing, whether
   they walk around and their lines; the next click places them, and the new `npcs.json` entry (with a free
@@ -456,7 +456,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   where else it stands, and what is wrong with it (fields the game doesn't read, a `flagOnInteract` that is
   never set, missing walk pictures). The rules are `NpcEditor` (pure, tested). Changing an NPC's fields in
   the editor is phase 19.
-- **Phase 18 — Rule form** (`phase18/rule-form`, done). `RuleForm` (pure) shows one conditions or effects
+- **Phase 18 — Rule form** (`phase18/rule-form`, merged 2026-12-25). `RuleForm` (pure) shows one conditions or effects
   value as rows (kind, argument, depth; groups `all`/`any`/`not` and an effect's `if`/`then`/`else`) and
   changes it: add with the kind's default argument, change the kind (keeping the argument when it fits),
   set the argument, remove, move, wrap in `not`/`any`/`all` or `if`. Unchanged, it gives back its input to
@@ -465,7 +465,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   place (built-ins first, then by topic) and the names each argument can take (`Rules::Names` plus names a
   tool adds, such as every flag). `RuleFormWidget::Draw` draws it with ImGui: a text box counts when it
   loses focus, so one edit is one undo step. It is first shown in phase 19's NPC panel.
-- **Phase 19 — NPC inspector: quest flags on people** (`phase19/npc-inspector`, done). A selected NPC's
+- **Phase 19 — NPC inspector: quest flags on people** (`phase19/npc-inspector`, merged 2026-12-25). A selected NPC's
   **Edit this person...** opens `PersonWindow`: name, picture, facing, movement (patrol cells included),
   sight, and their conditions and effects (`visibleIf`, `then` with the quest flags it sets, each
   `dialogue[].if`, each `looks[].if`) through the rule form, with every flag the story names in the
@@ -476,7 +476,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   name moments. Checked: the TA's window shows his `if not_flag met_ta1 and not has_item StudentCard then
   give_item StudentCard; set_flag met_ta1`; FirstRoute's tree is there at the start and gone with
   `treeblock2_cleared`.
-- **Phase 20 — Play from here** (`phase20/play-from-here`, done). Right-click a cell in the viewer:
+- **Phase 20 — Play from here** (`phase20/play-from-here`, merged 2026-12-25). Right-click a cell in the viewer:
   **Play from here** writes `mapview/play/<map>_<x>_<y>.play` (`PlayFromHere::Script`: title, New game,
   then one `do` with the story moment's flags and the warp, then `play`) and starts the same program on
   it (`ProcessLauncher`, not waited for; output in `mapview/play/run.log`). The new play-script command
@@ -489,7 +489,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   now takes a missing file from the folder `assets-from.txt` names, as the viewer does
   (`ResourcePaths::AssetsFrom`, `Fallback`), and Lost Property has one. The hand-over itself needs a
   person: play a few minutes from a cell.
-- **Phase 21 — Editor latency** (`phase21/editor-latency`, done). From an edit to the new picture, in
+- **Phase 21 — Editor latency** (`phase21/editor-latency`, merged 2026-12-25). From an edit to the new picture, in
   Debug on this machine, `--map-view MAP --bench 20` (a wall on one cell, then its undo, on a copy):
   NTUT 50x67 from median 242 / p95 283 ms to 40 / 45 ms; level 56x37 34 / 41; StartLab 13x13 from 77 /
   99 to 11 / 13; a 200x200 map made of NTUT tiled (44 404 sprites, a scratch copy) from 356 / 427 to
@@ -506,7 +506,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   known walk-animation dump); a hidden viewer run with a partial upload and one with a whole upload
   give the same screen. The viewer now also watches an NPC's other facing pictures. Not measured:
   Release (no build tree).
-- **Phase 22 — Story module** (`phase22/story-module`, done). `Resources/data/story.json` (optional,
+- **Phase 22 — Story module** (`phase22/story-module`, merged 2026-12-25). `Resources/data/story.json` (optional,
   any game): `quests` (`main` marks the game's), `situations` with `after` (reached first), `when`
   (conditions), `ends`, `title` and `about`, and `flags`, a registry of what each flag means
   (`strictFlags` makes it complete). The engine module `Story` reaches a situation once its `after`
@@ -530,7 +530,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   `sent_to_ntut`; a clue that waits for `on_campus`; reached stays reached); every other play script
   passes unchanged and their pictures are the same (but the known walk-animation dumps); every map
   picture the same.
-- **Phase 23 — Story view** (`phase23/story-view`, done). `RPGEngine --story-view`: a read-only
+- **Phase 23 — Story view** (`phase23/story-view`, merged 2026-12-25). `RPGEngine --story-view`: a read-only
   tool window that draws story.json's situations as blocks on a timeline (a lane per quest, the
   main one first; a column per step of the longest chain of `after`s), on its own `ImDrawList`
   canvas (no node-editor library). A click shows what a block waits for, its `when` in words, the
@@ -550,7 +550,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   script passes and their pictures are the same (but `exam_office/room_middle`, a known walk dump);
   the map viewer's screenshot unchanged. Not checked by a person yet: opening VS Code from the
   window, and the window reading the files again after a save.
-- **Phase 24 — Studio** (`phase24/studio-shell`, done). `--map-view` became one window of docked
+- **Phase 24 — Studio** (`phase24/studio-shell`, merged 2026-12-25). `--map-view` became one window of docked
   panels (`EditorShell` on ImGui's docking): Map, Story (the story view as `StoryPanel`), Palette,
   Inspector, Problems and a new History (this map's steps, oldest first; a click goes back to just
   after one). The View menu opens closed panels and resets the layout, which is kept in
@@ -568,7 +568,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   sample game and Lost Property; every play script passes with the same pictures (but the known
   walk dump); the editor bench unchanged. Not checked by a person yet: dragging tabs, the layout
   kept between runs, and the keys with each panel focused.
-- **Phase 25 — Story editing** (`phase25/story-edit`, done). The Story panel got an **EDIT** switch:
+- **Phase 25 — Story editing** (`phase25/story-edit`, merged 2026-12-25). The Story panel got an **EDIT** switch:
   a selected situation's title, quest, `ends`, about, `after` (only situations that make no circle
   are offered) and `when` (the rule form) are changed in place; **+ do something when it is
   reached** makes a `SituationReached` trigger whose `if` and `then` are rule forms too; **+
@@ -592,7 +592,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   studio and a build copy refused; every play script passes with the same pictures (but the known
   walk dump). Not checked by a person yet: editing by hand with the mouse (the rule forms' lists,
   the wrapped *about* box), and an outside save while the story view is open.
-- **Phase 26 — Palette and selection** (`phase26/palette-selection`, done). The palette became four
+- **Phase 26 — Palette and selection** (`phase26/palette-selection`, merged 2026-12-25). The palette became four
   tabs (People, Props, Items, Tiles), each entry named as a person would (`DisplayName`: a prop
   whose comment reads like a constant, `PROP_PC`, or a file name is called by its picture, "Filing
   cabinet"), the id dimmed, and any entry can be dragged onto a cell. The Select tool selects a
@@ -615,7 +615,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   with a crash (exit 139) and wasn't seen again in the other 44, including the same sequence ten
   times. Not checked by a person yet: dragging from the palette, rectangle selection and paste by
   hand, the guide's buttons and its being remembered, the Keys window.
-- **Phase 27 — Order-aware story search** (`phase27/story-search`, done). `StorySearch` plays the story
+- **Phase 27 — Order-aware story search** (`phase27/story-search`, merged 2026-12-25). `StorySearch` plays the story
   from a new game on the game's own rules, in every order that can matter: talking to each NPC who is
   there (a dialogue tree along every choice and every thing that can be shown), being seen, picking up,
   walking into maps and zones, examining props, with events handled as `App` handles them. Something one
@@ -637,7 +637,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   that check content. Checked: 573 tests, among them ten fixtures that each run one rule of the
   reduction both ways (the same endings and the same lockouts), and the search on The Finals (every proof
   at every end, no lockout, under 10 s) and on Lost Property (every order, capped, no lockout claimed).
-- **Phase 28 — Situation scripts** (`phase28/story-scripts`, done). The story search now also finds a way
+- **Phase 28 — Situation scripts** (`phase28/story-scripts`, merged 2026-12-25). The story search now also finds a way
   to each situation: the first state that reaches it, with the steps it took backwards from what the
   situation reads, then each step left out that the situation is still reached without, every candidate
   played again from a new game. `StoryScript` writes the way as a play script that does what a player
@@ -656,7 +656,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   takes about 2 s in a Debug build with the ways. Checked: 585 tests, the 13 scripts in the game,
   and every earlier play script.
 
-- **Phase 29 — Zones tool** (`phase29/zones-tool`, done). The map editor's **Zones** tool (key Z, which
+- **Phase 29 — Zones tool** (`phase29/zones-tool`, merged 2026-12-25). The map editor's **Zones** tool (key Z, which
   phase 26 kept free for it) makes zones by dragging over cells, selects one by a click, resizes it by its
   edges and corners and moves it by its inside or the arrow keys, and deletes it. The Inspector renames it,
   and the triggers that wait for it (`ZoneEntered` with its `"zone"`) are renamed in the same step, so no
@@ -671,7 +671,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   blank line). Checked: 594 tests, the studio drawn with the tool on Class12F (`back_of_the_class` selected,
   "used by 1 trigger: ink_on_the_floor"), and every play script.
 
-- **Phase 30 — PTSD hot path** (`phase30/ptsd-hot-path`, done). The only phase that changes PTSD. Each
+- **Phase 30 — PTSD hot path** (`phase30/ptsd-hot-path`, merged 2026-12-25). The only phase that changes PTSD. Each
   draw no longer asks the driver for `u_UVRect`'s location (looked up once, when the program is made), no
   longer validates the program (once, in debug builds only), and no longer asks the texture unit limit
   (once); GL debug output, synchronous, is on only with `PTSD_GL_DEBUG` set. The renderer draws only what is
@@ -689,7 +689,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   Checked: 598 tests (`RendererTest`: back to front, ties, invisible parents, removal), every play script,
   Lost Property and the sample game, and the studio drawn.
 
-- **Phase 31 — Load and memory** (`phase31/load-memory`, done). `Map::ClearMap` takes a map's objects out
+- **Phase 31 — Load and memory** (`phase31/load-memory`, merged 2026-12-25). `Map::ClearMap` takes a map's objects out
   of the renderer in one pass (phase 30's `RemoveChildren`): one by one, each went over the whole list
   again. Props take their images from the image store, one `Util::Image` and texture per file as tiles do
   (NTUT's 390 props made 488 textures at each load; they now share 48), which holds because nothing
@@ -705,7 +705,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   30's, but for the walk frame that varies between runs in exam_office's room_south), Lost Property and the
   sample game.
 
-- **Phase 32 — Cull NPCs and items** (`phase32/cull-npcs`, done). `ViewCull` (pure) is the window and the
+- **Phase 32 — Cull NPCs and items** (`phase32/cull-npcs`, merged 2026-12-25). `ViewCull` (pure) is the window and the
   test of what is near it, with the margins that were in `Map.cpp` and `MapLayout.hpp`; tiles, props and
   the car are culled as before (by their centre: `CentreOnlyIsTheOldTileTest` checks it is the same test),
   and now NPCs and items too, by their size, after the NPCs have moved in the frame (movement comes before
@@ -723,7 +723,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   script (dumps as phase 31's but for the known walk frames), Lost Property and the sample game (their dumps
   identical).
 
-- **Phase 33 — Animation clock** (`phase33/anim-clock`, done). `SpriteAnimation` replaces PTSD's
+- **Phase 33 — Animation clock** (`phase33/anim-clock`, merged 2026-12-25). `SpriteAnimation` replaces PTSD's
   `Util::Animation` in the engine (NPCs, the player's walk and run, the car, the water): a `Core::Drawable`
   whose frames are the image store's and whose `AnimationClock` (pure) is advanced by `Character::Update`
   with `GameInput::DeltaMs`, and by `Map::Update` for the water, never while drawing. The clock does what
@@ -741,7 +741,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   a walk (its frame came from the real clock). Checked: 612 tests (`SpriteAnimationTest`: seven clock
   tests, including the frames a 60 Hz run changes on), every play script, Lost Property and the sample game
   (dumps identical).
-- **Phase 34 — Non-programmer pack** (`phase34/novice-pack`, done). A person's look from any pictures:
+- **Phase 34 — Non-programmer pack** (`phase34/novice-pack`, merged 2026-12-25). A person's look from any pictures:
   **Import pictures...** in the People tab and the New person form, or PNG files and folders dropped on the
   studio, opens a form listing each picture with its facing and step guessed from the file's name
   (`SpriteImport::Guess`: "front", "back", "west", "up 2"...), a name for the look taken from the words the
@@ -757,7 +757,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   second editor; `--check` keeps the exact words, which programmers and CI read. Checked: 624 tests, every
   play script (dumps identical to phase 33's), Lost Property and the sample game; the pictures form and
   simple mode in screenshots (`--import`, `--simple`).
-- **Phase 35 — Dialogue canvas** (`phase35/dialogue-canvas`, done). A conversation of `dialogues.json`
+- **Phase 35 — Dialogue canvas** (`phase35/dialogue-canvas`, merged 2026-12-25). A conversation of `dialogues.json`
   opens on the Story panel's canvas (`--select dialogue:ID`, the toolbar's list, or **open** beside a use
   inside one): a box per node and a start box, arrows for the start, `goto`, choices (their words on the
   arrow) and `present` (dashed, the thing shown), laid out by `StoryLayout`; the start box sorts first,
@@ -776,7 +776,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   the same), Lost Property and the sample game; screenshots of exam_clerk on the canvas, a node's form
   and the new-node form.
 
-- **Phase 36 — Batched map renderer** (`phase36/batched-renderer`, done). The map and the player leave
+- **Phase 36 — Batched map renderer** (`phase36/batched-renderer`, merged 2026-12-25). The map and the player leave
   PTSD's renderer: `Map` keeps what it draws in `DrawOrder()`, and `MapRenderer` draws it before PTSD's
   renderer draws the screens over it. `MapDrawList` (pure) orders the sprites as PTSD did (z, then the
   last added first) and makes each model matrix as `GameObject::Draw` does, to the bit (without a turn
@@ -799,7 +799,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   the 40,000-tile map 9.6-10.3 → 4.5-5.2 (the title page alone takes about 1.1). `render.mapDrawCalls`
   and `batched_map.play` are new. Checked: 648 tests (`TextureAtlasTest`, `CameraTest`, `MapDrawListTest`,
   `MapCatalogTest.ItemZFromItemsJson`), every play script, Lost Property and the sample game.
-- **Phase 37 — Static ground** (`phase37/static-ground`, done). The ground tiles stop being objects the
+- **Phase 37 — Static ground** (`phase37/static-ground`, merged 2026-12-25). The ground tiles stop being objects the
   map moves, culls and sorts every frame: `MapGroundMesh` (pure) is made once a load and `MapRenderer`
   uploads it once to a buffer of its own (`SpriteBatch::SetGround`), drawn by a second shader. The plan's
   "one offset when drawing" can't keep the pixels (phase 36 measured 7,600-9,100 other pixels after a
@@ -820,7 +820,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   play script (`static_ground.play` is new; `render_counts`, `load_cycle` and `batched_map` count the new
   calls), Lost Property and the sample game.
 
-- **Phase 38 — Pacing and window** (`phase38/pacing-window`, done). `App::Update` is split into
+- **Phase 38 — Pacing and window** (`phase38/pacing-window`, merged 2026-12-25). `App::Update` is split into
   `App::Step` (one fixed 1/60 s step: input, states, triggers, NPCs, `Map::Update`) and `App::Draw`
   (the renderer). Real play runs as many steps a frame as real time asks for (`FramePacer`, pure: an
   accumulator, vsync jitter of up to 0.5 ms snapped to whole steps, at most 5 catch-up steps, the rest
@@ -850,7 +850,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   window itself was read back at 1600x1000 and 800x600 once to see the bars. `load_cycle.play` counts 3
   more scene objects (the hidden rows). The feel at 60, 120 and 144 Hz, resizing, fullscreen and vsync
   need a person.
-- **Phase 39 — Developer overlay** (`phase39/dev-overlay`, done; built beside phase 38, then rebased onto it).
+- **Phase 39 — Developer overlay** (`phase39/dev-overlay`, merged 2026-12-25; built beside phase 38, then rebased onto it).
   `DevOverlay` is a list of ImGui panes drawn over the running game: `AddPane(name, fn(DevContext&))`,
   in the order added, each with an optional `when` (the game state pane waits for a game). `main` hosts it
   at one marked spot, after `Playtest::EndFrame`, the grade and phase 38's scaling, before the frame is shown, so it never
@@ -870,7 +870,7 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   frame in a Debug build while shown (`culling.play --perf`), nothing while hidden or off. Checked: 672
   tests (`DevOverlayTest`: panes in order, off in scripts unless asked, what the panes say), every play
   script and `overlay.play`, Lost Property and the sample game (its dumps the same with `--overlay`).
-- **Phase 40 — Story pane** (`phase40/story-pane`, done, on phase 39). The overlay's **Story** pane, added
+- **Phase 40 — Story pane** (`phase40/story-pane`, merged 2026-12-25, on phase 39). The overlay's **Story** pane, added
   by the engine and shown when the game has a story.json, is drawn from `StoryStatusNow(story, rules, game)`
   (pure): the situations reached, those that could come next (every `after` reached) with each condition of
   their `when` that still fails and each that holds, in the rule form's words ("still missing: flag
@@ -887,8 +887,8 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   `seal_explained` set up on a game with a stray flag), a set-up pressed in a running game (a one-off build
   that pressed it from a script: `case_assigned` reached, its 2 steps' flags held), every play script (dumps
   SAME with and without `--overlay`), Lost Property and the sample game.
-- **Phase 41 — Lights and particles** (`phase41/lights-particles`, done, on phase 40; phase 37 is built beside it
-  and goes under it). `display.json` gets `"lighting"` (`mode`, `ambient`, `color`, `maps`: which maps are lit,
+- **Phase 41 — Lights and particles** (`phase41/lights-particles`, merged 2026-12-25, on phase 40; built beside phase 37,
+  then rebased onto it). `display.json` gets `"lighting"` (`mode`, `ambient`, `color`, `maps`: which maps are lit,
   each with its own ambient if it wants; none or `"off"` changes nothing) and a prop in `props.json` a `"light"`
   (`radius` in cells, `color`, `intensity`, `flicker`, `at`) and `"particles"` (`kind` smoke or dust, `rate`,
   `area`, `color`), all parsed with errors that name the field (`Lighting`, `LightSource`, `ParticleSettings`;
