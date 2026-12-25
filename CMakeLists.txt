@@ -38,6 +38,9 @@ FetchContent_MakeAvailable(ptsd)
 FetchContent_Declare(json
   URL https://github.com/nlohmann/json/releases/download/v3.11.2/json.tar.xz
 )
+# Errors about a value name its place in the file ("/triggers/1/once"). It changes the
+# library's types, so it is set here for everything that uses them, never per target.
+set(JSON_Diagnostics ON CACHE BOOL "Name the place of a wrong value in JSON errors" FORCE)
 FetchContent_MakeAvailable(json)
 
 include(engine/files.cmake)

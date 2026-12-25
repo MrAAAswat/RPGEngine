@@ -924,6 +924,31 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
    JSON (`name` is optional in `npcs.json` but the New person form asks for one; declaring flags stays an
    option, not the default). These last two are the implementer's calls, for the owner to correct.
 
+### After phase 41: a better engine to make games with (decided 2026-12-26)
+
+The owner asked for an evaluation of the engine for making 2D RPG-like games, by people and by agents, and then for
+one order of work. Four evaluators (genre, newcomer, agent, C++ programmer) tried it out and agreed on this:
+
+| Phase | What | Why there |
+| --- | --- | --- |
+| 42: the tools tell the truth | `--check`, the play scripts and the studio never pass broken content or crash on it (`docs/superpowers/plans/2026-12-26-phase42-honest-tools.md`) | Every later phase is judged by these tools |
+| 43: the game behaves | The world stops under menus and dialogue, sight stops at walls, a warp ends a walk-up and changes the music, a shop can always be closed | Exported games would carry these faults |
+| 44: the front door | `game.json` (a game without C++), a start screen with New game, Open and Play, Export; each button is also a command | Nobody new can start today |
+| then | New conversations and "when this happens" in the studio, in plain words with the real names beside them; then a trial with three people who don't program | The core of an RPG can't be made without JSON |
+| then | Numbers in the rules, and effects that take time (wait, move, face, fade) as an ordered list of steps | Most second games need them |
+
+Agreed on the way: no scripting language; a kind's plain words stand beside its real name, never instead of it; the story
+search has a limit and never says OK when it stopped. In phase 43 the obvious fix for the menus (switching on `Map`'s pause)
+is not enough: `Prop::Update` also sets the depth a prop is drawn at, so the chairs in ExamOffice come out under the desks,
+and only the picture comparison shows it.
+
+Before anything is released: the Microsoft font (`Fonts/micross.ttf`), the Pokémon art and the music without a known source
+are replaced, and the licences are written down. The GitHub repository is private until then (since 2026-12-26). The
+history holds those files too, so a public release starts from a clean copy.
+
+**For the owner to decide before phase 44:** the Direction above says to build only what the detective case needs. Phases 42
+and 43 fit it; a front door for other people's games goes beyond it.
+
 ## Open questions (all decided except the art)
 
 Setting and art decide clue icons and which maps can be reused, so settle these before the
