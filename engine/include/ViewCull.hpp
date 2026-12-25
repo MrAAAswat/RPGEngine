@@ -20,6 +20,10 @@ ViewRect Window();
 // Whether something drawn centred at `centre`, `size` big, comes within `margin` of the view.
 // Touching the margin's edge is out. A size of 0 tests the centre alone.
 bool InView(const ViewRect& view, glm::vec2 centre, glm::vec2 size, float margin);
+// Its two halves: across (x) and up (y). InView is both (MapGroundMesh culls whole columns
+// and rows of tiles with them).
+bool InViewAcross(const ViewRect& view, float x, float width, float margin);
+bool InViewUp(const ViewRect& view, float y, float height, float margin);
 
 // How far off the window things stay drawn.
 constexpr float MARGIN_TILES = 2 * GameConfig::EFFECTIVE_TILE_SIZE;   // by their centre

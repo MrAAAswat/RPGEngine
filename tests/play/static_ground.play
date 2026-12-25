@@ -1,0 +1,29 @@
+# The ground drawn from the buffer made when the map loads (phase 37): water tiles show the
+# water animation's frame of the moment (dumps 500 ms apart), and after a walk every tile is
+# where a tile moved by each step was (compare the dumps with a run from before phase 37:
+# the same pixels). render.tiles still counts the tiles near the window.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp StartTown 8 6
+wait 2
+settle
+expect map StartTown
+expect render.tiles 294            # the window and two tiles around it (the map ends above)
+expect render.objects 1641         # 1,024 tiles (water among them) and the rest
+expect render.mapDrawCalls 2       # the ground from its buffer, then the rest
+dump water_1
+wait 30
+dump water_2
+wait 30
+dump water_3
+walk Right 5
+walk Down 3
+expect render.tiles 375
+dump walked
+walk Up 3
+walk Left 5
+expect x 8
+expect y 6
+dump back

@@ -33,6 +33,34 @@ void main() {
 }
 )";
 
+// The ground's (phase 37): Base.vert's maths as VERTEX has it, with each tile's model matrix
+// from its instance but for its place, which is its column's x and its row's y now (the map
+// moves them with every step: MapGroundMesh), read from `places`; a water tile shows the
+// water animation's frame now.
+const char* GROUND_VERTEX = R"(#version 410 core
+layout(location = 0) in vec2 vertPosition;
+layout(location = 1) in vec2 vertUv;
+layout(location = 2) in vec4 model0;
+layout(location = 3) in vec4 model1;
+layout(location = 4) in vec4 model2;
+layout(location = 5) in vec4 model3;  // its z and w; x and y come from places
+layout(location = 6) in ivec4 spot;
+layout(location = 7) in ivec4 cell;   // its column, its row, 1 for water
+out vec2 uv;
+flat out ivec4 picture;
+uniform mat4 viewProjection;
+uniform samplerBuffer places;         // the columns' x, then the rows' y
+uniform int firstRow;
+uniform ivec4 water;
+void main() {
+    vec4 placed = vec4(texelFetch(places, cell.x).r, texelFetch(places, firstRow + cell.y).r, model3.z, model3.w);
+    mat4 model = mat4(model0, model1, model2, placed);
+    gl_Position = viewProjection * model * vec4(vertPosition, 0, 1);
+    uv = vertUv;
+    picture = cell.z != 0 ? water : spot;
+}
+)";
+
 // PTSD's Base.frag, reading the texel GL_NEAREST picks on the picture's own texture
 // (TextureAtlas::TexelAt) from its place on the page.
 const char* FRAGMENT = R"(#version 410 core
@@ -72,6 +100,39 @@ unsigned int Compile(unsigned int type, const char* source) {
         return 0;
     }
     return shader;
+}
+
+// A program of VERTEX-like and FRAGMENT shaders; 0 if they don't compile or link.
+unsigned int Link(const char* vertex, const char* fragment) {
+    const unsigned int vs = Compile(GL_VERTEX_SHADER, vertex), fs = Compile(GL_FRAGMENT_SHADER, fragment);
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return 0;
+    }
+    const unsigned int program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        LOG_ERROR("SpriteBatch: shader didn't link");
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+// Instance attributes 2-6 (the model matrix's columns and the spot) of `stride`-byte
+// instances from byte `base` of the bound buffer.
+void PointModelAndSpot(std::size_t base, std::size_t stride, std::size_t spotAt) {
+    for (unsigned int c = 0; c < 4; ++c)
+        glVertexAttribPointer(2 + c, 4, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(stride),
+                              reinterpret_cast<void*>(base + c * 4 * sizeof(float)));
+    glVertexAttribIPointer(6, 4, GL_INT, static_cast<GLsizei>(stride), reinterpret_cast<void*>(base + spotAt));
 }
 
 struct Instance {
@@ -120,32 +181,30 @@ bool BytesOf(Uint32 format, TextureAtlas::Bytes& bytes) {
 SpriteBatch::~SpriteBatch() {
     if (!m_Ready) return;
     if (!m_Pages.empty()) glDeleteTextures(static_cast<GLsizei>(m_Pages.size()), m_Pages.data());
-    const unsigned int buffers[] = {m_Corners, m_Indices, m_Instances};
-    glDeleteBuffers(3, buffers);
-    glDeleteVertexArrays(1, &m_Vao);
+    const unsigned int buffers[] = {m_Corners, m_Indices, m_Instances, m_GroundInstances, m_Places};
+    glDeleteBuffers(5, buffers);
+    glDeleteTextures(1, &m_PlacesTexture);
+    const unsigned int vaos[] = {m_Vao, m_GroundVao};
+    glDeleteVertexArrays(2, vaos);
     glDeleteProgram(m_Program);
+    glDeleteProgram(m_GroundProgram);
 }
 
 bool SpriteBatch::Init() {
-    const unsigned int vs = Compile(GL_VERTEX_SHADER, VERTEX), fs = Compile(GL_FRAGMENT_SHADER, FRAGMENT);
-    if (!vs || !fs) return false;
-    m_Program = glCreateProgram();
-    glAttachShader(m_Program, vs);
-    glAttachShader(m_Program, fs);
-    glLinkProgram(m_Program);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    GLint ok = 0;
-    glGetProgramiv(m_Program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        LOG_ERROR("SpriteBatch: shader didn't link");
-        return false;
-    }
+    m_Program = Link(VERTEX, FRAGMENT);
+    m_GroundProgram = Link(GROUND_VERTEX, FRAGMENT);
+    if (!m_Program || !m_GroundProgram) return false;
     m_ViewProjection = glGetUniformLocation(m_Program, "viewProjection");
+    m_GroundViewProjection = glGetUniformLocation(m_GroundProgram, "viewProjection");
+    m_GroundFirstRow = glGetUniformLocation(m_GroundProgram, "firstRow");
+    m_GroundWater = glGetUniformLocation(m_GroundProgram, "water");
     GLint program = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &program);
     glUseProgram(m_Program);
     glUniform1i(glGetUniformLocation(m_Program, "page"), 0);
+    glUseProgram(m_GroundProgram);
+    glUniform1i(glGetUniformLocation(m_GroundProgram, "page"), 0);
+    glUniform1i(glGetUniformLocation(m_GroundProgram, "places"), 1);
     glUseProgram(static_cast<GLuint>(program));
 
     GLint largest = 0;
@@ -177,6 +236,24 @@ bool SpriteBatch::Init() {
         glEnableVertexAttribArray(i);
         glVertexAttribDivisor(i, 1);
     }
+
+    // The ground's: the same corners, its own instances (one more attribute: the cell).
+    glGenVertexArrays(1, &m_GroundVao);
+    glBindVertexArray(m_GroundVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_Corners);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), reinterpret_cast<void*>(2 * sizeof(float)));
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_Indices);
+    glGenBuffers(1, &m_GroundInstances);
+    glBindBuffer(GL_ARRAY_BUFFER, m_GroundInstances);
+    for (unsigned int i = 2; i <= 7; ++i) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
+    glGenBuffers(1, &m_Places);
+    glGenTextures(1, &m_PlacesTexture);
     glBindVertexArray(static_cast<GLuint>(vao));
     glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(buffer));
     return true;
@@ -240,6 +317,60 @@ TextureAtlas::Spot SpriteBatch::Put(const std::string& path) {
     return spot;
 }
 
+bool SpriteBatch::SetGround(const std::vector<GroundInstance>& instances, std::size_t columns, std::size_t rows) {
+    m_GroundSize = 0;
+    if (!m_Ready || instances.empty()) return false;
+    GLint buffer = 0;
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, m_GroundInstances);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(instances.size() * sizeof(GroundInstance)), instances.data(),
+                 GL_STATIC_DRAW);
+    // The places: a float a column, then a float a row, read by texelFetch.
+    glBindBuffer(GL_TEXTURE_BUFFER, m_Places);
+    glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>((columns + rows) * sizeof(float)), nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(buffer));
+    m_GroundSize = instances.size();
+    m_GroundColumns = columns;
+    m_GroundRows = rows;
+    return true;
+}
+
+void SpriteBatch::SetPlaces(const std::vector<float>& columns, const std::vector<float>& rows) {
+    if (!m_GroundSize || columns.size() != m_GroundColumns || rows.size() != m_GroundRows) return;
+    glBindBuffer(GL_TEXTURE_BUFFER, m_Places);
+    glBufferSubData(GL_TEXTURE_BUFFER, 0, static_cast<GLsizeiptr>(columns.size() * sizeof(float)), columns.data());
+    glBufferSubData(GL_TEXTURE_BUFFER, static_cast<GLintptr>(columns.size() * sizeof(float)),
+                    static_cast<GLsizeiptr>(rows.size() * sizeof(float)), rows.data());
+    glBindBuffer(GL_TEXTURE_BUFFER, 0);
+}
+
+void SpriteBatch::DrawGround(const DrawRun& run, const std::vector<BatchSprite>& sprites, const GroundFrame& ground,
+                             const glm::mat4& viewProjection) {
+    // The groups of the run follow each other in the buffer: from the first's shown part to
+    // the last's (what lies between is off the screen).
+    const auto& from = ground.ranges[static_cast<std::size_t>(sprites[run.first].ground)];
+    const auto& to = ground.ranges[static_cast<std::size_t>(sprites[run.first + run.count - 1].ground)];
+    if (to.second <= from.first || to.second > m_GroundSize) return;
+    glUseProgram(m_GroundProgram);
+    glBindVertexArray(m_GroundVao);
+    glUniformMatrix4fv(m_GroundViewProjection, 1, GL_FALSE, &viewProjection[0][0]);
+    glUniform1i(m_GroundFirstRow, static_cast<GLint>(m_GroundColumns));
+    glUniform4i(m_GroundWater, ground.water.x, ground.water.y, ground.water.width, ground.water.height);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_BUFFER, m_PlacesTexture);
+    glTexBuffer(GL_TEXTURE_BUFFER, GL_R32F, m_Places);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_Pages[static_cast<std::size_t>(ground.page)]);
+    glBindBuffer(GL_ARRAY_BUFFER, m_GroundInstances);
+    // GL 4.1 has no base instance: the attributes start at the first instance drawn.
+    const std::size_t base = from.first * sizeof(GroundInstance);
+    PointModelAndSpot(base, sizeof(GroundInstance), offsetof(GroundInstance, spot));
+    glVertexAttribIPointer(7, 4, GL_INT, sizeof(GroundInstance), reinterpret_cast<void*>(base + offsetof(GroundInstance, cell)));
+    glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(to.second - from.first));
+    ++m_DrawCalls;
+}
+
 void SpriteBatch::BindMine() {
     glUseProgram(m_Program);
     glBindVertexArray(m_Vao);
@@ -248,13 +379,15 @@ void SpriteBatch::BindMine() {
 }
 
 void SpriteBatch::Draw(const std::vector<BatchSprite>& sprites, const std::vector<DrawRun>& runs,
-                       const glm::mat4& viewProjection, const std::function<void(const BatchSprite&)>& drawAlone) {
+                       const glm::mat4& viewProjection, const std::function<void(const BatchSprite&)>& drawAlone,
+                       const GroundFrame* ground) {
     m_DrawCalls = 0;
     if (sprites.empty()) return;
     const KeepState keep;
-    const bool batched = m_Ready && std::any_of(runs.begin(), runs.end(), [](const DrawRun& r) { return r.page >= 0; });
+    const bool batched =
+        m_Ready && std::any_of(runs.begin(), runs.end(), [](const DrawRun& r) { return r.page >= 0 && !r.ground; });
     if (batched) {
-        std::vector<Instance> instances(sprites.size());
+        std::vector<Instance> instances(sprites.size());   // a ground group's slot isn't read
         for (size_t i = 0; i < sprites.size(); ++i) {
             const glm::mat4& m = sprites[i].model;
             for (int c = 0; c < 4; ++c)
@@ -271,6 +404,11 @@ void SpriteBatch::Draw(const std::vector<BatchSprite>& sprites, const std::vecto
     }
     bool mine = false;   // is my program bound (a picture drawn on its own binds PTSD's)
     for (const DrawRun& run : runs) {
+        if (run.ground) {
+            if (ground && m_GroundSize && ground->page >= 0) DrawGround(run, sprites, *ground, viewProjection);
+            mine = false;
+            continue;
+        }
         if (run.page < 0 || !batched) {
             for (size_t i = run.first; i < run.first + run.count; ++i) drawAlone(sprites[i]);
             m_DrawCalls += run.count;
@@ -283,11 +421,7 @@ void SpriteBatch::Draw(const std::vector<BatchSprite>& sprites, const std::vecto
             mine = true;
         }
         glBindTexture(GL_TEXTURE_2D, m_Pages[static_cast<size_t>(run.page)]);
-        const size_t base = run.first * sizeof(Instance);
-        for (unsigned int c = 0; c < 4; ++c)
-            glVertexAttribPointer(2 + c, 4, GL_FLOAT, GL_FALSE, sizeof(Instance),
-                                  reinterpret_cast<void*>(base + c * 4 * sizeof(float)));
-        glVertexAttribIPointer(6, 4, GL_INT, sizeof(Instance), reinterpret_cast<void*>(base + offsetof(Instance, spot)));
+        PointModelAndSpot(run.first * sizeof(Instance), sizeof(Instance), offsetof(Instance, spot));
         glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(run.count));
         ++m_DrawCalls;
     }

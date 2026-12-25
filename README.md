@@ -66,6 +66,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 34 | For people who never open a file: drop any pictures on the studio to make a person's look (the facing and steps guessed from the file names), and a simple mode that hides ids and file paths and says every problem in plain words |
 | 35 | The dialogue canvas: a conversation as boxes and arrows in the story view; rename a node (every arrow follows), change what it says, its choices and what showing a clue leads to, add and remove nodes, all without JSON and undoable |
 | 36 | The map drawn in batches: its pictures packed onto a few big textures and drawn in one call instead of one per sprite (NTUT: 1 call, not 496; a frame about a quarter of the time), every picture the same to the pixel |
+| 37 | The ground uploaded once when a map loads and drawn from that buffer, only its rows near the screen (a 200x200 map: a frame in 0.7 ms instead of 7 to 9), every picture the same to the pixel |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

@@ -11,6 +11,7 @@
 #include "MapParity.hpp"
 #include "Camera.hpp"
 #include "MapObject.hpp"
+#include "MapGroundMesh.hpp"
 #include "Util/Renderer.hpp"
 #include "Util/GameObject.hpp"
 #include "Util/Image.hpp"
@@ -103,6 +104,11 @@ public:
     // What the map draws, in the order it was added (MapRenderer draws it, phase 36), and the
     // camera's offset (Placed takes it out to give places on the map).
     const std::vector<std::shared_ptr<MapObject>>& DrawOrder() const { return m_DrawOrder; }
+    // The ground tiles, made once a load (phase 37; they aren't in DrawOrder), and what one draws:
+    // its picture, or the water animation (null for a tile without a picture).
+    const MapGroundMesh& Ground() const { return m_Ground; }
+    std::shared_ptr<Core::Drawable> GroundPicture(const GroundTile& tile) const;
+    std::shared_ptr<SpriteAnimation> GroundWater() const { return m_MapHasWater ? m_FollowerWater : nullptr; }
     const Camera& GetCamera() const { return m_Camera; }
     void UpdateSteppedProps(int playerGridX, int playerGridY);
 
@@ -166,7 +172,7 @@ private:
     std::vector<std::shared_ptr<Vehicle>> m_Vehicles;
     std::vector<std::vector<int>> m_PropData;
     std::vector<std::vector<int>> m_LevelData;
-    std::vector<std::shared_ptr<MapObject>> m_Tiles;
+    MapGroundMesh m_Ground;   // the ground tiles: where they are, which are drawn
     std::vector<std::shared_ptr<Prop>> m_Props;
     std::vector<std::shared_ptr<Item>> m_Items;
     std::string m_CurrentLevelPath;
@@ -202,7 +208,6 @@ private:
     // --- HELPER FUNCTIONS ---
 
     int m_OutOfBoundsPropID = -1;
-    std::vector<bool> m_TileVisible; // parallel to m_Tiles
     
     std::vector<std::string> LoadNPCsFromJSON(const std::string& path);
     void EmitMapEntered();

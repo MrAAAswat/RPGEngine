@@ -11,7 +11,7 @@ warp NTUT 14 52
 wait 2
 expect state OVERWORLD
 expect render.sceneObjects 3753
-expect render.drawCalls 1       # NTUT in one batch since phase 36 (496 calls before)
+expect render.drawCalls 4       # NTUT in four batched calls (496 before phase 36; 1 in 36, 4 since 37's ground)
 dump first
 warp StartLab 4 12
 wait 2
@@ -92,5 +92,5 @@ wait 2
 expect state OVERWORLD
 expect map NTUT
 expect render.sceneObjects 3753   # the same: nothing left from nineteen other loads
-expect render.drawCalls 1
+expect render.drawCalls 4
 dump last                         # the same picture as first

@@ -46,6 +46,7 @@ set(SRC_FILES
     TextureAtlas.cpp
     Camera.cpp
     MapDrawList.cpp
+    MapGroundMesh.cpp
     SpriteBatch.cpp
     MapRenderer.cpp
     SpriteAnimation.cpp
@@ -150,6 +151,7 @@ set(INCLUDE_FILES
     TextureAtlas.hpp
     Camera.hpp
     MapDrawList.hpp
+    MapGroundMesh.hpp
     SpriteBatch.hpp
     MapRenderer.hpp
     MapObject.hpp
@@ -231,6 +233,7 @@ set(TEST_FILES
     TextureAtlasTest.cpp
     CameraTest.cpp
     MapDrawListTest.cpp
+    MapGroundMeshTest.cpp
     SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp

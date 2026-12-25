@@ -41,7 +41,9 @@ std::vector<BatchSprite> Build(const std::vector<DrawSource>& sources) {
                      [&](std::size_t a, std::size_t b) { return sources[a].z < sources[b].z; });
     std::vector<BatchSprite> sprites;
     sprites.reserve(order.size());
-    for (const std::size_t i : order) sprites.push_back({Model(sources[i]), sources[i].spot, i});
+    for (const std::size_t i : order)   // a ground group's tiles have their own matrices
+        sprites.push_back({sources[i].ground >= 0 ? glm::mat4(1.0f) : Model(sources[i]), sources[i].spot, i,
+                           sources[i].ground});
     return sprites;
 }
 
@@ -49,11 +51,19 @@ std::vector<DrawRun> Runs(const std::vector<BatchSprite>& sprites) {
     std::vector<DrawRun> runs;
     for (std::size_t i = 0; i < sprites.size(); ++i) {
         const int page = sprites[i].spot.page;
-        if (page >= 0 && !runs.empty() && runs.back().page == page) {
+        if (sprites[i].ground >= 0) {
+            if (!runs.empty() && runs.back().ground) {
+                ++runs.back().count;
+                continue;
+            }
+            runs.push_back({page, i, 1, true});
+            continue;
+        }
+        if (page >= 0 && !runs.empty() && !runs.back().ground && runs.back().page == page) {
             ++runs.back().count;
             continue;
         }
-        runs.push_back({page, i, 1});
+        runs.push_back({page, i, 1, false});
     }
     return runs;
 }

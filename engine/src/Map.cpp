@@ -275,30 +275,13 @@ void Map::SpawnTilesAndProps() {
     m_MapHasWater = false;   // Water() sets it when a tile needs it
     if (m_FollowerWater) m_FollowerWater->Restart();
 
-    // ── Spawn ground tiles ──────────────────────────────────────────
-    for (size_t y = 0; y < m_LevelData.size(); y++) {
-        for (size_t x = 0; x < m_LevelData[y].size(); x++) {
-            int tileID = m_LevelData[y][x];
-            const CatalogEntry* tile = m_Catalog.Find(tileID, true);
-            if (!tile) continue;
-            auto newTile = std::make_shared<MapObject>();
-
-            newTile->m_Transform.scale         = { GameConfig::SCALE, GameConfig::SCALE };
-            newTile->m_Transform.translation = DrawnAt(*tile, static_cast<int>(x), static_cast<int>(y));
-            newTile->SetZIndex(tile->baseZ);
-
-            // All water tiles share the same follower animation.
-            if (tileID == GameConfig::TILE_WATER_SOLID) {
-                newTile->SetDrawable(Water());
-            } else {
-                newTile->SetDrawable(m_TileImages[tileID]);
-            }
-
-            m_Tiles.push_back(newTile);
-            m_TileVisible.push_back(true);
-            AddToDrawOrder(newTile);
+    // ── Ground tiles: one mesh, drawn by MapRenderer from a buffer made once (phase 37) ──
+    m_Ground = MapGroundMesh::Build(m_LevelData, m_Catalog, GameConfig::TILE_WATER_SOLID);
+    for (const GroundTile& tile : m_Ground.Tiles())
+        if (tile.water) {
+            Water();   // all water tiles share the same follower animation
+            break;
         }
-    }
 
     if (m_PropData.empty()) return;
 
@@ -427,13 +410,7 @@ void Map::Update() {
     // ── Culling: only what is near the screen is drawn (ViewCull) ────
     const ViewCull::ViewRect view = ViewCull::Window();
     const glm::vec2 centreOnly{0.0f, 0.0f};
-    for (size_t i = 0; i < m_Tiles.size(); i++) {
-        const bool inView = ViewCull::InView(view, m_Tiles[i]->m_Transform.translation, centreOnly, ViewCull::MARGIN_TILES);
-        if (inView != m_TileVisible[i]) {
-            m_TileVisible[i] = inView;
-            m_Tiles[i]->SetVisible(inView);
-        }
-    }
+    m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
 
     // Props by their centre; their animation pauses during dialogue
     for (auto& prop : m_Props) {
@@ -468,7 +445,7 @@ void Map::Update() {
 // edge falls on a pixel's centre (phase 36 measured 7,600-9,100 pixels on NTUT).
 void Map::Move(float dx, float dy) {
     m_Camera.Move(dx, dy);
-    for (auto& tile : m_Tiles) { tile->m_Transform.translation.x += dx; tile->m_Transform.translation.y += dy; }
+    m_Ground.Move(dx, dy);   // each column's x and row's y, as each tile's was
     for (auto& prop : m_Props) { prop->m_Transform.translation.x += dx; prop->m_Transform.translation.y += dy; }
     for (auto& npc  : m_NPCs)  { npc->m_Transform.translation.x  += dx; npc->m_Transform.translation.y  += dy; }
     for (auto& vehicle : m_Vehicles) { vehicle->m_Transform.translation.x += dx; vehicle->m_Transform.translation.y += dy; }
@@ -535,30 +512,31 @@ std::string Map::GetPropInteraction(int gridX, int gridY) {
 
 Map::DrawCounts Map::DrawnCounts() const {
     DrawCounts n;
-    for (bool visible : m_TileVisible) n.tiles += visible ? 1 : 0;
+    n.tiles = static_cast<int>(m_Ground.ShownCount());
     for (const auto& prop : m_Props) n.props += prop->Shown() ? 1 : 0;
     for (const auto& npc : m_NPCs) n.npcs += npc->Shown() ? 1 : 0;
     for (const auto& item : m_Items) n.items += item->Shown() ? 1 : 0;
     for (const auto& vehicle : m_Vehicles) n.vehicles += vehicle->Shown() ? 1 : 0;
-    n.objects = static_cast<int>(m_Tiles.size() + m_Props.size() + m_NPCs.size() + m_Items.size() + m_Vehicles.size());
+    n.objects = static_cast<int>(m_Ground.Tiles().size() + m_Props.size() + m_NPCs.size() + m_Items.size() + m_Vehicles.size());
     return n;
 }
 
 std::vector<PlacedObject> Map::Placed() const {
     std::vector<PlacedObject> placed;
-    auto add = [&](EntryKind kind, int id, int x, int y, const Util::GameObject& o, bool active = true) {
-        const glm::vec2 at = o.m_Transform.translation;
+    auto place = [&](EntryKind kind, int id, int x, int y, glm::vec2 at, glm::vec2 size, float z, bool active) {
         const glm::vec2 onMap = m_Camera.ToMap(at);   // the camera taken out
-        const glm::vec2 size = o.GetScaledSize();
         placed.push_back({kind, id, x, y, onMap.x, onMap.y, size.x, size.y,
-                          active && ViewCull::InView(ViewCull::Window(), at, {0.0f, 0.0f}, 0.0f) ? o.GetZIndex() : std::numeric_limits<float>::quiet_NaN(),
+                          active && ViewCull::InView(ViewCull::Window(), at, {0.0f, 0.0f}, 0.0f) ? z : std::numeric_limits<float>::quiet_NaN(),
                           at.y, at.x});
     };
-    size_t next = 0;   // tiles are in the order SpawnTilesAndProps made them
-    for (size_t y = 0; y < m_LevelData.size(); ++y)
-        for (size_t x = 0; x < m_LevelData[y].size(); ++x)
-            if (m_Catalog.Find(m_LevelData[y][x], true) && next < m_Tiles.size())
-                add(EntryKind::TILE, m_LevelData[y][x], static_cast<int>(x), static_cast<int>(y), *m_Tiles[next++]);
+    auto add = [&](EntryKind kind, int id, int x, int y, const Util::GameObject& o, bool active = true) {
+        place(kind, id, x, y, o.m_Transform.translation, o.GetScaledSize(), o.GetZIndex(), active);
+    };
+    for (const GroundTile& t : m_Ground.Tiles()) {   // in the order SpawnTilesAndProps made them
+        const auto picture = GroundPicture(t);
+        const glm::vec2 size = picture ? picture->GetSize() * GameConfig::SCALE : glm::vec2{0.0f, 0.0f};
+        place(EntryKind::TILE, t.id, t.x, t.y, m_Ground.At(t), size, t.z, true);
+    }
     for (const auto& p : m_Props) {
         const int id = MapGrid::CellAt(m_PropData, p->GetGridX(), p->GetGridY(), 0);
         const CatalogEntry* e = m_Catalog.Find(id, false);
@@ -624,13 +602,18 @@ void Map::UpdateSteppedProps(int playerGridX, int playerGridY) {
     }
 }
 
+std::shared_ptr<Core::Drawable> Map::GroundPicture(const GroundTile& tile) const {
+    if (tile.water) return m_FollowerWater;
+    const auto it = m_TileImages.find(tile.id);
+    return it == m_TileImages.end() ? nullptr : it->second;
+}
+
 void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
     m_Camera.Reset();
     m_DrawOrder.clear();   // MapRenderer draws the map from it; PTSD's renderer never holds the map
-    m_Tiles.clear();
-    m_TileVisible.clear(); 
+    m_Ground = MapGroundMesh{};
     m_LevelData.clear();
     m_PropData.clear();
     m_Props.clear();
@@ -640,12 +623,7 @@ void Map::ClearMap() {
 }
 
 void Map::SetVisible(bool visible) {
-    for (size_t i = 0; i < m_Tiles.size(); ++i) {
-        if (m_Tiles[i]) {
-            m_Tiles[i]->SetVisible(visible);
-            m_TileVisible[i] = visible;   
-        }
-    }
+    m_Ground.ShowAll(visible);   // until the next Update culls
     for (auto& prop : m_Props) if (prop) prop->SetVisible(visible);
     for (auto& npc  : m_NPCs)  if (npc)  npc->SetVisible(visible);
     for (auto& vehicle : m_Vehicles) if (vehicle) vehicle->SetVisible(visible);

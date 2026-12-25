@@ -57,6 +57,7 @@ public:
     std::size_t GetFrameCount() const { return m_Frames.size(); }
     // The image drawn now (null without frames): the map's batch draws it from its atlas.
     std::shared_ptr<Util::Image> Frame() const { return m_Frames.empty() ? nullptr : m_Frames[m_Clock.Index()]; }
+    const std::vector<std::shared_ptr<Util::Image>>& Frames() const { return m_Frames; }
 
 private:
     std::vector<std::shared_ptr<Util::Image>> m_Frames;

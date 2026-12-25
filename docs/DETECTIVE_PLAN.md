@@ -799,6 +799,26 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   the 40,000-tile map 9.6-10.3 → 4.5-5.2 (the title page alone takes about 1.1). `render.mapDrawCalls`
   and `batched_map.play` are new. Checked: 648 tests (`TextureAtlasTest`, `CameraTest`, `MapDrawListTest`,
   `MapCatalogTest.ItemZFromItemsJson`), every play script, Lost Property and the sample game.
+- **Phase 37 — Static ground** (`phase37/static-ground`, done). The ground tiles stop being objects the
+  map moves, culls and sorts every frame: `MapGroundMesh` (pure) is made once a load and `MapRenderer`
+  uploads it once to a buffer of its own (`SpriteBatch::SetGround`), drawn by a second shader. The plan's
+  "one offset when drawing" can't keep the pixels (phase 36 measured 7,600-9,100 other pixels after a
+  walk), so the mesh keeps the floats instead: every tile that starts at one x gets the same steps, so the
+  mesh keeps one x a column of tiles and one y a row and adds each step to those, and the shader reads
+  them from a buffer texture each frame (a few hundred floats). Each z-group of the ground takes the
+  tiles' place in the frame's order as one sprite, so it still comes out between what is under and over
+  it; culling takes whole columns and rows, and a call draws the rows near the window (the rest of a row
+  is off the screen). The water's frame comes from a uniform. Draw calls went up where something stands
+  between two ground groups: NTUT 1 → 4 (ground at z 0, two props at 0.1 that must be drawn before the
+  0.1 tiles to stay on top, ground at 0.1, the rest), still within phase 36's target of 4. Result: **every
+  dump of every play script and of the stress maps is the same, pixel for pixel, as phase 36's**, and so
+  is the tile-by-tile path kept for a ground whose pictures span two atlas pages (forced once and
+  checked). Three interleaved runs each, Debug, other builds running: BIG200 standing **p50 7.4-9.1 ms →
+  0.69-0.74** (p95 9.9-12.0 → 1.1-1.4; the plan's 50.7 was measured before phases 30-36), walking
+  5.8-8.7 → 0.78-0.92; BIG100 2.3-2.5 → 0.63-0.77; NTUT 1.2-1.5 → 0.78-0.91. Checked: 652 tests
+  (`MapGroundMeshTest`: places after a walk to the bit, water, empty cells, culling as tile by tile), every
+  play script (`static_ground.play` is new; `render_counts`, `load_cycle` and `batched_map` count the new
+  calls), Lost Property and the sample game.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

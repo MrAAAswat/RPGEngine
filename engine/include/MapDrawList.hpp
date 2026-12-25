@@ -24,19 +24,24 @@ struct DrawSource {
     glm::vec2 size{0.0f, 0.0f};          // its picture's size in pixels
     float z = 0.0f;
     TextureAtlas::Spot spot;             // where its picture is; on no page: drawn on its own
+    int ground = -1;                     // >= 0: a z-group of the map's ground (MapGroundMesh), drawn
+                                         // from the buffer made when the map loaded (phase 37)
 };
 
 struct BatchSprite {
     glm::mat4 model{1.0f};
     TextureAtlas::Spot spot;
     std::size_t source = 0;   // its index in the sources
+    int ground = -1;          // as its source's
 };
 
 // Sprites [first, first + count) drawn by one call: the page's, or (page -1) one sprite
-// drawn on its own by its own picture.
+// drawn on its own by its own picture; or, `ground`, the ground's groups next to each other
+// in the order, drawn from its buffer in one call (its groups follow each other there too).
 struct DrawRun {
     int page = -1;
     std::size_t first = 0, count = 0;
+    bool ground = false;
 };
 
 namespace MapDrawList {
