@@ -33,6 +33,7 @@ int StoryViewer::Run(const Shot& shot) {
     }
     SDL_SetWindowTitle(window, ("Story: " + panel.GameTitle()).c_str());
     EditorContext editor;   // no map here
+    editor.simple = shot.simple;
     editor.root = ResourcePaths::Root();
 
     int code = 0;

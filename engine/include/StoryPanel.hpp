@@ -111,6 +111,7 @@ private:
     // ---- Editing ----
     EditJournal m_Journal;
     bool m_Editing = false;
+    bool m_Simple = false;   // the context's simple mode, this frame: plain words, no files
     bool m_BuildCopy = false, m_EditCopy = false;   // the root has a .copied-by-build file; may change it anyway
     int m_Generation = 0;   // counts the times the files were read
     struct Queued {

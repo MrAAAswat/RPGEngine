@@ -38,6 +38,10 @@ EditorShell::~EditorShell() {
 
 void EditorShell::AddHelp(std::string label, std::function<void()> action) { m_Help.emplace_back(std::move(label), std::move(action)); }
 
+void EditorShell::AddSwitch(std::string label, std::string key, std::string tooltip) {
+    m_Switches.push_back({std::move(label), std::move(key), std::move(tooltip)});
+}
+
 std::string EditorShell::Remembered(const std::string& key) const {
     const auto it = m_Remembered.find(key);
     return it == m_Remembered.end() ? "" : it->second;
@@ -144,6 +148,11 @@ void EditorShell::Draw(EditorContext& context, const std::string& status, const 
                 }
             ImGui::Separator();
             if (ImGui::MenuItem("Reset the layout")) m_Reset = true;
+            if (!m_Switches.empty()) ImGui::Separator();
+            for (const auto& s : m_Switches) {
+                if (ImGui::MenuItem(s.label.c_str(), nullptr, On(s.key))) Set(s.key, !On(s.key));
+                if (ImGui::IsItemHovered() && !s.tooltip.empty()) ImGui::SetTooltip("%s", s.tooltip.c_str());
+            }
             ImGui::EndMenu();
         }
         if (!m_Help.empty() && ImGui::BeginMenu("Help")) {

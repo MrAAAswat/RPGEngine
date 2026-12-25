@@ -87,6 +87,8 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
         m_GuideWanted = true;
     });
     m_Shell.AddHelp("Keys", [this] { m_KeysOpen = true; });
+    m_Shell.AddSwitch("Simple mode", "simple",
+                      "Plain words everywhere: no ids, file names or field names, and problems said as what they are about");
     AddPanels();
     Show(map);
     m_PinnedX = shot.x;
@@ -100,6 +102,14 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
         const int id = MapGrid::CellAt(m_Model.CurrentScene().props, m_PinnedX, m_PinnedY, -1);
         const CatalogEntry* e = m_Model.Catalog().Find(id, false);
         if (e && e->kind == EntryKind::NPC) m_Panel.OpenPerson(id);
+    }
+    if (!shot.import.empty()) {
+        if (!edit) {
+            std::cerr << "map-view: --import opens a form that writes files: add --edit" << std::endl;
+            m_Model.ReleaseLock();
+            return 2;
+        }
+        m_Panel.DropPictures(m_Model, {shot.import});
     }
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
     if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
@@ -154,9 +164,18 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             do {
                 ImGui_ImplSDL2_ProcessEvent(&event);
                 quit |= event.type == SDL_QUIT;
+                if (event.type == SDL_DROPFILE && event.drop.file) {   // pictures for a person's look
+                    m_DroppedFiles.push_back(event.drop.file);
+                    SDL_free(event.drop.file);
+                }
             } while (SDL_PollEvent(&event) != 0);
         }
         if (quit) break;
+        if (!m_DroppedFiles.empty()) {
+            if (m_Editing) m_Panel.DropPictures(m_Model, m_DroppedFiles);
+            else m_Model.statusLine = "to import pictures, turn EDIT on and drop them again";
+            m_DroppedFiles.clear();
+        }
 
         if (SDL_GetTicks() - lastPoll >= POLL_MS) {
             lastPoll = SDL_GetTicks();
@@ -182,6 +201,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             m_PlayWanted = true;
         }
         // The guide, the first time the studio opens (the layout's file says; it has been read by now).
+        if (frame == 1 && shot.simple) m_Shell.Set("simple", true);   // over what the layout's file says
         if (frame == 1 && (hidden ? shot.guide : m_Shell.Remembered("guide") != "seen")) {
             m_Guide = 0;
             m_GuideWanted = true;
@@ -388,8 +408,10 @@ void MapViewer::Upload() {
 
 void MapViewer::DrawFrame() {
     m_Changed = false;
+    m_Model.simple = m_Context.simple = m_Shell.On("simple");
     if (m_Editing) m_Panel.Prune(m_Model);
-    m_Shell.Draw(m_Context, m_Model.statusLine, [this] {
+    const std::string status = m_Model.simple ? MapEditor::Plainly(m_Model.statusLine, m_Model.Catalog()) : m_Model.statusLine;
+    m_Shell.Draw(m_Context, status, [this] {
         if (m_Editing) m_Changed |= m_Panel.DrawForms(m_Model);   // whichever tabs are in front
         DrawGuide();
     });
@@ -953,11 +975,19 @@ void MapViewer::DrawProblems() {
     ImGui::Text("Problems: %d error(s), %d warning(s)", static_cast<int>(errors),
                 static_cast<int>(problems.size()) - static_cast<int>(errors));
     const std::string cwd = std::filesystem::current_path().generic_u8string();
+    if (m_Model.simple && m_PlainGeneration != m_Model.Generation()) {   // worded once per picture
+        m_PlainGeneration = m_Model.Generation();
+        m_Plain.clear();
+        for (const Diagnostic& d : problems)
+            m_Plain.push_back((d.x >= 0 ? "at " + std::to_string(d.x) + "," + std::to_string(d.y) + ": " : std::string()) +
+                              m_Model.Plain(d.text));
+    }
     for (size_t i = 0; i < problems.size(); ++i) {
         const Diagnostic& d = problems[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::PushStyleColor(ImGuiCol_Text, d.error ? ERROR_RED : WARNING_YELLOW);
-        if (ImGui::Selectable(d.Format(cwd).c_str(), d.x >= 0 && d.x == m_MarkedX && d.y == m_MarkedY) && d.x >= 0)
+        const std::string text = m_Model.simple && i < m_Plain.size() ? m_Plain[i] : d.Format(cwd);
+        if (ImGui::Selectable(text.c_str(), d.x >= 0 && d.x == m_MarkedX && d.y == m_MarkedY) && d.x >= 0)
             CentreOn(d.x, d.y);
         ImGui::PopStyleColor();
         ImGui::PopID();

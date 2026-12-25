@@ -57,7 +57,7 @@ public:
     // the default layout, kept nowhere. Call before the first frame.
     void KeepLayoutIn(const std::string& path);
 
-    // The whole window: a menu bar (View: each panel, Reset the layout), the
+    // The whole window: a menu bar (View: each panel, Reset the layout, the switches), the
     // dock space, `status` on the last line, then `overlay` (forms and windows
     // of the panels' own, drawn whichever tabs are showing); then each open panel.
     void Draw(EditorContext& context, const std::string& status, const std::function<void()>& overlay = nullptr);
@@ -71,6 +71,10 @@ public:
     // until the window closes. "" if never set.
     std::string Remembered(const std::string& key) const;
     void Remember(const std::string& key, const std::string& value);
+    // A switch in the View menu, remembered as `key` ("on" or "off"); off until it is turned on.
+    void AddSwitch(std::string label, std::string key, std::string tooltip);
+    bool On(const std::string& key) const { return Remembered(key) == "on"; }
+    void Set(const std::string& key, bool on) { Remember(key, on ? "on" : "off"); }
 
 private:
     friend struct StudioSettings;   // reads and writes m_Remembered in the layout's file
@@ -78,6 +82,10 @@ private:
 
     std::vector<std::unique_ptr<EditorPanel>> m_Panels;
     std::vector<std::pair<std::string, std::function<void()>>> m_Help;
+    struct Switch {
+        std::string label, key, tooltip;
+    };
+    std::vector<Switch> m_Switches;
     std::map<std::string, std::string> m_Remembered;
     bool m_Handler = false;   // StudioSettings is registered with ImGui
     std::string m_Ini;

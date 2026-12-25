@@ -107,6 +107,11 @@ public:
     // Every flag the story names (StoryIndex), read again when the files change.
     const std::vector<std::string>& Flags(const MapViewerModel& model);
     void OpenPerson(int id) { m_PersonWindow.Open(id); }
+    // PNG files dropped on the window: to the pictures form (opened, or added to).
+    void DropPictures(const MapViewerModel& model, const std::vector<std::string>& files) {
+        if (m_Forms.ImportOpen()) m_Forms.AddPictures(files);
+        else m_Forms.OpenImport(model, files);
+    }
 
 private:
     static constexpr int NOTHING = -2;   // no tile chosen yet (-1 is "no tile")

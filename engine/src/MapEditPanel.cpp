@@ -66,7 +66,9 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
          "Click a prop, NPC or item; click again for the one behind it; drag it to move it.\n"
          "Drag over the floor (or Shift+drag) to select a rectangle");
     tool("Place", Tool::PLACE, Action::PLACE_TOOL, "Choose a prop, NPC or item in the palette, then click cells");
-    tool("Walls", Tool::WALLS, Action::WALLS_TOOL, "Drag to block empty cells (999); start on a wall to remove walls");
+    tool("Walls", Tool::WALLS, Action::WALLS_TOOL,
+         model.simple ? "Drag over empty cells so the player can't walk there; start on a wall to take walls away"
+                      : "Drag to block empty cells (999); start on a wall to remove walls");
     tool("Warp", Tool::WARP, Action::WARP_TOOL, "Click a door, open the other map, click the door it leads to");
     tool("Zones", Tool::ZONE, Action::ZONES_TOOL,
          "Drag over cells to make a zone: an area that triggers can wait for (ZoneEntered).\n"
@@ -84,8 +86,9 @@ bool MapEditPanel::DrawTools(MapViewerModel& model) {
     button("Undo all", model.CanUndo(), &MapViewerModel::UndoAll);
     next(ToolWindow::ButtonWidth("New map..."));
     if (ImGui::Button("New map...")) m_Forms.OpenNewMap(m_Tile >= 0 ? m_Tile : 0);
-    const std::string saved = "every change is saved in " +
-                              (m_Tool == Tool::ZONE ? model.Root() + "/data/zones.json" : model.LayerCsv(m_Tool == Tool::GROUND));
+    const std::string saved = model.simple ? std::string("every change is saved as you make it")
+                                           : "every change is saved in " + (m_Tool == Tool::ZONE ? model.Root() + "/data/zones.json"
+                                                                                               : model.LayerCsv(m_Tool == Tool::GROUND));
     next(ImGui::CalcTextSize(saved.c_str()).x, 16);
     ImGui::TextColored(DIM, "%s", saved.c_str());
     return changed;
@@ -114,6 +117,9 @@ void MapEditPanel::DrawTab(MapViewerModel& model, MapEditor::PaletteTab tab) {
     const bool ground = tab == PaletteTab::TILES;
     ImGui::BeginDisabled(!model.WhyNotEditable().empty());
     if (tab == PaletteTab::PEOPLE && ImGui::Button("+ New person...", ImVec2(-1, 0))) m_Forms.OpenPerson(model);
+    if (tab == PaletteTab::PEOPLE && ImGui::Button("Import pictures...", ImVec2(-1, 0))) m_Forms.OpenImport(model, {});
+    if (tab == PaletteTab::PEOPLE && ImGui::IsItemHovered())
+        ImGui::SetTooltip("Make a new look for people from PNG pictures (you can also drop them on the window)");
     if ((tab == PaletteTab::PROPS || ground) && ImGui::Button(ground ? "+ New tile..." : "+ New prop...", ImVec2(-1, 0))) {
         AssetForm form;
         form.ground = ground;
@@ -154,7 +160,8 @@ void MapEditPanel::DrawTab(MapViewerModel& model, MapEditor::PaletteTab tab) {
                 ImGui::TextColored(DIM, "drop it on a cell of the map");
                 ImGui::EndDragDropSource();
             } else if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s (%d)\n%s\nClick it, then click cells; or drag it onto the map.", name.c_str(), e.id,
+                const std::string id = model.simple ? "" : " (" + std::to_string(e.id) + ")";
+                ImGui::SetTooltip("%s%s\n%s\nClick it, then click cells; or drag it onto the map.", name.c_str(), id.c_str(),
                                   e.walkable ? "can be walked on" : ground ? "blocks the player" : "solid: blocks the cell it stands in");
             }
             auto it = m_Thumbnails.find({ground, e.id});
@@ -162,9 +169,9 @@ void MapEditPanel::DrawTab(MapViewerModel& model, MapEditor::PaletteTab tab) {
             draw->AddImage(ImGuiTexture(it->second.id), ImVec2(at.x + 2, at.y), ImVec2(at.x + 2 + THUMBNAIL, at.y + THUMBNAIL));
             draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 3), IM_COL32_WHITE, name.c_str());
             // The id, dimmed; what a person says first; whether a tile blocks.
-            std::string detail = std::to_string(e.id);
-            if (ground && !e.walkable) detail += "  blocks";
-            if (e.kind == EntryKind::NPC && !e.opening.empty()) detail += "  \"" + e.opening + "\"";
+            std::string detail = model.simple ? "" : std::to_string(e.id);
+            if (ground && !e.walkable) detail += detail.empty() ? "blocks" : "  blocks";
+            if (e.kind == EntryKind::NPC && !e.opening.empty()) detail += (detail.empty() ? "\"" : "  \"") + e.opening + "\"";
             draw->AddText(ImVec2(at.x + THUMBNAIL + 10, at.y + 20), IM_COL32(150, 150, 150, 255), detail.c_str());
             ImGui::PopID();
         }
@@ -259,8 +266,9 @@ bool MapEditPanel::DrawSelection(MapViewerModel& model) {
         return false;
     }
     const auto walls = MapEditor::WallsUnder(scene, m_Selected.x, m_Selected.y);
-    ImGui::TextWrapped("%s", MapEditor::Name(catalog, art.id).c_str());
-    ImGui::TextColored(DIM, "id in cell %d,%d", m_Selected.x, m_Selected.y);
+    const CatalogEntry* named = catalog.Find(art.id, false);
+    ImGui::TextWrapped("%s", model.simple && named ? MapEditor::DisplayName(*named).c_str() : MapEditor::Name(catalog, art.id).c_str());
+    ImGui::TextColored(DIM, model.simple ? "at %d,%d" : "id in cell %d,%d", m_Selected.x, m_Selected.y);
     const CatalogEntry* entry = catalog.Find(art.id, false);
     if (entry && entry->kind == EntryKind::NPC) DrawPerson(model, art.id, m_Selected);
     if (entry && entry->kind == EntryKind::NPC && entry->patrols)
@@ -312,6 +320,7 @@ bool MapEditPanel::DrawForms(MapViewerModel& model) {
         m_MapToOpen = m_Forms.MapName();
         m_Tool = Tool::GROUND;
     }
+    if (done == MapForms::Done::PICTURES) return true;
     if (done != MapForms::Done::ASSET) return false;
     ForgetTextures();
     m_Search[0] = '\0';

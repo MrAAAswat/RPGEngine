@@ -12,8 +12,10 @@
 
 namespace {
 
-constexpr const char *MAP_FORM = "New map", *ASSET_FORM = "###asset", *PERSON_FORM = "New person";
+constexpr const char *MAP_FORM = "New map", *ASSET_FORM = "###asset", *PERSON_FORM = "New person",
+                     *IMPORT_FORM = "Import pictures";
 const char* const FACINGS[] = {"Down", "Up", "Left", "Right"};
+const char* const FRAMES[] = {"standing", "step 2", "step 3"};
 const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), YELLOW(1.0f, 0.85f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
 
 ImTextureID ImGuiTexture(unsigned int id) { return reinterpret_cast<ImTextureID>(static_cast<intptr_t>(id)); }
@@ -66,13 +68,155 @@ void MapForms::OpenPerson(const MapViewerModel& model) {
     m_OpenPerson = true;
 }
 
+void MapForms::OpenImport(const MapViewerModel& model, const std::vector<std::string>& files, bool forPerson) {
+    m_Picks.clear();
+    for (auto& [file, art] : m_PickArt) art.Free();
+    m_PickArt.clear();
+    m_ImportName[0] = m_ImportPath[0] = '\0';
+    m_NameTyped = false;
+    m_Existing = model.SpriteFiles();
+    m_ImportForPerson = forPerson;
+    m_OpenImport = true;
+    AddPictures(files);
+}
+
+void MapForms::AddPictures(const std::vector<std::string>& files) {
+    namespace fs = std::filesystem;
+    std::vector<std::string> pngs;
+    for (const auto& f : files) {
+        std::error_code ec;
+        const fs::path p = fs::u8path(f);
+        if (!fs::is_directory(p, ec)) {
+            pngs.push_back(p.generic_u8string());
+            continue;
+        }
+        std::vector<std::string> inside;
+        for (const auto& e : fs::directory_iterator(p, ec))
+            if (Lower(e.path().extension().u8string()) == ".png") inside.push_back(e.path().generic_u8string());
+        std::sort(inside.begin(), inside.end());
+        pngs.insert(pngs.end(), inside.begin(), inside.end());
+    }
+    using SpriteImport::Dir;
+    for (const auto& file : pngs) {
+        if (std::any_of(m_Picks.begin(), m_Picks.end(), [&](const SpriteImport::Pick& k) { return k.file == file; })) continue;
+        if (const auto guess = SpriteImport::Guess(file)) {
+            m_Picks.push_back(*guess);
+            continue;
+        }
+        SpriteImport::Pick pick{file, Dir::DOWN, 1};   // its name says nothing: the first way not chosen yet
+        for (const Dir d : {Dir::DOWN, Dir::UP, Dir::LEFT, Dir::RIGHT})
+            if (std::none_of(m_Picks.begin(), m_Picks.end(), [&](const SpriteImport::Pick& k) { return k.dir == d && k.frame == 1; })) {
+                pick.dir = d;
+                break;
+            }
+        m_Picks.push_back(pick);
+    }
+    if (!m_NameTyped) {
+        std::vector<std::string> names;
+        for (const auto& k : m_Picks) names.push_back(k.file);
+        std::snprintf(m_ImportName, sizeof(m_ImportName), "%s", SpriteImport::NameFrom(names).c_str());
+    }
+}
+
+MapForms::Done MapForms::DrawImport(MapViewerModel& model) {
+    CentreNextWindow();
+    if (!ImGui::BeginPopupModal(IMPORT_FORM, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        m_ImportShown = false;
+        return Done::NOTHING;
+    }
+    m_ImportShown = true;
+    Done done = Done::NOTHING;
+    ImGui::PushTextWrapPos(560);
+    ImGui::TextWrapped("A person's look is four pictures, one for each way they face, and two steps for each if they walk. "
+                       "Drop PNG files on the window, or type where they are (a folder adds every PNG in it).");
+    ImGui::SetNextItemWidth(460);
+    const bool entered = ImGui::InputTextWithHint("##where", "a folder or a PNG file", m_ImportPath, sizeof(m_ImportPath),
+                                                  ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    if ((ImGui::Button("Add") || entered) && m_ImportPath[0] != '\0') {
+        AddPictures({m_ImportPath});
+        m_ImportPath[0] = '\0';
+    }
+    ImGui::Spacing();
+    ImGui::SetNextItemWidth(240);
+    if (ImGui::InputText("name", m_ImportName, sizeof(m_ImportName))) m_NameTyped = true;
+    ImGui::SameLine();
+    ImGui::TextColored(DIM, "what people choose the look by");
+    const std::string name = m_ImportName;
+
+    // A row per picture: what it looks like, which way it faces, and the file it becomes.
+    const float rowHeight = 56.0f;
+    ImGui::BeginChild("pictures", ImVec2(560, std::min(4.0f, std::max(1.0f, static_cast<float>(m_Picks.size()))) * (rowHeight + 6.0f)),
+                      ImGuiChildFlags_Border);
+    if (m_Picks.empty()) ImGui::TextColored(DIM, "No pictures yet.");
+    for (size_t i = 0; i < m_Picks.size(); ++i) {
+        SpriteImport::Pick& pick = m_Picks[i];
+        ImGui::PushID(static_cast<int>(i));
+        auto it = m_PickArt.find(pick.file);
+        if (it == m_PickArt.end()) it = m_PickArt.emplace(pick.file, ViewerTexture::Make(model.PictureArt(pick.file))).first;
+        const ViewerTexture& art = it->second;
+        if (art.id != 0) {
+            const float zoom = std::min(rowHeight / static_cast<float>(art.h), 48.0f / static_cast<float>(art.w));
+            ImGui::Image(ImGuiTexture(art.id), ImVec2(static_cast<float>(art.w) * zoom, static_cast<float>(art.h) * zoom));
+        } else {
+            ImGui::Dummy(ImVec2(48, rowHeight));
+        }
+        ImGui::SameLine(64);
+        ImGui::BeginGroup();
+        ImGui::TextUnformatted(std::filesystem::u8path(pick.file).filename().u8string().c_str());
+        int dir = static_cast<int>(pick.dir), frame = pick.frame - 1;
+        ImGui::SetNextItemWidth(90);
+        if (ImGui::Combo("##faces", &dir, FACINGS, 4)) pick.dir = static_cast<SpriteImport::Dir>(dir);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(100);
+        if (ImGui::Combo("##frame", &frame, FRAMES, 3)) pick.frame = frame + 1;
+        ImGui::SameLine();
+        if (!name.empty()) ImGui::TextColored(DIM, "becomes %s", SpriteImport::Target(name, pick.dir, pick.frame).c_str());
+        ImGui::EndGroup();
+        ImGui::SameLine(520);
+        bool gone = ImGui::SmallButton("x");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Leave this picture out");
+        ImGui::PopID();
+        if (gone) {
+            m_Picks.erase(m_Picks.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+    ImGui::EndChild();
+
+    const SpriteImport::Plan plan =
+        SpriteImport::Make(name, m_Picks, m_Existing, [&model](const std::string& file) { return model.PictureOf(file); });
+    for (const auto& n : plan.notes) ImGui::TextColored(YELLOW, "%s", n.c_str());
+    std::string problem = model.WhyNotEditable();   // or the plan's problems, one a line
+    if (problem.empty())
+        for (size_t i = 0; i < plan.problems.size(); ++i) problem += (i ? "\n" : "") + plan.problems[i];
+    if (problem.empty() && plan.copies.empty()) problem = "choose the pictures";
+    const bool import = SaveOrCancel(problem, "Import");
+    ImGui::PopTextWrapPos();
+    if (import) {
+        if (model.ImportSprites(plan, name)) {
+            m_Imported = name;
+            done = Done::PICTURES;
+            ImGui::CloseCurrentPopup();
+            if (m_ImportForPerson) {
+                OpenPerson(model);
+                m_PersonForm.texture = name;
+            }
+        }
+    }
+    ImGui::EndPopup();
+    return done;
+}
+
 MapForms::Done MapForms::Draw(MapViewerModel& model) {
     if (m_OpenMap) ImGui::OpenPopup(MAP_FORM);
     if (m_OpenAsset) ImGui::OpenPopup(ASSET_FORM);
     if (m_OpenPerson) ImGui::OpenPopup(PERSON_FORM);
-    m_OpenMap = m_OpenAsset = m_OpenPerson = false;
+    if (m_OpenImport) ImGui::OpenPopup(IMPORT_FORM);
+    m_OpenMap = m_OpenAsset = m_OpenPerson = m_OpenImport = false;
     if (const Done done = DrawNewMap(model); done != Done::NOTHING) return done;
     if (const Done done = DrawPerson(model); done != Done::NOTHING) return done;
+    if (const Done done = DrawImport(model); done != Done::NOTHING) return done;
     return DrawAsset(model);
 }
 
@@ -83,7 +227,13 @@ MapForms::Done MapForms::DrawPerson(MapViewerModel& model) {
     Done done = Done::NOTHING;
     // Left: the pictures; right: who they are.
     ImGui::BeginChild("sprites", ImVec2(220, 360));
-    ImGui::TextWrapped("Looks: a picture in Resources/npcs (NAME_Down.png, and _Up, _Left, _Right to walk).");
+    if (model.simple) ImGui::TextWrapped("Looks: choose one, or import new pictures.");
+    else ImGui::TextWrapped("Looks: a picture in Resources/npcs (NAME_Down.png, and _Up, _Left, _Right to walk).");
+    if (ImGui::Button("Import pictures...")) {
+        ImGui::CloseCurrentPopup();
+        OpenImport(model, {}, true);
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Refresh")) m_Sprites = model.Sprites();
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);
@@ -334,4 +484,6 @@ void MapForms::ForgetTextures() {
     m_Picture.Free();
     m_Person.Free();
     m_Shown.clear();
+    for (auto& [file, art] : m_PickArt) art.Free();
+    m_PickArt.clear();
 }

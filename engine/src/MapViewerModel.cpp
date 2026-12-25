@@ -1,5 +1,6 @@
 #include "MapViewerModel.hpp"
 
+#include "FriendlyErrors.hpp"
 #include "JsonEdit.hpp"
 
 #include "GameConfig.hpp"
@@ -287,6 +288,7 @@ Footprint MapViewerModel::FootprintAt(int x, int y) const {
 std::string MapViewerModel::CellText(int x, int y) const {
     std::ostringstream out;
     const int ground = MapGrid::CellAt(m_Scene.ground, x, y, -1), id = MapGrid::CellAt(m_Scene.props, x, y, -1);
+    if (simple) return SimpleCellText(ground, id, x, y);
     if (const CatalogEntry* e = m_Catalog.Find(ground, true)) {
         out << " | ground " << ground << ' ' << e->label << (e->walkable ? "" : ", not walkable");
     } else if (ground == -1) {
@@ -320,6 +322,35 @@ std::string MapViewerModel::CellText(int x, int y) const {
     return out.str();
 }
 
+std::string MapViewerModel::SimpleCellText(int ground, int id, int x, int y) const {
+    std::ostringstream out;
+    if (const CatalogEntry* e = m_Catalog.Find(ground, true))
+        out << " | " << MapEditor::DisplayName(*e) << (e->walkable ? "" : ", can't be walked on");
+    else
+        out << " | no ground: can't be walked on";
+    if (id <= 0) return out.str();
+    const CatalogEntry* e = m_Catalog.Find(id, false);
+    if (!e) return out.str() + " | something the game doesn't know (see Problems)";
+    if (e->kind == EntryKind::NPC) {
+        out << " | " << MapEditor::DisplayName(*e) << ", a person";
+        if (!e->npcVisible) out << " who is never seen";
+        if (e->moves) out << " who walks around";
+        if (e->sightRange > 0) out << " who comes up to the player on seeing them";
+        if (!e->visibleIf.is_null()) out << " (there only at times)";
+    } else if (e->kind == EntryKind::ITEM) {
+        out << " | " << MapEditor::DisplayName(*e) << ", to pick up";
+    } else if (id == GameConfig::PROP_INVISIBLE_WALL) {
+        out << " | a wall: the player can't walk here";
+    } else if (id == GameConfig::PROP_INVISIBLE_DOOR) {
+        out << " | a door";
+    } else {
+        out << " | " << MapEditor::DisplayName(*e);
+        const bool walkable = !m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x];
+        out << (walkable ? ", can be walked on" : ", can't be walked through");
+    }
+    return out.str();
+}
+
 std::string MapViewerModel::HoverText(int x, int y) const {
     if (x < 0 || y < 0 || x >= m_Scene.w || y >= m_Scene.h) return "";
     std::ostringstream out;
@@ -338,6 +369,11 @@ std::string MapViewerModel::HoverText(int x, int y) const {
     for (const auto& zone : m_Scene.zones)
         if (zone.Contains(x, y)) out << "\nin the zone " << zone.id;
 
+    if (simple) {   // the warps and zones above, then the problems in words
+        for (const auto& d : m_Problems)
+            if (d.x == x && d.y == y) out << '\n' << (d.error ? "problem: " : "warning: ") << Plain(d.text);
+        return out.str();
+    }
     const bool walkable = !m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x];
     for (size_t i : MapPreview::ArtAt(m_Scene, x, y)) {
         const Sprite& s = m_Scene.sprites[i];
@@ -932,6 +968,68 @@ std::vector<std::string> MapViewerModel::Sprites() const {
     std::vector<std::string> roots = {m_Root};
     roots.insert(roots.end(), m_Images.Chain().begin(), m_Images.Chain().end());
     return NpcEditor::Sprites(roots);
+}
+
+std::vector<std::string> MapViewerModel::SpriteFiles() const {
+    std::vector<std::string> roots = {m_Root};
+    roots.insert(roots.end(), m_Images.Chain().begin(), m_Images.Chain().end());
+    std::vector<std::string> names;
+    for (const auto& root : roots) {
+        std::error_code ec;
+        for (const auto& file : fs::directory_iterator(fs::u8path(root) / "npcs", ec))
+            names.push_back(file.path().filename().u8string());
+    }
+    return names;
+}
+
+bool MapViewerModel::ImportSprites(const SpriteImport::Plan& plan, const std::string& name) {
+    const std::string refused = "no pictures were imported: ";
+    if (const std::string why = WhyNotEditable(); !why.empty()) {
+        statusLine = refused + why;
+        return false;
+    }
+    if (!plan.Ready()) {
+        statusLine = refused + (plan.problems.empty() ? std::string("there are none to import") : plan.problems[0]);
+        return false;
+    }
+    std::vector<EditJournal::Write> writes;
+    for (const auto& [from, to] : plan.copies) {
+        std::string bytes;
+        if (!SafeFile::Read(from, bytes)) {
+            statusLine = refused + "can't read " + from;
+            return false;
+        }
+        writes.emplace_back(m_Root + "/" + to, bytes, std::string());   // only where there is no file yet
+    }
+    std::error_code ec;
+    fs::create_directories(fs::u8path(m_Root) / "npcs", ec);
+    const size_t n = plan.copies.size();
+    return WriteFiles(writes, "imported " + std::to_string(n) + (n == 1 ? " picture" : " pictures") +
+                                  ": people can look like " + name + " now (npcs/" + name + "_Down.png" +
+                                  (n > 1 ? "..." : "") + ")");
+}
+
+SpriteImport::Picture MapViewerModel::PictureOf(const std::string& file) {
+    const LoadedImage& img = m_Images.Load(file);
+    if (!img.ok) return {{0, 0}, img.missing ? "there is no such file" : img.problem.empty() ? "it isn't a picture" : img.problem};
+    return {{img.rgba.w, img.rgba.h}, img.problem};
+}
+
+Rgba MapViewerModel::PictureArt(const std::string& file) {
+    const LoadedImage& img = m_Images.Load(file);
+    if (!img.ok) return {};
+    Rgba art = img.rgba;
+    if (options.grade) Raster::ApplyGrade(art, m_Grade);
+    return art;
+}
+
+std::string MapViewerModel::Plain(const std::string& message) const {
+    FriendlyErrors::Words words;
+    words.person = [this](int id) {
+        const CatalogEntry* e = m_Catalog.Find(id, false);
+        return e && e->kind == EntryKind::NPC && !e->name.empty() ? e->name : std::string();
+    };
+    return FriendlyErrors::Plain(message, words);
 }
 
 void MapViewerModel::ForgetRedo(Edits& edits) {

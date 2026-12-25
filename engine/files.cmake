@@ -60,6 +60,8 @@ set(SRC_FILES
     WarpEditor.cpp
     ZoneEditor.cpp
     NpcEditor.cpp
+    SpriteImport.cpp
+    FriendlyErrors.cpp
     RuleForm.cpp
     RuleFormWidget.cpp
     StoryState.cpp
@@ -154,6 +156,8 @@ set(INCLUDE_FILES
     WarpEditor.hpp
     ZoneEditor.hpp
     NpcEditor.hpp
+    SpriteImport.hpp
+    FriendlyErrors.hpp
     RuleForm.hpp
     RuleFormWidget.hpp
     StoryState.hpp
@@ -226,6 +230,8 @@ set(TEST_FILES
     WarpEditorTest.cpp
     ZoneEditorTest.cpp
     NpcEditorTest.cpp
+    SpriteImportTest.cpp
+    FriendlyErrorsTest.cpp
     RuleFormTest.cpp
     MapParityTest.cpp
     DialogueTest.cpp

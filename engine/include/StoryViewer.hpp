@@ -13,6 +13,7 @@ public:
         bool edit = false;    // EDIT on
         bool editCopy = false;   // even in a Resources folder a build copied (--edit-copy)
         std::string form;     // open this form (StoryPanel::OpenForm): situation, flag, rename, remove
+        bool simple = false;  // simple mode: plain words, no files (as the studio's View > Simple mode)
     };
     // Exit code: 0, 1 if the window or the PNG fails, 2 if `select` names nothing or `form` can't open.
     int Run(const Shot& shot);

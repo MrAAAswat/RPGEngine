@@ -1,6 +1,7 @@
 #include "PersonWindow.hpp"
 
 #include "NpcEditor.hpp"
+#include "NpcRules.hpp"
 #include "RuleFormWidget.hpp"
 #include "pch.hpp"   // ImGui
 
@@ -10,7 +11,7 @@ using nlohmann::ordered_json;
 
 namespace {
 
-const ImVec4 YELLOW(1.0f, 0.85f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
+const ImVec4 YELLOW(1.0f, 0.85f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f), RED(1.0f, 0.45f, 0.4f, 1.0f);
 const char* const DIRECTIONS[] = {"Down", "Up", "Left", "Right"};
 
 std::string Text(const ordered_json& entry, const std::string& field, const std::string& otherwise = "") {
@@ -87,9 +88,15 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         m_Sprites = model.Sprites();
         m_Warnings = model.NpcWarnings(m_Id);
         m_Maps = model.Maps();
+        std::vector<std::string> errors;
+        ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(m_Id), errors);
+        m_Problems.clear();
+        for (const auto& e : errors) m_Problems.push_back(model.Plain(e));
     }
     const std::string name = Text(entry, "name");
-    const std::string title = "NPC " + std::to_string(m_Id) + (name.empty() ? "" : " " + name) + "###person";
+    const std::string title = (model.simple ? (name.empty() ? std::string("A person without a name") : name)
+                                            : "NPC " + std::to_string(m_Id) + (name.empty() ? "" : " " + name)) +
+                              "###person";
     ImGui::SetNextWindowSize(ImVec2(640, 680), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowBgAlpha(1.0f);
@@ -108,6 +115,9 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         if (!entry.contains(field) && value == otherwise) return;
         set(field, value);
     };
+    ImGui::PushStyleColor(ImGuiCol_Text, RED);
+    for (const auto& p : m_Problems) ImGui::TextWrapped("%s", p.c_str());
+    ImGui::PopStyleColor();
     ImGui::PushStyleColor(ImGuiCol_Text, YELLOW);
     for (const auto& w : m_Warnings) ImGui::TextWrapped("%s", w.c_str());
     ImGui::PopStyleColor();
@@ -187,7 +197,8 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
     const bool conversation = entry.contains("dialogue") && entry["dialogue"].is_string();
     if (conversation) {
         std::string id = entry["dialogue"].get<std::string>();
-        if (Choose("a conversation (dialogues.json)", id, catalog.Names("dialogue"), 200)) set("dialogue", id);
+        if (Choose(model.simple ? "a conversation" : "a conversation (dialogues.json)", id, catalog.Names("dialogue"), 200))
+            set("dialogue", id);
         if (ImGui::SmallButton("lines instead")) set("dialogue", ordered_json::array({{{"lines", ordered_json::array()}}}));
     } else {
         ordered_json said = entry.contains("dialogue") && entry["dialogue"].is_array() ? entry["dialogue"] : ordered_json::array();

@@ -63,6 +63,41 @@ std::string Name(const MapCatalog& catalog, int id) {
     return std::to_string(id) + (e ? " " + e->label : " (unknown id)");
 }
 
+std::string Plainly(const std::string& message, const MapCatalog& catalog) {
+    auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+    auto alnum = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+    std::string out;
+    for (size_t i = 0; i < message.size();) {
+        if (!digit(message[i]) || (i > 0 && (alnum(message[i - 1]) || message[i - 1] == ','))) {
+            out += message[i++];
+            continue;
+        }
+        size_t j = i;
+        while (j < message.size() && digit(message[j])) ++j;
+        const CatalogEntry* e = j - i <= 6 ? catalog.Find(std::atoi(message.substr(i, j - i).c_str()), false) : nullptr;
+        if (e && !e->label.empty() && message.compare(j, 1 + e->label.size(), " " + e->label) == 0) {
+            out += DisplayName(*e);
+            i = j + 1 + e->label.size();
+        } else if (message.compare(j, 13, " (unknown id)") == 0) {
+            out += "something the game doesn't know";
+            i = j + 13;
+        } else {
+            out.append(message, i, j - i);
+            i = j;
+        }
+    }
+    // "(the file as it was: mapview/backup/x.csv)"
+    for (size_t open = out.find(" ("); open != std::string::npos; open = out.find(" (", open + 1)) {
+        const size_t close = out.find(')', open);
+        if (close == std::string::npos) break;
+        const std::string inside = out.substr(open + 2, close - open - 2);
+        if (inside.find('/') == std::string::npos && inside.find('\\') == std::string::npos) continue;
+        out.erase(open, close + 1 - open);
+        open = open == 0 ? 0 : open - 1;
+    }
+    return out;
+}
+
 namespace {
 std::vector<const CatalogEntry*> Matching(const MapCatalog& catalog, bool tiles, const std::string& search) {
     std::vector<const CatalogEntry*> found;

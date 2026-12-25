@@ -32,6 +32,7 @@ public:
     const ContentTools::GameRuleSet* game = nullptr;   // the game's rules, if loaded
     std::function<void(const MapPlace&)> show;         // shows a place on the map (Reveal's last step)
     std::function<void(const std::string& map, glm::ivec2 cell)> play;   // Play from here; empty: not here
+    bool simple = false;   // simple mode: plain words, no ids, file names or JSON (View > Simple mode)
 
     // Shows where `ref` is on the maps. False, with `why`, if it has no place
     // on a map, or there is no map in this window.

@@ -43,8 +43,8 @@ void Usage() {
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID|X,Y:X,Y] [--reveal REF]\n"
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--tool NAME]\n"
-                 "                 [--state start|F1,F2] [--guide]] | --bench N\n"
-                 "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--screenshot FILE [--form NAME]]\n"
+                 "                 [--state start|F1,F2] [--guide]] [--simple] [--import DIR|PNG] | --bench N\n"
+                 "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple] [--screenshot FILE [--form NAME]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
@@ -74,6 +74,8 @@ void Usage() {
                  "  --guide         (studio, with --screenshot) the first-run guide open, which a screenshot leaves out\n"
                  "  --tool NAME     (studio, with --screenshot) that editing tool: select, place, ground, walls, warp or zone;\n"
                  "                  with --at, the zone tool selects the zone there\n"
+                 "  --simple        (studio, story view) simple mode: plain words, no ids, file names or JSON words\n"
+                 "  --import WHERE  (studio, editing) the Import pictures form open with the PNGs of a folder or a file\n"
                  "  --edit          (story view) ready to change the story: every change is saved in its file at once\n"
                  "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
                  "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
@@ -112,12 +114,13 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide"},
-          {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool"}},
+         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
+          {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool",
+           "--import"}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
          {"--story-scripts", 1, 1, {"--play"}, {}},
-         {"--story-view", 0, 0, {"--edit", "--edit-copy"}, {"--select", "--screenshot", "--form"}}});
+         {"--story-view", 0, 0, {"--edit", "--edit-copy", "--simple"}, {"--select", "--screenshot", "--form"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
@@ -130,6 +133,7 @@ int RunContentTool(int argc, char** argv) {
         if (const auto it = map.flags.find("--form"); it != map.flags.end()) shot.form = it->second;
         shot.editCopy = map.flags.count("--edit-copy") > 0;
         shot.edit = map.flags.count("--edit") > 0 || shot.editCopy || !shot.form.empty();
+        shot.simple = map.flags.count("--simple") > 0;
         return RunStoryViewer(shot);
     }
     if (map.tool == "--map-view") {   // has a window, but no game
@@ -167,6 +171,8 @@ int RunContentTool(int argc, char** argv) {
         shot.select = flag("--select");
         shot.reveal = flag("--reveal");
         shot.tool = flag("--tool");
+        shot.simple = map.flags.count("--simple") > 0;
+        shot.import = flag("--import");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
             std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;
@@ -179,7 +185,7 @@ int RunContentTool(int argc, char** argv) {
         const bool editCopy = map.flags.count("--edit-copy") > 0;
         return RunMapViewer(map.positional[0], shot,
                             editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person ||
-                                !shot.tool.empty(),
+                                !shot.tool.empty() || !shot.import.empty(),
                             editCopy);
     }
 

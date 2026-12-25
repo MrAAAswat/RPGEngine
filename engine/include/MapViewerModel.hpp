@@ -11,6 +11,7 @@
 #include "MapPreview.hpp"
 #include "NewMap.hpp"
 #include "NpcEditor.hpp"
+#include "SpriteImport.hpp"
 #include "WarpEditor.hpp"
 #include "ZoneEditor.hpp"
 
@@ -62,6 +63,7 @@ public:
 
     RenderOptions options;
     bool showCamera = false;  // hovering also says what the game's screen shows from there
+    bool simple = false;      // simple mode: hover text and status lines without ids or file names
     std::string statusLine;   // "redrawn 0.12 s after NTUT_props.csv changed"
 
     // ---- Editing ----
@@ -105,6 +107,15 @@ public:
     nlohmann::ordered_json NpcEntry(int id);
     std::vector<std::string> NpcWarnings(int id);   // NpcEditor::Warnings, with this game's pictures
     std::vector<std::string> Sprites() const;       // what a person can look like
+    // The files in npcs/ of the game's folder and the folders it takes pictures from.
+    std::vector<std::string> SpriteFiles() const;
+    // Copies the plan's pictures into the game's npcs/ folder: one undo step (phase 34).
+    bool ImportSprites(const SpriteImport::Plan& plan, const std::string& name);
+    // A PNG anywhere, as the game would see it, and its pixels: for importing pictures.
+    SpriteImport::Picture PictureOf(const std::string& file);
+    Rgba PictureArt(const std::string& file);
+    // A problem's text in plain words (FriendlyErrors), with people called by their names.
+    std::string Plain(const std::string& message) const;
     // Changes one field of NPC `id` in npcs.json (null removes it): one undo step.
     bool SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value);
 
@@ -183,6 +194,7 @@ private:
     // The files the catalog, the grade and the warps are read from.
     std::vector<std::string> DataInputs() const;
     std::string CellText(int x, int y) const;
+    std::string SimpleCellText(int ground, int id, int x, int y) const;   // simple mode's: names, no ids
     // One map being edited. Each layer knows its own steps; `order` says which
     // layer each step of the map was in, so that undo goes back through both. A
     // step that made the map bigger is in both layers, and moved the cells by `shift`.

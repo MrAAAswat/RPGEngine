@@ -24,4 +24,5 @@ private:
     bool m_Open = false;
     int m_Generation = -1;   // of what is below
     std::vector<std::string> m_Sprites, m_Warnings, m_Maps;
+    std::vector<std::string> m_Problems;   // what the game refuses in the entry (ParseNpcRules), in plain words
 };

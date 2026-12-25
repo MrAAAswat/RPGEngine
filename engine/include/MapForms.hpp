@@ -2,18 +2,27 @@
 // The map editor's forms: a new map, a new (or changed) prop or tile, and a new
 // person. What they may save is decided by NewMaps, AssetRegistry and NpcEditor.
 #include "MapViewerModel.hpp"
+#include "SpriteImport.hpp"
 #include "ViewerTexture.hpp"
 
+#include <map>
 #include <string>
 #include <vector>
 
 class MapForms {
 public:
-    enum class Done { NOTHING, MAP, ASSET, PERSON };
+    enum class Done { NOTHING, MAP, ASSET, PERSON, PICTURES };
 
     void OpenNewMap(int tile);                        // `tile`: its floor to start with
     void OpenAsset(const MapViewerModel& model, const AssetForm& form);
     void OpenPerson(const MapViewerModel& model);
+    // The pictures form (phase 34): PNG files, dropped on the window or typed, become a person's
+    // look (SpriteImport). `forPerson`: the New person form opens again after, wearing them.
+    void OpenImport(const MapViewerModel& model, const std::vector<std::string>& files, bool forPerson = false);
+    // Adds pictures to the open pictures form (a folder adds the PNGs in it), as a drop does.
+    void AddPictures(const std::vector<std::string>& files);
+    bool ImportOpen() const { return m_ImportShown || m_OpenImport; }
+    const std::string& ImportedName() const { return m_Imported; }   // after Done::PICTURES
     // Draws the open form; says what was saved with it.
     Done Draw(MapViewerModel& model);
     const std::string& MapName() const { return m_Map.name; }   // after Done::MAP
@@ -25,6 +34,7 @@ private:
     Done DrawNewMap(MapViewerModel& model);
     Done DrawAsset(MapViewerModel& model);
     Done DrawPerson(MapViewerModel& model);
+    Done DrawImport(MapViewerModel& model);
     void DrawPictures(MapViewerModel& model);
     void DrawPosition(MapViewerModel& model);
 
@@ -39,4 +49,11 @@ private:
     std::string m_Shown;             // the image in m_Picture
     ViewerTexture m_Picture, m_Person;
     float m_DragX = 0, m_DragY = 0;  // less than a pixel, so far
+    // The pictures form.
+    bool m_OpenImport = false, m_ImportShown = false, m_ImportForPerson = false, m_NameTyped = false;
+    std::vector<SpriteImport::Pick> m_Picks;
+    std::vector<std::string> m_Existing;            // the files in npcs/ when it opened
+    char m_ImportName[64] = "", m_ImportPath[512] = "";
+    std::string m_Imported;
+    std::map<std::string, ViewerTexture> m_PickArt;   // by file
 };

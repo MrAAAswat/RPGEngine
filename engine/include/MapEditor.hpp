@@ -25,6 +25,9 @@ namespace MapEditor {
 std::vector<const CatalogEntry*> Placeable(const MapCatalog& catalog, const std::string& search);
 // "308 LabTable"
 std::string Name(const MapCatalog& catalog, int id);
+// `message` for simple mode: each Name in it said as its DisplayName ("placed 103 Chief at
+// 4,5": "placed Chief at 4,5"), and brackets that hold a file's path left out.
+std::string Plainly(const std::string& message, const MapCatalog& catalog);
 
 // The editor's palette has a tab for each kind of thing.
 enum class PaletteTab { PEOPLE, PROPS, ITEMS, TILES };

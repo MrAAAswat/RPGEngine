@@ -1,5 +1,6 @@
 #include "StoryPanel.hpp"
 
+#include "FriendlyErrors.hpp"
 #include "ItemDatabase.hpp"
 #include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
@@ -204,6 +205,7 @@ bool StoryPanel::Select(const std::string& id) {
 }
 
 void StoryPanel::Draw(EditorContext& context) {
+    m_Simple = context.simple;
     DrawToolbar();
     const float line = ImGui::GetTextLineHeightWithSpacing();
     const float findings =
@@ -487,7 +489,7 @@ void StoryPanel::DrawCanvas(float width, float height) {
         if (under.empty()) m_Model->ClearSelection();
         else Choose(under);
     }
-    if (hovered && !under.empty() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+    if (hovered && !under.empty() && !m_Simple && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         const auto d = m_Model->Describe(under);
         if (!d.where.kind.empty()) Open(d.where);
     }
@@ -496,10 +498,11 @@ void StoryPanel::DrawCanvas(float width, float height) {
         ImGui::BeginTooltip();
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26);
         ImGui::TextUnformatted(d.title.c_str());
-        ImGui::TextDisabled("%s", d.id.c_str());
+        if (!m_Simple) ImGui::TextDisabled("%s", d.id.c_str());
         if (!d.about.empty()) ImGui::TextUnformatted(d.about.c_str());
         if (!d.badge.empty()) ImGui::TextColored(ERROR_RED, "%s", d.badge.c_str());
-        ImGui::TextDisabled("click: what it waits for and what reads it; double-click: open in VS Code");
+        ImGui::TextDisabled(m_Simple ? "click: what it waits for and what reads it"
+                                     : "click: what it waits for and what reads it; double-click: open in VS Code");
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
     }
@@ -534,11 +537,13 @@ void StoryPanel::DrawDetails(EditorContext& context, float width, float height) 
         ImGui::TextDisabled("quest: %s%s", d.lane.c_str(), d.ends ? ", and it ends it" : "");
     if (!form && !(m_Editing && d.topic == "flag") && !d.about.empty()) ImGui::TextUnformatted(d.about.c_str());
     if (!d.where.kind.empty()) {
-        if (ImGui::Button("Open in VS Code")) Open(d.where);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s; right-click to copy the place", d.where.Text().c_str());
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(d.where);
+        if (!m_Simple) {
+            if (ImGui::Button("Open in VS Code")) Open(d.where);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s; right-click to copy the place", d.where.Text().c_str());
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(d.where);
+        }
         if (d.topic == "situation") {
-            ImGui::SameLine();
+            if (!m_Simple) ImGui::SameLine();
             if (ImGui::Button("Play this situation") && m_PlayWait == 0) {
                 m_PlayWanted = d.name;
                 m_PlayWait = 2;   // this frame and the next show the line below
@@ -590,11 +595,12 @@ void StoryPanel::DrawDetails(EditorContext& context, float width, float height) 
             }
             const std::string text = u.verb + " " + u.label + (u.live ? "" : " (stands on no map)");
             if (!u.live) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            if (ImGui::Selectable(text.c_str())) Open(u.where);
+            if (m_Simple) ImGui::TextWrapped("%s", text.c_str());   // no files in simple mode
+            else if (ImGui::Selectable(text.c_str())) Open(u.where);
             if (!u.live) ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered())
+            if (!m_Simple && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s\nclick: open in VS Code; right-click: copy the place", u.where.Text().c_str());
-            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
+            if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
             ImGui::PopID();
         }
     } else if (d.topic != "situation") {
@@ -613,7 +619,7 @@ void StoryPanel::DrawFindings(float height) {
         const auto& f = findings[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::PushStyleColor(ImGuiCol_Text, f.problem ? ERROR_RED : WARNING_YELLOW);
-        const std::string text = (f.problem ? "" : "warning: ") + f.text;
+        const std::string text = (f.problem ? "" : "warning: ") + (m_Simple ? FriendlyErrors::Plain(f.text) : f.text);
         if (ImGui::Selectable(text.c_str()) && !f.node.empty()) Choose(f.node);
         ImGui::PopStyleColor();
         ImGui::PopID();
@@ -856,9 +862,11 @@ void StoryPanel::DrawSituationRules(const std::string& id) {
         const std::string trigger = t["id"].get<std::string>();
         ImGui::PushID(trigger.c_str());
         ImGui::TextDisabled("trigger %s", trigger.c_str());
-        ImGui::SameLine();
-        if (ImGui::SmallButton("open")) Open(StoryRef{"trigger", trigger, ""});
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("open it in VS Code (triggers.json)");
+        if (!m_Simple) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("open")) Open(StoryRef{"trigger", trigger, ""});
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("open it in VS Code (triggers.json)");
+        }
         ImGui::TextUnformatted("only if:");
         RuleForm only(rules, RuleForm::Mode::CONDITIONS, t.contains("if") ? t["if"] : ordered_json::array(),
                       "triggers.json: trigger \"" + trigger + "\": if");

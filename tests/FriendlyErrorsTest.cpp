@@ -1,0 +1,119 @@
+#include <gtest/gtest.h>
+
+#include "ContentTools.hpp"
+#include "FriendlyErrors.hpp"
+#include "MapChecks.hpp"
+#include "MapFixture.hpp"
+#include "NpcRules.hpp"
+#include "TestHelpers.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace {
+
+// What a person who never opened a JSON file shouldn't have to read.
+::testing::AssertionResult IsPlain(const std::string& message, const std::string& plain) {
+    if (plain == message) return ::testing::AssertionFailure() << "no plain version of: " << message;
+    for (const char* jargon : {"{", "}", "[", "]", ".json", "NPC ", "visibleIf", "then[", "expected", "_item", "_flag"})
+        if (plain.find(jargon) != std::string::npos)
+            return ::testing::AssertionFailure() << "\"" << jargon << "\" in: " << plain << "\n  (from: " << message << ")";
+    return ::testing::AssertionSuccess();
+}
+
+}  // namespace
+
+TEST(FriendlyErrorsTest, EveryCheckNpcsMessageHasAPlainVersion) {
+    InitDatabasesOnce();
+    ContentTools::GameRuleSet game;   // The Finals' rules: clues, situations and screens too
+    // One entry for each thing CheckNpcs (ParseNpcRules and the rules' parsers) can say.
+    const auto npcs = nlohmann::json::parse(R"({"npcs": [
+        {"id": 1, "action": "GIVE_ITEM"},
+        {"id": 2, "flagToShow": "x"},
+        {"id": 3, "looks": 5},
+        {"id": 4, "looks": [5]},
+        {"id": 5, "dialogue": 5},
+        {"id": 6, "dialogue": [5]},
+        {"id": 7, "dialogue": [{"lines": [5]}]},
+        {"id": 8, "dialogue": [{"lines": ["Hello."], "say": 1}]},
+        {"id": 9, "dialogue": "no_such_conversation"},
+        {"id": 10, "visibleIf": [5]},
+        {"id": 11, "visibleIf": [{"nope": 1}]},
+        {"id": 12, "visibleIf": [{"flag": 5}]},
+        {"id": 13, "visibleIf": [{"all": 5}]},
+        {"id": 14, "visibleIf": [{"any": [{"has_item": "Nothing"}]}]},
+        {"id": 15, "visibleIf": [{"not": {"situation": "nowhere"}}]},
+        {"id": 16, "then": [{"nope": 1}]},
+        {"id": 17, "then": [{"give_item": "Nothing"}]},
+        {"id": 18, "then": [{"give_item": 5}]},
+        {"id": 19, "then": [{"set_flag": []}]},
+        {"id": 20, "then": [{"say": 5}]},
+        {"id": 21, "then": [{"warp": 5}]},
+        {"id": 22, "then": [{"warp": "Nowhere 1 2"}]},
+        {"id": 23, "then": [{"shop": 5}]},
+        {"id": 24, "then": [{"add_clue": "no_such_clue"}]},
+        {"id": 25, "then": [{"open_screen": "no_such_screen"}]},
+        {"id": 26, "then": [{"if": [], "say": 1}]},
+        {"id": 27, "then": [{"if": []}]},
+        {"id": 28, "then": [{"if": [{"flag": 1}], "then": [{"give_item": "Nothing"}], "else": [{"nope": 1}]}]},
+        {"id": 29, "looks": [{"if": [{"case_outcome": 5}], "texture": "Chief"}]},
+        {"id": 30, "dialogue": [{"if": [{"has_clue": "no_such_clue"}], "lines": ["Hm."]}]},
+        {"id": 31, "then": 5}
+    ]})");
+    const auto messages = CheckNpcs(npcs, game.Get());
+    ASSERT_GE(messages.size(), 31u);   // each entry is wrong at least once
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 17 ? std::string("Janitor") : std::string(); };
+    for (const auto& m : messages) EXPECT_TRUE(IsPlain(m, FriendlyErrors::Plain(m, words)));
+
+    // A file without people in it.
+    const auto none = CheckNpcs(nlohmann::json::array(), game.Get());
+    ASSERT_EQ(none.size(), 1u);
+    EXPECT_EQ(FriendlyErrors::Plain(none[0]), "The file has no list of people in it");
+
+    // A few in full: the place said as what it does, the problem as what to do.
+    EXPECT_EQ(FriendlyErrors::Plain("npcs.json: NPC 17: then[0]: give_item: unknown item \"Nothing\" (not in items.json)", words),
+              "Janitor: after talking, step 1, \"give item\": there is no item called \"Nothing\": add it to the items first, "
+              "or choose one that is there");
+    EXPECT_EQ(FriendlyErrors::Plain("npcs.json: NPC 9: dialogue: start_dialogue: no dialogue \"x\" in dialogues.json"),
+              "Person 9: what they say: there is no conversation called \"x\"");
+    EXPECT_EQ(FriendlyErrors::Plain("npcs.json: NPC 12: visibleIf[0]: flag: expected a name, got 5"),
+              "Person 12: when they are there, condition 1, the condition \"flag\": it needs a name");
+    EXPECT_EQ(FriendlyErrors::Plain("npcs.json: NPC 30: dialogue[0].if[0]: has_clue: no clue \"x\" in clues.json"),
+              "Person 30: what they say, entry 1, its condition 1, the condition \"has clue\": there is no clue called \"x\"");
+    EXPECT_EQ(FriendlyErrors::Plain("npcs.json: NPC 1: \"action\" was replaced by then"),
+              "Person 1: it is written the old way (\"action\"), which the game doesn't read any more: set what happens "
+              "after talking again");
+
+    // A message it doesn't know is kept as it was.
+    EXPECT_EQ(FriendlyErrors::Plain("NTUT_props.csv:3:4: an unused door"), "NTUT_props.csv:3:4: an unused door");
+}
+
+TEST(FriendlyErrorsTest, EveryZoneErrorHasAPlainVersion) {
+    Fixture f;
+    f.Data("zones.json", R"({"zones": [
+  {"id": "outside", "map": "T", "x": 3, "y": 2, "w": 2},
+  {"id": "in_a_wall", "map": "T", "x": 3, "y": 2},
+  {"id": "nowhere", "map": "Tt", "x": 0, "y": 0},
+  {"id": "far", "map": "Somewhere_else", "x": 0, "y": 0}]})");
+    f.Build("T");
+    MapChecks::MapSet maps(f.catalog);
+    const auto errors = MapChecks::ZoneErrors(maps);
+    ASSERT_EQ(errors.size(), 4u);
+    for (const auto& e : errors) EXPECT_TRUE(IsPlain(e.text, FriendlyErrors::Plain(e.text)));
+    EXPECT_EQ(FriendlyErrors::Plain(errors[0].text),
+              "The zone \"outside\" goes past the edge of T: make it smaller, or move it onto the map");
+    EXPECT_EQ(FriendlyErrors::Plain(errors[1].text),
+              "The zone \"in_a_wall\" can never be entered: the player can't stand on any of its cells");
+    EXPECT_EQ(FriendlyErrors::Plain(errors[2].text),
+              "The zone \"nowhere\" is on a map called \"Tt\", but there is no such map; did you mean \"T\"?");
+    // As --check writes them, with the file and line first.
+    EXPECT_EQ(FriendlyErrors::Plain("zones.json:5: " + errors[3].text),
+              "The zone \"far\" is on a map called \"Somewhere_else\", but there is no such map");
+}
+
+TEST(FriendlyErrorsTest, TriggersArePlacesToo) {
+    EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"first_clue\": then[1]: add_clue: no clue \"x\" in clues.json"),
+              "The trigger \"first_clue\": what it does, step 2, \"add clue\": there is no clue called \"x\"");
+    EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"t\": if[0]: unknown condition \"flg\""),
+              "The trigger \"t\": when it may happen, condition 1: \"flg\" isn't a condition the game knows");
+}

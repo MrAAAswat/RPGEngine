@@ -1,0 +1,244 @@
+#include "FriendlyErrors.hpp"
+
+#include <cctype>
+#include <functional>
+#include <regex>
+#include <utility>
+#include <vector>
+
+namespace FriendlyErrors {
+namespace {
+
+// One part of a place: "then[0]" is {then, 0}; "looks[1].if" is {looks, 1}, {if, -1}.
+struct Part {
+    std::string name;
+    int index = -1;
+};
+
+std::vector<Part> Parts(const std::string& segment) {
+    std::vector<Part> parts;
+    static const std::regex PART(R"(([A-Za-z_][A-Za-z0-9_]*)(\[(\d+)\])?)");
+    for (auto it = std::sregex_iterator(segment.begin(), segment.end(), PART); it != std::sregex_iterator(); ++it)
+        parts.push_back({(*it)[1].str(), (*it)[3].matched ? std::stoi((*it)[3].str()) : -1});
+    return parts;
+}
+
+std::string Number(int index) { return std::to_string(index + 1); }
+
+// "give_item": "give item"
+std::string KindWords(const std::string& kind) {
+    std::string words = kind;
+    for (char& c : words)
+        if (c == '_') c = ' ';
+    return words;
+}
+
+bool IsConditionList(const std::string& name) {
+    return name == "visibleIf" || name == "if" || name == "all" || name == "any" || name == "not";
+}
+
+// The parts of a place in words. `owner`: "npc", "trigger" or "" (a file's own list).
+std::string Place(const std::string& owner, const std::vector<std::string>& segments) {
+    std::vector<std::string> said;
+    std::string last;   // the name of the part before: what kind of list we are in
+    for (size_t s = 0; s < segments.size(); ++s) {
+        const std::vector<Part> parts = Parts(segments[s]);
+        for (size_t p = 0; p < parts.size(); ++p) {
+            const Part& part = parts[p];
+            const bool top = s == 0 && p == 0;
+            const std::string n = part.index >= 0 ? Number(part.index) : "";
+            if (top && owner == "npc" && part.name == "then")
+                said.push_back(n.empty() ? "what happens after talking" : "after talking, step " + n);
+            else if (top && owner == "npc" && part.name == "visibleIf")
+                said.push_back(n.empty() ? "when they are there" : "when they are there, condition " + n);
+            else if (top && owner == "npc" && part.name == "dialogue")
+                said.push_back(n.empty() ? "what they say" : "what they say, entry " + n);
+            else if (top && owner == "npc" && part.name == "looks")
+                said.push_back(n.empty() ? "how they look" : "look " + n);
+            else if (top && owner == "trigger" && part.name == "then")
+                said.push_back(n.empty() ? "what it does" : "what it does, step " + n);
+            else if (top && owner == "trigger" && part.name == "if")
+                said.push_back(n.empty() ? "when it may happen" : "when it may happen, condition " + n);
+            else if (part.name == "if")
+                said.push_back(n.empty() ? "its condition" : "its condition " + n);
+            else if (part.name == "then")
+                said.push_back(n.empty() ? "what it does then" : "its step " + n);
+            else if (part.name == "else")
+                said.push_back(n.empty() ? "what it does otherwise" : "its step " + n + " otherwise");
+            else if (part.name == "all")
+                said.push_back(n.empty() ? "\"all of\"" : "\"all of\", condition " + n);
+            else if (part.name == "any")
+                said.push_back(n.empty() ? "\"one of\"" : "\"one of\", condition " + n);
+            else if (part.name == "not")
+                said.push_back("\"not\"");
+            else if (part.name == "start_dialogue" && last == "dialogue")
+                continue;   // "dialogue": "id" is checked as this effect
+            else if (part.index < 0 && s + 1 == segments.size() && p + 1 == parts.size())   // the kind checked
+                said.push_back((IsConditionList(last) ? "the condition \"" : "\"") + KindWords(part.name) + "\"");
+            else
+                said.push_back(KindWords(part.name) + (n.empty() ? "" : " " + n));
+            last = part.name;
+        }
+    }
+    std::string out;
+    for (const auto& w : said) out += (out.empty() ? "" : ", ") + w;
+    return out;
+}
+
+std::string ThingWord(const std::string& thing) {
+    if (thing == "dialogue") return "conversation";
+    if (thing == "npc" || thing == "NPC") return "person";
+    return thing;
+}
+
+// What the field an old file used is now called, in words.
+std::string FieldWords(const std::string& field) {
+    if (field == "then") return "what happens after talking";
+    if (field == "visibleIf") return "when they are there";
+    if (field == "then (an \"if\")") return "what happens after talking, with a condition";
+    return field;
+}
+
+// The problem in words; as written if it isn't one of these.
+struct Pattern {
+    std::regex re;
+    std::function<std::string(const std::smatch&)> say;
+};
+
+const std::vector<Pattern>& Problems() {
+    using M = const std::smatch&;
+    static const std::vector<Pattern> patterns = [] {
+        std::vector<std::pair<const char*, std::function<std::string(M)>>> table = {
+            {R"re(unknown item "([^"]*)".*)re",
+             [](M m) { return "there is no item called \"" + m[1].str() + "\": add it to the items first, or choose one that is there"; }},
+            {R"re(no (\w+) "([^"]*)"( in .*)?)re",
+             [](M m) { return "there is no " + ThingWord(m[1].str()) + " called \"" + m[2].str() + "\""; }},
+            {R"re(no (\w+) "([^"]*)" \((.*)\))re",
+             [](M m) { return "there is no " + ThingWord(m[1].str()) + " called \"" + m[2].str() + "\" (there are: " + m[3].str() + ")"; }},
+            {R"re(unknown condition "([^"]*)")re", [](M m) { return "\"" + m[1].str() + "\" isn't a condition the game knows"; }},
+            {R"re(unknown effect "([^"]*)")re", [](M m) { return "\"" + m[1].str() + "\" isn't something the game can do"; }},
+            {R"re(expected a name, got .*)re", [](M) { return std::string("it needs a name"); }},
+            {R"re(expected a name or a list of names, got .*)re", [](M) { return std::string("it needs a name, or several"); }},
+            {R"re(expected a line or a list of lines)re", [](M) { return std::string("it needs a line to say, or several"); }},
+            {R"re(expected "MAP X Y", got .*)re",
+             [](M) { return std::string("it needs a map and a cell to go to, such as \"Office 3 4\""); }},
+            {R"re(expected a list of \{"itemName".*)re",
+             [](M) { return std::string("it needs the things to sell, each with how many there are"); }},
+            {R"re(expected an item name or \{"item".*)re",
+             [](M) { return std::string("it needs an item, and how many if more than one"); }},
+            {R"re(expected a list of conditions)re", [](M) { return std::string("it needs a list of conditions"); }},
+            {R"re(expected a (condition|effect) like .*)re",
+             [](M m) {
+                 return std::string(m[1].str() == "condition" ? "this isn't written as a condition: each one says what it checks"
+                                                              : "this isn't written as something to do: each step says what it does");
+             }},
+            {R"re(expected the id of a (\w+) in .*, got .*)re", [](M m) { return "it needs a " + ThingWord(m[1].str()); }},
+            {R"re(expected a list of \{"if": \[\.\.\.\], "texture".*)re",
+             [](M) { return std::string("the looks must be a list: each one a picture, and when it is worn"); }},
+            {R"re(expected \{"if": \[\.\.\.\], "texture".*)re", [](M) { return std::string("this look needs a picture"); }},
+            {R"re(expected a list of \{"if": \[\.\.\.\], "lines".*)re",
+             [](M) { return std::string("what they say must be lines to say, or a conversation"); }},
+            {R"re(expected \{"if": \[\.\.\.\], "lines".*)re", [](M) { return std::string("this entry needs lines to say"); }},
+            {R"re(expected (.*), got .*)re", [](M m) { return "it needs " + m[1].str(); }},
+            {R"re(unexpected "([^"]*)" in an if \(if, then, else\))re",
+             [](M m) {
+                 return "a step with a condition has only the condition and what to do (and what to do otherwise); \"" +
+                        m[1].str() + "\" doesn't belong there";
+             }},
+            {R"re(an if needs "then" or "else")re",
+             [](M) { return std::string("a step with a condition needs something to do when it holds, or when it doesn't"); }},
+            {R"re("([^"]*)" was replaced by (.*))re",
+             [](M m) {
+                 return "it is written the old way (\"" + m[1].str() + "\"), which the game doesn't read any more: set " +
+                        FieldWords(m[2].str()) + " again";
+             }},
+            {R"re(missing the top-level "(\w+)" array)re",
+             [](M m) { return "the file has no list of " + (m[1].str() == "npcs" ? std::string("people") : m[1].str()) + " in it"; }},
+            {R"re(lines must be strings, got .*)re", [](M) { return std::string("one of its lines isn't text"); }},
+            {R"re(unexpected "([^"]*)" \(if, lines\))re",
+             [](M m) { return "it has \"" + m[1].str() + "\", which the game doesn't read here (only the condition and the lines)"; }},
+            {R"re(the id is used twice)re", [](M) { return std::string("another trigger has the same name"); }},
+            {R"re(needs "on": an event type)re", [](M) { return std::string("it doesn't say what it waits for"); }},
+            {R"re(unknown event "([^"]*)" \((.*)\))re",
+             [](M m) { return "it waits for \"" + m[1].str() + "\", which never happens in the game (these do: " + m[2].str() + ")"; }},
+            {R"re(needs "then": the effects)re", [](M) { return std::string("it doesn't say what it does"); }},
+        };
+        std::vector<Pattern> out;
+        for (auto& [re, say] : table) out.push_back({std::regex(re), std::move(say)});
+        return out;
+    }();
+    return patterns;
+}
+
+std::string Problem(const std::string& problem) {
+    std::smatch m;
+    for (const Pattern& p : Problems())
+        if (std::regex_match(problem, m, p.re)) return p.say(m);
+    return problem;
+}
+
+std::string ZoneProblem(const std::string& problem) {
+    static const std::regex NO_MAP_BUT(R"re(there is no map "([^"]*)"; did you mean "([^"]*)"\?)re");
+    static const std::regex NO_MAP(R"re(there is no map "([^"]*)")re");
+    static const std::regex OUTSIDE(R"re(reaches outside (\S+) \(.*\))re");
+    std::smatch m;
+    if (std::regex_match(problem, m, NO_MAP_BUT))
+        return "is on a map called \"" + m[1].str() + "\", but there is no such map; did you mean \"" + m[2].str() + "\"?";
+    if (std::regex_match(problem, m, NO_MAP))
+        return "is on a map called \"" + m[1].str() + "\", but there is no such map";
+    if (std::regex_match(problem, m, OUTSIDE))
+        return "goes past the edge of " + m[1].str() + ": make it smaller, or move it onto the map";
+    if (problem == "the player can't walk on any of it")
+        return "can never be entered: the player can't stand on any of its cells";
+    return problem;
+}
+
+std::string Capitalised(std::string s) {
+    if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+    return s;
+}
+
+}  // namespace
+
+std::string Plain(const std::string& message, const Words& words) {
+    static const std::regex FILE(R"(^([A-Za-z0-9_]+\.json)(:\d+)?: )");
+    static const std::regex ZONE(R"re(^zone "([^"]*)": )re");
+    static const std::regex NPC(R"(^NPC (-?\d+): )");
+    static const std::regex TRIGGER(R"re(^trigger "([^"]*)": )re");
+    static const std::regex TRIGGER_AT(R"(^triggers\[(\d+)\]: )");
+    static const std::regex SEGMENT(R"(^([A-Za-z_][A-Za-z0-9_]*(\[\d+\])?(\.[A-Za-z_]+(\[\d+\])?)*): )");
+    std::string rest = message;
+    std::smatch m;
+    if (std::regex_search(rest, m, FILE)) rest = m.suffix().str();
+    if (std::regex_search(rest, m, ZONE)) return "The zone \"" + m[1].str() + "\" " + ZoneProblem(m.suffix().str());
+
+    std::string owner, who;
+    if (std::regex_search(rest, m, NPC)) {
+        const int id = std::stoi(m[1].str());
+        const std::string name = words.person ? words.person(id) : "";
+        owner = "npc";
+        who = name.empty() ? "person " + m[1].str() : name;
+        rest = m.suffix().str();
+    } else if (std::regex_search(rest, m, TRIGGER)) {
+        owner = "trigger";
+        who = "the trigger \"" + m[1].str() + "\"";
+        rest = m.suffix().str();
+    } else if (std::regex_search(rest, m, TRIGGER_AT)) {
+        owner = "trigger";
+        who = "trigger " + Number(std::stoi(m[1].str()));
+        rest = m.suffix().str();
+    }
+    std::vector<std::string> segments;
+    while (std::regex_search(rest, m, SEGMENT)) {
+        segments.push_back(m[1].str());
+        rest = m.suffix().str();
+    }
+    const std::string problem = Problem(rest);
+    if (owner.empty() && segments.empty() && problem == rest) return message;   // nothing it knows
+    std::string place = who;
+    if (const std::string parts = Place(owner, segments); !parts.empty()) place += (place.empty() ? "" : ": ") + parts;
+    if (place.empty()) return Capitalised(problem);
+    return Capitalised(place) + ": " + problem;
+}
+
+}  // namespace FriendlyErrors

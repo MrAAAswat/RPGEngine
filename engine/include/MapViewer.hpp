@@ -36,6 +36,8 @@ public:
         bool guide = false;    // with the first-run guide open (a screenshot leaves it out)
         std::string tool;      // with that editing tool (select, place, ground, walls, warp, zone); the zone
                                // tool selects the zone at (x, y)
+        bool simple = false;   // simple mode on (View > Simple mode)
+        std::string import;    // the pictures form open with these PNGs (a folder or a file); editing
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
     int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
@@ -92,6 +94,9 @@ private:
     std::unique_ptr<ContentTools::GameRuleSet> m_Game;   // the game's rules, for forms and story moments
     std::unique_ptr<StoryState> m_State;                 // the moment shown; null: every NPC, as their texture
     bool m_Editing = false;
+    std::vector<std::string> m_DroppedFiles;   // files dropped on the window this frame
+    std::vector<std::string> m_Plain;      // the problems in plain words, for simple mode
+    int m_PlainGeneration = -1;            // of the model, when m_Plain was made
     bool m_WallsBefore = true;             // the "walls" toggle before editing, which always shows them
     bool m_Fit = true;
     float m_Zoom = 1.0f;
