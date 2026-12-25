@@ -68,6 +68,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 36 | The map drawn in batches: its pictures packed onto a few big textures and drawn in one call instead of one per sprite (NTUT: 1 call, not 496; a frame about a quarter of the time), every picture the same to the pixel |
 | 37 | The ground uploaded once when a map loads and drawn from that buffer, only its rows near the screen (a 200x200 map: a frame in 0.7 ms instead of 7 to 9), every picture the same to the pixel |
 | 38 | The game moves in fixed 1/60 s steps on any screen (60, 120, 144 Hz) with vsync, and no key press is lost or used twice; the window can be resized or made fullscreen (F11, or Settings), the picture scaled to fill it or in sharp whole steps; `--window 1920x1080` for testing, with the same dumps |
+| 39 | A developer overlay over the running game (F1 in a Debug build, or `--overlay`): frame times, what was drawn, the flags, items and modules, and the last events; drawn after the play script's checks, so never in a dump |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 

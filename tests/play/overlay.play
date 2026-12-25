@@ -1,0 +1,19 @@
+# The developer overlay (DevOverlay) is drawn after the script's checks, so a
+# dump is the same with it and without. Run as every script is, and again
+# with --overlay (and --overlay-shot FILE for a picture of it):
+#   RPGEngine --script tests/play/overlay.play --hidden --overlay --out playtest-overlay/overlay
+#   RPGEngine --compare-dumps playtest/overlay playtest-overlay/overlay   (SAME)
+wait_until state TITLE max 60
+wait 5
+dump title
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+walk Down 2
+dump walked
+flag questioned_librarian   # a flag, a clue and a note: events for the overlay's list
+wait_until state DIALOGUE max 5
+dump noted
+press Z
+expect state OVERWORLD
+wait 30
+dump after

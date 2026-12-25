@@ -34,4 +34,8 @@ bool IsScripted();
 // PTSD's keyboard, window and clock as a source, for sources that wrap it.
 const InputSource& Direct();
 
+// While true the real keyboard's keys are ignored: a widget of the developer
+// overlay (DevOverlay) has them. A script's keys are never taken.
+void SetKeysTaken(bool taken);
+
 }  // namespace GameInput

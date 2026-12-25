@@ -43,6 +43,8 @@ set(SRC_FILES
     PngIO.cpp
     FallbackImages.cpp
     RenderStats.cpp
+    DevOverlay.cpp
+    DevPanes.cpp
     ImageDiff.cpp
     CompareDumps.cpp
     MapCatalog.cpp
@@ -154,6 +156,8 @@ set(INCLUDE_FILES
     PngIO.hpp
     FallbackImages.hpp
     RenderStats.hpp
+    DevOverlay.hpp
+    DevPanes.hpp
     ImageDiff.hpp
     MapCatalog.hpp
     MapLayout.hpp
@@ -289,5 +293,6 @@ set(TEST_FILES
     MapViewerModelTest.cpp
     FallbackImagesTest.cpp
     RenderStatsTest.cpp
+    DevOverlayTest.cpp
     RendererTest.cpp
 )

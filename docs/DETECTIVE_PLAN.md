@@ -850,6 +850,26 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   window itself was read back at 1600x1000 and 800x600 once to see the bars. `load_cycle.play` counts 3
   more scene objects (the hidden rows). The feel at 60, 120 and 144 Hz, resizing, fullscreen and vsync
   need a person.
+- **Phase 39 — Developer overlay** (`phase39/dev-overlay`, done; built beside phase 38, then rebased onto it).
+  `DevOverlay` is a list of ImGui panes drawn over the running game: `AddPane(name, fn(DevContext&))`,
+  in the order added, each with an optional `when` (the game state pane waits for a game). `main` hosts it
+  at one marked spot, after `Playtest::EndFrame`, the grade and phase 38's scaling, before the frame is shown, so it never
+  appears in a dump: every play script run with `--overlay` gives dumps identical to a run without it (62 of
+  62), and as phase 34's. It is off in scripted runs unless `--overlay`; in a real game F1 shows and hides it
+  in Debug builds, `--overlay` shows it in any build. The engine's panes: frame times (mean, p95 and max of
+  the last 120 frames, the whole frame and the game's own updating and drawing, with a graph), drawing (the
+  `render` counts play scripts read), the game's state (money, items, flags set and cleared, each module's
+  save section) and the last 40 events with their frames (`GameContext::KeepRecent`, a log off by default,
+  so the story search doesn't pay for it). Input: while it is shown an SDL event watch gives ImGui the events
+  PTSD keeps for the game, so it knows where the mouse is; PTSD already gives it the others (with the mouse
+  over a pane the game gets no keys); its window takes no keyboard navigation, and while a widget has the
+  keyboard `GameInput::SetKeysTaken` holds the real keys back from the game. Decided on the way: the design's
+  `ActionScreen&` and `RenderStats&` became the `PlaytestHost&` (its `Snapshot` has the render counts, its
+  `Do` runs effects as a script's `do`) and `DevStats` (the frame times); `--overlay-shot FILE` saves the
+  last frame of a scripted run with the overlay, outside the dumps, to see it. It costs about 0.5-2 ms a
+  frame in a Debug build while shown (`culling.play --perf`), nothing while hidden or off. Checked: 672
+  tests (`DevOverlayTest`: panes in order, off in scripts unless asked, what the panes say), every play
+  script and `overlay.play`, Lost Property and the sample game (its dumps the same with `--overlay`).
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

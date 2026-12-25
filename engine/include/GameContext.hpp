@@ -8,6 +8,7 @@
 // player Character is owned by App.
 #include "RandomService.hpp"
 #include "Item.hpp"
+#include <deque>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -79,6 +80,12 @@ public:
     bool HasEvents() const { return !m_Events.empty(); }
     // The events waiting, oldest first, without taking them.
     const std::vector<GameEvent>& Events() const { return m_Events; }
+    // Keeps the last `count` events emitted (0, the default: none), for a tool
+    // that shows what happened (the developer overlay); taking them doesn't
+    // forget them here.
+    void KeepRecent(size_t count);
+    const std::deque<GameEvent>& Recent() const { return m_Recent; }   // oldest first
+    size_t Emitted() const { return m_Emitted; }   // every event emitted since KeepRecent
 
     // ---- Game modules ----
     // Takes ownership; returns the module. A second module with the same
@@ -111,6 +118,8 @@ private:
     Character* m_Player;
     RandomService m_Random;
     std::vector<GameEvent> m_Events;
+    std::deque<GameEvent> m_Recent;
+    size_t m_KeepRecent = 0, m_Emitted = 0;
     std::vector<std::unique_ptr<GameModule>> m_Modules;
 };
 

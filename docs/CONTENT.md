@@ -20,6 +20,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
+| `RPGEngine --overlay` | Plays the game with the developer overlay over it: how long frames take, what was drawn, the money, items, flags set and cleared and each module's state (clues found, situations reached, triggers fired), and the last events with the frame each came in. In a Debug build F1 shows and hides it without `--overlay`. With the mouse over it the game gets no keys. It is drawn after a play script's checks, so it is never in a dump; `--script X.play --overlay-shot FILE.png` saves the last frame with it. |
 | `RPGEngine --story-script SITUATION` | Prints a play script that plays from a new game until that situation of story.json is reached, then checks everything the game should hold. `--out FILE` writes it; `--play` ends it with the game in your hands instead. `--story-scripts DIR` writes one per situation. See "Playing from a moment of the story". |
 
 `npcs.json`, `dialogues.json`, `clues.json`, `triggers.json` and `story.json` start with `"$schema"`, so VS Code (and other editors that read

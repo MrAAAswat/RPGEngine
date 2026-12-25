@@ -14,6 +14,20 @@ void FrameTimes::Add(float ms) {
     m_Sum += ms;
 }
 
+float FrameTimes::KeptMean() const {
+    if (m_Times.empty()) return 0.0f;
+    double sum = 0;
+    for (float ms : m_Times) sum += ms;
+    return static_cast<float>(sum / static_cast<double>(m_Times.size()));
+}
+
+std::vector<float> FrameTimes::InOrder() const {
+    if (m_Times.size() < m_Capacity) return m_Times;
+    std::vector<float> times(m_Times.begin() + static_cast<std::ptrdiff_t>(m_Next), m_Times.end());
+    times.insert(times.end(), m_Times.begin(), m_Times.begin() + static_cast<std::ptrdiff_t>(m_Next));
+    return times;
+}
+
 float FrameTimes::Percentile(float p) const {
     if (m_Times.empty()) return 0.0f;
     std::vector<float> sorted = m_Times;

@@ -36,7 +36,19 @@ void GameContext::GiveItem(const std::string& item, ItemCategory category, int a
     Emit({"ItemObtained", {{"item", item}, {"count", std::to_string(amount)}}});
 }
 
-void GameContext::Emit(GameEvent event) { m_Events.push_back(std::move(event)); }
+void GameContext::Emit(GameEvent event) {
+    if (m_KeepRecent > 0) {
+        ++m_Emitted;
+        m_Recent.push_back(event);
+        while (m_Recent.size() > m_KeepRecent) m_Recent.pop_front();
+    }
+    m_Events.push_back(std::move(event));
+}
+
+void GameContext::KeepRecent(size_t count) {
+    m_KeepRecent = count;
+    while (m_Recent.size() > m_KeepRecent) m_Recent.pop_front();
+}
 
 std::vector<GameEvent> GameContext::TakeEvents() {
     std::vector<GameEvent> events;

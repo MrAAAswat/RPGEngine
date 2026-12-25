@@ -14,6 +14,8 @@ public:
     size_t Total() const { return m_Total; }   // every frame added
     size_t Kept() const { return m_Times.size(); }
     float Mean() const { return m_Total == 0 ? 0.0f : static_cast<float>(m_Sum / static_cast<double>(m_Total)); }
+    float KeptMean() const;                 // the mean of the frames kept; 0 if none
+    std::vector<float> InOrder() const;     // the frames kept, oldest first
     // The nearest-rank percentile (0 to 100) of the frames kept; 0 if none.
     float Percentile(float p) const;
     // "PERF frames=1800 mean=10.07 p50=9.98 p95=11.20 max=14.10 ms"; the percentiles

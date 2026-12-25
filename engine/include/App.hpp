@@ -47,6 +47,10 @@ public:
 
     State GetCurrentState() const { return m_CurrentState; }
     PlaytestHost& GetPlaytestHost() { return *this; }
+    // For the developer overlay (DevOverlay): the game's state (null before
+    // Start) and its rules.
+    GameContext* Game() { return m_Game.get(); }
+    const Rules& GetRules() const { return m_Rules; }
     // The colour grade drawn over each frame (main owns it); screenshots
     // check for missing textures in the frame before grading.
     void SetColorGradePass(const ColorGradePass* pass) { m_GradePass = pass; }

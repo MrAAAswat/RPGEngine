@@ -25,6 +25,8 @@ TEST(FrameTimesTest, WrapsAtCapacity) {
     EXPECT_FLOAT_EQ(times.Mean(), 35.0f);
     EXPECT_FLOAT_EQ(times.Percentile(100), 4.0f);
     EXPECT_FLOAT_EQ(times.Percentile(25), 1.0f);
+    EXPECT_FLOAT_EQ(times.KeptMean(), 2.5f);   // the developer overlay's: the last four
+    EXPECT_EQ(times.InOrder(), (std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}));
 }
 
 TEST(ImageDiffTest, IdenticalIsZero) {

@@ -5,6 +5,8 @@
 #include "FallbackImages.hpp"
 #include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
+#include "DevOverlay.hpp"
+#include "DevPanes.hpp"
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
 #include "GameSettings.hpp"
@@ -41,7 +43,7 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--script FILE.play [--out DIR] [--hidden] [--perf]]\n"
+    std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
@@ -95,6 +97,9 @@ void Usage() {
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
                  "  --hidden  hide the window during the run\n"
                  "  --perf    time every frame and add a PERF line (mean, p50, p95, max ms) to report.txt\n"
+                 "  --overlay the developer overlay shown (F1 hides it): frame times, drawing, flags, events;\n"
+                 "            in a Debug build F1 shows it anyway, except in a scripted run. Never in a dump\n"
+                 "  --overlay-shot PNG  (with --script; means --overlay) the last frame, overlay and all, as a PNG\n"
                  "  --compare-dumps  compare the PNG dumps of two runs (e.g. playtest/ copied before a change);\n"
                  "                   exit 1 if a pair differs in more than --max-pixels pixels (default 0)\n";
 }
@@ -313,7 +318,8 @@ int main(int argc, char** argv) {
 
     std::string scriptPath, outArg;
     std::optional<std::pair<int, int>> windowSize;
-    bool hidden = false, noGrade = false, perf = false;
+    std::string overlayShot;
+    bool hidden = false, noGrade = false, perf = false, overlayAsked = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--script" && i + 1 < argc) scriptPath = argv[++i];
@@ -327,7 +333,12 @@ int main(int argc, char** argv) {
                 std::cerr << "--window needs a size such as 1920x1080, not \"" << argv[i] << "\"\n";
                 return 2;
             }
-        } else { Usage(); return 2; }
+        } else if (arg == "--overlay") overlayAsked = true;
+        else if (arg == "--overlay-shot" && i + 1 < argc) {
+            overlayShot = argv[++i];
+            overlayAsked = true;
+        }
+        else { Usage(); return 2; }
     }
 
     std::unique_ptr<Playtest> playtest;
@@ -342,7 +353,7 @@ int main(int argc, char** argv) {
         if (!PrepareOutDir(out)) return 2;
         playtest = std::make_unique<Playtest>(std::move(script), out.u8string());
         GameInput::SetSource(playtest.get());
-    } else if (!outArg.empty() || hidden || perf) {
+    } else if (!outArg.empty() || hidden || perf || !overlayShot.empty()) {
         Usage();
         return 2;
     }
@@ -387,6 +398,21 @@ int main(int argc, char** argv) {
     ColorGradePass gradePass(grade);
     app.SetColorGradePass(&gradePass);
 
+    // The developer overlay (DevOverlay): the engine's panes, drawn over the
+    // frame after the script has checked it (see below).
+#ifdef NDEBUG
+    constexpr bool debugBuild = false;
+#else
+    constexpr bool debugBuild = true;
+#endif
+    DevOverlay overlay;
+    overlay.SetState(DevOverlay::Initially(playtest != nullptr, overlayAsked, debugBuild));
+    DevPanes::AddEnginePanes(overlay);
+    DevStats devStats;
+    const double devTicksPerMs = static_cast<double>(SDL_GetPerformanceFrequency()) / 1000.0;
+    Uint64 lastFrameStart = 0;
+    float lastWork = 0;   // ms the last frame took to update and draw the game
+
     if (playtest) SDL_GL_SetSwapInterval(0);
     else window.SetVsync(GameSettings::Display().vsync);
     // Real play: fixed 1/60 s steps, as many as real time asks for (FramePacer),
@@ -412,6 +438,12 @@ int main(int argc, char** argv) {
         int drawableWidth = 0, drawableHeight = 0;
         window.DrawableSize(drawableWidth, drawableHeight);
         screen.Begin(drawableWidth, drawableHeight);
+        if (lastFrameStart != 0) {
+            devStats.frames.Add(static_cast<float>(static_cast<double>(thisFrame - lastFrameStart) / devTicksPerMs));
+            devStats.work.Add(lastWork);
+            ++devStats.frame;
+        }
+        lastFrameStart = thisFrame;
         switch (app.GetCurrentState()) {
             case App::State::START:
                 app.Start();
@@ -457,6 +489,7 @@ int main(int argc, char** argv) {
                 // stay in <out>/user, so the player's own are never touched.
                 handedOver = true;
                 scriptHasIt = false;
+                overlay.HandedOver(debugBuild);
                 WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
                 GameInput::SetSource(&stepInput);
                 pacer.Reset();
@@ -470,8 +503,22 @@ int main(int argc, char** argv) {
                 context->SetExit(true);
             }
         }
-        // The picture into the window, scaled; then shown.
+        // The picture into the window, scaled.
         screen.Present(drawableWidth, drawableHeight, GameSettings::Display().scale);
+        // ---- The developer overlay: after the script's checks and dumps, the grade and
+        // the scaling, before the frame is shown: on the screen, at the window's own
+        // size, but never in a dump.
+        if (!context->GetExit() || (playtest && playtest->Finished())) {
+            lastWork = static_cast<float>(static_cast<double>(SDL_GetPerformanceCounter() - thisFrame) / devTicksPerMs);
+            DevContext dev{app.Game(), app.GetRules(), app.GetPlaytestHost(), devStats};
+            overlay.Frame(dev);
+            if (!overlayShot.empty() && playtest && playtest->Finished()) {
+                int missing = 0;
+                const bool saved = app.GetPlaytestHost().SaveScreenshot(overlayShot, missing);
+                std::cout << (saved ? "overlay shot: " : "could not write the overlay shot ") << overlayShot << std::endl;
+            }
+        }
+        // ----
         if (scriptHasIt) NextFrameAtOnce();
         else NextFrame(!window.VsyncActive(), thisFrame);
         if (perf) {
