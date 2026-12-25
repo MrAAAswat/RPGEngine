@@ -43,7 +43,7 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
+    std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
@@ -99,6 +99,7 @@ void Usage() {
                  "  --perf    time every frame and add a PERF line (mean, p50, p95, max ms) to report.txt\n"
                  "  --overlay the developer overlay shown (F1 hides it): frame times, drawing, flags, events;\n"
                  "            in a Debug build F1 shows it anyway, except in a scripted run. Never in a dump\n"
+                 "  --overlay-pane NAME  the overlay shown with only that pane open: Story, Events, ...\n"
                  "  --overlay-shot PNG  (with --script; means --overlay) the last frame, overlay and all, as a PNG\n"
                  "  --compare-dumps  compare the PNG dumps of two runs (e.g. playtest/ copied before a change);\n"
                  "                   exit 1 if a pair differs in more than --max-pixels pixels (default 0)\n";
@@ -318,7 +319,7 @@ int main(int argc, char** argv) {
 
     std::string scriptPath, outArg;
     std::optional<std::pair<int, int>> windowSize;
-    std::string overlayShot;
+    std::string overlayShot, overlayPane;
     bool hidden = false, noGrade = false, perf = false, overlayAsked = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -334,7 +335,10 @@ int main(int argc, char** argv) {
                 return 2;
             }
         } else if (arg == "--overlay") overlayAsked = true;
-        else if (arg == "--overlay-shot" && i + 1 < argc) {
+        else if (arg == "--overlay-pane" && i + 1 < argc) {
+            overlayPane = argv[++i];
+            overlayAsked = true;
+        } else if (arg == "--overlay-shot" && i + 1 < argc) {
             overlayShot = argv[++i];
             overlayAsked = true;
         }
@@ -408,6 +412,7 @@ int main(int argc, char** argv) {
     DevOverlay overlay;
     overlay.SetState(DevOverlay::Initially(playtest != nullptr, overlayAsked, debugBuild));
     DevPanes::AddEnginePanes(overlay);
+    if (!overlayPane.empty()) overlay.OpenOnly(overlayPane);
     DevStats devStats;
     const double devTicksPerMs = static_cast<double>(SDL_GetPerformanceFrequency()) / 1000.0;
     Uint64 lastFrameStart = 0;

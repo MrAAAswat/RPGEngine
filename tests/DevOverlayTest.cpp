@@ -32,15 +32,15 @@ TEST(DevOverlayTest, PanesInRegistrationOrder) {
     DevContext context{nullptr, rules, host, stats};
     DevOverlay overlay;
     DevPanes::AddEnginePanes(overlay);
-    overlay.AddPane("Story", [](DevContext&) {});
+    overlay.AddPane("Lights", [](DevContext&) {});    // a game's own, after the engine's
     overlay.AddPane("Drawing", [](DevContext&) {});   // a second "Drawing" takes the first one's place
-    EXPECT_EQ(overlay.Panes(), (Lines{"Frame times", "Drawing", "Game state", "Events", "Story"}));
-    // Before App::Start there is no game: its state has nothing to show.
-    EXPECT_EQ(overlay.PanesNow(context), (Lines{"Frame times", "Drawing", "Events", "Story"}));
+    EXPECT_EQ(overlay.Panes(), (Lines{"Frame times", "Drawing", "Game state", "Events", "Story", "Lights"}));
+    // Before App::Start there is no game: neither its state nor its story has anything to show.
+    EXPECT_EQ(overlay.PanesNow(context), (Lines{"Frame times", "Drawing", "Events", "Lights"}));
     TestCharacter player;
     GameContext game(player);
-    context.game = &game;
-    EXPECT_EQ(overlay.PanesNow(context), overlay.Panes());
+    context.game = &game;   // a game without a story.json
+    EXPECT_EQ(overlay.PanesNow(context), (Lines{"Frame times", "Drawing", "Game state", "Events", "Lights"}));
 }
 
 TEST(DevOverlayTest, OffInScriptedRunsUnlessAsked) {

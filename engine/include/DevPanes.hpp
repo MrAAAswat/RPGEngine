@@ -1,6 +1,7 @@
 #pragma once
 // The engine's panes of the developer overlay (DevOverlay): frame times, what
-// was drawn, the game's flags, items, money and modules, and the last events.
+// was drawn, the game's flags, items, money and modules, the last events, and
+// the story's situations.
 // What each pane says is made here as lines of text, without ImGui, so the
 // tests can read it; the panes draw those lines.
 #include "DevOverlay.hpp"
@@ -40,7 +41,10 @@ private:
     std::deque<std::string> m_Lines;   // oldest first
 };
 
-// Adds the engine's panes, in this order: Frame times, Drawing, Game state, Events.
+// Adds the engine's panes, in this order: Frame times, Drawing, Game state,
+// Events, and Story (when the game has a story.json: the situations reached,
+// what those that could come next still lack, and buttons that set the game
+// up in a situation: StoryStatus).
 void AddEnginePanes(DevOverlay& overlay);
 
 }  // namespace DevPanes

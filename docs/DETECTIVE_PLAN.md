@@ -870,6 +870,23 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   frame in a Debug build while shown (`culling.play --perf`), nothing while hidden or off. Checked: 672
   tests (`DevOverlayTest`: panes in order, off in scripts unless asked, what the panes say), every play
   script and `overlay.play`, Lost Property and the sample game (its dumps the same with `--overlay`).
+- **Phase 40 — Story pane** (`phase40/story-pane`, done, on phase 39). The overlay's **Story** pane, added
+  by the engine and shown when the game has a story.json, is drawn from `StoryStatusNow(story, rules, game)`
+  (pure): the situations reached, those that could come next (every `after` reached) with each condition of
+  their `when` that still fails and each that holds, in the rule form's words ("still missing: flag
+  questioned_exam_clerk"), and those still waiting for other situations. By each, **set up** puts the game
+  where the story search's way to it ends: the first press runs the search with ways in the game's process
+  (about 2 s in a Debug build, once; the frame waits), then `StoryStatusTools::SetUp` replaces the flags,
+  items, money and every module's section with the way's and catches the story up, without events. Decided
+  on the way: the plan's "buttons that call `App::Do`" became this save-like set-up, because engine effects
+  can't set a module (clues found, once-only triggers fired, situations reached), and setting the flags with
+  effects would fire triggers the way already fired; the player stays where they stand (the way's warps are
+  not replayed: Play this situation does that). `--overlay-pane NAME` opens the overlay with only that pane
+  unfolded, to see the Story pane in an `--overlay-shot`. Checked: 674 tests (`StoryTest.
+  StatusExplainsWhatIsMissing` on The Finals, and `SetUpPutsTheGameWhereTheWayEnds`: the way to
+  `seal_explained` set up on a game with a stray flag), a set-up pressed in a running game (a one-off build
+  that pressed it from a script: `case_assigned` reached, its 2 steps' flags held), every play script (dumps
+  SAME with and without `--overlay`), Lost Property and the sample game.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

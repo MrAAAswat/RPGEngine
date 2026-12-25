@@ -199,6 +199,12 @@ The script is `mapview/play/<situation>.play`, and the game's saves go to `mapvi
 are never touched. A situation that only playing a screen reaches, such as an ending after the accusation,
 has no script, and the status line says so.
 
+In the game itself, the developer overlay's **Story** pane (F1 in a Debug build, or `RPGEngine --overlay-pane
+Story`) lists the situations reached, those that could come next with what each still needs ("still missing:
+flag questioned_exam_clerk"), and a **set up** button by each: it puts the game where the story search's way
+to that situation ends (flags, items, money, clues, triggers fired, situations reached), as loading a save
+made there would, and leaves you where you stand. The first press searches for a few seconds.
+
 `RPGEngine --story-scripts DIR` writes such a script for every situation, ending in checks of every flag,
 clue, item and module the search says the game should hold. Run them with `RPGEngine --script DIR/X.play
 --hidden`. CI runs them all on every push, so a change that makes the game and the story's rules disagree

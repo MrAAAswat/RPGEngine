@@ -94,6 +94,7 @@ void DevOverlay::Frame(DevContext& context) {
         for (auto& pane : m_Panes) {
             if (pane.when && !pane.when(context)) continue;
             ImGui::PushID(pane.name.c_str());
+            if (!m_OpenOnly.empty()) ImGui::SetNextItemOpen(pane.name == m_OpenOnly, ImGuiCond_Once);
             if (ImGui::CollapsingHeader(pane.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) pane.draw(context);
             ImGui::PopID();
         }

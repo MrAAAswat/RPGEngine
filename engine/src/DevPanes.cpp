@@ -2,12 +2,15 @@
 
 #include "Character.hpp"
 #include "Playtest.hpp"
+#include "Story.hpp"
+#include "StoryStatus.hpp"
 #include "pch.hpp"   // ImGui
 
 #include <algorithm>
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <optional>
 
 using json = nlohmann::json;
 
@@ -29,6 +32,76 @@ int Count(const json& object, const char* key) {
 
 void Lines(const std::vector<std::string>& lines) {
     for (const auto& line : lines) ImGui::TextWrapped("%s", line.c_str());
+}
+
+// ---- The Story pane ----
+
+struct StoryPaneState {
+    std::optional<StoryStatusTools::Ways> ways;   // found the first time a "set up" button is pressed
+    std::string message;                          // what the last press did
+};
+
+std::string Named(const StoryStatus::Situation& s) {
+    return (s.title.empty() ? s.id : s.title) + "  (" + s.id + (s.ends ? ", ends " : ", ") + s.quest + ")";
+}
+
+// A situation's line, after its "set up" button: the game as it is at the end
+// of the story search's way to it.
+void Row(DevContext& c, StoryPaneState& state, const StoryStatus::Situation& s) {
+    ImGui::PushID(s.id.c_str());
+    const bool pressed = ImGui::SmallButton("set up");
+    ImGui::PopID();
+    ImGui::SameLine();
+    ImGui::TextUnformatted(Named(s).c_str());
+    if (!pressed) return;
+    if (c.host.Snapshot().value("state", std::string()) != "OVERWORLD") {
+        state.message = "Set up works in the overworld: close what is open first.";
+        return;
+    }
+    if (!state.ways) state.ways = StoryStatusTools::FindWays();   // the frame waits: a few seconds, once
+    const auto way = state.ways->ways.find(s.id);
+    if (way == state.ways->ways.end()) {
+        const auto why = state.ways->noWay.find(s.id);
+        state.message = "No way to \"" + s.id + "\" was found" + (why != state.ways->noWay.end() ? ": " + why->second : ".");
+        return;
+    }
+    const std::string problem = StoryStatusTools::SetUp(*c.game, c.rules, way->second);
+    state.message = !problem.empty() ? problem
+                                     : "Set up \"" + s.id + "\": the flags, items, money and modules after " +
+                                           std::to_string(way->second.actions.size()) + " steps of play (the player stays here)";
+}
+
+void StoryPane(DevContext& c, StoryPaneState& state) {
+    const Story& story = *c.game->GetModule<Story>();
+    const StoryStatus status = StoryStatusNow(story, c.rules, *c.game);
+    ImGui::TextWrapped("%zu of %zu situations reached. \"set up\" puts the game in one, as the story search plays "
+                       "there (the first press searches: a few seconds).",
+                       status.reached.size(), story.Situations().size());
+    if (!state.message.empty()) ImGui::TextWrapped("%s", state.message.c_str());
+    if (ImGui::TreeNodeEx("Reached", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const auto& s : status.reached) {
+            Row(c, state, s);
+        }
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNodeEx("Could come next", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (const auto& s : status.next) {
+            Row(c, state, s);
+            for (const auto& m : s.missing) ImGui::TextWrapped("    still missing: %s", m.c_str());
+            for (const auto& h : s.holding) ImGui::TextWrapped("    holds: %s", h.c_str());
+            if (s.missing.empty()) ImGui::TextUnformatted("    ready: reached at the next overworld frame");
+        }
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNodeEx("Waiting for other situations")) {
+        for (const auto& s : status.later) {
+            std::string after;
+            for (const auto& id : s.waitingFor) after += (after.empty() ? "" : ", ") + id;
+            Row(c, state, s);
+            ImGui::TextWrapped("    after %s", after.c_str());
+        }
+        ImGui::TreePop();
+    }
 }
 
 }  // namespace
@@ -132,6 +205,14 @@ void AddEnginePanes(DevOverlay& overlay) {
         if (lines.empty()) ImGui::TextUnformatted("none yet");
         Lines(lines);
     });
+    // The story's situations, when the game has a story.json (phase 40).
+    auto story = std::make_shared<StoryPaneState>();
+    overlay.AddPane(
+        "Story", [story](DevContext& c) { StoryPane(c, *story); },
+        [](const DevContext& c) {
+            const Story* s = c.game ? c.game->GetModule<Story>() : nullptr;
+            return s && !s->Situations().empty();
+        });
 }
 
 }  // namespace DevPanes

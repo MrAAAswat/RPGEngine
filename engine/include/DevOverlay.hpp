@@ -70,6 +70,8 @@ public:
     void Toggle();
     // A scripted run handed to the player (`play`): from now on a real game.
     void HandedOver(bool debugBuild);
+    // Only this pane open at first, the others folded (--overlay-pane NAME).
+    void OpenOnly(const std::string& name) { m_OpenOnly = name; }
     // Whether ImGui is running frames now (shown, or letting go after F1 hid it).
     bool TakesEvents() const { return m_Show == Show::SHOWN || m_Settle > 0; }
 
@@ -91,4 +93,5 @@ private:
     Show m_Show = Show::OFF;
     int m_Settle = 0;   // empty ImGui frames still to run after hiding, so it lets the mouse and keys go
     bool m_Installed = false;
+    std::string m_OpenOnly;
 };

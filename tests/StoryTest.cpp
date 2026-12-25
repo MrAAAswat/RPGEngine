@@ -2,7 +2,9 @@
 // saved as a module, and checked with errors that name the file and the field.
 #include "GameContext.hpp"
 #include "GameFlags.hpp"
+#include "ContentTools.hpp"
 #include "Story.hpp"
+#include "StoryStatus.hpp"
 #include "TestHelpers.hpp"
 
 #include <nlohmann/json.hpp>
@@ -228,4 +230,68 @@ TEST_F(StoryTest, AFlagRenamedWithWasCarriesOverASave) {
                              "story.json: flags: \"a\": was[1]: expected a flag's old name",
                              "story.json: flags: \"e\": was[0]: \"d\" was already renamed to \"c\"",
                              "story.json: flags: \"f\": was: expected a list of the names it had before"}));
+}
+
+namespace {
+Lines IdsOf(const std::vector<StoryStatus::Situation>& list) {
+    Lines ids;
+    for (const auto& s : list) ids.push_back(s.id);
+    return ids;
+}
+const StoryStatus::Situation* Find(const std::vector<StoryStatus::Situation>& list, const std::string& id) {
+    for (const auto& s : list)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+}  // namespace
+
+// The developer overlay's Story pane (StoryStatusNow) on The Finals: what is
+// reached, what could come next and what its `when` still lacks, in words.
+TEST_F(StoryTest, StatusExplainsWhatIsMissing) {
+    ContentTools::GameRuleSet finals;   // the game's own rules and story.json, a new game
+    GameContext& g = finals.Context();
+    Story& live = *g.GetModule<Story>();
+    StoryStatus status = StoryStatusNow(live, finals.Get(), g);
+    EXPECT_TRUE(status.reached.empty());
+    EXPECT_EQ(IdsOf(status.next), (Lines{"case_assigned", "gang_tip", "boss_confronted"}));   // nothing before them
+    EXPECT_EQ(status.next[0].missing, (Lines{"flag took_case_file"}));
+    EXPECT_EQ(status.next[1].missing, (Lines{"has_clue tip_wooden_house"}));
+    const auto* campus = Find(status.later, "on_campus");
+    ASSERT_NE(campus, nullptr);
+    EXPECT_EQ(campus->waitingFor, (Lines{"sent_to_ntut"}));
+
+    g.SetFlag("took_case_file");
+    g.SetFlag("received_notebook");
+    g.SetFlag("treeblock1_cleared");   // one of the two roadblocks
+    live.Update(g, finals.Get());
+    status = StoryStatusNow(live, finals.Get(), g);
+    EXPECT_EQ(IdsOf(status.reached), (Lines{"case_assigned", "sent_to_ntut"}));
+    campus = Find(status.next, "on_campus");
+    ASSERT_NE(campus, nullptr);
+    EXPECT_EQ(campus->missing, (Lines{"flag roadblock_cleared"}));
+    EXPECT_EQ(campus->holding, (Lines{"flag treeblock1_cleared"}));
+    ASSERT_NE(Find(status.later, "seal_explained"), nullptr);
+    EXPECT_EQ(Find(status.later, "seal_explained")->waitingFor, (Lines{"folder_examined", "clerk_questioned"}));
+}
+
+// Its "set up" button: the game holds what the story search's way to a
+// situation ends with, and the situation is reached, without events.
+TEST_F(StoryTest, SetUpPutsTheGameWhereTheWayEnds) {
+    const StoryStatusTools::Ways ways = StoryStatusTools::FindWays();
+    ASSERT_EQ(ways.ways.count("seal_explained"), 1u);
+    const StorySearch::Way& way = ways.ways.at("seal_explained");
+    ContentTools::GameRuleSet finals;
+    GameContext& g = finals.Context();
+    g.SetFlag("stray_flag");   // what the game held before is replaced
+    g.TakeEvents();
+    EXPECT_EQ(StoryStatusTools::SetUp(g, finals.Get(), way), "");
+    EXPECT_FALSE(g.Flag("stray_flag"));
+    for (const auto& [flag, on] : way.flags) EXPECT_EQ(g.Flag(flag), on) << flag;
+    for (const auto& [item, count] : way.items) EXPECT_EQ(g.ItemCount(item), count) << item;
+    EXPECT_EQ(g.SaveModules().at("casebook"), way.modules.at("casebook"));
+    const StoryStatus status = StoryStatusNow(*g.GetModule<Story>(), finals.Get(), g);
+    EXPECT_NE(Find(status.reached, "seal_explained"), nullptr);
+    EXPECT_NE(Find(status.reached, "folder_examined"), nullptr);
+    EXPECT_FALSE(g.HasEvents());
+    GameFlags::Flags.clear();
 }

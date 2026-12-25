@@ -45,6 +45,7 @@ set(SRC_FILES
     RenderStats.cpp
     DevOverlay.cpp
     DevPanes.cpp
+    StoryStatus.cpp
     ImageDiff.cpp
     CompareDumps.cpp
     MapCatalog.cpp
@@ -158,6 +159,7 @@ set(INCLUDE_FILES
     RenderStats.hpp
     DevOverlay.hpp
     DevPanes.hpp
+    StoryStatus.hpp
     ImageDiff.hpp
     MapCatalog.hpp
     MapLayout.hpp
