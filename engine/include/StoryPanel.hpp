@@ -11,9 +11,16 @@
 // change is written at once (StoryEditor's files, through an EditJournal) as
 // one step of the panel's own undo. "Play this situation" starts the game on a
 // script that plays from a new game to the selected situation (StoryScript).
-// --story-view shows it alone (StoryViewer); the logic is in StoryViewerModel
-// and StoryEditor.
+// A conversation (a dialogue tree of dialogues.json) opens on the same canvas
+// (Select("dialogue:ID"), the toolbar's conversation list, or a use inside
+// one): a box per node, arrows for its start, gotos, choices and what showing
+// a thing leads to; with EDIT on its nodes are renamed (every arrow to them
+// follows), their lines, effects and choices changed, things to show added,
+// nodes added and taken away (DialogueEditor), each one undo step.
+// --story-view shows it alone (StoryViewer); the logic is in StoryViewerModel,
+// StoryEditor and DialogueEditor.
 #include "ContentTools.hpp"
+#include "DialogueEditor.hpp"
 #include "EditJournal.hpp"
 #include "EditorShell.hpp"
 #include "RuleForm.hpp"
@@ -43,8 +50,14 @@ public:
 
     // Reads the files again if one changed (looks at most every half second); true if it did.
     bool Poll();
-    // Selects a block or a thing (StoryViewerModel::Select) and brings it into view.
+    // Selects a block or a thing (StoryViewerModel::Select) and brings it into
+    // view; "dialogue:ID" opens that conversation on the canvas, and
+    // "dialogue:ID#/nodes/NODE" selects one of its nodes.
     bool Select(const std::string& id);
+    // The conversation on the canvas ("" for the story) and its selected node
+    // ("" for none, DialogueGraph::START for its start).
+    const std::string& OpenTree() const { return m_Tree; }
+    const std::string& OpenNode() const { return m_Node; }
     const std::string& GameTitle() const { return m_Title; }
     const std::string& Status() const { return m_Status; }   // the line under the panel
     std::string Selected() const { return m_Model->Selected(); }
@@ -56,7 +69,8 @@ public:
     std::string WhyNotEditable() const;
     void AllowBuildCopy(bool allow) { m_EditCopy = allow; }
     // Opens one of the forms, as its button does: "situation", "flag", "rename"
-    // (the selected flag) or "remove" (the selected situation). False if it can't be.
+    // (the selected flag), "remove" (the selected situation) or "node" (a new
+    // node in the open conversation). False if it can't be.
     bool OpenForm(const std::string& form);
 
 private:
@@ -74,6 +88,20 @@ private:
     void Open(const StoryRef& ref);        // in VS Code
     void Copy(const StoryRef& ref);        // "path:line:col" to the clipboard
     std::string NameOf(const std::string& id) const;   // a block's title and name, for lists
+    void DrawUses(EditorContext& context, const std::vector<StoryViewerModel::Use>& uses);
+
+    // ---- The dialogue canvas ----
+    bool OpenDialogue(const std::string& tree, const std::string& node = "");
+    void CloseDialogue();
+    void RefreshTree();   // the open tree's graph and layout, as the file has it
+    void DrawDialogueCanvas(float width, float height);
+    void DrawDialogueDetails(EditorContext& context, float width, float height);
+    void DrawStartForm();
+    void DrawNodeForm(const DialogueGraph::Node& node);
+    void DrawNodeText(const DialogueGraph::Node& node);   // what it says and does, in words
+    // A dialogue edit, queued; `node` is selected once it is written.
+    void QueueTree(const DialogueEditor::Result& result, const std::string& node = "");
+    std::string DialoguesPath() const { return m_Root + "/data/dialogues.json"; }
 
     // ---- Editing ----
     // An edit is written after the frame is drawn (writing reads everything again).
@@ -117,6 +145,7 @@ private:
     struct Queued {
         StoryEditor::Edit edit;
         std::string select;   // what to select once it is written
+        std::string node;     // the open conversation's node to select then ("" keeps it)
     };
     std::vector<Queued> m_Queued;
     int m_Step = 0;                              // -1 undo, 1 redo, after the frame
@@ -134,4 +163,18 @@ private:
     std::string m_FormError, m_FormFrom, m_FormQuest, m_FormAfter, m_FormSituation;
     char m_TypedName[96] = "", m_TypedAbout[256] = "";
     int m_FirstUse = 0;               // StoryEditor::FirstUse
+
+    // ---- The dialogue canvas ----
+    std::string m_DialogueText;          // dialogues.json as read
+    std::vector<std::string> m_Trees;    // its trees, in file order
+    std::string m_Tree, m_Node;          // open; selected ("" none, DialogueGraph::START)
+    DialogueGraph m_TreeGraph;
+    StoryLayout m_TreeLayout;
+    std::string m_TreeShown;             // the tree m_TreeGraph is of,
+    int m_TreeGeneration = -1;           // read then
+    bool m_TreeFit = true, m_TreeDragged = false;
+    float m_TreeZoom = 1, m_TreePanX = 0, m_TreePanY = 0;
+    char m_TypedChoice[160] = "";
+    int m_NodeLink = 0;                  // the node form: 0 after the node's lines, 1 a new choice, 2 nothing yet
+    std::string m_FormNode;              // the node form: the node it is reached from
 };

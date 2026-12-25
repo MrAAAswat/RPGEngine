@@ -757,6 +757,24 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   second editor; `--check` keeps the exact words, which programmers and CI read. Checked: 624 tests, every
   play script (dumps identical to phase 33's), Lost Property and the sample game; the pictures form and
   simple mode in screenshots (`--import`, `--simple`).
+- **Phase 35 — Dialogue canvas** (`phase35/dialogue-canvas`, done). A conversation of `dialogues.json`
+  opens on the Story panel's canvas (`--select dialogue:ID`, the toolbar's list, or **open** beside a use
+  inside one): a box per node and a start box, arrows for the start, `goto`, choices (their words on the
+  arrow) and `present` (dashed, the thing shown), laid out by `StoryLayout`; the start box sorts first,
+  so the loops back to a hub are the arrows left out and drawn round below. `DialogueGraph` reads a tree
+  as written; `DialogueEditor` (pure, through `JsonEdit`) renames a node with every arrow to it in one
+  step, changes lines, effects, `goto`, choices (words, target, `if`, `then`, order) and `present`
+  (`default` first and last; other things only the game's names), the start's entries, adds a node
+  linked in the same step and takes one away once nothing leads to it. An arrow to no node is refused
+  with the reason; leaving a node unreached is allowed and warned (`--check` still calls it an error).
+  Decided on the way: `DialogueGraph` and `DialogueEditor` share one header; a choice that ends the
+  conversation has no arrow (its box gets a gold edge instead of an "end" box); a new start entry goes
+  before the last, which stays the fallback; a new node is written as the file's other nodes are only
+  when the file is pretty-printed (`JsonEdit::SetMember` writes a new member over several lines). Checked:
+  633 tests (`DialogueEditorTest`: 8, every tree of the three games renamed node by node and back to
+  the same bytes; `StoryPanelTest`: the node form, Enter, Ctrl+Z), `--check`, every play script (dumps
+  the same), Lost Property and the sample game; screenshots of exam_clerk on the canvas, a node's form
+  and the new-node form.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

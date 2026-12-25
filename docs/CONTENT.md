@@ -109,6 +109,14 @@ The conversation is in `Resources/data/dialogues.json`:
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
 `expect choices [...]` and `expect choice "..."` see the menu (`tests/play/exam_office.play`).
 
+**Without JSON:** `RPGEngine --story-view --edit` (or the studio's Story tab with EDIT on), then pick the
+conversation in the toolbar's list (or `--select dialogue:porter`). Each node is a box, each arrow a
+`goto`, a choice (its words on it) or a thing shown (dashed). Click a box to change what it says (a line
+each), what it does, where it goes, its choices and what showing each clue leads to; type a new name and
+press Enter to rename it, and every arrow to it follows. **+ new node...** makes one after the selected
+node's lines or as a new choice of it; **Take this node away** works once nothing leads to it. A red box
+is one nothing leads to. Ctrl+Z takes any change back.
+
 ### Showing somebody a clue
 
 Give the node `present`: a node for each clue that matters, and `default` for every other one. The

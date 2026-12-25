@@ -166,6 +166,33 @@ TEST_F(StoryPanelTest, ARefusedFormSaysWhyAndWritesNothing) {
     EXPECT_FALSE(panel->OpenForm("remove"));   // a flag is selected, not a situation
 }
 
+// The dialogue canvas: a conversation opened at a node, a node made from the
+// form (linked after that node's lines in the same step), undone with Ctrl+Z.
+TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
+    ASSERT_TRUE(panel->Select("dialogue:exam_clerk#/nodes/key"));
+    EXPECT_EQ(panel->OpenTree(), "exam_clerk");
+    EXPECT_EQ(panel->OpenNode(), "key");
+    panel->SetEditing(true);
+    Frames(2);
+    ASSERT_TRUE(panel->OpenForm("node"));
+    Frames(3);
+    Type("janitor");
+    Press(ImGuiKey_Enter);
+    EXPECT_EQ(panel->Status(), "Saved: new node \"janitor\" in \"exam_clerk\", after \"key\".");
+    EXPECT_EQ(panel->OpenNode(), "janitor");
+    const auto after = Data();
+    for (const auto& [file, text] : after) EXPECT_EQ(text != before.at(file), file == "dialogues.json") << file;
+    EXPECT_NE(after.at("dialogues.json").find("\"goto\": \"janitor\""), std::string::npos);
+    EXPECT_EQ(ContentTools::CheckAll(), std::vector<std::string>{});
+    Frames(2);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), before);
+    EXPECT_EQ(panel->OpenNode(), "");   // it is gone again
+    EXPECT_FALSE(panel->Select("dialogue:no_such_talk"));
+    Press(ImGuiKey_Escape);   // the conversation closes
+    EXPECT_EQ(panel->OpenTree(), "");
+}
+
 namespace {
 class StoryPanelOnABuildCopyTest : public StoryPanelTest {
 protected:
