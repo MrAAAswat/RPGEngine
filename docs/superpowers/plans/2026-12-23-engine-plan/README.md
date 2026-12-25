@@ -23,29 +23,13 @@ what each finished phase did; this folder has the plan those phases follow.
   one before (`phase11/editor-safety` ... `phase33/anim-clock`); `fix/cave-save` is separate. None is
   pushed or merged: whether to push them to `MrAAAswat/RPGEngine` and open pull requests is the
   owner's call, still to be asked.
-- **Phase 34, the non-programmer pack (B9), is half done** on `phase34/novice-pack`. Its code is
-  written and **not committed** (it is in the working tree):
-  - `SpriteImport` (PNG files to `npcs/<Name>_<Dir>[2|3].png`, exact case, a name that differs from
-    pictures there only in case refused, missing directions explained, sizes checked against 16x24, a
-    down picture required), `FriendlyErrors` (npcs.json's, triggers.json's and zones.json's messages
-    in plain words), `MapEditor::Plainly` (status lines without ids or paths);
-  - in the studio: **Import pictures...** (People tab, the New person form, files dropped on the
-    window, `--import DIR`), the pictures form in `MapForms`, `MapViewerModel::ImportSprites` (one
-    undo step through the journal); **View > Simple mode** (`EditorShell::AddSwitch`, remembered in
-    studio.ini; `--simple`): no ids, file paths or "999" in the map, palette, inspector, person
-    window, Problems and Story panels, problems in plain words;
-  - tests `SpriteImportTest` (7) and `FriendlyErrorsTest` (3).
-  - It builds with no new warnings. **ctest: 621 of 622 pass**; `SpriteImportTest.NamesAreExactCase`
-    fails only because its expected set leaves out the fixture's own `Chief_Down.png` and
-    `Grant_Down.png`: compare only the names that start with `Janitor`.
-- **Left for phase 34:** that fix; `--check`; every play script and `--compare-dumps` against phase
-  33's dumps (none should change: simple mode is off by default; the dumps of phase 33 were kept
-  outside the repo, so if they are gone, run the scripts on a build of `phase33/anim-clock` first);
-  Lost Property and the sample game; screenshots of the pictures form
-  (`--map-view StartLab --edit --import FOLDER --screenshot FILE`) and of simple mode (`--simple`);
-  then CLAUDE.md (the editor's import and simple mode, `FriendlyErrors`), the README roadmap row,
-  the DETECTIVE_PLAN entry, a CONTENT.md recipe ("A look from your own pictures"), a PROGRESS row,
-  and the commit.
+- **Phase 34, the non-programmer pack (B9), is done** on `phase34/novice-pack` (code in 3a81429, then a
+  commit with the map warnings in plain words, the `--import` timing fix and the docs): 624 tests.
+- **Phases 35, 36 and 38 are being built in parallel**, each by an agent in its own worktree under
+  `.worktrees/` (git-ignored locally through `.git/info/exclude`), each branch started from phase 34's
+  code: `phase35/dialogue-canvas`, `phase36/batched-renderer`, `phase38/pacing-window`. Each worktree has
+  its own copy of `PTSD/lib` and its own `build/`. 38 is rebased onto 36 when both are done; 37 and 41
+  start from 36, 39 from 38, 40 from 39.
 - **Then phases 35 to 41**, in order (PLAN.md §1 and the reports): 35 the dialogue canvas (C9),
   36 the batched renderer (A6), 37 static ground (A7), 38 `App::Step`/`Draw`, a frame pacer, a
   virtual framebuffer and `--window`, 39 a developer overlay, 40 the in-game story pane, 41 lighting

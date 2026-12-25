@@ -108,8 +108,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             std::cerr << "map-view: --import opens a form that writes files: add --edit" << std::endl;
             m_Model.ReleaseLock();
             return 2;
-        }
-        m_Panel.DropPictures(m_Model, {shot.import});
+        }   // opened at frame 2 (below): a form opened before the panels settle is closed by them
     }
     if (shot.prop != 0) m_Panel.Hold(shot.prop);
     if (shot.tile >= 0) m_Panel.HoldTile(shot.tile);
@@ -200,6 +199,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             m_PlayY = m_PinnedY;
             m_PlayWanted = true;
         }
+        if (frame == 2 && !shot.import.empty()) m_Panel.DropPictures(m_Model, {shot.import});
         // The guide, the first time the studio opens (the layout's file says; it has been read by now).
         if (frame == 1 && shot.simple) m_Shell.Set("simple", true);   // over what the layout's file says
         if (frame == 1 && (hidden ? shot.guide : m_Shell.Remembered("guide") != "seen")) {

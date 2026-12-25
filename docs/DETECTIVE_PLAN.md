@@ -741,6 +741,22 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   a walk (its frame came from the real clock). Checked: 612 tests (`SpriteAnimationTest`: seven clock
   tests, including the frames a 60 Hz run changes on), every play script, Lost Property and the sample game
   (dumps identical).
+- **Phase 34 — Non-programmer pack** (`phase34/novice-pack`, done). A person's look from any pictures:
+  **Import pictures...** in the People tab and the New person form, or PNG files and folders dropped on the
+  studio, opens a form listing each picture with its facing and step guessed from the file's name
+  (`SpriteImport::Guess`: "front", "back", "west", "up 2"...), a name for the look taken from the words the
+  files share, and what each becomes (`npcs/Janitor_Left.png`); one undo step takes the copies away again.
+  It refuses what would break in the game: two pictures for one place, a step without its standing picture,
+  no down picture, a picture it can't draw, and a name that differs from pictures already there only in
+  upper and lower case (the game finds `Janitor_Down.png` on Windows but not on Linux). **View > Simple
+  mode** hides ids, file paths, `999`s, JSON paths and VS Code links, and says problems in words
+  (`FriendlyErrors`): "Janitor: after talking, step 1, "give item": there is no item called "Nothing": add it
+  to the items first, or choose one that is there" for
+  `npcs.json: NPC 17: then[0]: give_item: unknown item "Nothing" (not in items.json)`, "The door at 42,33 on NTUT leads nowhere"
+  for the door warning. Decided on the way: simple mode is a switch (off by default, remembered), not a
+  second editor; `--check` keeps the exact words, which programmers and CI read. Checked: 624 tests, every
+  play script (dumps identical to phase 33's), Lost Property and the sample game; the pictures form and
+  simple mode in screenshots (`--import`, `--simple`).
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

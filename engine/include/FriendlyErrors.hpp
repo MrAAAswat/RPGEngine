@@ -7,7 +7,10 @@
 // It knows what these write: npcs.json's checks (CheckNpcs: a person's fields, their
 // conditions and effects, and every kind's argument check), triggers.json's places,
 // zones.json's (MapChecks::ZoneErrors) and the name checks' `no THING "id" in FILE`. A place
-// or problem it doesn't know is kept as written. The studio's simple mode shows these;
+// or problem it doesn't know is kept as written. The map's own warnings are said in words too:
+// two things whose draw order changes with the camera, a door that leads nowhere, a map
+// without music, a prop too big for the margin drawn off-screen, someone out of reach, no way
+// back. The studio's simple mode shows these;
 // --check keeps the exact words.
 #include <functional>
 #include <string>
@@ -16,6 +19,9 @@ namespace FriendlyErrors {
 
 struct Words {
     std::function<std::string(int)> person;   // a person's name by NPC id; "" or none: "person 103"
+    // What a tile, prop, NPC or item is called ("tile" for the ground layer's ids, else "prop",
+    // "NPC" or "item"); "" or none: "the tile", "the prop"...
+    std::function<std::string(const std::string& kind, int id)> thing;
 };
 
 std::string Plain(const std::string& message, const Words& words = {});

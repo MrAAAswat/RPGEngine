@@ -4,7 +4,10 @@
 #include "FriendlyErrors.hpp"
 #include "MapChecks.hpp"
 #include "MapFixture.hpp"
+#include "MapPreview.hpp"
 #include "NpcRules.hpp"
+#include "PngIO.hpp"
+#include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
 
 #include <nlohmann/json.hpp>
@@ -109,6 +112,53 @@ TEST(FriendlyErrorsTest, EveryZoneErrorHasAPlainVersion) {
     // As --check writes them, with the file and line first.
     EXPECT_EQ(FriendlyErrors::Plain("zones.json:5: " + errors[3].text),
               "The zone \"far\" is on a map called \"Somewhere_else\", but there is no such map");
+}
+
+TEST(FriendlyErrorsTest, EveryRealMapWarningHasAPlainVersion) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    ASSERT_TRUE(errors.empty());
+    PngIO images;
+    const auto warps = ContentTools::ReadWarps(ResourcePaths::Root(), nullptr);
+    int seen = 0;
+    for (const auto& map : ContentTools::MapNames(ResourcePaths::Root())) {
+        if (map.rfind("GENERATED_", 0) == 0) continue;
+        for (const auto& d : MapPreview::Build(map, catalog, images, warps).diagnostics) {
+            ++seen;
+            EXPECT_TRUE(IsPlain(d.text, FriendlyErrors::Plain(d.text))) << map;
+        }
+    }
+    EXPECT_GT(seen, 10);   // draw order, doors, music and the culling margin are all there today
+}
+
+TEST(FriendlyErrorsTest, MapWarningsNameThingsAsThePaletteDoes) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 103 ? std::string("Chief") : std::string(); };
+    words.thing = [](const std::string& kind, int id) {
+        return kind == "tile" ? "floor" : id == 88 ? "filing cabinet" : id == 7 ? "student card" : "";
+    };
+    auto plain = [&](const std::string& m) { return FriendlyErrors::Plain(m, words); };
+    EXPECT_EQ(plain("draw order of tile 19 (x 0, y 0) and prop 88 (x 2, y 0) depends on where the camera is; the image "
+                    "shows the order seen from prop 88"),
+              "The floor at 0,0 and the filing cabinet at 2,0 overlap: which one is drawn on top changes as the camera "
+              "moves. Move one of them a little apart");
+    EXPECT_EQ(plain("draw order of prop 88 (x 1, y 1) and prop 5 (x 2, y 1): equal z 0.5: the game may draw either on top"),
+              "The filing cabinet at 1,1 and the prop at 2,1 overlap at the same depth: the game may draw either one on top");
+    EXPECT_EQ(plain("NTUT_props.csv:34: door (990) at NTUT (x 42, y 33) = line 34, field 43: no warp starts next to it, so "
+                    "it does nothing"),
+              "The door at 42,33 on NTUT leads nowhere: no warp starts next to it. Join it to a map with the Warp tool, or "
+              "take it away");
+    EXPECT_EQ(plain("bgm_mapping.json:1: no music for church: walking in from level changes the music to DEFAULT"),
+              "church has no music of its own: walking in from level, the default music plays");
+    EXPECT_EQ(plain("props.json: prop 88 (Cabinet.png): 396 world units from its centre to its edge, more than the 383 "
+                    "the game keeps drawn off-screen; it pops in at the screen edge"),
+              "The filing cabinet is so big that it can pop into view at the edge of the screen");
+    EXPECT_EQ(plain("NPC 103 \"Chief\" at Hall (x 3, y 4) = line 5, field 4: the player can't get to it from where they enter"),
+              "Chief at 3,4 on Hall can't be reached: the player can't get there from where they come in");
+    EXPECT_EQ(plain("item 7 Card at Hall (x 1, y 1) = line 2, field 2: the player can't get to it from where they enter"),
+              "The student card at 1,1 on Hall can't be reached: the player can't get there from where they come in");
+    EXPECT_EQ(plain("warp Hall (x 1, y 2) -> Yard (x 3, y 4): there is no way back: no warps lead from Yard to Hall"),
+              "There is no way back from Yard to Hall: no warp in Yard leads back");
 }
 
 TEST(FriendlyErrorsTest, TriggersArePlacesToo) {

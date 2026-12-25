@@ -447,6 +447,15 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    it), a picture from `Resources/npcs` (`NAME_Down.png`; `_Up`, `_Left` and `_Right` too for one who walks
    around), the facing, whether they walk around, and what they say. Then click a cell. Their entry in
    `npcs.json` and the cell are one change: one Ctrl+Z takes back both.
+   **A look from your own pictures:** **Import pictures...** (in the People tab or the New person form), or
+   drop PNG files or a folder on the studio while EDIT is on. Each picture gets a facing (Down, Up, Left,
+   Right) and standing or step 2 or 3, guessed from its name (`guard front.png`, `GuardWest.png`,
+   `guard_down2.png`); change any that are wrong, give the look a name, and **Import** copies them to
+   `Resources/npcs/<Name>_Down.png`, `_Down2.png`... A down picture is needed; a missing facing looks like
+   another (right like left, up and left like down) and a facing without steps glides. One Ctrl+Z removes the
+   copies. Pictures are 16x24 like the others; other sizes work but are noted.
+   **Simple mode** (View > Simple mode, or `--simple`) hides ids, file names and JSON paths everywhere in the
+   studio and says each problem in words; `--check` still prints the exact ones.
 3. **Walls:** drag over empty cells to write `999`. Start on a wall to remove walls.
 4. **Select:** click a prop, NPC or item; click again for the one behind it. **Drag** it to move it, with
    the walls that only it needed (orange) if the box is ticked; it is drawn where it would go, red where it

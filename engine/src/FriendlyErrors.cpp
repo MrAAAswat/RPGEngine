@@ -198,10 +198,53 @@ std::string Capitalised(std::string s) {
     return s;
 }
 
+// A thing the map names as "prop 88" or "NPC 103 \"Chief\"": what the palette calls it.
+std::string Thing(const std::string& kind, const std::string& id, const Words& words) {
+    std::string name = words.thing ? words.thing(kind, std::stoi(id)) : "";
+    if (name.empty()) name = kind == "NPC" ? "person" : kind;
+    if (kind == "NPC" && words.person) {
+        if (const std::string person = words.person(std::stoi(id)); !person.empty()) return person;
+    }
+    return "the " + name;
+}
+
+// The map's warnings (DepthOrder, MapChecks, the culling margin), or "" if it is none of them.
+std::string MapProblem(const std::string& message, const Words& words) {
+    static const std::string THING = R"re((tile|prop|NPC|item) (-?\d+) \(x (\d+), y (\d+)\))re";
+    static const std::regex DEPTH_CAMERA("draw order of " + THING + " and " + THING + " depends on where the camera is.*");
+    static const std::regex DEPTH_EQUAL("draw order of " + THING + " and " + THING + ": equal z .*");
+    static const std::regex DOOR(R"re(door \(990\) at (\S+) \(x (\d+), y (\d+)\).*: no warp starts next to it, so it does nothing)re");
+    static const std::regex MUSIC(R"re(no music for (\S+): walking in from (\S+) changes the music to DEFAULT)re");
+    static const std::regex TOO_BIG(R"re(prop (\d+) \(.*\): .* world units from its centre to its edge, .*; it pops in at the screen edge)re");
+    static const std::regex AWAY(R"re((NPC|item) (\d+) .* at (\S+) \(x (\d+), y (\d+)\).*: the player can't get to it from where they enter)re");
+    static const std::regex NO_WAY_BACK(R"re(.*there is no way back: no warps lead from (\S+) to (\S+))re");
+    std::smatch m;
+    auto at = [](const std::string& x, const std::string& y) { return " at " + x + "," + y; };
+    if (std::regex_match(message, m, DEPTH_CAMERA))
+        return Capitalised(Thing(m[1], m[2], words)) + at(m[3], m[4]) + " and " + Thing(m[5], m[6], words) + at(m[7], m[8]) +
+               " overlap: which one is drawn on top changes as the camera moves. Move one of them a little apart";
+    if (std::regex_match(message, m, DEPTH_EQUAL))
+        return Capitalised(Thing(m[1], m[2], words)) + at(m[3], m[4]) + " and " + Thing(m[5], m[6], words) + at(m[7], m[8]) +
+               " overlap at the same depth: the game may draw either one on top";
+    if (std::regex_match(message, m, DOOR))
+        return "The door" + at(m[2], m[3]) + " on " + m[1].str() +
+               " leads nowhere: no warp starts next to it. Join it to a map with the Warp tool, or take it away";
+    if (std::regex_match(message, m, MUSIC))
+        return m[1].str() + " has no music of its own: walking in from " + m[2].str() + ", the default music plays";
+    if (std::regex_match(message, m, TOO_BIG))
+        return Capitalised(Thing("prop", m[1], words)) + " is so big that it can pop into view at the edge of the screen";
+    if (std::regex_match(message, m, AWAY))
+        return Capitalised(Thing(m[1], m[2], words)) + at(m[4], m[5]) + " on " + m[3].str() +
+               " can't be reached: the player can't get there from where they come in";
+    if (std::regex_match(message, m, NO_WAY_BACK))
+        return "There is no way back from " + m[1].str() + " to " + m[2].str() + ": no warp in " + m[1].str() + " leads back";
+    return "";
+}
+
 }  // namespace
 
 std::string Plain(const std::string& message, const Words& words) {
-    static const std::regex FILE(R"(^([A-Za-z0-9_]+\.json)(:\d+)?: )");
+    static const std::regex FILE(R"(^([A-Za-z0-9_]+\.(json|csv|txt))(:\d+)?: )");
     static const std::regex ZONE(R"re(^zone "([^"]*)": )re");
     static const std::regex NPC(R"(^NPC (-?\d+): )");
     static const std::regex TRIGGER(R"re(^trigger "([^"]*)": )re");
@@ -211,6 +254,7 @@ std::string Plain(const std::string& message, const Words& words) {
     std::smatch m;
     if (std::regex_search(rest, m, FILE)) rest = m.suffix().str();
     if (std::regex_search(rest, m, ZONE)) return "The zone \"" + m[1].str() + "\" " + ZoneProblem(m.suffix().str());
+    if (const std::string map = MapProblem(rest, words); !map.empty()) return map;
 
     std::string owner, who;
     if (std::regex_search(rest, m, NPC)) {
