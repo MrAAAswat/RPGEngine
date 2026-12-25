@@ -412,3 +412,46 @@ TEST_F(MapRenderTest, ChangedPartIsWhereTheDrawingDiffers) {
     ++wider.w;
     EXPECT_FALSE(MapPreview::ChangedPart(s, wider, o).has_value());
 }
+
+TEST_F(MapRenderTest, LightsOnALitMapAndPartsRedrawnExactly) {
+    f.Data("props.json", R"({"props": [
+        {"id": 7, "comment": "BOX", "textures": ["Box.png"], "offsetY": 24.0, "zIndex": 0.4, "dynamicZ": false, "walkable": false},
+        {"id": 9, "comment": "LAMP", "light": {"radius": 1.5, "color": [1, 1, 1]}}]})");
+    const std::string grass = "0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n";
+    f.Map("M", grass, "-1,-1,-1,-1,-1,-1,-1,-1\n-1,9,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1,-1\n"
+                      "-1,-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1,-1\n-1,-1,-1,-1,-1,-1,-1,-1\n");
+    // Not lit (no "lighting" in display.json): the light is known but changes nothing.
+    const Scene unlit = f.Build("M");
+    EXPECT_FALSE(unlit.lighting);
+    ASSERT_EQ(unlit.lights.size(), 1u);
+    EXPECT_EQ(Cell(Draw(unlit, Plain()), unlit, Plain(), 7, 5, 8, 8), GRASS);
+
+    f.Data("display.json", R"({"lighting": {"ambient": 0.25, "maps": {"M": {}}}})");
+    const Scene s = f.Build("M");
+    ASSERT_TRUE(s.lighting);
+    const Rgba lit = Draw(s, Plain());
+    // Far from the lamp: a quarter of the grass's green (0x80 x 64/255); beside it, all of it.
+    EXPECT_EQ(Cell(lit, s, Plain(), 7, 5, 8, 8), 0xFF082008u);
+    EXPECT_EQ(Cell(lit, s, Plain(), 1, 1, 8, 8), GRASS);
+    const uint32_t between = Cell(lit, s, Plain(), 2, 1, 8, 8);
+    EXPECT_LT((between >> 8) & 0xFF, 0x80u);
+    EXPECT_GT((between >> 8) & 0xFF, 0x20u);
+
+    // The lamp a cell to the right: only the light's circles are drawn again, and come out as
+    // the whole picture.
+    Scene moved = s;
+    moved.lights[0].point.x += GameConfig::EFFECTIVE_TILE_SIZE;
+    ++moved.lights[0].x;
+    const RenderOptions o = NoLegend();
+    const auto part = MapPreview::ChangedPart(s, moved, o);
+    ASSERT_TRUE(part.has_value());
+    EXPECT_GT(part->w, 0);
+    Rgba picture = Draw(s, o);
+    EXPECT_LT(part->w * part->h, picture.w * picture.h / 2);
+    MapPreview::RenderPart(picture, *part, moved, f.images, {}, o);
+    EXPECT_EQ(picture.px, Draw(moved, o).px);
+    // Another ambient light: everything again.
+    Scene darker = s;
+    darker.lighting->level = 0.1f;
+    EXPECT_FALSE(MapPreview::ChangedPart(s, darker, o).has_value());
+}

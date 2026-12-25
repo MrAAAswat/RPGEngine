@@ -530,7 +530,14 @@
       "dynamicZ": true,
       "walkable": false,
       "offsetX": 0.0,
-      "offsetY": 0.0
+      "offsetY": 0.0,
+      "light": {"radius": 3.5, "color": [1.0, 0.86, 0.6], "intensity": 1.1, "flicker": 0.12, "at": [0.3, -1.1]}
+    },
+    {
+      "id": 510,
+      "comment": "PROP_DUST",
+      "walkable": true,
+      "particles": {"kind": "dust", "rate": 4, "area": 2.5}
     },
     {
       "id": 63,

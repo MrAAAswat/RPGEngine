@@ -10,6 +10,8 @@
 #include "MapCatalog.hpp"
 #include "MapParity.hpp"
 #include "Camera.hpp"
+#include "Lighting.hpp"
+#include "ParticleSystem.hpp"
 #include "MapObject.hpp"
 #include "MapGroundMesh.hpp"
 #include "Util/Renderer.hpp"
@@ -111,6 +113,13 @@ public:
     std::shared_ptr<SpriteAnimation> GroundWater() const { return m_MapHasWater ? m_FollowerWater : nullptr; }
     const Camera& GetCamera() const { return m_Camera; }
     void UpdateSteppedProps(int playerGridX, int playerGridY);
+    // Lights and particles (phase 41). The lights of the map's props (props.json "light")
+    // where the camera shows them now, flickering at the map's own clock: those that reach the
+    // screen, at most LightMaths::MAX_LIGHTS, in the order the map has them. And the particles of
+    // its props' emitters ("particles"), stepped in Update on the game's frame time.
+    std::vector<LitPoint> LightsOnScreen() const;
+    std::size_t LightCount() const { return m_Lights.size(); }
+    const ParticleSystem& Particles() const { return m_Particles; }
 
     // Everything on the map as it is drawn now, for check_map.
     std::vector<PlacedObject> Placed() const;
@@ -181,6 +190,15 @@ private:
 
     Camera m_Camera;   // Move and WarpTo move it, and everything on the map with it
 
+    struct MapLight {
+        glm::vec2 at;   // the prop picture's middle on the map (MapLayout::Place)
+        LightSource light;
+        uint32_t seed;
+    };
+    std::vector<MapLight> m_Lights;
+    ParticleSystem m_Particles;
+    float m_EffectMs = 0;   // game time on this map, for flicker
+
 
     //
     int  m_PlayerGridX = -1;
@@ -199,6 +217,7 @@ private:
     void InitItemRegistry();
     void AddToDrawOrder(std::shared_ptr<MapObject> obj);
     void SpawnTilesAndProps();
+    void StartParticles();
     std::shared_ptr<SpriteAnimation> Water();
 
     // --- WATER ANIMATION (independent of tile visibility) ---

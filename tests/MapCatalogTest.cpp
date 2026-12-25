@@ -337,3 +337,31 @@ TEST(MapCatalogTest, ANameIsTheLabel) {
     EXPECT_TRUE(catalog.Find(103, false)->talks);
     EXPECT_EQ(catalog.Find(104, false)->label, "Hello.");
 }
+
+
+TEST(MapCatalogTest, LightFieldErrorsNameField) {
+    FixtureRoot root("lights");
+    root.Write("props.json", R"({"props": [
+        {"id": 7, "textures": ["Lamp.png"], "light": {"radius": 3, "color": [1, 0.8, 0.5], "intensity": 1.5, "flicker": 0.2},
+         "particles": {"kind": "smoke", "rate": 5}},
+        {"id": 8, "textures": ["Lamp.png"], "light": {"radius": 0, "colour": [1, 1, 1], "at": [0]}},
+        {"id": 9, "light": 3, "particles": {"kind": "rain"}}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_EQ(errors, (std::vector<std::string>{
+                          "props.json: prop 8: light: unknown field \"colour\" (radius, color, intensity, flicker, at)",
+                          "props.json: prop 8: light.radius: expected a number from 0.25 to 32.0, got 0",
+                          "props.json: prop 8: light.at: expected [x, y] in cells from the picture's middle, each from -32 to 32, got [0]",
+                          "props.json: prop 9: light: expected {\"radius\": cells, \"color\": [r, g, b], \"intensity\", \"flicker\", \"at\"}, got 3",
+                          "props.json: prop 9: particles.kind: expected \"smoke\" or \"dust\", got \"rain\"",
+                      })) << Join(errors);
+    const CatalogEntry* lamp = catalog.Find(7, false);
+    ASSERT_NE(lamp, nullptr);
+    ASSERT_TRUE(lamp->light);
+    EXPECT_FLOAT_EQ(lamp->light->radius, 3.0f);
+    EXPECT_FLOAT_EQ(lamp->light->intensity, 1.5f);
+    ASSERT_TRUE(lamp->particles);
+    EXPECT_EQ(lamp->particles->kind, ParticleSettings::Kind::SMOKE);
+    ASSERT_TRUE(catalog.Find(8, false)->light);   // the entry and its light stay, with defaults where they were wrong
+    EXPECT_FLOAT_EQ(catalog.Find(8, false)->light->radius, LightSource{}.radius);
+}

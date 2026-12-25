@@ -78,6 +78,13 @@ bool App::Step() {
 void App::Draw() {
     // The map and the player in a few batched calls, then the screens over them.
     m_MapRenderer.Draw(*m_Map, m_Character.get());
+    // Particles and, on a lit map, the light map multiplied over it (phase 41); the screens
+    // drawn next are never darkened.
+    if (!m_Map->DrawOrder().empty()) {
+        const int width = m_ScreenTarget ? m_ScreenTarget->Width() : static_cast<int>(WINDOW_WIDTH);
+        const int height = m_ScreenTarget ? m_ScreenTarget->Height() : static_cast<int>(WINDOW_HEIGHT);
+        m_MapEffects.Draw(*m_Map, m_Lighting.For(m_Map->Name()), width, height);
+    }
     m_Renderer->Update();
 }
 
@@ -102,6 +109,9 @@ void App::InitSystems() {
     ResourcePaths::MigrateLegacyUserFiles();
 
     ItemDatabase::Load(ResourcePath("/data/items.json"));
+    std::vector<std::string> lightingErrors;   // --check names them; the game only logs them
+    m_Lighting = Lighting::Load(ResourcePath("/data/display.json"), lightingErrors);
+    for (const auto& error : lightingErrors) LOG_ERROR("{}", error);
     
     m_Renderer = std::make_shared<Util::Renderer>();
     m_Map = std::make_shared<Map>();

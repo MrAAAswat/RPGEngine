@@ -23,17 +23,18 @@ what each finished phase did; this folder has the plan those phases follow.
   one before (`phase11/editor-safety` ... `phase33/anim-clock`); `fix/cave-save` is separate. None is
   pushed or merged: whether to push them to `MrAAAswat/RPGEngine` and open pull requests is the
   owner's call, still to be asked.
-- **Phase 34, the non-programmer pack (B9), is done** on `phase34/novice-pack` (code in 3a81429, then a
-  commit with the map warnings in plain words, the `--import` timing fix and the docs): 624 tests.
-- **Phases 35, 36 and 38 are being built in parallel**, each by an agent in its own worktree under
-  `.worktrees/` (git-ignored locally through `.git/info/exclude`), each branch started from phase 34's
-  code: `phase35/dialogue-canvas`, `phase36/batched-renderer`, `phase38/pacing-window`. Each worktree has
-  its own copy of `PTSD/lib` and its own `build/`. 38 is rebased onto 36 when both are done; 37 and 41
-  start from 36, 39 from 38, 40 from 39.
-- **Then phases 35 to 41**, in order (PLAN.md §1 and the reports): 35 the dialogue canvas (C9),
-  36 the batched renderer (A6), 37 static ground (A7), 38 `App::Step`/`Draw`, a frame pacer, a
-  virtual framebuffer and `--window`, 39 a developer overlay, 40 the in-game story pane, 41 lighting
-  and particles.
+- **Phases 34 to 41 are done** (2026-12-25), one branch each, each started from the one before:
+  `phase34/novice-pack` ... `phase41/lights-particles` (PROGRESS.md has each commit and test count;
+  680 tests after phase 41). Phases 35-41 were built in parallel by agents, each in a worktree under
+  `.worktrees/` (git-ignored locally through `.git/info/exclude`, each with its own copy of `PTSD/lib`
+  and its own `build/`), then rebased into one chain in plan order and verified together: every play
+  script passes, and the dumps are those of phase 34 except the Settings screen's three new rows
+  (phase 38) and the new scripts' own; they are the same with `--overlay` and at `--window 1920x1080`.
+- **What a person must still check** (scripts can't): the feel of walking at 60, 120 and 144 Hz,
+  resizing, fullscreen and vsync (38); the overlay's F1 and its mouse use, the story pane's set up
+  button (39, 40); the lamp's flicker and the dust in woodB1 (41); the editor's mouse work (the
+  pictures form and file drops, 34; the dialogue canvas, 35; and the earlier phases'); the game on
+  another GPU (36 matches this Intel GPU's texel rounding exactly; another may differ at texel edges).
 
 ## Rules kept while building it
 

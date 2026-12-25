@@ -219,6 +219,10 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.baseZ = f.Number("zIndex", 0.0f);
                 e.dynamicZ = f.Bool("dynamicZ", true);   // Map.cpp:148
                 e.walkable = f.Bool("walkable", true);
+                const std::string at = std::string(src.file) + ": prop " + std::to_string(e.id);
+                if (entry.contains("light")) e.light = LightSource::Parse(entry["light"], at + ": light", errors);
+                if (entry.contains("particles"))
+                    e.particles = ParticleSettings::Parse(entry["particles"], at + ": particles", errors);
                 if (e.id == GameConfig::PROP_CAR_MOVE) {   // spawned as a Vehicle, which is a Character (Map.cpp:422)
                     e.offsetY += MapLayout::CHARACTER_LIFT;
                     e.dynamicZ = false;   // Vehicle.cpp:14

@@ -3,8 +3,12 @@
 // read once and without a window: what each id looks like, where the game
 // draws it, its draw depth and whether it blocks. The game (Map)
 // and the map preview both use it.
+#include "Lighting.hpp"
+#include "ParticleSystem.hpp"
+
 #include <functional>
 #include <map>
+#include <optional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -32,6 +36,8 @@ struct CatalogEntry {
     bool moves = false;               // an NPC that wanders or patrols
     bool patrols = false;             // an NPC that patrols: its cells in npcs.json are the map's, not its own
     bool talks = false;               // an NPC with something to say
+    std::optional<LightSource> light;           // prop: props.json "light" (phase 41)
+    std::optional<ParticleSettings> particles;  // prop: props.json "particles"
     std::string file;                 // the JSON file and where its "id" is
     int line = 1, col = 1;
 };

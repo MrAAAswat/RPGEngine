@@ -2,6 +2,7 @@
 
 #include "Character.hpp"
 #include "ColorGrade.hpp"
+#include "Lighting.hpp"
 #include "FallbackImages.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
@@ -214,6 +215,11 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
 std::vector<std::string> CheckDisplay() {
     std::vector<std::string> errors;
     ColorGrade::Load(ResourcePath("/data/display.json"), errors);
+    const Lighting lighting = Lighting::Load(ResourcePath("/data/display.json"), errors);
+    const auto names = MapNames();
+    for (const auto& [map, ambient] : lighting.maps)
+        if (std::find(names.begin(), names.end(), map) == names.end())
+            errors.push_back("display.json: lighting.maps." + map + ": there is no map \"" + map + "\"");
     return errors;
 }
 

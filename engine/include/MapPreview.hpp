@@ -52,6 +52,13 @@ struct Marker {
     bool bad = false;     // a warp end with a problem
 };
 
+// A prop's light (props.json "light", phase 41), where the game has it when the map has just
+// loaded: the camera at its start, flicker at moment 0.
+struct SceneLight {
+    int id = 0, x = 0, y = 0;   // the prop and its cell
+    LitPoint point;
+};
+
 struct Scene {
     std::string map;
     int w = 0, h = 0;                      // cells
@@ -68,6 +75,8 @@ struct Scene {
     std::vector<char> blocked;             // w * h: 1 where the player can't go (solid, or an NPC that always stands there)
     std::set<std::string> neighbours;      // the maps its warps join it to (they may not exist)
     std::vector<std::string> images;       // every image file the build looked at (also ones not there), sorted
+    std::optional<Ambient> lighting;       // display.json's "lighting" for this map; none: it isn't lit
+    std::vector<SceneLight> lights;        // its props' lights, drawn only when it is lit
 };
 
 struct RenderOptions {

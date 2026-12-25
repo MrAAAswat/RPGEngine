@@ -57,6 +57,9 @@ set(SRC_FILES
     MapGroundMesh.cpp
     SpriteBatch.cpp
     MapRenderer.cpp
+    Lighting.cpp
+    ParticleSystem.cpp
+    MapEffectsPass.cpp
     SpriteAnimation.cpp
     DepthOrder.cpp
     MapPreview.cpp
@@ -170,6 +173,9 @@ set(INCLUDE_FILES
     MapGroundMesh.hpp
     SpriteBatch.hpp
     MapRenderer.hpp
+    Lighting.hpp
+    ParticleSystem.hpp
+    MapEffectsPass.hpp
     MapObject.hpp
     SpriteAnimation.hpp
     DepthOrder.hpp
@@ -253,6 +259,7 @@ set(TEST_FILES
     CameraTest.cpp
     MapDrawListTest.cpp
     MapGroundMeshTest.cpp
+    LightingTest.cpp
     SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp

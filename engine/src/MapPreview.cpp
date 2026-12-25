@@ -190,6 +190,8 @@ public:
                 }
 
         CheckWarps(warps, maps);
+        std::vector<std::string> lightingErrors;   // --check reports them
+        m_Scene.lighting = Lighting::FromDisplay(maps.Data("display.json"), lightingErrors).For(m_Scene.map);
         for (auto& sprite : m_Scene.sprites) sprite.order = &sprite - m_Scene.sprites.data();
         m_Scene.order = DepthOrder::MapOrder(m_Scene.sprites);
         FindBlocked();
@@ -289,6 +291,10 @@ private:
                 if (!e->images.empty()) AddSprite(*e, x, y, e->images[0], false);
                 return;
             default: break;
+        }
+        if (e->light) {   // where Map puts it: the middle of the prop's picture, whatever its size
+            const WorldRect r = MapLayout::Place(*e, x, y, 0, 0);
+            m_Scene.lights.push_back({id, x, y, LightMaths::Place(*e->light, {r.cx, r.cy}, 0.0f, LightMaths::SeedOf(x, y))});
         }
         if (e->images.empty()) {
             if (id == GameConfig::PROP_INVISIBLE_DOOR) m_Scene.markers.push_back({Marker::DOOR, x, y, ""});

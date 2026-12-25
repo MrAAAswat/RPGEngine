@@ -1,0 +1,27 @@
+# Lights and particles (phase 41). woodB1, the gang's cellar, is lit in data/display.json
+# ("lighting"): dark where nothing shines, bright round its lamp post (prop 507's "light"),
+# with dust drifting about (prop 510's "particles"). Flicker and dust run on the game's frame
+# time and its random numbers, so two runs give the same dumps. Every other map is unlit and
+# looks as it always did; the screens over a lit map are never darkened.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+expect render.lights 0        # the first map isn't lit: no light map is drawn
+expect render.particles 0
+warp woodB1 5 8               # in by the stairs, out of the boss's sight
+wait 2
+expect map woodB1
+expect render.lights 1        # the lamp post
+dump cellar
+wait 30                       # half a second: the lamp flickers, the dust drifts
+expect render.lights 1
+dump later
+walk Up 2                     # the light stays with the lamp as the map moves
+expect y 6
+dump walked
+press I
+expect state START_MENU
+dump menu                     # the menu over the dark map is as bright as anywhere
+press X
+wait_until state OVERWORLD max 30

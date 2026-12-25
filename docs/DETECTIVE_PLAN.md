@@ -887,6 +887,30 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   `seal_explained` set up on a game with a stray flag), a set-up pressed in a running game (a one-off build
   that pressed it from a script: `case_assigned` reached, its 2 steps' flags held), every play script (dumps
   SAME with and without `--overlay`), Lost Property and the sample game.
+- **Phase 41 — Lights and particles** (`phase41/lights-particles`, done, on phase 40; phase 37 is built beside it
+  and goes under it). `display.json` gets `"lighting"` (`mode`, `ambient`, `color`, `maps`: which maps are lit,
+  each with its own ambient if it wants; none or `"off"` changes nothing) and a prop in `props.json` a `"light"`
+  (`radius` in cells, `color`, `intensity`, `flicker`, `at`) and `"particles"` (`kind` smoke or dust, `rate`,
+  `area`, `color`), all parsed with errors that name the field (`Lighting`, `LightSource`, `ParticleSettings`;
+  the props' fields by `MapCatalog`) and checked by `--check` (a map in `lighting.maps` must exist). The maths
+  is one pure place, `LightMaths` (falloff (1 - (d/r)^2)^2, a hashed flicker on the game's time, the light map
+  at a point, the 8-bit multiply), used by the game's `MapEffectsPass` (GL: after the map batch, before the
+  screens, so menus and dialogue are never darkened and the grade comes after; the light map drawn by a shader
+  into a framebuffer of the virtual screen's size, then multiplied over the frame) and by the preview
+  (`MapRender` multiplies the art layer before the grade), so `--map-image`, the viewer and the studio show lit
+  maps; a moved light redraws only its circle. `ParticleSystem` is pure, stepped with the game's frame time and
+  seeded once from `GameContext::Random()` when a map with emitters loads, drawn as squares on whole pixels
+  before the light map. Decided on the way: the light map is computed per pixel in one shader with the lights
+  as uniforms (at most 64 on screen) rather than as additive quads at a quarter of the size, so the game and
+  the preview do exactly the same sum (only the 8-bit rounding differs); particles are drawn by the effects
+  pass, not the batch, so phase 37's changes to `MapRenderer`/`SpriteBatch` don't meet these; the preview
+  doesn't draw particles (they move). The Finals lights only woodB1, the gang's cellar (ambient 0.3, cold
+  blue, the lamp post with a light, dust from an invisible prop 510); the lamp posts on NTUT stay as they were,
+  since NTUT isn't lit. Checked: 680 tests (`ColorGradeTest.LightingParse`, `MapCatalogTest.
+  LightFieldErrorsNameField`, `LightingTest.LightMapAtAPixelIsAmbientPlusFalloffAtMostOne`,
+  `ParticleSystemTest.SameSeedSamePositions` and `.SettingsErrorsNameTheField`,
+  `MapRenderTest.LightsOnALitMapAndPartsRedrawnExactly`), `--check` 9 warnings, every play script with all 68
+  earlier dumps SAME, `lights.play`'s four dumps the same in two runs, Lost Property and the sample game.
 
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 

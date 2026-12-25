@@ -6,5 +6,10 @@
     "white": 0.95,
     "tint": [1.0, 0.98, 0.94],
     "vignette": 0.3
+  },
+  "lighting": {
+    "ambient": 0.3,
+    "color": [0.72, 0.78, 1.0],
+    "maps": { "woodB1": {} }
   }
 }

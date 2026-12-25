@@ -34,6 +34,13 @@ PixelRect ToPixels(const WorldRect& r, int scale) {
     return {Round(left), Round(top), std::max(Round(r.w * k), 1), std::max(Round(r.h * k), 1)};
 }
 
+// The world point (Y up) at the top-left corner of cell (0, 0)'s pixels.
+glm::vec2 LightOrigin() {
+    const glm::vec2 origin = MapLayout::CellCentre(0, 0);
+    const float half = GameConfig::EFFECTIVE_TILE_SIZE / 2;
+    return {origin.x - half, origin.y + half};
+}
+
 // Where cell (0, 0) is on the canvas, and the canvas size without the legend:
 // the map and its gutter, grown to hold every sprite.
 struct Canvas {
@@ -130,6 +137,35 @@ public:
         }
         if (it->second.w > 0) BlitTo(m_Layer, it->second, r);
         else m_Undrawable.push_back(r);
+    }
+
+    // On a lit map, the light map multiplied in before the grade (LightMaths, as the game's
+    // MapEffectsPass does over its frame). `c`: where cell (0, 0) is in this layer. Each pixel's
+    // light depends only on where it is on the map, so a part comes out as in the whole picture.
+    void Light(const Scene& s, const Canvas& c, int scale) {
+        if (!s.lighting) return;
+        const float k = PerUnit(scale);
+        const glm::vec2 left = LightOrigin();
+        std::vector<LitPoint> row;
+        float light[3];
+        for (int py = 0; py < m_Layer.h; ++py) {
+            const float wy = left.y - (static_cast<float>(py - c.oy) + 0.5f) / k;
+            row.clear();
+            for (const auto& l : s.lights)
+                if (std::fabs(wy - l.point.y) < l.point.radius) row.push_back(l.point);
+            for (int px = 0; px < m_Layer.w; ++px) {
+                uint32_t& p = m_Layer.px[static_cast<size_t>(py) * m_Layer.w + px];
+                if ((p >> 24) == 0) continue;
+                const float wx = left.x + (static_cast<float>(px - c.ox) + 0.5f) / k;
+                LightMaths::At(*s.lighting, row, wx, wy, light);
+                uint32_t out = p & 0xFF000000u;
+                const int shifts[3] = {16, 8, 0};
+                for (int i = 0; i < 3; ++i)
+                    out |= static_cast<uint32_t>(LightMaths::Multiply(static_cast<int>((p >> shifts[i]) & 0xFF), light[i]))
+                           << shifts[i];
+                p = out;
+            }
+        }
     }
 
     void Finish(Rgba& canvas, const ColorGrade& g, const RenderOptions& o) {
@@ -315,6 +351,7 @@ void DrawMapPart(Rgba& img, glm::ivec2 at, const Scene& s, const Canvas& canvas,
         r.y += c.oy;
         if (Overlap(r, inside)) art.Draw(s.spriteImage[i], r);
     }
+    art.Light(s, c, scale);
     art.Finish(img, g, o);
     if (!o.plain) DrawMarkers(img, s, c, o);
 }
@@ -416,6 +453,23 @@ void Compare(const std::vector<T>& before, const std::vector<T>& after, Same sam
     }
     while (i < before.size()) changed.Add(where(before[i++]));
     while (j < after.size()) changed.Add(where(after[j++]));
+}
+
+// The pixels a light can change, on the canvas.
+PixelRect LightBounds(const SceneLight& l, const Canvas& c, int scale) {
+    const float k = PerUnit(scale);
+    const glm::vec2 left = LightOrigin();
+    const float cx = (l.point.x - left.x) * k + static_cast<float>(c.ox), cy = (left.y - l.point.y) * k + static_cast<float>(c.oy);
+    const float r = l.point.radius * k;
+    const int x0 = static_cast<int>(std::floor(cx - r)) - 1, y0 = static_cast<int>(std::floor(cy - r)) - 1;
+    const int x1 = static_cast<int>(std::ceil(cx + r)) + 1, y1 = static_cast<int>(std::ceil(cy + r)) + 1;
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
+bool SameLight(const SceneLight& a, const SceneLight& b) {
+    return a.id == b.id && a.x == b.x && a.y == b.y && a.point.x == b.point.x && a.point.y == b.point.y &&
+           a.point.radius == b.point.radius && a.point.rgb[0] == b.point.rgb[0] && a.point.rgb[1] == b.point.rgb[1] &&
+           a.point.rgb[2] == b.point.rgb[2];
 }
 
 struct Drawn {   // a sprite as it is drawn
@@ -655,6 +709,10 @@ std::optional<PixelRect> ChangedPart(const Scene& before, const Scene& after, co
         SpritesDrawn(before, canvas, scale), SpritesDrawn(after, canvas, scale),
         [](const Drawn& a, const Drawn& b) { return a.rect == b.rect && *a.image == *b.image; },
         [](const Drawn& d) { return d.rect; }, changed);
+    if (before.lighting != after.lighting) return std::nullopt;   // every pixel of art
+    if (after.lighting)
+        Compare(before.lights, after.lights, SameLight, [&](const SceneLight& l) { return LightBounds(l, canvas, scale); },
+                changed);
     if (!o.plain) {
         Compare(
             before.markers, after.markers,

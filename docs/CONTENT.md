@@ -593,6 +593,53 @@ CSV also give `line, field` from 1, as the editor shows them.
 
 (The map editor writes these files; maps from Tiled stay an option for later.)
 
+## A dark map with lamps, smoke or dust
+
+A map can be lit: dark where nothing shines, bright around its lamps. Say which maps in
+`data/display.json`:
+
+```json
+"lighting": {
+  "ambient": 0.3,
+  "color": [0.72, 0.78, 1.0],
+  "maps": { "woodB1": {}, "GENERATED_CAVE": { "ambient": 0.2 } }
+}
+```
+
+(The Finals lights only woodB1, the gang's cellar; the cave line shows a map with its own ambient.)
+
+- `ambient` (0 to 1) is how bright the map is where no lamp shines; `color` tints that light
+  (here a cold blue). A map in `maps` can have its own `ambient` and `color`.
+- Leave `maps` out and every map is lit. `"mode": "off"` (or no `lighting` at all) turns it off
+  and the game looks exactly as without it.
+- The light is over the map only: dialogue boxes, menus and screens are never darkened. The
+  colour grade comes after it, so a lit map is still noir.
+
+Then give a prop a light in `data/props.json`:
+
+```json
+{ "id": 507, "comment": "PROP_LAMP_POST", "textures": ["LampPost.png"], ...,
+  "light": { "radius": 3.5, "color": [1.0, 0.86, 0.6], "intensity": 1.1, "flicker": 0.12, "at": [0.3, -1.1] } }
+```
+
+- `radius` in cells (0.25 to 32): the light fades smoothly to nothing there.
+- `color` [r, g, b] from 0 to 1, `intensity` 0 to 4 (how much it adds at its middle; above 1 the
+  middle is fully bright over a wider circle).
+- `flicker` 0 to 1: how much it dims now and then, like a flame or a bad bulb (0: steady).
+- `at` [x, y] in cells from the middle of the prop's picture, y down: `[0, -1]` is a cell above it
+  (a lamp's head). A prop without `textures` can carry a light too: light with no lamp.
+- A light shines only on lit maps; the same lamp post on an unlit map looks as before.
+
+Smoke or dust: `"particles": {"kind": "smoke"}` or `{"kind": "dust"}` on a prop, with `rate`
+(new ones a second, 0.1 to 60), `area` (cells around the prop they start in) and `color` if the
+kind's own aren't right. Smoke rises and spreads; dust drifts about slowly. They show on every
+map the prop is on, lit or not, and they move the same way in every scripted run.
+
+`RPGEngine --check` names a wrong field (`props.json: prop 507: light.radius: expected a number
+from 0.25 to 32.0, got 0`) and a map in `lighting.maps` that doesn't exist. `--map-image MAP` and
+the studio draw lit maps with their lamps (particles move, so they aren't drawn there; a prop
+without a picture shows its id). In the game, `tests/play/lights.play` shows woodB1 lit.
+
 ## The window: its size, fullscreen and how the picture fills it
 
 The game always draws a 1280x720 picture and scales it into the window, so nothing you make depends on

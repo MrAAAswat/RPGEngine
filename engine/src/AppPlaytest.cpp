@@ -88,9 +88,11 @@ json App::Snapshot() const {
     // The draw calls of the last frame: the map's batch (a call per atlas page run) and each
     // screen object PTSD's renderer drew; everything both went through, drawn or not.
     if (m_Renderer) {
-        state["render"]["drawCalls"] = m_Renderer->LastFrame().drawn + m_MapRenderer.DrawCalls();
+        state["render"]["drawCalls"] = m_Renderer->LastFrame().drawn + m_MapRenderer.DrawCalls() + m_MapEffects.DrawCalls();
         state["render"]["mapDrawCalls"] = m_MapRenderer.DrawCalls();
         state["render"]["sceneObjects"] = m_Renderer->LastFrame().objects + m_MapRenderer.Objects();   // a leak shows here
+        state["render"]["lights"] = m_MapEffects.Lights();             // in the light map (a lit map only)
+        state["render"]["particles"] = m_MapEffects.ParticlesDrawn();  // on the screen
     }
     return state;
 }

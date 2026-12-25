@@ -17,6 +17,8 @@
 #include "Item.hpp"
 #include "Map.hpp"
 #include "MapRenderer.hpp"
+#include "MapEffectsPass.hpp"
+#include "Lighting.hpp"
 #include "Playtest.hpp"
 #include "NPC.hpp"
 #include "Player.hpp"
@@ -80,6 +82,8 @@ private:
     ShopData m_CurrentShopData;   
     std::shared_ptr<Util::Renderer> m_Renderer;   // the screens, drawn over the map
     MapRenderer m_MapRenderer;                     // the map and the player (phase 36)
+    MapEffectsPass m_MapEffects;                   // particles and lights over the map (phase 41)
+    Lighting m_Lighting;                           // display.json "lighting": which maps are lit
     std::shared_ptr<Map> m_Map;
     State m_CurrentState = State::START;
     std::shared_ptr<Player> m_Character;

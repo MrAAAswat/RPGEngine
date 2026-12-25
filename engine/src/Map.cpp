@@ -294,6 +294,11 @@ void Map::SpawnTilesAndProps() {
             if (!entry) continue;
             const glm::vec2 at = DrawnAt(*entry, static_cast<int>(x), static_cast<int>(y));
             const std::string image = entry->images.empty() ? "" : entry->images[0];
+            if (entry->kind == EntryKind::PROP) {   // lights and smoke, as the map preview has them
+                if (entry->light)
+                    m_Lights.push_back({at, *entry->light, LightMaths::SeedOf(static_cast<int>(x), static_cast<int>(y))});
+                if (entry->particles) m_Particles.AddEmitter(*entry->particles, at);
+            }
 
             // ── NPC spawning ──────────────────────────────────────────
             if (m_NPCRegistry.count(propID) > 0) {
@@ -380,6 +385,14 @@ void Map::SpawnTilesAndProps() {
     }
 }
 
+// Particles: seeded from the game's random numbers (only on a map that has some, so the others
+// take none), then three seconds run at once, so the smoke is there when the map shows.
+void Map::StartParticles() {
+    if (m_Particles.Emitters() == 0) return;
+    m_Particles.Seed(static_cast<uint32_t>(Random().Below(0x7FFFFFFF)));
+    for (int i = 0; i < 60; ++i) m_Particles.Step(50.0f);
+}
+
 void Map::LoadGeneratedLevel(const std::string& mapName, 
                              std::vector<std::vector<int>> groundData, 
                              std::vector<std::vector<int>> propData) {
@@ -389,6 +402,7 @@ void Map::LoadGeneratedLevel(const std::string& mapName,
     m_PropData  = std::move(propData);
     if (m_LevelData.empty()) return;
     SpawnTilesAndProps();
+    StartParticles();
     EmitMapEntered();
 }
 
@@ -399,6 +413,7 @@ void Map::LoadLevel(const std::string& mapName) {
     m_PropData  = MapGrid::LoadCsv(mapName + "_props.csv");
     if (m_LevelData.empty()) return;
     SpawnTilesAndProps();
+    StartParticles();
     EmitMapEntered();
 }
 
@@ -406,6 +421,9 @@ void Map::Update() {
     // ── Water animation – completely independent of tile visibility, on the game's frame
     // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
     if (m_FollowerWater && m_MapHasWater) m_FollowerWater->Advance(GameInput::DeltaMs());
+    // ── Lights flicker and particles move on the game's frame time, as the water does ──
+    m_EffectMs += GameInput::DeltaMs();
+    m_Particles.Step(GameInput::DeltaMs());
 
     // ── Culling: only what is near the screen is drawn (ViewCull) ────
     const ViewCull::ViewRect view = ViewCull::Window();
@@ -608,6 +626,18 @@ std::shared_ptr<Core::Drawable> Map::GroundPicture(const GroundTile& tile) const
     return it == m_TileImages.end() ? nullptr : it->second;
 }
 
+std::vector<LitPoint> Map::LightsOnScreen() const {
+    std::vector<LitPoint> lights;
+    const ViewCull::ViewRect view = ViewCull::Window();
+    for (const MapLight& l : m_Lights) {
+        const LitPoint p = LightMaths::Place(l.light, m_Camera.ToScreen(l.at), m_EffectMs, l.seed);
+        if (std::fabs(p.x - view.cx) >= view.halfW + p.radius || std::fabs(p.y - view.cy) >= view.halfH + p.radius) continue;
+        lights.push_back(p);
+        if (lights.size() == static_cast<size_t>(LightMaths::MAX_LIGHTS)) break;
+    }
+    return lights;
+}
+
 void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
@@ -620,6 +650,9 @@ void Map::ClearMap() {
     m_NPCs.clear();
     m_Vehicles.clear();
     m_Items.clear();
+    m_Lights.clear();
+    m_Particles.Clear();
+    m_EffectMs = 0;
 }
 
 void Map::SetVisible(bool visible) {
