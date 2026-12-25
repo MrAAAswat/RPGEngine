@@ -1,0 +1,34 @@
+# The settings screen's display rows (phase 38): fullscreen, vsync, and how the
+# 1280x720 picture fills the window. A script's window isn't changed (it stays
+# hidden); settings.json in the run's own user folder keeps the choices.
+# Run: ./build/RPGEngine --script tests/play/display_settings.play
+#      (and with --window 1920x1080: the dumps are the same)
+wait_until state TITLE max 60
+wait 90                     # the slot cards slide in
+press S                     # Settings, from the title page
+wait 5
+expect settings.volume 0    # a scripted run is silent
+expect settings.fullscreen false
+expect settings.vsync true
+expect settings.scale "fit"
+dump settings
+
+press Down                  # Fullscreen
+press Down                  # Vsync
+press Down                  # Picture
+press Right
+expect settings.scale "integer"
+dump settings_sharp
+press Right
+expect settings.scale "fit"
+press Up                    # Vsync
+press Left
+expect settings.vsync false
+press Up                    # Fullscreen
+press Right
+expect settings.fullscreen true
+press Z                     # closes (and saves)
+wait 5
+expect state TITLE
+expect settings.fullscreen true
+dump title_after_settings

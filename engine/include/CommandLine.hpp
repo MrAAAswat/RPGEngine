@@ -2,6 +2,7 @@
 // Arguments of the command-line tools that take options:
 //   TOOL [positional]... [--flag [value]]...
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -28,3 +29,5 @@ ParsedArgs ParseCommandLine(const std::vector<std::string>& args, const std::vec
 std::pair<int, int> ParseCell(const std::string& text);
 // "3,3:8,6" as the corners (3, 3) and (8, 6); "3,3" as (3, 3) twice. False if it is neither.
 bool ParseCellRect(const std::string& text, std::pair<int, int>& a, std::pair<int, int>& b);
+// --window: "1920x1080" as (1920, 1080); nothing unless both are whole numbers 1..16384.
+std::optional<std::pair<int, int>> ParseWindowSize(const std::string& text);

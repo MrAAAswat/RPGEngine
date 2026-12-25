@@ -586,6 +586,23 @@ CSV also give `line, field` from 1, as the editor shows them.
 
 (The map editor writes these files; maps from Tiled stay an option for later.)
 
+## The window: its size, fullscreen and how the picture fills it
+
+The game always draws a 1280x720 picture and scales it into the window, so nothing you make depends on
+the player's screen. The player changes the window in **Settings** (from the title page or the start
+menu): **Fullscreen**, **Vsync**, and **Picture** (*Fill the window*, or *Sharp pixels*: whole steps
+only, with black bars); F11 switches fullscreen too, and a window resized by hand opens at that size
+next time. They are kept in the user folder's `settings.json`:
+
+```json
+"display": {"fullscreen": false, "vsync": true, "scale": "fit", "width": 0, "height": 0}
+```
+
+(`width` and `height` 0: the largest whole multiple of 1280x720 that fits the screen.) To try a size
+without changing them, `RPGEngine --window 1920x1080`; with `--script` too, and the dumps are the same
+as at 1280x720. The game moves in steps of 1/60 s whatever the screen's refresh rate, so walking speed
+and timings don't change on a 144 Hz screen.
+
 ## Before you commit
 
 ```bash

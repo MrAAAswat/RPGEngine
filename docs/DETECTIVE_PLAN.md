@@ -820,6 +820,37 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   play script (`static_ground.play` is new; `render_counts`, `load_cycle` and `batched_map` count the new
   calls), Lost Property and the sample game.
 
+- **Phase 38 — Pacing and window** (`phase38/pacing-window`, done). `App::Update` is split into
+  `App::Step` (one fixed 1/60 s step: input, states, triggers, NPCs, `Map::Update`) and `App::Draw`
+  (the renderer). Real play runs as many steps a frame as real time asks for (`FramePacer`, pure: an
+  accumulator, vsync jitter of up to 0.5 ms snapped to whole steps, at most 5 catch-up steps, the rest
+  dropped) with vsync on (swap interval 1, else adaptive, else the old 1/60 s wait), then draws once: the
+  owner's default "fixed timestep at 60 Hz plus vsync". `StepInput` (pure) keeps each key press until
+  the first step that runs uses it, so a press in a frame that ran no step (every other frame on a 144 Hz
+  screen) is not lost, and one press never acts in two catch-up steps; `DeltaMs` is the fixed step;
+  an exit is kept. Scripted runs are unchanged: one step and one picture a frame, no waiting. On this
+  laptop's 144 Hz screen the real loop ran 120 frames to 49 steps, as it should (60 steps a second).
+  The window is resizable and DPI aware, can be fullscreen at the desktop's resolution, and `--window
+  WxH` sizes it for a run; the game still draws a 1280x720 picture (`ScreenTarget`), which is scaled
+  into the window with black bars (`PresentRect`: "fit", the default, or "integer"). Decided on the way:
+  (1) **the picture is drawn in the window's own back buffer** while the window is at least 1280x720,
+  and copied out to be scaled: drawing it into a framebuffer object, as the design said, changed every
+  dump on the Intel driver (15% of pixels by 1, a few hundred tile-edge pixels by up to 51); only a
+  window smaller than 1280x720 draws into the framebuffer object; (2) **"fit" is the default scale**, not
+  whole steps: whole steps put a small 1280x720 box in the middle of a fullscreen 1080p screen, while the
+  art (16-px sprites drawn at 4x) stays even at 1.25x and 1.5x; "integer" is one setting away; (3) the
+  grade still copies the frame (`glCopyTexSubImage2D`) rather than reading a framebuffer's texture. The
+  display settings are settings.json's `"display"` (`fullscreen`, `vsync`, `scale`, `width`, `height`;
+  additive, no migration), the Settings screen's new rows (Fullscreen, Vsync, Picture) and F11; a size
+  the player gives the window is kept. Checked: 669 tests (`FramePacerTest`, `StepInputTest` with
+  `KeyDownCarriedOverZeroStepFrame`, `PresentRectTest`, `CommandLineTest.WindowSize*`,
+  `GameSettingsTest.Display*`: 17), every play script with the dumps of the build before (all but
+  `first_case`'s `title_settings`, the Settings screen with its three new rows), and every play script
+  at `--window 1920x1080` against the 1280x720 run, `--max-pixels 0`: SAME (61 dumps); the scaled
+  window itself was read back at 1600x1000 and 800x600 once to see the bars. `load_cycle.play` counts 3
+  more scene objects (the hidden rows). The feel at 60, 120 and 144 Hz, resizing, fullscreen and vsync
+  need a person.
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

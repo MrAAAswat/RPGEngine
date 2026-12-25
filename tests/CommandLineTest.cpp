@@ -108,3 +108,13 @@ TEST(CommandLineTest, ToolIsAKnownTool) {
                   "--map-view: --tool needs one of select, place, ground, walls, warp, zone")
             << bad;
 }
+
+TEST(CommandLineTest, WindowSizeParses) {
+    EXPECT_EQ(ParseWindowSize("1920x1080"), std::make_pair(1920, 1080));
+    EXPECT_EQ(ParseWindowSize("640X360"), std::make_pair(640, 360));
+}
+
+TEST(CommandLineTest, WindowSizeRejectsMalformed) {
+    for (const char* bad : {"0x720", "1920", "axb", "1920x", "x1080", "-5x5", "1920x1080x2", "99999x720", ""})
+        EXPECT_FALSE(ParseWindowSize(bad).has_value()) << bad;
+}

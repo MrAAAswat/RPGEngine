@@ -1,6 +1,7 @@
 #pragma once
-// Draws a ColorGrade over the finished frame: copies the back buffer into a
-// texture and draws it again through a grading shader. Call Apply after
+// Draws a ColorGrade over the finished frame: copies the bound framebuffer
+// (the virtual screen, ScreenTarget) into a texture and draws it again through
+// a grading shader. Call Apply after
 // everything is drawn and before the frame is shown (and before a play
 // script's screenshot, so dumps show the graded frame). Needs a GL context.
 #include "ColorGrade.hpp"

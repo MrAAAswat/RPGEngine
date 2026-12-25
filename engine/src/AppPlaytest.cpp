@@ -3,6 +3,7 @@
 #include "App.hpp"
 #include "Core/Context.hpp"
 #include "ContentTools.hpp"
+#include "GameSettings.hpp"
 #include "MapParity.hpp"
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
@@ -50,6 +51,8 @@ bool InOverworldStates(App::State state) {
 json App::Snapshot() const {
     json state;
     state["state"] = StateName(m_CurrentState);
+    state["settings"] = GameSettings::Display().ToJson();   // the window: fullscreen, vsync, scale, size
+    state["settings"]["volume"] = GameSettings::GetVolume();
     if (!InOverworldStates(m_CurrentState)) return state;   // no game loaded yet
 
     state["map"] = fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
@@ -93,13 +96,21 @@ json App::Snapshot() const {
 }
 
 bool App::SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) {
-    // The frame just drawn is still in the back buffer (it is shown after this).
+    // The frame just drawn, in the virtual screen (1280x720 whatever the
+    // window's size); without one, still in the back buffer.
     const auto context = Core::Context::GetInstance();
-    const int w = static_cast<int>(context->GetWindowWidth());
-    const int h = static_cast<int>(context->GetWindowHeight());
-    std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    int w = static_cast<int>(context->GetWindowWidth());
+    int h = static_cast<int>(context->GetWindowHeight());
+    std::vector<unsigned char> pixels;
+    if (m_ScreenTarget) {
+        w = m_ScreenTarget->Width();
+        h = m_ScreenTarget->Height();
+        m_ScreenTarget->Read(pixels);
+    } else {
+        pixels.resize(static_cast<size_t>(w) * h * 4);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    }
     // Count in the ungraded frame: a colour grade turns the pink gray.
     std::vector<unsigned char> ungraded;
     int uw = 0, uh = 0;

@@ -16,6 +16,20 @@ std::pair<int, int> ParseCell(const std::string& text) {
     return {std::stoi(text), std::stoi(text.substr(text.find(',') + 1))};
 }
 
+std::optional<std::pair<int, int>> ParseWindowSize(const std::string& text) {
+    const size_t x = text.find_first_of("xX");
+    if (x == std::string::npos) return std::nullopt;
+    int size[2];
+    const std::string parts[2] = {text.substr(0, x), text.substr(x + 1)};
+    for (int i = 0; i < 2; ++i) {
+        const std::string& n = parts[i];
+        if (n.empty() || n.size() > 5 || n.find_first_not_of("0123456789") != std::string::npos) return std::nullopt;
+        size[i] = std::stoi(n);
+        if (size[i] < 1 || size[i] > 16384) return std::nullopt;
+    }
+    return std::make_pair(size[0], size[1]);
+}
+
 bool ParseCellRect(const std::string& text, std::pair<int, int>& a, std::pair<int, int>& b) {
     const size_t colon = text.find(':');
     const std::string first = text.substr(0, colon), second = colon == std::string::npos ? first : text.substr(colon + 1);

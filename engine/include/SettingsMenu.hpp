@@ -24,7 +24,7 @@ public:
     bool Update();
 
 private:
-    enum class Setting { VOLUME };
+    enum class Setting { VOLUME, FULLSCREEN, VSYNC, SCALE };
 
     struct Row {
         Setting id;
@@ -43,8 +43,8 @@ private:
     // Engine clips z outside [-100, 100]; stay above the start menu (90-93).
     static constexpr float Z_BOX  = 97.0f;
     static constexpr float Z_TEXT = 98.0f;
-    static constexpr float ROW_START_Y  = 40.0f;
-    static constexpr float ROW_SPACING  = 50.0f;
+    static constexpr float ROW_START_Y  = 66.0f;
+    static constexpr float ROW_SPACING  = 42.0f;
     static constexpr float ROW_LEFT_X   = -260.0f;
     static constexpr int   VOLUME_STEP  = 10;
 

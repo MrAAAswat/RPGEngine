@@ -4,6 +4,7 @@
 #include "pch.hpp"
 #include "Rules.hpp"
 #include "ColorGradePass.hpp"
+#include "ScreenTarget.hpp"
 #include "Dialogue.hpp"
 #include "DialogueScreen.hpp"
 #include "Story.hpp"
@@ -49,10 +50,18 @@ public:
     // The colour grade drawn over each frame (main owns it); screenshots
     // check for missing textures in the frame before grading.
     void SetColorGradePass(const ColorGradePass* pass) { m_GradePass = pass; }
+    // The virtual screen the frame is drawn into (main owns it); screenshots read it.
+    void SetScreenTarget(const ScreenTarget* screen) { m_ScreenTarget = screen; }
 
     std::string Title() const { return m_Definition->Title(); }   // the game's
     void Start();
+    // One frame as a script runs it: Step(), then Draw() unless the window was closed.
     void Update();
+    // One fixed step of the game (1/60 s): input, the state machine, triggers,
+    // NPCs and the map. False when the window was closed (nothing to draw).
+    bool Step();
+    // Draws the scene as the last step left it (any number of times).
+    void Draw();
     void ProcessTitleState();
     void End();
 
@@ -79,6 +88,7 @@ private:
     Triggers* m_Triggers = nullptr;
     Story* m_Story = nullptr;   // story.json's situations (SetUpGame adds the module)
     const ColorGradePass* m_GradePass = nullptr;
+    const ScreenTarget* m_ScreenTarget = nullptr;
     // The NPC whose dialogue is open; its action runs when the dialogue closes.
     // Weak: Map owns NPCs, and loading a level destroys them.
     std::weak_ptr<NPC> m_ActiveNPC;

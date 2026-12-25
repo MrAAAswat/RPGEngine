@@ -32,6 +32,9 @@ SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Add new settings here; give each a case in ChangeSetting/ValueString.
     m_Rows.push_back({Setting::VOLUME, "Volume", nullptr, nullptr});
+    m_Rows.push_back({Setting::FULLSCREEN, "Fullscreen", nullptr, nullptr});
+    m_Rows.push_back({Setting::VSYNC, "Vsync", nullptr, nullptr});
+    m_Rows.push_back({Setting::SCALE, "Picture", nullptr, nullptr});
 
     for (size_t i = 0; i < m_Rows.size(); ++i) {
         auto& row = m_Rows[i];
@@ -111,6 +114,16 @@ void SettingsMenu::ChangeSetting(Setting id, int direction) {
         case Setting::VOLUME:
             GameSettings::SetVolume(GameSettings::GetVolume() + direction * VOLUME_STEP);
             break;
+        case Setting::FULLSCREEN:
+        case Setting::VSYNC:
+        case Setting::SCALE: {   // two values each: either arrow switches
+            DisplaySettings d = GameSettings::Display();
+            if (id == Setting::FULLSCREEN) d.fullscreen = !d.fullscreen;
+            else if (id == Setting::VSYNC) d.vsync = !d.vsync;
+            else d.scale = d.scale == ScaleMode::FIT ? ScaleMode::INTEGER : ScaleMode::FIT;
+            GameSettings::SetDisplay(d);
+            break;
+        }
     }
 }
 
@@ -123,6 +136,10 @@ std::string SettingsMenu::ValueString(Setting id) const {
                               std::string(100 / VOLUME_STEP - filled, '-') + "]";
             return "< " + bar + " " + std::to_string(vol) + "% >";
         }
+        case Setting::FULLSCREEN: return GameSettings::Display().fullscreen ? "< On >" : "< Off >";
+        case Setting::VSYNC:      return GameSettings::Display().vsync ? "< On >" : "< Off >";
+        case Setting::SCALE:
+            return GameSettings::Display().scale == ScaleMode::FIT ? "< Fill the window >" : "< Sharp pixels >";
     }
     return "";
 }

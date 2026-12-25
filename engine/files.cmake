@@ -28,6 +28,11 @@ set(SRC_FILES
     ColorGradePass.cpp
     ContentTools.cpp
     GameInput.cpp
+    FramePacer.cpp
+    StepInput.cpp
+    PresentRect.cpp
+    ScreenTarget.cpp
+    GameWindow.cpp
     PlayScript.cpp
     Playtest.cpp
     PlayFromHere.cpp
@@ -135,6 +140,11 @@ set(INCLUDE_FILES
     ColorGradePass.hpp
     ContentTools.hpp
     GameInput.hpp
+    FramePacer.hpp
+    StepInput.hpp
+    PresentRect.hpp
+    ScreenTarget.hpp
+    GameWindow.hpp
     PlayScript.hpp
     Playtest.hpp
     PlayFromHere.hpp
@@ -220,6 +230,9 @@ set(TEST_FILES
     ColorGradeTest.cpp
     ContentToolsTest.cpp
     GameSettingsTest.cpp
+    FramePacerTest.cpp
+    StepInputTest.cpp
+    PresentRectTest.cpp
     MapGridTest.cpp
     RulesTest.cpp
     PlaytestTest.cpp

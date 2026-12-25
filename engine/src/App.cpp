@@ -37,9 +37,13 @@ void App::Start() {
 }
 
 void App::Update() {
+    if (Step()) Draw();
+}
+
+bool App::Step() {
     if (GameInput::IfExit()) {
         m_CurrentState = State::END;
-        return;
+        return false;
     }
 
     HandleGlobalShortcuts();
@@ -68,6 +72,10 @@ void App::Update() {
     if (m_CurrentState != State::TITLE) {
         m_Map->Update();
     }
+    return true;
+}
+
+void App::Draw() {
     // The map and the player in a few batched calls, then the screens over them.
     m_MapRenderer.Draw(*m_Map, m_Character.get());
     m_Renderer->Update();

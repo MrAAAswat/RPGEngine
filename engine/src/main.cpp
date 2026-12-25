@@ -8,6 +8,10 @@
 #include "Core/Context.hpp"
 #include "GameInput.hpp"
 #include "GameSettings.hpp"
+#include "GameWindow.hpp"
+#include "FramePacer.hpp"
+#include "ScreenTarget.hpp"
+#include "StepInput.hpp"
 #include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
@@ -27,6 +31,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -36,7 +41,7 @@ namespace fs = std::filesystem;
 namespace {
 
 void Usage() {
-    std::cerr << "usage: RPGEngine [--no-grade] [--script FILE.play [--out DIR] [--hidden] [--perf]]\n"
+    std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--script FILE.play [--out DIR] [--hidden] [--perf]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
@@ -84,6 +89,8 @@ void Usage() {
                  "  --reveal REF    (studio) show where a place of the story is on the map: npc:101, zone:hall,\n"
                  "                  trigger:ID, dialogue:ID, map:NTUT#/12/30\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
+                 "  --window  the window's size for this run, such as 1920x1080 (the picture stays 1280x720,\n"
+                 "            scaled into it; also with --script, whose dumps don't change)\n"
                  "  --script  play the script instead of reading the keyboard (see include/PlayScript.hpp)\n"
                  "  --out     where dumps and report.txt go (default: playtest/<script name>)\n"
                  "  --hidden  hide the window during the run\n"
@@ -287,10 +294,25 @@ static void NextFrameAtOnce() {
     Util::Time::Update();
 }
 
+// Real play: the same, and without vsync a wait until 1/60 s has gone since
+// `frameStart` (as Core::Context::Update waits), so frames don't race.
+static void NextFrame(bool wait, Uint64 frameStart) {
+    Util::Input::Update();
+    SDL_GL_SwapWindow(SDL_GL_GetCurrentWindow());
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (wait) {
+        const double ms = static_cast<double>(SDL_GetPerformanceCounter() - frameStart) * 1000.0 /
+                          static_cast<double>(SDL_GetPerformanceFrequency());
+        if (ms < FramePacer::STEP_MS - 1.0) SDL_Delay(static_cast<Uint32>(FramePacer::STEP_MS - ms));
+    }
+    Util::Time::Update();
+}
+
 int main(int argc, char** argv) {
     if (const int code = RunContentTool(argc, argv); code >= 0) return code;
 
     std::string scriptPath, outArg;
+    std::optional<std::pair<int, int>> windowSize;
     bool hidden = false, noGrade = false, perf = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -299,7 +321,13 @@ int main(int argc, char** argv) {
         else if (arg == "--hidden") hidden = true;
         else if (arg == "--no-grade") noGrade = true;
         else if (arg == "--perf") perf = true;
-        else { Usage(); return 2; }
+        else if (arg == "--window" && i + 1 < argc) {
+            windowSize = ParseWindowSize(argv[++i]);
+            if (!windowSize) {
+                std::cerr << "--window needs a size such as 1920x1080, not \"" << argv[i] << "\"\n";
+                return 2;
+            }
+        } else { Usage(); return 2; }
     }
 
     std::unique_ptr<Playtest> playtest;
@@ -319,14 +347,37 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    GameWindow::PrepareDpi();
     auto context = Core::Context::GetInstance();
+    // The game draws into a fixed virtual screen (PTSD's 1280x720), shown
+    // scaled in a window of any size.
+    const int virtualWidth = static_cast<int>(context->GetWindowWidth());
+    const int virtualHeight = static_cast<int>(context->GetWindowHeight());
+    GameWindow window(SDL_GL_GetCurrentWindow(), virtualWidth, virtualHeight);
+    if (windowSize) window.SetSize(windowSize->first, windowSize->second);
     // PTSD shows its window on creation; hide it at once (it may flash).
     // Drawing and screenshots still happen in the hidden window.
     if (hidden) SDL_HideWindow(SDL_GL_GetCurrentWindow());
     Util::Logger::Init();
     Util::Logger::SetLevel(Util::Logger::Level::INFO);
     ResourcePaths::SetUserFolder(MakeGame()->SaveFolder());   // before anything reads a save or a setting
+    // Real play: the window as settings.json says (a script's run starts with none).
+    int startWidth = 0, startHeight = 0;   // the size it opened at, to keep a change the player makes
+    if (!playtest) {
+        GameSettings::Load();
+        const DisplaySettings& display = GameSettings::Display();
+        if (!windowSize) window.SetSize(display.width, display.height);
+        window.RestoredSize(startWidth, startHeight);
+        window.SetFullscreen(display.fullscreen);
+    }
+    // A scripted run changes the window only once the player has it (`play`).
+    bool scriptHasIt = playtest != nullptr;
+    GameSettings::SetDisplayHook([&](const DisplaySettings& display) {
+        if (!scriptHasIt) window.Apply(display);
+    });
     App app;
+    ScreenTarget screen(virtualWidth, virtualHeight);
+    app.SetScreenTarget(&screen);
 
     // The whole-screen colour grade (data/display.json), drawn after the game.
     std::vector<std::string> gradeErrors;
@@ -337,15 +388,36 @@ int main(int argc, char** argv) {
     app.SetColorGradePass(&gradePass);
 
     if (playtest) SDL_GL_SetSwapInterval(0);
+    else window.SetVsync(GameSettings::Display().vsync);
+    // Real play: fixed 1/60 s steps, as many as real time asks for (FramePacer),
+    // each seeing the keyboard through StepInput. A script runs one step a frame.
+    FramePacer pacer;
+    StepInput stepInput(GameInput::Direct());
+    if (!playtest) GameInput::SetSource(&stepInput);
+    Uint64 lastFrame = SDL_GetPerformanceCounter();
     FrameTimes frameTimes;   // --perf: real time per frame, though the game's own frame time is fixed
     const double ticksPerMs = static_cast<double>(SDL_GetPerformanceFrequency()) / 1000.0;
     Uint64 frameStart = SDL_GetPerformanceCounter();
     bool handedOver = false;   // the script ended with `play`
     while (!context->GetExit()) {
+        const Uint64 thisFrame = SDL_GetPerformanceCounter();
+        const double elapsedMs = static_cast<double>(thisFrame - lastFrame) / ticksPerMs;
+        lastFrame = thisFrame;
+        if (!scriptHasIt && Util::Input::IsKeyDown(Util::Keycode::F11)) {   // the player's own key, not the game's
+            DisplaySettings display = GameSettings::Display();
+            display.fullscreen = !display.fullscreen;
+            GameSettings::SetDisplay(display);
+            GameSettings::Save();
+        }
+        int drawableWidth = 0, drawableHeight = 0;
+        window.DrawableSize(drawableWidth, drawableHeight);
+        screen.Begin(drawableWidth, drawableHeight);
         switch (app.GetCurrentState()) {
             case App::State::START:
                 app.Start();
                 SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), app.Title().c_str());
+                pacer.Reset();   // the time Start took isn't the game's
+                lastFrame = SDL_GetPerformanceCounter();
                 break;
 
             case App::State::UPDATE:
@@ -356,7 +428,18 @@ int main(int argc, char** argv) {
             case App::State::SETTINGS:
             case App::State::SCREEN:
             case App::State::TITLE:
-                app.Update();
+                if (scriptHasIt) {
+                    app.Update();   // exactly one step and one picture a frame
+                } else {
+                    stepInput.BeginFrame();
+                    bool draw = true;
+                    for (int i = pacer.StepsFor(elapsedMs); i > 0; --i) {
+                        draw = app.Step();
+                        stepInput.EndStep();
+                        if (!draw || app.GetCurrentState() == App::State::END) break;
+                    }
+                    if (draw) app.Draw();
+                }
                 break;
 
             case App::State::END:
@@ -364,7 +447,7 @@ int main(int argc, char** argv) {
                 context->SetExit(true);
                 break;
         }
-        gradePass.Apply(static_cast<int>(context->GetWindowWidth()), static_cast<int>(context->GetWindowHeight()));
+        gradePass.Apply(virtualWidth, virtualHeight);   // in the virtual screen
         // After drawing, before the frame is shown: the script checks this
         // frame and picks the next frame's keys.
         if (playtest && !handedOver && !context->GetExit()) {
@@ -373,19 +456,24 @@ int main(int argc, char** argv) {
                 // `play`: from the next frame on it is an ordinary game. Saves
                 // stay in <out>/user, so the player's own are never touched.
                 handedOver = true;
+                scriptHasIt = false;
                 WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
-                GameInput::SetSource(nullptr);
-                SDL_GL_SetSwapInterval(1);
+                GameInput::SetSource(&stepInput);
+                pacer.Reset();
                 GameSettings::SetVolume(GameSettings::DEFAULT_VOLUME);
                 GameSettings::Load();   // the run's own settings.json, if the player changed it
+                window.Apply(GameSettings::Display());   // vsync on unless that says otherwise
+                window.RestoredSize(startWidth, startHeight);
                 SDL_ShowWindow(SDL_GL_GetCurrentWindow());
                 SDL_RaiseWindow(SDL_GL_GetCurrentWindow());
             } else if (playtest->Finished()) {
                 context->SetExit(true);
             }
         }
-        if (playtest && !handedOver) NextFrameAtOnce();
-        else context->Update();
+        // The picture into the window, scaled; then shown.
+        screen.Present(drawableWidth, drawableHeight, GameSettings::Display().scale);
+        if (scriptHasIt) NextFrameAtOnce();
+        else NextFrame(!window.VsyncActive(), thisFrame);
         if (perf) {
             const Uint64 now = SDL_GetPerformanceCounter();
             frameTimes.Add(static_cast<float>(static_cast<double>(now - frameStart) / ticksPerMs));
@@ -393,9 +481,23 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (!playtest) return 0;
-    if (handedOver) return playtest->Failures() == 0 ? 0 : 1;   // its report is written
+    // A size the player gave the window by hand is kept for next time.
+    int endWidth = 0, endHeight = 0;
+    if (!scriptHasIt && !windowSize && window.RestoredSize(endWidth, endHeight) &&
+        (endWidth != startWidth || endHeight != startHeight)) {
+        DisplaySettings display = GameSettings::Display();
+        display.width = endWidth;
+        display.height = endHeight;
+        GameSettings::SetDisplay(display);
+        GameSettings::Save();
+    }
+    GameSettings::SetDisplayHook(nullptr);
+    if (!playtest) {
+        GameInput::SetSource(nullptr);
+        return 0;
+    }
     GameInput::SetSource(nullptr);
+    if (handedOver) return playtest->Failures() == 0 ? 0 : 1;   // its report is written
     WriteReport(*playtest, out, scriptPath, perf ? frameTimes.Line() : "");
     if (!playtest->Finished()) {   // the window was closed
         std::cout << "STOPPED before the script ended" << std::endl;
