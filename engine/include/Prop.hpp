@@ -1,5 +1,5 @@
 #pragma once
-#include "Util/GameObject.hpp"
+#include "MapObject.hpp"
 #include "Util/Image.hpp"
 #include <string>
 #include <vector> // <-- Add this!
@@ -8,7 +8,7 @@
 
 
 
-class Prop : public Util::GameObject {
+class Prop : public MapObject {
 public:
     // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
     bool Shown() const { return m_Visible && m_Drawable != nullptr; }

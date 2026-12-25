@@ -776,6 +776,30 @@ stands are in `docs/superpowers/plans/2026-12-23-engine-plan/`.
   the same), Lost Property and the sample game; screenshots of exam_clerk on the canvas, a node's form
   and the new-node form.
 
+- **Phase 36 — Batched map renderer** (`phase36/batched-renderer`, done). The map and the player leave
+  PTSD's renderer: `Map` keeps what it draws in `DrawOrder()`, and `MapRenderer` draws it before PTSD's
+  renderer draws the screens over it. `MapDrawList` (pure) orders the sprites as PTSD did (z, then the
+  last added first) and makes each model matrix as `GameObject::Draw` does, to the bit (without a turn
+  it writes glm's products out: building PTSD's projection for every sprite was most of the frame);
+  `SpriteBatch` packs each picture onto a 2048x2048 page the first time it is drawn (`TextureAtlas`:
+  shelves, a 1-pixel border) and draws runs of one page with one instanced call, reading texels with
+  `texelFetch`. The first build differed on thousands of pixels in the dumps, always along a texel row
+  where a picture's edge falls on a pixel's centre (every row of a picture of odd height): a copy of
+  PTSD's shader that wrote the coordinate's bits into the dump showed that the GPU's texture unit (an
+  Intel Iris Xe) cuts the coordinate to 22 bits after the point before it takes floor(u x size). That
+  rule fit all 61,772 such pixels, and `TextureAtlas::TexelAt` and the shader use it. The plan's
+  `Camera` adding one offset when drawing changed 7,600 to 9,100 pixels after a walk (the old code
+  rounds every object's position at every step), so the map's things still move with each step, as
+  before, and `Camera` holds the offset `Map::Placed` takes out and PTSD's projection. Items take their z
+  from `items.json` (`zIndex`, 0.1 if missing), in `MapCatalog` and `Item` alike. Result: **every dump of
+  every play script is the same, pixel for pixel, as the phase 33 build's** (the gate allowed 200 pixels
+  a dump), and the stress maps' dumps too. NTUT draws in **1 draw call instead of 496** (house 1 instead
+  of 134; `render_counts.play` and `load_cycle.play` updated); three interleaved runs each, standing,
+  Debug: NTUT **p50 3.4-4.3 ms a frame before, 0.93-1.00 after**; NTUT with 1,000 NPCs 4.5-4.8 → 1.5-1.8;
+  the 40,000-tile map 9.6-10.3 → 4.5-5.2 (the title page alone takes about 1.1). `render.mapDrawCalls`
+  and `batched_map.play` are new. Checked: 648 tests (`TextureAtlasTest`, `CameraTest`, `MapDrawListTest`,
+  `MapCatalogTest.ItemZFromItemsJson`), every play script, Lost Property and the sample game.
+
 **Decided by the owner, 2026-12-23** (the questions after phase 16):
 
 1. **The editor may add `npcs.json` entries and an optional `"name"` field**; an interface to create NPCs

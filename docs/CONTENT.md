@@ -340,7 +340,8 @@ An NPC (a guard, or a prop-like NPC such as the tree) that disappears once a fla
 ### A map
 
 1. `Resources/maps/<Name>_ground.csv` (tile ids from `tiles.json`) and `<Name>_props.csv`
-   (`-1` for nothing; prop, NPC or item ids). **Both the same size**: pad with `-1`.
+   (`-1` for nothing; prop, NPC or item ids). **Both the same size**: pad with `-1`. An item on the
+   ground is drawn at the `zIndex` its `items.json` entry gives (0.1 without one: under the player).
 2. Doors in `Resources/maps/connections.txt`: `From x y -> To x y`, one line each way (see
    *A door between two maps*).
 3. Music in `Resources/data/bgm_mapping.json`. Without an entry the map plays `DEFAULT`.

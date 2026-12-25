@@ -1,0 +1,27 @@
+# The map drawn in batches (phase 36): tiles, props, people and the player come from
+# atlas pages in a few instanced draw calls (render.mapDrawCalls), and PTSD's renderer
+# draws the screens over them. The pictures are those PTSD drew sprite by sprite (compare
+# the dumps with a run from before). Times: run this with --perf.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag event_enterNTUT          # the Chief met the player already: nobody walks up
+warp NTUT 14 52
+wait 2
+expect state OVERWORLD
+expect render.mapDrawCalls 1  # NTUT's ~500 sprites: one page, one call
+expect render.drawCalls 1     # no screen open
+dump ntut
+walk Down 3                   # the map moves under the player
+walk Right 4
+expect x 18
+expect y 55
+expect render.mapDrawCalls 1
+dump walked
+press I
+expect state START_MENU
+expect render.mapDrawCalls 1  # the map under the menu
+dump menu
+press X
+wait_until state OVERWORLD max 30

@@ -9,6 +9,8 @@
 #include "Item.hpp"
 #include "MapCatalog.hpp"
 #include "MapParity.hpp"
+#include "Camera.hpp"
+#include "MapObject.hpp"
 #include "Util/Renderer.hpp"
 #include "Util/GameObject.hpp"
 #include "Util/Image.hpp"
@@ -98,7 +100,10 @@ public:
     std::shared_ptr<NPC> FindNPC(int id) const;
     std::string GetCurrentLevelPath() const { return m_CurrentLevelPath; }
     std::string CollectItemAt(int gridX, int gridY, Character& player);
-    void SetRenderer(std::weak_ptr<Util::Renderer> renderer);
+    // What the map draws, in the order it was added (MapRenderer draws it, phase 36), and the
+    // camera's offset (Placed takes it out to give places on the map).
+    const std::vector<std::shared_ptr<MapObject>>& DrawOrder() const { return m_DrawOrder; }
+    const Camera& GetCamera() const { return m_Camera; }
     void UpdateSteppedProps(int playerGridX, int playerGridY);
 
     // Everything on the map as it is drawn now, for check_map.
@@ -130,8 +135,8 @@ public:
     bool IsPaused()       const { return m_Paused; }
     static MovementType StringToMovement(const std::string& s);
     static ItemCategory StringToCategory(const std::string& s);   
-    float GetWorldOffsetX() const { return m_WorldOffsetX; }
-    float GetWorldOffsetY() const { return m_WorldOffsetY; }
+    float GetWorldOffsetX() const { return m_Camera.Offset().x; }   // the camera's offset
+    float GetWorldOffsetY() const { return m_Camera.Offset().y; }
     void EndNPCApproach();
     void StartNPCApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY);
     bool IsNPCApproachActive() const { return m_NPCApproachActive; }
@@ -161,15 +166,14 @@ private:
     std::vector<std::shared_ptr<Vehicle>> m_Vehicles;
     std::vector<std::vector<int>> m_PropData;
     std::vector<std::vector<int>> m_LevelData;
-    std::vector<std::shared_ptr<Util::GameObject>> m_Tiles;
+    std::vector<std::shared_ptr<MapObject>> m_Tiles;
     std::vector<std::shared_ptr<Prop>> m_Props;
     std::vector<std::shared_ptr<Item>> m_Items;
     std::string m_CurrentLevelPath;
-    std::weak_ptr<Util::Renderer> m_Renderer;
+    std::vector<std::shared_ptr<MapObject>> m_DrawOrder;   // everything with a picture, as added
     std::function<void(const std::shared_ptr<NPC>&)> m_InteractionCallback;
 
-    float m_WorldOffsetX = 0.0f;
-    float m_WorldOffsetY = 0.0f;
+    Camera m_Camera;   // Move and WarpTo move it, and everything on the map with it
 
 
     //
@@ -187,7 +191,7 @@ private:
     void LoadCatalog();
     void InitPropRegistry();
     void InitItemRegistry();
-    void AddToRenderer(std::shared_ptr<Util::GameObject> obj);
+    void AddToDrawOrder(std::shared_ptr<MapObject> obj);
     void SpawnTilesAndProps();
     std::shared_ptr<SpriteAnimation> Water();
 

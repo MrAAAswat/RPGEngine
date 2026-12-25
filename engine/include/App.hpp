@@ -15,6 +15,7 @@
 #include "InventoryMenu.hpp"
 #include "Item.hpp"
 #include "Map.hpp"
+#include "MapRenderer.hpp"
 #include "Playtest.hpp"
 #include "NPC.hpp"
 #include "Player.hpp"
@@ -64,7 +65,8 @@ private:
     std::shared_ptr<ShopMenu> m_ShopMenu;
     std::shared_ptr<SettingsMenu> m_SettingsMenu;
     ShopData m_CurrentShopData;   
-    std::shared_ptr<Util::Renderer> m_Renderer;
+    std::shared_ptr<Util::Renderer> m_Renderer;   // the screens, drawn over the map
+    MapRenderer m_MapRenderer;                     // the map and the player (phase 36)
     std::shared_ptr<Map> m_Map;
     State m_CurrentState = State::START;
     std::shared_ptr<Player> m_Character;

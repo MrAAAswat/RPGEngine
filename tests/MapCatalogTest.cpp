@@ -95,11 +95,27 @@ TEST(MapCatalogTest, ItemsAreScale3FromProps) {
     EXPECT_EQ(item->kind, EntryKind::ITEM);
     EXPECT_EQ(item->label, "Student Card");
     EXPECT_FLOAT_EQ(item->drawScale, 3.0f);
-    EXPECT_FLOAT_EQ(item->baseZ, 0.1f);   // Item.cpp draws items at 0.1, whatever items.json says
+    EXPECT_FLOAT_EQ(item->baseZ, 0.5f);   // items.json's zIndex (phase 36)
     EXPECT_FALSE(item->dynamicZ);
     EXPECT_FALSE(item->walkable);         // Map::IsWalkable step 3
     ASSERT_EQ(item->images.size(), 1u);
     EXPECT_EQ(item->images[0], root.Root() + "/props/StudentCard.png");
+}
+
+TEST(MapCatalogTest, ItemZFromItemsJson) {
+    // Items are drawn at their zIndex in items.json (they were drawn at 0.1 whatever it said,
+    // which tied with the ground's 0.1 tiles); without one, at 0.1 as before.
+    FixtureRoot root("itemz");
+    root.Write("items.json", R"({"items": [{"id": 300, "name": "Card", "texture": "StudentCard.png", "zIndex": 0.5},
+                                           {"id": 301, "name": "Key", "texture": "Key.png"},
+                                           {"id": 302, "name": "Coin", "texture": "Coin.png", "zIndex": 0.25}]})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = Load(root, errors);
+    EXPECT_TRUE(errors.empty()) << Join(errors);
+    ASSERT_NE(catalog.Find(300, false), nullptr);
+    EXPECT_FLOAT_EQ(catalog.Find(300, false)->baseZ, 0.5f);
+    EXPECT_FLOAT_EQ(catalog.Find(301, false)->baseZ, 0.1f);
+    EXPECT_FLOAT_EQ(catalog.Find(302, false)->baseZ, 0.25f);
 }
 
 TEST(MapCatalogTest, PropOffsetIsWorldUnits) {

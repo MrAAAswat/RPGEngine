@@ -281,7 +281,7 @@ void Map::SpawnTilesAndProps() {
             int tileID = m_LevelData[y][x];
             const CatalogEntry* tile = m_Catalog.Find(tileID, true);
             if (!tile) continue;
-            auto newTile = std::make_shared<Util::GameObject>();
+            auto newTile = std::make_shared<MapObject>();
 
             newTile->m_Transform.scale         = { GameConfig::SCALE, GameConfig::SCALE };
             newTile->m_Transform.translation = DrawnAt(*tile, static_cast<int>(x), static_cast<int>(y));
@@ -296,7 +296,7 @@ void Map::SpawnTilesAndProps() {
 
             m_Tiles.push_back(newTile);
             m_TileVisible.push_back(true);
-            AddToRenderer(newTile);
+            AddToDrawOrder(newTile);
         }
     }
 
@@ -350,7 +350,7 @@ void Map::SpawnTilesAndProps() {
                 npc->ApplyVisibility();
 
                 m_NPCs.push_back(npc);
-                AddToRenderer(npc);
+                AddToDrawOrder(npc);
                 continue;  // NPCs are not processed as props/items
             }
 
@@ -363,7 +363,7 @@ void Map::SpawnTilesAndProps() {
                 vehicle->SetBaseZIndex(entry->baseZ);
 
                 m_Vehicles.push_back(vehicle);
-                AddToRenderer(vehicle);
+                AddToDrawOrder(vehicle);
             }
 
             if (m_PropRegistry.count(propID) > 0 && propID != GameConfig::PROP_CAR_MOVE) {
@@ -372,7 +372,7 @@ void Map::SpawnTilesAndProps() {
                 prop->SetDynamicZ(entry->dynamicZ);
                 prop->SetAnimMode(props.animMode, props.animFrameDelay);
                 m_Props.push_back(prop);
-                if (!entry->images.empty()) AddToRenderer(prop);
+                if (!entry->images.empty()) AddToDrawOrder(prop);
                 continue;
             }
 
@@ -386,10 +386,10 @@ void Map::SpawnTilesAndProps() {
                     if (!image.empty()) {
                         auto item = std::make_shared<Item>(
                             image, at,
-                            itemProps.name, itemProps.category, x, y
+                            itemProps.name, itemProps.category, x, y, entry->baseZ
                         );
                         m_Items.push_back(item);
-                        AddToRenderer(item);
+                        AddToDrawOrder(item);
                     }
                 }
             }
@@ -463,9 +463,11 @@ void Map::Update() {
                          ViewCull::InView(view, item->m_Transform.translation, sizeOf(*item), ViewCull::MARGIN_PEOPLE));
 }
 
+// Everything on the map keeps its place on the screen, moved by each step as the camera is: an
+// offset added when drawing gives other floats after a walk, and other pixels where a picture's
+// edge falls on a pixel's centre (phase 36 measured 7,600-9,100 pixels on NTUT).
 void Map::Move(float dx, float dy) {
-    m_WorldOffsetX += dx;
-    m_WorldOffsetY += dy;
+    m_Camera.Move(dx, dy);
     for (auto& tile : m_Tiles) { tile->m_Transform.translation.x += dx; tile->m_Transform.translation.y += dy; }
     for (auto& prop : m_Props) { prop->m_Transform.translation.x += dx; prop->m_Transform.translation.y += dy; }
     for (auto& npc  : m_NPCs)  { npc->m_Transform.translation.x  += dx; npc->m_Transform.translation.y  += dy; }
@@ -546,8 +548,9 @@ std::vector<PlacedObject> Map::Placed() const {
     std::vector<PlacedObject> placed;
     auto add = [&](EntryKind kind, int id, int x, int y, const Util::GameObject& o, bool active = true) {
         const glm::vec2 at = o.m_Transform.translation;
+        const glm::vec2 onMap = m_Camera.ToMap(at);   // the camera taken out
         const glm::vec2 size = o.GetScaledSize();
-        placed.push_back({kind, id, x, y, at.x - m_WorldOffsetX, at.y - m_WorldOffsetY, size.x, size.y,
+        placed.push_back({kind, id, x, y, onMap.x, onMap.y, size.x, size.y,
                           active && ViewCull::InView(ViewCull::Window(), at, {0.0f, 0.0f}, 0.0f) ? o.GetZIndex() : std::numeric_limits<float>::quiet_NaN(),
                           at.y, at.x});
     };
@@ -621,29 +624,11 @@ void Map::UpdateSteppedProps(int playerGridX, int playerGridY) {
     }
 }
 
-void Map::SetRenderer(std::weak_ptr<Util::Renderer> renderer) {
-    m_Renderer = renderer;
-}
-
-void Map::AddToRenderer(std::shared_ptr<Util::GameObject> obj) {
-    if (auto r = m_Renderer.lock()) r->AddChild(obj);
-}
+void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
-    m_WorldOffsetX = 0.0f;
-    m_WorldOffsetY = 0.0f;
-    if (auto r = m_Renderer.lock()) {
-        // One pass over the renderer's list: removing them one by one went over it once
-        // each, which took 17 s for a map of 40,000 tiles.
-        std::vector<std::shared_ptr<Util::GameObject>> gone;
-        gone.reserve(m_Tiles.size() + m_Props.size() + m_NPCs.size() + m_Vehicles.size() + m_Items.size());
-        gone.insert(gone.end(), m_Tiles.begin(), m_Tiles.end());
-        gone.insert(gone.end(), m_Props.begin(), m_Props.end());
-        gone.insert(gone.end(), m_NPCs.begin(), m_NPCs.end());
-        gone.insert(gone.end(), m_Vehicles.begin(), m_Vehicles.end());
-        gone.insert(gone.end(), m_Items.begin(), m_Items.end());
-        r->RemoveChildren(gone);
-    }
+    m_Camera.Reset();
+    m_DrawOrder.clear();   // MapRenderer draws the map from it; PTSD's renderer never holds the map
     m_Tiles.clear();
     m_TileVisible.clear(); 
     m_LevelData.clear();
@@ -668,7 +653,7 @@ void Map::SetVisible(bool visible) {
 }
 
 void Map::Draw() {
-    // Intentionally empty — the Renderer handles all drawing.
+    // Intentionally empty — MapRenderer draws the map (DrawOrder).
 }
 
 void Map::StartNPCApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY) {

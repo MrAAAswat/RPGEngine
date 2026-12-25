@@ -43,6 +43,11 @@ set(SRC_FILES
     MapCatalog.cpp
     MapLayout.cpp
     ViewCull.cpp
+    TextureAtlas.cpp
+    Camera.cpp
+    MapDrawList.cpp
+    SpriteBatch.cpp
+    MapRenderer.cpp
     SpriteAnimation.cpp
     DepthOrder.cpp
     MapPreview.cpp
@@ -142,6 +147,12 @@ set(INCLUDE_FILES
     MapCatalog.hpp
     MapLayout.hpp
     ViewCull.hpp
+    TextureAtlas.hpp
+    Camera.hpp
+    MapDrawList.hpp
+    SpriteBatch.hpp
+    MapRenderer.hpp
+    MapObject.hpp
     SpriteAnimation.hpp
     DepthOrder.hpp
     MapPreview.hpp
@@ -217,6 +228,9 @@ set(TEST_FILES
     MapCatalogTest.cpp
     MapLayoutTest.cpp
     ViewCullTest.cpp
+    TextureAtlasTest.cpp
+    CameraTest.cpp
+    MapDrawListTest.cpp
     SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp

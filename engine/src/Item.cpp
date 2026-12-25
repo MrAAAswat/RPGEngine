@@ -1,7 +1,7 @@
 #include "Item.hpp"
 #include "ResourceManager.hpp" 
 
-Item::Item(const std::string& imagePath, const glm::vec2& position, const std::string& name, ItemCategory category, int gridX, int gridY) 
+Item::Item(const std::string& imagePath, const glm::vec2& position, const std::string& name, ItemCategory category, int gridX, int gridY, float zIndex) 
     : m_Name(name), m_GridX(gridX), m_GridY(gridY) {
     
     // 1. Fetch the texture from the Manager instead of the hard drive
@@ -12,8 +12,8 @@ Item::Item(const std::string& imagePath, const glm::vec2& position, const std::s
     m_Transform.scale = glm::vec2(3.0f, 3.0f);
     m_Category = category;
     
-    // Items usually sit below the player, so a low Z-Index is good
-    m_ZIndex = 0.1f; 
+    // items.json's zIndex, read by MapCatalog (it was 0.1 whatever the file said)
+    m_ZIndex = zIndex;
 }
 
 void Item::Collect() {

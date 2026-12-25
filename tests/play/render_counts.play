@@ -12,7 +12,7 @@ wait_until state OVERWORLD max 300
 expect map PlayerHouse2F
 expect render.objects 135       # the whole room is on screen:
 expect render.drawn 133         # 117 tiles, 15 props, 1 NPC (two walls have no picture)
-expect render.drawCalls 134     # and the player: all the renderer drew
+expect render.drawCalls 1       # and the player: one batch since phase 36 (134 calls before)
 dump house
 
 warp NTUT 14 52
@@ -35,5 +35,5 @@ expect render.objects 4071      # 3,300 tiles and the rest
 expect render.tiles 375         # the screen and two tiles around it
 expect render.drawn 496
 expect render.npcs 3            # of 10: the three near the screen (culled since phase 32)
-expect render.drawCalls 497     # the map and the player
+expect render.drawCalls 1       # the map and the player: one batch (497 calls before phase 36)
 dump ntut

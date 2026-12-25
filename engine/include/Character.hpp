@@ -2,7 +2,7 @@
 #define CHARACTER_HPP
 
 #include "pch.hpp"
-#include "Util/GameObject.hpp"
+#include "MapObject.hpp"
 #include "GameConfig.hpp"
 #include "SpriteAnimation.hpp"
 #include "Item.hpp" 
@@ -18,7 +18,7 @@ struct InventoryData {
     ItemCategory category = ItemCategory::GENERAL;
 };
 
-class Character : public Util::GameObject {
+class Character : public MapObject {
 public:
     // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
     bool Shown() const { return m_Visible && m_Drawable != nullptr; }

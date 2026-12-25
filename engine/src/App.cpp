@@ -68,6 +68,8 @@ void App::Update() {
     if (m_CurrentState != State::TITLE) {
         m_Map->Update();
     }
+    // The map and the player in a few batched calls, then the screens over them.
+    m_MapRenderer.Draw(*m_Map, m_Character.get());
     m_Renderer->Update();
 }
 
@@ -99,12 +101,12 @@ void App::InitSystems() {
         m_Character->StopMoving();
         TalkTo(npc);
     });
-    m_Map->SetRenderer(m_Renderer); 
     m_Character = std::make_shared<Player>(0.0f, 0.0f);
     m_Game = std::make_unique<GameContext>(*m_Character);
     InitRules();
     m_Map->SetPlayer(m_Character.get());
-    m_Renderer->AddChild(m_Character); 
+    // The player isn't in PTSD's renderer: MapRenderer draws it with the map, first in the
+    // order, as it was added to the renderer before any map.
 
     m_BGM = std::make_shared<Util::BGM>(RES + "/audio/bgm/Route 1.mp3");
     m_CurrentBGMPath = "";

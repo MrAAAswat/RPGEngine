@@ -262,7 +262,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 if (!tex.empty()) e.images = {root + "/props/" + tex};   // Map.cpp:186: items on a map come from props/
                 e.label = f.Text("name", tex);
                 e.drawScale = 3.0f;                                        // Item.cpp:12-16
-                e.baseZ = 0.1f;
+                e.baseZ = f.Number("zIndex", 0.1f);                        // Item's z (phase 36)
                 e.walkable = false;                                        // Map::IsWalkable step 3
                 add(std::move(e), catalog.m_PropsLayer);
             }

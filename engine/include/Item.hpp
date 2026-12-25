@@ -2,7 +2,7 @@
 #define ITEM_HPP
 
 #include "pch.hpp"
-#include "Util/GameObject.hpp"
+#include "MapObject.hpp"
 #include "Util/Image.hpp"
 #include <string>
 #include <memory>
@@ -14,12 +14,12 @@ enum class ItemCategory {
     COUNT = 2
 };
 
-class Item : public Util::GameObject {
+class Item : public MapObject {
 public:
     // Drawn this frame: visible and with a picture (a wall has none). For Map::DrawnCounts.
     bool Shown() const { return m_Visible && m_Drawable != nullptr; }
     // Update the constructor to take the category as an argument
-    Item(const std::string& imagePath, const glm::vec2& position, const std::string& name, ItemCategory category, int gridX, int gridY);
+    Item(const std::string& imagePath, const glm::vec2& position, const std::string& name, ItemCategory category, int gridX, int gridY, float zIndex);
 
     std::string GetName() const { return m_Name; }
     
