@@ -187,11 +187,15 @@ std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& i
     const auto warps = ReadWarps(catalog.root, nullptr);
     MapChecks::MapSet maps(catalog);
     std::set<std::string> seen;   // a warp is seen from both of its maps
-    for (const auto& map : maps.Names())
-        for (const auto& d : MapChecks::Warnings(map, warps, maps)) {
+    for (const auto& map : maps.Names()) {
+        auto found = MapChecks::Warnings(map, warps, maps);
+        for (auto& d : MapChecks::Unreached(map, warps, maps))
+            if (!d.error) found.push_back(std::move(d));
+        for (const auto& d : found) {
             const std::string line = FileName(d.file) + ":" + std::to_string(d.line) + ": " + d.text;
             if (seen.insert(line).second) warnings.push_back(line);
         }
+    }
     return warnings;
 }
 

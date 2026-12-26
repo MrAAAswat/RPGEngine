@@ -371,7 +371,14 @@ private:
             if (std::any_of(m_Scene.zones.begin(), m_Scene.zones.end(),
                             [&](const Zone& z) { return d.text.rfind("zone \"" + z.id + "\"", 0) == 0; }))
                 m_Scene.diagnostics.push_back(std::move(d));
-        for (auto& error : MapChecks::ReachErrors(m_Scene.map, warps, maps)) m_Scene.diagnostics.push_back(std::move(error));
+        auto unreached = MapChecks::Unreached(m_Scene.map, warps, maps);
+        if (!unreached.empty()) {   // another map may have, or get, a place where it can be reached
+            m_Scene.neighbours.insert(maps.Names().begin(), maps.Names().end());
+            for (const auto& w : warps)
+                if (!MapChecks::IsGenerated(w.to)) m_Scene.neighbours.insert(w.to);
+            m_Scene.neighbours.erase(m_Scene.map);
+        }
+        for (auto& d : unreached) m_Scene.diagnostics.push_back(std::move(d));
         for (auto& warning : MapChecks::Warnings(m_Scene.map, warps, maps)) m_Scene.diagnostics.push_back(std::move(warning));
     }
 

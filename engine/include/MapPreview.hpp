@@ -73,7 +73,7 @@ struct Scene {
     std::map<int, std::vector<glm::ivec2>> covers;   // props-layer id -> the cells its visible art covers, from the cell it is in
     std::vector<size_t> order;             // sprites, back to front
     std::vector<char> blocked;             // w * h: 1 where the player can't go (solid, or an NPC that always stands there)
-    std::set<std::string> neighbours;      // the maps its warps join it to (they may not exist)
+    std::set<std::string> neighbours;      // the maps its checks read, such as those its warps join it to (they may not exist)
     std::vector<std::string> images;       // every image file the build looked at (also ones not there), sorted
     std::optional<Ambient> lighting;       // display.json's "lighting" for this map; none: it isn't lit
     std::vector<SceneLight> lights;        // its props' lights, drawn only when it is lit

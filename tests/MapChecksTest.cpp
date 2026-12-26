@@ -18,10 +18,13 @@ protected:
         std::vector<std::string> errors, out;
         const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
         MapChecks::MapSet maps(catalog);
-        for (const auto& d : MapChecks::Warnings(map, ContentTools::ReadWarps(f.Root(), nullptr), maps)) {
+        const auto warps = ContentTools::ReadWarps(f.Root(), nullptr);
+        for (const auto& d : MapChecks::Warnings(map, warps, maps)) {
             EXPECT_FALSE(d.error);
             out.push_back(Line(d));
         }
+        for (const auto& d : MapChecks::Unreached(map, warps, maps))
+            if (!d.error) out.push_back(Line(d));
         return out;
     }
     // The same for what the player can't get to and the story needs, on every map.
@@ -246,8 +249,85 @@ TEST_F(MapChecksTest, ACellATriggerWaitsAtBehindAWall) {
     EXPECT_EQ(CutOff(), Texts{"R_props.csv:2: the cell at R (x 4, y 1) = line 2, field 5" + AWAY + "; the trigger \"desk\" waits for it"});
 }
 
+TEST_F(MapChecksTest, ACellATriggerWaitsAtOutsideItsMap) {
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Map("R", "0,0\n0,0\n", "-1,-1\n990,-1\n");
+    f.Map("Lone", "0\n", "-1\n");   // nobody can enter it: wrong all the same
+    f.Data("triggers.json", R"({"triggers": [
+  {"id": "far", "on": "PropExamined", "map": "R", "x": 9, "y": 0, "then": []},
+  {"id": "edge", "on": "PropExamined", "map": "R", "x": 2, "y": 0, "then": []},
+  {"id": "above", "on": "PropExamined", "map": "R", "x": 0, "y": -1, "then": []},
+  {"id": "lone", "on": "PropExamined", "map": "Lone", "x": 1, "y": 0, "then": []}]})");
+    const std::string size = " is outside R, which is 2x2 cells (x 0-1, y 0-1)";
+    EXPECT_EQ(CutOff(), (Texts{"triggers.json:5: trigger \"lone\": 1 0 is outside Lone, which is 1x1 cells (x 0-0, y 0-0)",
+                               "triggers.json:4: trigger \"above\": 0 -1" + size, "triggers.json:3: trigger \"edge\": 2 0" + size,
+                               "triggers.json:2: trigger \"far\": 9 0" + size}));
+}
+
+TEST_F(MapChecksTest, OnlyWhatCanBeReachedNowhereIsAnError) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 102, "texture": "Chief", "name": "Porter", "dialogue": "porter"},
+                                     {"id": 103, "texture": "Chief", "name": "Baker", "dialogue": [{"lines": ["Hm."]}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "hello", "on": "NpcTalkedTo", "npc": 103, "then": []}]})");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\nX 0 1 -> S 0 0\nS 0 0 -> X 1 1\n");
+    const std::string ground = "0,0,0,0,0\n0,0,0,0,0\n";
+    const std::string cell[] = {" (x 2, y 0) = line 1, field 3", " (x 3, y 0) = line 1, field 4", " (x 4, y 0) = line 1, field 5"};
+    auto away = [&](const std::string& map, const std::string& waits) {
+        return Texts{map + "_props.csv:1: NPC 102 \"Porter\" at " + map + cell[0] + AWAY,
+                     map + "_props.csv:1: NPC 103 \"Baker\" at " + map + cell[1] + AWAY + waits,
+                     map + "_props.csv:1: item 300 Card at " + map + cell[2] + AWAY};
+    };
+    const std::string waits = "; the trigger \"hello\" waits for it";
+    const std::string walled = "-1,999,102,103,300\n990,999,-1,-1,-1\n", open = "-1,-1,102,103,300\n990,-1,-1,-1,-1\n";
+    // On two maps, one of them open: the walled-off ones are only warnings, whichever map comes first.
+    f.Map("R", ground, walled);
+    f.Map("S", ground, open);
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(Warnings("R"), away("R", ""));
+    EXPECT_EQ(Warnings("S"), Texts{});
+    f.Map("R", ground, open);
+    f.Map("S", ground, walled);
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(Warnings("S"), away("S", ""));
+    // Walled off on both.
+    f.Map("R", ground, walled);
+    Texts both = away("R", waits);
+    for (const auto& text : away("S", waits)) both.push_back(text);
+    EXPECT_EQ(CutOff(), both);
+    EXPECT_EQ(Warnings("R"), Texts{});
+    // A map nobody can enter is no help.
+    f.Map("S", ground, open);
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    EXPECT_EQ(CutOff(), away("R", waits));
+    // Twice on one map.
+    f.Map("R", ground + ground + ground,
+          walled + "999,999,999,999,999\n-1,-1,-1,-1,-1\n-1,-1,102,103,300\n-1,-1,-1,-1,-1\n");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\nX 0 1 -> R 0 3\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(Warnings("R"), away("R", ""));
+}
+
+TEST_F(MapChecksTest, AKeptMapSetNoticesWhatChanged) {
+    std::vector<std::string> errors;
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\nX 0 0 -> S 0 0\nS 0 0 -> X 1 1\n");
+    f.Map("R", "0,0,0\n", "990,999,300\n");
+    f.Map("S", "0,0,0\n", "990,999,300\n");
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    MapChecks::MapSet maps(catalog, start);
+    EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 2u);
+    f.Map("S", "0,0,0\n", "990,-1,300\n");
+    fs::last_write_time(fs::u8path(f.Root() + "/maps/S_props.csv"), fs::file_time_type::clock::now() + std::chrono::hours(1));
+    maps.Refresh();
+    EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 0u);
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");   // S can't be entered any more
+    EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 1u);
+    f.Data("triggers.json", R"({"triggers": [{"id": "t", "then": [{"warp": "S 0 0"}]}]})");
+    maps.Refresh();
+    EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 0u);
+}
+
 TEST_F(MapChecksTest, ANewGameStartsOnAMapToo) {
     // No warp goes there: only the start says where the player is.
+    f.Connections("");
     f.Map("R", "0,0,0,0,0\n", "-1,-1,999,300,-1\n");
     EXPECT_EQ(CutOff(), Texts{});
     start = {"R", 0, 0};

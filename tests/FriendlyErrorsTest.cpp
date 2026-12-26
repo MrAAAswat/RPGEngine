@@ -126,7 +126,8 @@ TEST(FriendlyErrorsTest, EverythingWalledOffHasAPlainVersion) {
         {"id": "desk", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
         {"id": "lamp", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
         {"id": "floor", "on": "PropExamined", "map": "R", "x": 5, "y": 1, "then": []},
-        {"id": "hello", "on": "NpcTalkedTo", "npc": 104, "then": []}]})");
+        {"id": "hello", "on": "NpcTalkedTo", "npc": 104, "then": []},
+        {"id": "far", "on": "PropExamined", "map": "R", "x": 9, "y": 0, "then": []}]})");
     f.Build("R");
     MapChecks::MapSet maps(f.catalog);
     FriendlyErrors::Words words;
@@ -141,6 +142,7 @@ TEST(FriendlyErrorsTest, EverythingWalledOffHasAPlainVersion) {
     }
     const std::string away = " can't be reached: the player can't get there from where they come in";
     EXPECT_EQ(plain, (std::vector<std::string>{
+                         "The trigger \"far\" waits at 9,0, which is past the edge of R",
                          "The person at 2,0 on R" + away, "Porter at 3,0 on R" + away + ". The trigger \"hello\" waits for it",
                          "The item at 4,0 on R" + away,
                          "The filing cabinet at 5,0 on R" + away + ". The triggers \"desk\" and \"lamp\" wait for it",

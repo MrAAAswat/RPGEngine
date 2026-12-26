@@ -1,6 +1,7 @@
 #include "MapChecks.hpp"
 
 #include "GameConfig.hpp"
+#include "JsonEdit.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -117,10 +118,12 @@ void MapSet::Refresh() {
         return it == m_Times.end() || it->second != TimeOf(path);
     };
     for (auto it = m_Maps.begin(); it != m_Maps.end();)
-        if (changed(LayerPath(*m_Catalog, it->first, "_ground.csv")) || changed(LayerPath(*m_Catalog, it->first, "_props.csv")))
+        if (changed(LayerPath(*m_Catalog, it->first, "_ground.csv")) || changed(LayerPath(*m_Catalog, it->first, "_props.csv"))) {
+            m_Walks.erase(it->first);
             it = m_Maps.erase(it);
-        else
+        } else {
             ++it;
+        }
     bool data = false;
     for (const auto& [file, bytes] : m_DataBytes) {
         std::string now;
@@ -145,6 +148,7 @@ void MapSet::Put(const std::string& map, MapPreview::MapLayers layers) {
         const std::string path = LayerPath(*m_Catalog, map, layer);
         m_Times[path] = TimeOf(path);
     }
+    m_Walks.erase(map);
     m_Maps[map] = std::move(layers);
 }
 
@@ -191,15 +195,13 @@ Diagnostic AtWarp(const WarpFinding& finding, const Warp& w, const std::string& 
 
 // ---- What the player can't get to ----
 
-namespace {
-
 using json = nlohmann::json;
 
 // Every cell of a map the player can ever walk to, from each cell they can enter it on.
 class Walk {
 public:
-    Walk(const std::string& map, const std::vector<Warp>& warps, MapSet& maps)
-        : m_Layers(maps.Get(map)), m_W(static_cast<int>(m_Layers.ground.cells[0].size())),
+    Walk(const MapPreview::MapLayers& layers, std::vector<glm::ivec2> from, const MapCatalog& catalog)
+        : m_Layers(layers), m_From(std::move(from)), m_W(static_cast<int>(m_Layers.ground.cells[0].size())),
           m_H(static_cast<int>(m_Layers.ground.cells.size())), m_Reached(static_cast<size_t>(m_W) * m_H, 0) {
         std::vector<glm::ivec2> open;
         auto enter = [&](int x, int y) {
@@ -207,20 +209,25 @@ public:
             m_Reached[static_cast<size_t>(y) * m_W + x] = 1;
             open.push_back({x, y});
         };
-        for (const auto& c : maps.EffectLandings(map)) enter(c.x, c.y);
-        for (const auto& w : warps)
-            if (w.to == map && !LandingUnused(w)) enter(w.tx, w.ty);
-        if (maps.Start().map == map) enter(maps.Start().x, maps.Start().y);
+        for (const auto& c : m_From) enter(c.x, c.y);
         m_Entered = !open.empty();
         while (!open.empty()) {
             const glm::ivec2 c = open.back();
             open.pop_back();
             for (const auto& [dx, dy] : NEIGHBOURS)
-                if (!Reaches(c.x + dx, c.y + dy) && CanBeFree(m_Layers, c.x + dx, c.y + dy, maps.Catalog()))
+                if (!Reaches(c.x + dx, c.y + dy) && CanBeFree(m_Layers, c.x + dx, c.y + dy, catalog))
                     enter(c.x + dx, c.y + dy);
         }
+        for (int y = 0; y < m_H; ++y)
+            for (int x = 0; x < m_W; ++x) {
+                const CatalogEntry* e = catalog.Find(PropAt(m_Layers, x, y), false);
+                if (!e || (e->kind != EntryKind::NPC && e->kind != EntryKind::ITEM) || m_Met.count(e->id)) continue;
+                if (e->kind == EntryKind::NPC ? ReachesToTalk(x, y) : ReachesBeside(x, y)) m_Met.insert(e->id);
+            }
     }
 
+    const std::vector<glm::ivec2>& From() const { return m_From; }
+    bool Meets(int id) const { return m_Met.count(id) > 0; }   // this person or item, at one of its places here
     bool Entered() const { return m_Entered; }   // false: there is no way onto the map
     bool Reaches(int x, int y) const {
         return x >= 0 && y >= 0 && x < m_W && y < m_H && m_Reached[static_cast<size_t>(y) * m_W + x];
@@ -239,11 +246,25 @@ public:
     }
 
 private:
-    const MapPreview::MapLayers& m_Layers;
+    const MapPreview::MapLayers& m_Layers;   // MapSet's: it drops the walk when they change
+    std::vector<glm::ivec2> m_From;
     int m_W, m_H;
     std::vector<char> m_Reached;   // w * h
+    std::set<int> m_Met;
     bool m_Entered = false;
 };
+
+const Walk& MapSet::WalkOf(const std::string& map, const std::vector<Warp>& warps) {
+    std::vector<glm::ivec2> from = EffectLandings(map);
+    for (const auto& w : warps)
+        if (w.to == map && !LandingUnused(w)) from.push_back({w.tx, w.ty});
+    if (m_Start.map == map) from.push_back({m_Start.x, m_Start.y});
+    auto& walk = m_Walks[map];
+    if (!walk || walk->From() != from) walk = std::make_shared<const Walk>(Get(map), std::move(from), *m_Catalog);
+    return *walk;
+}
+
+namespace {
 
 // A trigger's field as the game compares it (Triggers::Define): text, or a number as
 // text. "" if it is missing or neither; the triggers' own check reports that.
@@ -307,19 +328,46 @@ Diagnostic AtZone(const Zone& zone, const std::string& text, const MapSet& maps)
     return d;
 }
 
+// A trigger that waits at a cell its map doesn't have, at its line of triggers.json.
+Diagnostic WaitsOutside(const std::string& trigger, const std::string& why, const MapSet& maps) {
+    Diagnostic d{maps.Catalog().root + "/data/triggers.json", 1, 1, true, "trigger \"" + trigger + "\": " + why};
+    std::ifstream in(fs::u8path(d.file), std::ios::binary);
+    const std::string text(std::istreambuf_iterator<char>(in), {});
+    if (const auto at = JsonEdit::Locate(text, "triggers", trigger)) {
+        d.line = at->line;
+        d.col = at->col;
+    }
+    return d;
+}
+
+// Whether the player can get to this person or item at one of its places, on whatever map.
+bool ReachedSomewhere(int id, const std::vector<Warp>& warps, MapSet& maps) {
+    return std::any_of(maps.Names().begin(), maps.Names().end(), [&](const std::string& map) {
+        return maps.Get(map).sound && maps.WalkOf(map, warps).Meets(id);
+    });
+}
+
 // "3", or "3-4" for two cells.
 std::string Range(int from, int count) {
     return std::to_string(from) + (count > 1 ? "-" + std::to_string(from + count - 1) : "");
 }
 
-// What the player can't get to on a map: errors if the story needs it (ReachErrors), else warnings.
-std::vector<Diagnostic> CutOff(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
+}  // namespace
+
+std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     std::vector<Diagnostic> found;
+    if (!maps.Exists(map) || IsGenerated(map)) return found;
     const MapPreview::MapLayers& layers = maps.Get(map);
     if (!layers.sound) return found;   // its own errors come first
-    const Walk walk(map, warps, maps);
-    if (!walk.Entered()) return found;
     WaitedFor waited = WhatTriggersWaitFor(map, maps);
+    for (auto it = waited.cells.begin(); it != waited.cells.end();) {
+        const std::string why = WhyNowhere(map, it->first.second, it->first.first, maps);
+        if (!why.empty())
+            for (const auto& trigger : it->second) found.push_back(WaitsOutside(trigger, why, maps));
+        it = why.empty() ? std::next(it) : waited.cells.erase(it);
+    }
+    const Walk& walk = maps.WalkOf(map, warps);
+    if (!walk.Entered()) return found;
     const std::string away = ": the player can't get to it from where they enter";
     auto atCell = [&](int x, int y, bool error, const std::vector<std::string>& triggers) {
         const CatalogEntry* e = maps.Catalog().Find(PropAt(layers, x, y), false);
@@ -329,12 +377,16 @@ std::vector<Diagnostic> CutOff(const std::string& map, const std::vector<Warp>& 
     for (int y = 0; y < static_cast<int>(layers.props.cells.size()); ++y)
         for (int x = 0; x < static_cast<int>(layers.props.cells[y].size()); ++x) {
             const CatalogEntry* e = maps.Catalog().Find(PropAt(layers, x, y), false);
-            if (e && e->kind == EntryKind::ITEM && !walk.ReachesBeside(x, y)) atCell(x, y, true, {});
+            if (e && e->kind == EntryKind::ITEM && !walk.ReachesBeside(x, y))
+                atCell(x, y, !ReachedSomewhere(e->id, warps, maps), {});
             // A person who walks about or up to the player needn't be reached, nor one who has nothing to say.
             if (!e || e->kind != EntryKind::NPC || e->moves || e->sightRange > 0 || walk.ReachesToTalk(x, y)) continue;
             const auto& triggers = waited.people[e->id];
             const bool needed = e->acts || !triggers.empty();
-            if (needed || e->talks) atCell(x, y, needed, triggers);
+            if (!needed && !e->talks) continue;
+            // Talking to them at another place does the same.
+            const bool error = needed && !ReachedSomewhere(e->id, warps, maps);
+            atCell(x, y, error, error ? triggers : std::vector<std::string>());
         }
     for (const auto& [cell, triggers] : waited.cells)
         if (!walk.ReachesBeside(cell.second, cell.first)) atCell(cell.second, cell.first, true, triggers);
@@ -356,21 +408,12 @@ std::vector<Diagnostic> CutOff(const std::string& map, const std::vector<Warp>& 
     return found;
 }
 
-}  // namespace
-
-std::vector<Diagnostic> ReachErrors(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
-    if (!maps.Exists(map) || IsGenerated(map)) return {};
-    std::vector<Diagnostic> errors;
-    for (auto& d : CutOff(map, warps, maps))
-        if (d.error) errors.push_back(std::move(d));
-    return errors;
-}
-
 std::vector<Diagnostic> ReachErrors(MapSet& maps) {
     std::vector<Diagnostic> errors;
     const auto warps = ContentTools::ReadWarps(maps.Catalog().root, nullptr);   // CheckWarps reports its problems
     for (const auto& map : maps.Names())
-        for (auto& d : ReachErrors(map, warps, maps)) errors.push_back(std::move(d));
+        for (auto& d : Unreached(map, warps, maps))
+            if (d.error) errors.push_back(std::move(d));
     return errors;
 }
 
@@ -419,8 +462,6 @@ public:
         CheckMusic();
         if (!m_Layers.sound) return std::move(m_Found);
         CheckDoors();
-        for (auto& d : CutOff(m_Map, m_Warps, m_Maps))
-            if (!d.error) m_Found.push_back(std::move(d));
         return std::move(m_Found);
     }
 

@@ -8,10 +8,13 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace MapChecks {
+
+class Walk;   // every cell of a map the player can walk to
 
 // The maps on disk, each read once and only when asked for.
 class MapSet {
@@ -34,6 +37,8 @@ public:
     const StartPosition& Start() const { return m_Start; }
     // Cells that a "warp" effect in npcs.json, triggers.json or dialogues.json can put the player on.
     const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
+    // The walk of `map`, whose layers must be sound; walked again only when they or its ways in change.
+    const Walk& WalkOf(const std::string& map, const std::vector<ContentTools::Warp>& warps);
     // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
     const std::map<std::string, std::string>& Music();
 
@@ -47,6 +52,7 @@ private:
     StartPosition m_Start;
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
+    std::map<std::string, std::shared_ptr<const Walk>> m_Walks;
     std::map<std::string, nlohmann::json> m_Data;
     std::map<std::string, std::string> m_DataBytes;                   // each data file read, as it was then
     std::map<std::string, std::filesystem::file_time_type> m_Times;   // each map CSV read, as it was then
@@ -60,14 +66,16 @@ private:
 // (Its format is judged by Zones::Define.)
 std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 
-// What the story needs on `map` and the player can't get to from where they enter
-// it (where a warp or a warp effect lands, or a new game begins): an item, a person
-// who does something when talked to or whom a trigger waits for, a zone or a cell to
-// examine that a trigger waits at. Only what nothing in the data can take away is in
-// the way: people who can be away or walk, and items, are not. All errors; none for
-// a map nobody can enter.
-std::vector<Diagnostic> ReachErrors(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
-std::vector<Diagnostic> ReachErrors(MapSet& maps);   // of every map
+// What the player can't get to on `map` from where they enter it (where a warp or a
+// warp effect lands, or a new game begins). Only what nothing in the data can take
+// away is in the way: people who can be away or walk, and items, are not. Errors: what
+// the story needs, that is an item, a person who does something when talked to or whom a
+// trigger waits for, and a zone or a cell to examine that a trigger waits at. Warnings:
+// people who only talk, and a person or an item that can be reached at another place,
+// on this map or another. Nothing for a map nobody can enter, but for a trigger that
+// waits at a cell outside it.
+std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
+std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
 
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {
@@ -84,9 +92,8 @@ std::vector<WarpFinding> WarpErrors(const ContentTools::Warp& warp, MapSet& maps
 Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, const std::string& map, MapSet& maps);
 
 // Mistakes that break nothing but are probably not meant, seen from `map`: a
-// door no warp uses, two warps from one cell, a warp with no way back, music
-// that changes to DEFAULT on the way in, and people who only talk whom the player
-// can't get to. Never errors.
+// door no warp uses, two warps from one cell, a warp with no way back, and music
+// that changes to DEFAULT on the way in. Never errors.
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
 // What refers to cells of `map` by their numbers, outside its own CSVs: "2 warps

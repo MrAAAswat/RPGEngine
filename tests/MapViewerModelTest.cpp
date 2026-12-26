@@ -513,6 +513,28 @@ TEST_F(MapViewerModelTest, WhatIsWalledOffCanBeRepairedInTheEditor) {
     EXPECT_FALSE(walledOff());
 }
 
+TEST_F(MapViewerModelTest, AnotherMapsChangeCanSettleWhatIsWalledOff) {
+    // The card lies on both maps, which no warp joins: walled off here, and on S until its wall goes.
+    f.Map("R", "0,0,0\n", "990,999,300\n");
+    f.Map("S", "0,0,0\n", "990,999,300\n");
+    f.Connections("X 0 0 -> R 0 0\nX 0 0 -> S 0 0\n");
+    MapViewerModel m = Model("R");
+    auto card = [&] {
+        for (const auto& d : m.Problems())
+            if (d.text.rfind("item 300", 0) == 0) return d.error ? "error" : "warning";
+        return "";
+    };
+    EXPECT_STREQ(card(), "error");
+    f.Map("S", "0,0,0\n", "990,-1,300\n");
+    fs::last_write_time(fs::u8path(f.Root() + "/maps/S_props.csv"), fs::file_time_type::clock::now() + std::chrono::hours(1));
+    EXPECT_TRUE(m.Poll());
+    EXPECT_STREQ(card(), "warning");
+    f.Map("S", "0,0,0\n", "990,999,300\n");   // and back, from the warning
+    fs::last_write_time(fs::u8path(f.Root() + "/maps/S_props.csv"), fs::file_time_type::clock::now() + std::chrono::hours(2));
+    EXPECT_TRUE(m.Poll());
+    EXPECT_STREQ(card(), "error");
+}
+
 TEST_F(MapViewerModelTest, AnOutsideChangeBeforeTheEditWins) {
     MapViewerModel m = Model();
     m.Do({{{2, 1, 7}}, "a"});
