@@ -94,7 +94,10 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
             const Use use = info->use == KindInfo::Use::READS ? Use::READS
                             : info->use == KindInfo::Use::SETS ? Use::SETS
                                                                : Use::CLEARS;
-            for (const auto& name : info->spec.NamesIn(value, info->topic)) Add(info->topic, name, use, here, label, live);
+            const bool shop = key == "shop";
+            const std::set<std::string> sold = shop ? CanBeBought(ReadShopItems(value)) : std::set<std::string>{};
+            for (const auto& name : info->spec.NamesIn(value, info->topic))
+                if (!shop || sold.count(name)) Add(info->topic, name, use, here, label, live);
         }
         if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label});
         if (key == "present" && value.is_object() && !m_PresentTopic.empty())

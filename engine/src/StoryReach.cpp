@@ -67,7 +67,7 @@ public:
     }
 
 private:
-    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Nodes.size(); }
+    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Obtained.size() + m_Nodes.size(); }
     bool Holds(const json& j, const char* key) const { return !j.contains(key) || r.Possible(j[key], m_Rules); }
 
     // The situations each waits for, less those Story::Define leaves out (and reports):
@@ -97,7 +97,11 @@ private:
         }
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
-            if (const auto id = Fields(item).Id(); id && ids.count(*id)) r.got.insert({"item", Fields(item).Text("name", "")});
+            if (const auto id = Fields(item).Id(); id && ids.count(*id)) {
+                const std::string name = Fields(item).Text("name", "");
+                r.got.insert({"item", name});
+                m_Obtained.insert(name);
+            }
         for (const auto& npc : m_Npcs) {
             const Fields f(npc);
             const auto id = f.Id();
@@ -150,8 +154,14 @@ private:
             return;
         }
         for (const auto& [kind, arg] : effects.items()) {
-            if (const KindInfo* info = m_Rules.Info(kind); info && info->use == KindInfo::Use::SETS)
-                for (const auto& name : info->spec.NamesIn(arg, info->topic)) r.got.insert({info->topic, name});
+            if (kind == "shop") {   // what is bought is had, but buying emits no ItemObtained
+                for (const auto& name : CanBeBought(ReadShopItems(arg))) r.got.insert({"item", name});
+            } else if (const KindInfo* info = m_Rules.Info(kind); info && info->use == KindInfo::Use::SETS) {
+                for (const auto& name : info->spec.NamesIn(arg, info->topic)) {
+                    r.got.insert({info->topic, name});
+                    if (info->topic == "item") m_Obtained.insert(name);
+                }
+            }
             if (kind == "start_dialogue" && arg.is_string() && !r.dialogues.count(arg.get<std::string>())) Talk(arg.get<std::string>());
             if (kind == "warp" && arg.is_string()) {
                 std::istringstream in(arg.get<std::string>());
@@ -162,6 +172,7 @@ private:
 
     // Could the event it waits for happen? Fields it doesn't know are taken to match.
     bool Fires(const json& t) const {
+        if (Text(t.value("on", json())) == "ItemObtained" && (t.contains("item") ? !m_Obtained.count(Text(t["item"])) : m_Obtained.empty())) return false;
         for (const auto& [field, value] : t.items()) {
             const std::string name = Text(value);
             if (field == "map" && !r.maps.count(name)) return false;
@@ -185,6 +196,7 @@ private:
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked
+    std::set<std::string> m_Obtained;                // items got with the event ItemObtained: found or given, not bought
     StoryReach r;
 };
 

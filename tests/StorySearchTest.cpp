@@ -527,6 +527,46 @@ TEST_F(StorySearchTest, ALockoutThatBuyingCouldUndoIsNotStatedAsAFact) {
         }
 }
 
+// Only a lockout that a bought thing could undo, itself or through other
+// things, is unsure: the clue "early" goes when flag b is set.
+TEST_F(StorySearchTest, OnlyALockoutThatHangsOnABoughtThingIsUnsure) {
+    f.Map("T", "0,0,0,0,0,0\n", "103,104,105,106,107,-1\n");
+    const std::string always = R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": QUANTITY}]}]},)";
+    struct Case {
+        const char* npcs;       // 106 and 107
+        const char* triggers;
+        const char* quantity;
+        bool unsure;
+    };
+    const char* greets = R"({"id": 106, "texture": "Chief", "dialogue": [{"if": [{"has_item": "Axe_Item"}], "lines": ["An axe!"]}]})";
+    const char* clears = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"clear_flag": "b"}]}]})";
+    const char* chain = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]},
+                           {"id": 107, "texture": "Chief", "visibleIf": [{"flag": "c"}], "then": [{"add_clue": "early"}]})";
+    const char* flag = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]})";
+    const char* away = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"warp": "NTUT 1 0"}]}]})";
+    for (const Case& c : {Case{greets, "", "1", false}, Case{clears, "", "1", true}, Case{clears, "", "0", false}, Case{chain, "", "1", true},
+                          Case{flag, "", "1", false}, Case{away, "", "1", true},
+                          Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "c", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "d", "then": [{"add_clue": "early"}]})", "1", false},
+                          Case{flag, R"({"id": "t", "on": "NpcTalkedTo", "npc": 106, "if": [{"flag": "never"}], "then": [{"add_clue": "early"}]})", "1", true}})
+        for (const bool reduce : {true, false}) {
+            SCOPED_TRACE(std::string(c.npcs) + c.triggers + c.quantity + (reduce ? " reduced" : " plain"));
+            std::string npcs = always + c.npcs + "]}";
+            npcs.replace(npcs.find("QUANTITY"), 8, c.quantity);
+            f.Data("npcs.json", npcs);
+            f.Data("triggers.json", std::string(R"({"triggers": [)") + c.triggers + "]}");
+            screen.sold.clear();
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+            EXPECT_EQ(r.unbought.empty(), std::string(c.quantity) == "0");
+            const auto lost = std::find_if(r.lockouts.begin(), r.lockouts.end(), [](const auto& l) { return l.thing == Key{"clue", "early"}; });
+            ASSERT_NE(lost, r.lockouts.end());
+            EXPECT_EQ(lost->unsure, c.unsure ? "what shops sell wasn't bought" : "");
+        }
+}
+
 // ---- The Finals ----
 
 namespace {

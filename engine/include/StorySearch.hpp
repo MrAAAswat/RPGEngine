@@ -53,7 +53,7 @@ class SearchScreen : public ActionScreen {
 public:
     void OpenShop(const std::vector<ShopItem>& items) override {
         shop = true;
-        for (const auto& item : items) sold.insert(item.itemName);
+        sold.merge(CanBeBought(items));
     }
     void Warp(const std::string& map, int, int) override { warps.push_back(map); }
     void StartDialogue(const std::string& id) override { dialogue = id; }
@@ -68,7 +68,7 @@ public:
     std::vector<std::string> warps, screens;
     std::string dialogue;
     bool shop = false;
-    std::set<std::string> sold;   // by every shop opened so far (Clear keeps it)
+    std::set<std::string> sold;   // what could be bought in every shop opened so far (Clear keeps it)
 };
 
 struct StorySearch {

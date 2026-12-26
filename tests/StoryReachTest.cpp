@@ -231,6 +231,34 @@ TEST_F(StoryReachTest, WhatAShopSellsCanBeHad) {
     EXPECT_TRUE(std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.use == StoryIndex::Use::SETS && e.live; }));
 }
 
+// Buying doesn't emit ItemObtained: a trigger waiting for it needs something else to give the item.
+TEST_F(StoryReachTest, BuyingFiresNoItemObtained) {
+    const std::string shop = R"({"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]})";
+    f.Data("npcs.json", R"({"npcs": [)" + shop + "]}");
+    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");   // nothing lies there to be picked up
+    for (const char* item : {R"("item": "Axe_Item", )", ""}) {   // that item, or any
+        f.Data("triggers.json", std::string(R"({"triggers": [{"id": "1", "on": "ItemObtained", )") + item + R"("then": [{"set_flag": "lit"}]}]})");
+        f.Data("npcs.json", R"({"npcs": [)" + shop + "]}");
+        EXPECT_TRUE(Find().Got("item", "Axe_Item"));
+        EXPECT_FALSE(Find().Got("flag", "lit")) << item;
+        // Sold and given: the giving fires it.
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}, {"give_item": "Axe_Item"}]}]})");
+        EXPECT_TRUE(Find().Got("flag", "lit")) << item;
+    }
+}
+
+// The shop screen sells nothing of which there are 0, and goes by an item's first entry.
+TEST_F(StoryReachTest, WhatIsOutOfStockCantBeHad) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [
+        {"itemName": "Axe_Item", "quantity": 0}, {"itemName": "Axe_Item", "quantity": 2}, {"itemName": "StudentCard", "quantity": -1}]}]}]})");
+    EXPECT_FALSE(Find().Got("item", "Axe_Item"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_TRUE(index.Of("item", "Axe_Item").empty());
+    EXPECT_FALSE(index.Of("item", "StudentCard").empty());
+}
+
 // A trigger may name a person as text, as an event does; and the generated cave has its guards.
 TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
     f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": "103", "then": [{"set_flag": "talked"}]}]})");

@@ -493,9 +493,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.AddEffect(
         "shop",
         [&screen](GameContext&, const json& a, EffectResult&) {
-            std::vector<ShopItem> items;
-            for (const auto& entry : a) items.push_back({entry["itemName"].get<std::string>(), entry.value("quantity", -1)});
-            screen.OpenShop(items);
+            screen.OpenShop(ReadShopItems(a));
         },
         [](const json& a) -> std::string {
             if (!a.is_array() || a.empty()) return "expected a list of {\"itemName\": NAME, \"quantity\": N}";

@@ -324,6 +324,9 @@ public:
     }
     const std::string& Off() const { return m_Off; }   // why steps can't be taken at once ("" = they can)
     const std::vector<Condition>& Unnamed() const { return m_Unnamed; }   // conditions that name no thing
+    bool Warps() const {   // whether an effect takes the player to another map
+        return std::any_of(m_Given.begin(), m_Given.end(), [](const Given& g) { return g.thing.first == "map"; });
+    }
 
 private:
     enum class How { PLAIN, SWITCH, ONCE };   // PLAIN: sensitive only under a "not"
@@ -654,6 +657,8 @@ private:
 
     int Add(Outcome&& o, int parent, const std::string& how, std::vector<Step> trail = {});
     void Analyse(StorySearch::Result& r);
+    Order ReadOrder() const;
+    std::optional<std::set<Key>> HangOn(const std::set<std::string>& items) const;
     void FindWays(StorySearch::Result& r);
     std::set<Key> Goal(const std::string& situation) const;
     void LeavesOf(const Conditions& cs, std::set<Key>& out) const;
@@ -812,7 +817,7 @@ void Explorer::Join(std::set<std::string>& maps) const {
     }
 }
 
-void Explorer::FindSensitive() {
+Order Explorer::ReadOrder() const {
     Order order(m_Rules, m_S.dialogues);
     std::set<int> placed;
     std::set<std::string> lying;
@@ -835,6 +840,11 @@ void Explorer::FindSensitive() {
     if (m_Story)
         for (const auto& s : m_Story->Situations()) order.Situation(s);
     for (const auto& item : lying) order.Item(item);
+    return order;
+}
+
+void Explorer::FindSensitive() {
+    const Order order = ReadOrder();
     if (!order.Off().empty()) {
         m_Reduce = false;
         m_WhyNot = order.Off();
@@ -1571,6 +1581,56 @@ std::string Explorer::BusyWith() {
     return (quests.size() == 1 ? "the quest " : "the quests ") + list + (step.empty() ? "" : ", and most of all with " + step);
 }
 
+// Everything that having these items could change, directly or through other
+// things; none if that can't be told. It goes by whole places (an NPC, a
+// trigger, a conversation, a situation): one that reads such a thing anywhere
+// may do all it does differently. So it names too much rather than too little.
+std::optional<std::set<Key>> Explorer::HangOn(const std::set<std::string>& items) const {
+    const Order order = ReadOrder();
+    // Effects or conditions that don't say what they are about; a way to another map, where anything can be.
+    if (!order.Off().empty() || !order.Unnamed().empty() || order.Warps()) return std::nullopt;
+
+    using Place = std::pair<std::string, std::string>;   // a StoryRef's kind and id
+    const auto placeOf = [](const StoryRef& at) { return Place{at.kind, at.id}; };
+    std::map<Place, std::set<Key>> reads, changes;
+    std::map<Place, std::set<Place>> leadsTo;   // conversations started, triggers that wait for the talk
+    std::set<Place> touched;
+    for (const auto& [thing, entries] : m_S.index.Things())
+        for (const auto& e : entries) (e.use == StoryIndex::Use::READS ? reads : changes)[placeOf(e.where)].insert(thing);
+    for (const auto& start : m_S.index.Starts()) leadsTo[placeOf(start.where)].insert({"dialogue", start.dialogue});
+    const auto topics = m_S.index.Topics();
+    for (const auto& t : m_S.index.Triggers()) {
+        const Place place = placeOf(t.where);
+        if (t.on == "MapEntered" || t.on == "ZoneEntered" || t.on == "PropExamined") continue;   // the player only has to go there
+        bool named = false;
+        for (const auto& [field, value] : t.fields) {
+            if (field == "npc" || field == "dialogue") leadsTo[{field, value}].insert(place);
+            named = named || field == "npc" || field == "dialogue" || std::find(topics.begin(), topics.end(), field) != topics.end();
+        }
+        if (!named) touched.insert(place);   // waits for anything of its kind
+    }
+
+    std::set<Key> hang;
+    for (const auto& item : items) hang.insert({"item", item});
+    const std::string& shown = m_S.dialogues.Presentable().topic;
+    for (bool grew = true; grew;) {
+        grew = false;
+        // "default" in a "present" takes anything shown.
+        const bool shows = std::any_of(hang.begin(), hang.end(), [&](const Key& k) { return k.first == shown; });
+        for (const auto& [place, things] : reads)
+            if (std::any_of(things.begin(), things.end(), [&](const Key& k) { return hang.count(k) > 0; })) grew = touched.insert(place).second || grew;
+        if (shows)
+            for (const auto& start : m_S.index.Starts()) grew = touched.insert({"dialogue", start.dialogue}).second || grew;
+        for (const Place& place : std::set<Place>(touched)) {
+            if (const auto it = leadsTo.find(place); it != leadsTo.end())
+                for (const Place& to : it->second) grew = touched.insert(to).second || grew;
+            if (const auto it = changes.find(place); it != changes.end())
+                for (const Key& thing : it->second) grew = hang.insert(thing).second || grew;
+        }
+    }
+    return hang;
+}
+
 void Explorer::Analyse(StorySearch::Result& r) {
     const size_t n = m_Nodes.size(), w = m_Watched.size();
     // What each state has got: what holds there, and what it once had.
@@ -1650,6 +1710,8 @@ void Explorer::Analyse(StorySearch::Result& r) {
         for (const auto& e : m_S.index.Of("item", item))
             if (e.live && e.use != StoryIndex::Use::SETS && !(e.where.kind == "trigger" && e.where.pointer == "/item")) r.unbought.insert(item);
 
+    const std::optional<std::set<Key>> hang = r.unbought.empty() ? std::set<Key>{} : HangOn(r.unbought);
+
     for (size_t i = 0; i < w; ++i) {
         // Got somewhere, but not at some end: the nearest such end shows how.
         if (std::none_of(got.begin(), got.end(), [&](const std::vector<char>& g) { return g[i] != 0; })) continue;
@@ -1698,7 +1760,7 @@ void Explorer::Analyse(StorySearch::Result& r) {
         lockout.moves = Recipe(path, path.empty() ? 0 : path.size() - 1);
         lockout.closedBy = lockout.moves.empty() ? 0 : lockout.moves.size() - 1;
         if (!sure) lockout.unsure = "not every way from there was followed";
-        if (!r.unbought.empty() || (m_Watched[i].first == "item" && m_Screen.sold.count(m_Watched[i].second)))
+        if (!hang || hang->count(m_Watched[i]) || (m_Watched[i].first == "item" && m_Screen.sold.count(m_Watched[i].second)))
             lockout.unsure += (lockout.unsure.empty() ? "" : ", and ") + std::string("what shops sell wasn't bought");
         r.lockouts.push_back(std::move(lockout));
     }
