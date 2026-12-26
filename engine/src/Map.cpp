@@ -236,7 +236,7 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 void Map::LoadConnections(const std::string& filepath) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "ERROR: Could not open connections file at " << filepath << "!\n";
+        LOG_ERROR("Could not open connections file at {}!", filepath);
         return;
     }
     const std::string BASE = ResourcePaths::Root() + "/maps/";

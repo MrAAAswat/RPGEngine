@@ -27,12 +27,16 @@
 #include "Util/Time.hpp"
 
 #include <SDL.h>
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -104,6 +108,39 @@ void Usage() {
                  "  --compare-dumps  compare the PNG dumps of two runs (e.g. playtest/ copied before a change);\n"
                  "                   exit 1 if a pair differs in more than --max-pixels pixels (default 0)\n";
 }
+
+// Sends what the game logs at error level or above to the script's runner, for
+// as long as this lives.
+class ScriptErrorSink : public spdlog::sinks::base_sink<std::mutex> {
+public:
+    explicit ScriptErrorSink(Playtest& playtest) : m_Playtest(playtest) {}
+
+protected:
+    void sink_it_(const spdlog::details::log_msg& message) override {
+        m_Playtest.Logged(std::string(message.payload.data(), message.payload.size()));
+    }
+    void flush_() override {}
+
+private:
+    Playtest& m_Playtest;
+};
+
+class ScriptErrors {
+public:
+    explicit ScriptErrors(Playtest& playtest) : m_Sink(std::make_shared<ScriptErrorSink>(playtest)) {
+        m_Sink->set_level(spdlog::level::err);
+        spdlog::default_logger()->sinks().push_back(m_Sink);
+    }
+    ~ScriptErrors() {
+        auto& sinks = spdlog::default_logger()->sinks();
+        sinks.erase(std::remove(sinks.begin(), sinks.end(), m_Sink), sinks.end());
+    }
+    ScriptErrors(const ScriptErrors&) = delete;
+    ScriptErrors& operator=(const ScriptErrors&) = delete;
+
+private:
+    spdlog::sink_ptr m_Sink;
+};
 
 void SetEnv(const char* name, const std::string& value) {
 #ifdef _WIN32
@@ -346,6 +383,7 @@ int main(int argc, char** argv) {
     }
 
     std::unique_ptr<Playtest> playtest;
+    std::optional<ScriptErrors> scriptErrors;   // after playtest: gone before it
     fs::path out;
     if (!scriptPath.empty()) {
         PlayScript script = LoadPlayScript(scriptPath);
@@ -357,6 +395,7 @@ int main(int argc, char** argv) {
         if (!PrepareOutDir(out)) return 2;
         playtest = std::make_unique<Playtest>(std::move(script), out.u8string());
         GameInput::SetSource(playtest.get());
+        scriptErrors.emplace(*playtest);   // before the game starts, so its errors then count
     } else if (!outArg.empty() || hidden || perf || !overlayShot.empty()) {
         Usage();
         return 2;

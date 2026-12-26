@@ -323,6 +323,34 @@ TEST_F(PlaytestTest, PlayHandsTheKeyboardBack) {
     EXPECT_FALSE(run->HandedOver());
 }
 
+TEST_F(PlaytestTest, ALoggedErrorFailsTheRunAndIsReportedOnce) {
+    Start("wait 2");
+    run->Logged("items.json: could not open");   // while the game starts, before any frame
+    for (int i = 0; i < 37; ++i) run->Logged("no such image:\nUI/x.png");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 2);   // one for each text, however often it came
+    EXPECT_EQ(run->Report(), (std::vector<std::string>{
+                                 "the game logged an error: items.json: could not open",
+                                 "the game logged an error: no such image: UI/x.png (37 times)",
+                             }));
+}
+
+TEST_F(PlaytestTest, TheRunnersOwnMessagesDontCountTwice) {
+    Start("expect state SHOP");
+    RunAll();
+    run->Logged("[play] " + run->Report().back());
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_EQ(run->Report().size(), 1u);
+}
+
+TEST_F(PlaytestTest, ErrorsAfterPlayDontCount) {
+    Start("play");
+    RunAll();
+    ASSERT_TRUE(run->HandedOver());
+    run->Logged("something the player ran into");
+    EXPECT_EQ(run->Failures(), 0);
+}
+
 TEST(GameInputTest, AScriptReplacesTheKeyboardAndFrameTime) {
     Playtest run(ParsePlayScript("press Z", "t.play"), ".");
     FakeGame game;
