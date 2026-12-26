@@ -30,6 +30,8 @@ constexpr int MAX_CHOICES = 12;        // choices followed in one conversation
 constexpr int MAX_CONVERSATIONS = 8;   // conversations that one move leads into, one after another
 constexpr int MAX_ROUNDS = 64;         // rounds of events after one thing (App: 8 a frame, the rest in the next)
 constexpr int MAX_LINES = 1000;        // lines read without a choice: a dialogue that goes round for ever
+constexpr size_t FREE_EVENTS = 256;    // events after one thing; each one more counts as a move
+constexpr size_t MAX_EVENTS = 2000;    // and no more than these: they can double every round
 constexpr int MAX_STEPS = 5000;        // steps taken at once from one state
 constexpr size_t MAX_WAYS = 32;        // ways to one node of a dialogue kept apart
 constexpr size_t AGAIN = 5;            // a step done so often on the way to one state is done without end
@@ -71,6 +73,7 @@ struct Outcome {
     std::string key;                 // Explorer::Identity
     std::vector<std::string> said;   // the options picked on the way, in order
     std::vector<Key> reads;          // what its own rules read on this way through (while recording)
+    bool cut = false;                // what follows was cut short (Explorer::Cut): the state lacks some of it
 };
 
 struct Npc {
@@ -564,6 +567,7 @@ struct Node {
     std::vector<Step> trail;
     std::vector<int> next;
     bool expanded = false;
+    bool cut = false;   // a way from it (or what led to it) wasn't followed to its end: more may be possible
     int depth = 0;
 };
 
@@ -618,11 +622,12 @@ private:
     struct Memo {
         std::vector<Key> reads;
         std::string values;
+        bool cut;   // it did nothing as far as it was followed
     };
     std::vector<Key> Recorded(const Move& move, std::vector<Outcome>& out);
     void Read(const Key& thing);
     void Note(const std::string& kind, const json& arg);
-    bool Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move);
+    const Memo* Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move);   // null: do it
     std::string Values(const std::vector<Key>& things);
     std::string ValuesNow(const std::vector<Key>& things);
     bool Available(const Move& move);
@@ -701,6 +706,7 @@ private:
     std::string m_Doing;       // the move being played
     std::map<std::string, size_t> m_PlayedIn;   // a move -> how many of m_Moves it and its answers were
     size_t m_Cut = 0;
+    bool m_CutHere = false;    // something was cut since this was last set to false
     std::map<std::string, std::string> m_CutAt;   // why -> the first move it was in
 
     // Taking the steps that can't matter at once.
@@ -893,11 +899,19 @@ void Explorer::Saturate() {
             for (bool took = true; took;) {
                 took = false;
                 if (!Available(move)) break;   // a step before closed it: gone, picked up
-                if (Still(m_Noop, name) || Still(m_Unsafe, name)) break;   // nothing it read has changed
+                const Memo* done = Still(m_Noop, name);
+                if (!done) done = Still(m_Unsafe, name);
+                if (done) {   // nothing it read has changed
+                    m_CutHere = m_CutHere || done->cut;
+                    break;
+                }
                 if (Spent()) return;
                 const State here = Take();
                 std::vector<Outcome> out;
+                const bool cutBefore = std::exchange(m_CutHere, false);
                 const std::vector<Key> reads = Recorded(move, out);
+                const bool cut = m_CutHere;
+                m_CutHere = cut || cutBefore;
                 if (m_Spent) {   // in the middle of the move: as if it wasn't made
                     Put(here);
                     return;
@@ -927,7 +941,7 @@ void Explorer::Saturate() {
                     continue;
                 }
                 Put(here);
-                (changes ? m_Unsafe : m_Noop)[name] = {reads, ValuesNow(reads)};
+                (changes ? m_Unsafe : m_Noop)[name] = {reads, ValuesNow(reads), cut};
             }
         }
     }
@@ -979,9 +993,9 @@ void Explorer::Note(const std::string& kind, const json& arg) {
 
 // Whether a move that did nothing (or nothing safe) last time would do the same
 // now: everything it read is as it was.
-bool Explorer::Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move) {
+const Explorer::Memo* Explorer::Still(const std::unordered_map<std::string, Memo>& memos, const std::string& move) {
     const auto it = memos.find(move);
-    return it != memos.end() && ValuesNow(it->second.reads) == it->second.values;
+    return it != memos.end() && ValuesNow(it->second.reads) == it->second.values ? &it->second : nullptr;
 }
 
 // What a move's outcome depends on: what its rules read, which once-only
@@ -1139,6 +1153,7 @@ bool Explorer::Spent() {
 
 void Explorer::Cut(const std::string& why) {
     ++m_Cut;
+    m_CutHere = true;
     m_CutAt.emplace(why, m_Doing);
 }
 
@@ -1277,6 +1292,8 @@ void Explorer::StartPending(const std::vector<std::string>& before, const std::v
 
 // App::ProcessEvents, frame after frame, until nothing more happens.
 void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vector<Outcome>& out) {
+    bool cut = false;
+    size_t events = 0;
     for (int round = 0;; ++round) {
         if (m_Story) {
             m_Updating = true;
@@ -1286,11 +1303,24 @@ void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vect
         if (!m_Game.HasEvents()) break;
         if (round == MAX_ROUNDS) {   // the rest is dropped
             Cut("triggers that keep causing each other");
+            cut = true;
             m_Game.TakeEvents();
             break;
         }
         EffectResult result;
-        for (const auto& e : m_Game.TakeEvents()) m_Triggers.Handle(e, m_Game, m_Rules, result);
+        for (const auto& e : m_Game.TakeEvents()) {
+            if (++events > FREE_EVENTS) {
+                if (Spent()) return;
+                ++m_Moves;
+                ++m_PlayedIn[m_Doing];
+            }
+            if (events > MAX_EVENTS) {   // no outcome: with what it gave so far it would only start again from there
+                Cut("triggers that keep causing each other");
+                m_Game.TakeEvents();
+                return;
+            }
+            m_Triggers.Handle(e, m_Game, m_Rules, result);
+        }
         Absorb();
         if (!m_Pending.empty()) {
             StartPending(result.dialogue, said, chain, out);
@@ -1298,6 +1328,7 @@ void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vect
         }
     }
     out.push_back(Finish(said));
+    out.back().cut = cut;
 }
 
 // What effects asked of the screen, into the state. True if it ends a conversation.
@@ -1380,8 +1411,11 @@ StorySearch::Result Explorer::Run() {
     std::vector<Outcome> out;
     ++m_Moves;
     m_Doing = "start a new game";
+    m_CutHere = false;
     Settle({}, 0, out);
+    m_Nodes[0].cut = m_CutHere;
     for (auto& o : out) {
+        m_CutHere = o.cut;
         std::vector<Step> trail{{"start a new game", {}, {}, std::nullopt}};
         if (m_Reduce) {
             Put(o.state);
@@ -1392,6 +1426,7 @@ StorySearch::Result Explorer::Run() {
         }
         const int to = Add(std::move(o), 0, "start a new game", std::move(trail));   // first: Add may move m_Nodes
         m_Nodes[0].next.push_back(to);
+        m_Nodes[to].cut = m_Nodes[to].cut || m_CutHere;
     }
     m_Nodes[0].expanded = !m_Spent;
 
@@ -1408,14 +1443,21 @@ StorySearch::Result Explorer::Run() {
         for (const Move& move : Moves()) {
             const std::string name = move.Text();
             Put(m_Nodes[id].state);
-            if (m_Reduce && Still(m_Noop, name)) continue;
+            if (const Memo* done = m_Reduce ? Still(m_Noop, name) : nullptr) {
+                m_Nodes[id].cut = m_Nodes[id].cut || done->cut;
+                continue;
+            }
             if (Spent()) break;
             out.clear();
+            m_CutHere = false;
             const std::vector<Key> reads = m_Reduce ? Recorded(move, out) : std::vector<Key>{};
             if (!m_Reduce) Do(move, out);
             if (m_Spent) break;   // in the middle of the move: as if it wasn't made
+            const bool cut = m_CutHere;
+            m_Nodes[id].cut = m_Nodes[id].cut || cut;
             bool changes = false;
             for (auto& o : out) {
+                m_CutHere = o.cut;
                 std::vector<Step> trail;
                 if (!m_Reduce) trail.push_back({name + Said(o.said), {}, {}, ActionOf(move, o.said)});
                 if (m_Reduce) {
@@ -1433,12 +1475,13 @@ StorySearch::Result Explorer::Run() {
                 }
                 const int to = Add(std::move(o), id, name, std::move(trail));
                 m_Nodes[id].next.push_back(to);
+                m_Nodes[to].cut = m_Nodes[to].cut || m_CutHere;
                 if (m_Spent) break;
             }
             if (m_Unsure || m_Spent) break;
             if (m_Reduce && !changes) {
                 Put(m_Nodes[id].state);
-                m_Noop[name] = {reads, ValuesNow(reads)};
+                m_Noop[name] = {reads, ValuesNow(reads), cut};
             }
         }
         auto& next = m_Nodes[id].next;
@@ -1448,15 +1491,15 @@ StorySearch::Result Explorer::Run() {
     }
     r.moves = m_Moves;
     r.spent = m_Spent;
-    if (r.capped || r.spent) r.busyWith = BusyWith();
+    if ((r.capped || r.spent) && !m_S.ways) r.busyWith = BusyWith();
     for (const auto& [why, move] : m_CutAt) r.notFollowed.push_back(why + " (" + move + ")");
+    r.cut = m_Cut;
     Analyse(r);
     m_Limit = 0;   // the ways found are played again, however many moves that takes
     m_Spent = false;
     if (m_S.ways && !m_Unsure) FindWays(r);
     Put(before);
     r.states = m_Nodes.size() - 1;
-    r.cut = m_Cut;
     r.reduced = m_Reduce;
     r.sensitive = m_Sensitive.size();
     r.whyEveryOrder = m_Reduce ? "" : m_WhyNot;
@@ -1600,34 +1643,54 @@ void Explorer::Analyse(StorySearch::Result& r) {
     for (size_t v = 0; v < n; ++v)
         for (const int u : m_Nodes[v].next) back[u].push_back(static_cast<int>(v));
 
+    // Whether something the shops sell is what a rule asks for or takes: then more
+    // may be possible for who buys it than the search, which buys nothing, saw.
+    const auto asked = [&](const std::string& item) {
+        const auto uses = m_S.index.Of("item", item);
+        return std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.live && e.use != StoryIndex::Use::SETS; });
+    };
+    const bool buying = std::any_of(m_Screen.sold.begin(), m_Screen.sold.end(), asked);
+
     for (size_t i = 0; i < w; ++i) {
         // Got somewhere, but not at some end: the nearest such end shows how.
         if (std::none_of(got.begin(), got.end(), [&](const std::vector<char>& g) { return g[i] != 0; })) continue;
         const auto missed = std::find_if(ends.begin(), ends.end(), [&](int e) { return !got[e][i]; });
         if (missed == ends.end()) continue;
         // The states from which it can still be got: those with it, those that
-        // lead to one, and those not looked at (they might).
-        std::vector<char> can(n, 0);
-        std::deque<int> todo;
-        for (size_t v = 0; v < n; ++v)
-            if (got[v][i] || !m_Nodes[v].expanded) {
-                can[v] = 1;
-                todo.push_back(static_cast<int>(v));
-            }
-        while (!todo.empty()) {
-            const int v = todo.front();
-            todo.pop_front();
-            for (const int u : back[v])
-                if (!can[u]) {
-                    can[u] = 1;
-                    todo.push_back(u);
+        // lead to one, and those not looked at (they might); if `cut`, also those
+        // from which a way wasn't followed to its end.
+        const auto getsIt = [&](bool cut) {
+            std::vector<char> can(n, 0);
+            std::deque<int> todo;
+            for (size_t v = 0; v < n; ++v)
+                if (got[v][i] || !m_Nodes[v].expanded || (cut && m_Nodes[v].cut)) {
+                    can[v] = 1;
+                    todo.push_back(static_cast<int>(v));
                 }
-        }
+            while (!todo.empty()) {
+                const int v = todo.front();
+                todo.pop_front();
+                for (const int u : back[v])
+                    if (!can[u]) {
+                        can[u] = 1;
+                        todo.push_back(u);
+                    }
+            }
+            return can;
+        };
         // The way to the nearest state from which it can't be got (the first
         // found of the fewest moves): every state before it on the way still can.
-        int closed = *missed;
-        for (size_t v = 1; v < n; ++v)
-            if (!can[v] && m_Nodes[v].depth < m_Nodes[closed].depth) closed = static_cast<int>(v);
+        // Best one that no way cut short could undo; if there is none, it isn't sure.
+        int closed = -1;
+        bool sure = false;
+        for (const bool cut : {true, false}) {
+            const std::vector<char> can = getsIt(cut);
+            for (size_t v = 1; v < n; ++v)
+                if (!can[v] && (closed == -1 || m_Nodes[v].depth < m_Nodes[closed].depth)) closed = static_cast<int>(v);
+            sure = cut && closed != -1;
+            if (closed != -1) break;
+        }
+        if (closed == -1) closed = *missed;   // the root: a story that never starts
         std::vector<int> path;
         for (int v = closed; v > 0; v = m_Nodes[v].parent) path.push_back(v);
         std::reverse(path.begin(), path.end());
@@ -1635,6 +1698,9 @@ void Explorer::Analyse(StorySearch::Result& r) {
         lockout.thing = m_Watched[i];
         lockout.moves = Recipe(path, path.empty() ? 0 : path.size() - 1);
         lockout.closedBy = lockout.moves.empty() ? 0 : lockout.moves.size() - 1;
+        if (!sure) lockout.unsure = "not every way from there was followed";
+        if (buying || (m_Watched[i].first == "item" && m_Screen.sold.count(m_Watched[i].second)))
+            lockout.unsure += (lockout.unsure.empty() ? "" : ", and ") + std::string("what shops sell wasn't bought");
         r.lockouts.push_back(std::move(lockout));
     }
 }
@@ -1690,7 +1756,9 @@ void Explorer::FindWays(StorySearch::Result& r) {
         const auto at = first.find(s.id);
         if (at == first.end()) {
             r.noWay[s.id] = r.capped || r.spent ? "the search stopped before any way of playing reached it"
-                                                : "no way of playing reaches it (the search opens a screen but doesn't play it)";
+                            : r.cut             ? "no way of playing that was followed to its end reaches it"
+                                                : "no way of playing reaches it (the search opens a screen but doesn't play it" +
+                                                      std::string(m_Screen.sold.empty() ? ")" : ", and buys nothing in shops)");
             continue;
         }
         std::vector<int> path;
@@ -1897,7 +1965,9 @@ std::string StorySearch::Describe(const Lockout& lockout, const StoryIndex& inde
         if (i == 0 && lockout.moves[i] == "start a new game") continue;   // said by "a player who"
         moves += (moves.empty() ? "" : "; then ") + lockout.moves[i];
     }
-    return where + "the " + lockout.thing.first + " \"" + lockout.thing.second +
-           "\" can be missed for good: a player who does this can never get it any more: " +
-           (moves.empty() ? "start a new game" : moves);
+    if (moves.empty()) moves = "start a new game";
+    const std::string thing = where + "the " + lockout.thing.first + " \"" + lockout.thing.second + "\" ";
+    if (!lockout.unsure.empty())
+        return thing + "may be missed for good: a player who does this may never get it any more: " + moves + "; " + lockout.unsure;
+    return thing + "can be missed for good: a player who does this can never get it any more: " + moves;
 }

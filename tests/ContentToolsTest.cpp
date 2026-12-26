@@ -40,6 +40,8 @@ TEST(FindingTest, NamesTheFileAndTheLineItsWordsBeginWith) {
            "NPC 103: then[0]: give_item: unknown item \"Lamb\"");
     expect("connections.txt:3: there is no map \"X\"", "connections.txt", 3, "there is no map \"X\"");
     expect("maps/T_props.csv: item 300 on T (map:T#/1/2): flag \"a\"", "maps/T_props.csv", 0, "item 300 on T (map:T#/1/2): flag \"a\"");
+    expect("My Room_props.csv:3: a wall", "My Room_props.csv", 3, "a wall");   // a map's name may have a space
+    expect("no way to read npcs.json: x", "", 0, "no way to read npcs.json: x");
     expect("the culprit \"boss\" can't be accused", "", 0, "the culprit \"boss\" can't be accused");
     expect("map T: see T_props.csv:3: a wall", "", 0, "map T: see T_props.csv:3: a wall");   // not what it begins with
     expect("zones.json:0: x", "", 0, "zones.json:0: x");                                      // no such line: left as it is

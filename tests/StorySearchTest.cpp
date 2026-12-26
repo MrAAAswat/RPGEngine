@@ -435,6 +435,98 @@ TEST_F(StorySearchTest, SaysWhichWaysWerentFollowed) {
     EXPECT_EQ(r.notFollowed, std::vector<std::string>{"a conversation 12 choices deep (talk to NPC 103 on T)"});
 }
 
+// Each item given makes two more: the events of one talk double every round.
+// The talk isn't followed, whether the search has a limit or not, and the rest is.
+TEST_F(StorySearchTest, EventsThatMultiplyEndTheMove) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+                                     {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "more", "on": "ItemObtained", "then": [{"give_item": "Axe_Item"}, {"give_item": "Axe_Item"}]}]})");
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_GT(r.cut, 0u);
+        EXPECT_EQ(r.notFollowed, std::vector<std::string>{"triggers that keep causing each other (talk to NPC 103 on T)"});
+        EXPECT_TRUE(AtEveryEnd(r, {"flag", "k"}));
+        const StorySearch::Result limited = Search(StorySearch::CAP, reduce, 1000);   // the events count towards it
+        EXPECT_TRUE(limited.spent);
+        EXPECT_EQ(limited.moves, 1000u);
+        EXPECT_NE(limited.busyWith.find("talk to NPC 103 on T"), std::string::npos) << limited.busyWith;
+    }
+}
+
+// ---- What it can't be sure of ----
+
+// 103 gives the flag x at the end of a talk too long to follow; 104 gives it
+// (and a) unless b is set; 105 sets b. After 105, 103 may still give it.
+TEST_F(StorySearchTest, ALockoutBesideAWayNotFollowedIsNotStatedAsAFact) {
+    std::string nodes;
+    for (int i = 0; i < 14; ++i)
+        nodes += (i ? ", \"n" : "\"n") + std::to_string(i) + R"(": {"lines": ["?"], "choices": [{"text": "Go on.", "goto": "n)" +
+                 std::to_string(i + 1) + "\"}]}";
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "long", "start": "n0", "nodes": {)" + nodes +
+                                 R"(, "n14": {"lines": ["!"], "then": [{"set_flag": "x"}]}}}]})");
+    f.Map("T", "0,0,0,0\n", "103,104,105,-1\n");
+    const auto people = [&](const std::string& there) {
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", )" + there + R"("dialogue": "long"},
+            {"id": 104, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"set_flag": ["a", "x"]}]}]},
+            {"id": 105, "texture": "Chief", "then": [{"set_flag": "b"}]}]})");
+    };
+    const auto said = [&](bool reduce) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_GT(r.cut, 0u);
+        for (const auto& lockout : r.lockouts)
+            if (lockout.thing == Key("flag", "x")) return StorySearch::Describe(lockout, *index, f.Root());
+        return std::string("nothing of x");
+    };
+    for (const bool reduce : {true, false}) {
+        people("");
+        std::string text = said(reduce);
+        EXPECT_NE(text.find("\"x\" may be missed for good"), std::string::npos) << text;
+        EXPECT_NE(text.find("; not every way from there was followed"), std::string::npos) << text;
+        EXPECT_EQ(text.find("can never"), std::string::npos) << text;
+
+        people(R"("visibleIf": [{"not_flag": "b"}], )");   // gone after 105: nothing that wasn't followed can give it
+        text = said(reduce);
+        EXPECT_NE(text.find("\"x\" can be missed for good: a player who does this can never get it any more: "), std::string::npos) << text;
+        EXPECT_EQ(text.find("not every way"), std::string::npos) << text;
+    }
+}
+
+// The same where the steps taken at once have no end.
+TEST_F(StorySearchTest, ALockoutBesideStepsWithoutEndIsNotStatedAsAFact) {
+    f.Map("T", "0,0,0,0\n", "103,104,105,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "b"}]}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_GT(r.cut, 0u);
+    ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+    const std::string text = StorySearch::Describe(r.lockouts[0], *index, f.Root());
+    EXPECT_NE(text.find("may be missed for good"), std::string::npos) << text;
+}
+
+// The search buys nothing: what can hang on a thing somebody sells isn't
+// stated as a fact, what can't is.
+TEST_F(StorySearchTest, ALockoutThatBuyingCouldUndoIsNotStatedAsAFact) {
+    for (const bool sells : {false, true})
+        for (const bool reduce : {true, false}) {
+            TwoWantTheCard(R"({"take_item": "StudentCard"})");
+            f.Map("T", "0,0,0,0\n", "103,300,105,106\n");
+            std::ifstream in(fs::u8path(f.Root() + "/data/npcs.json"));
+            json npcs = json::parse(in);
+            in.close();
+            npcs["npcs"].push_back({{"id", 106}, {"texture", "Chief"}, {"then", {{{"shop", {{{"itemName", sells ? "StudentCard" : "Axe_Item"}}}}}}}});
+            f.Data("npcs.json", npcs.dump());
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+            ASSERT_TRUE(Missed(r).count({"clue", "a"}));
+            for (const auto& lockout : r.lockouts) {
+                const std::string text = StorySearch::Describe(lockout, *index, f.Root());
+                EXPECT_EQ(text.find("may be missed for good") != std::string::npos, sells) << text;
+                EXPECT_EQ(text.find("; what shops sell wasn't bought") != std::string::npos, sells) << text;
+            }
+        }
+}
+
 // ---- The Finals ----
 
 namespace {
@@ -474,9 +566,9 @@ TEST(StorySearchFinals, ReportsSearchTime) {
     EXPECT_LT(check.result.seconds, 10.0);
 }
 
-// --check stops at CHECK_MOVES (StorySearch.hpp): four times what this story needs,
-// 3,265 moves when that was measured, and 10 to 15 s in a Debug build. If this fails
-// the story has grown: measure again and raise it.
+// --check stops at CHECK_MOVES (StorySearch.hpp), four times what this story needed when
+// that was measured (3,265 moves; the limit takes 10 to 15 s in a Debug build). If it is
+// no longer twice as much, the story has grown: measure again and raise it.
 TEST(StorySearchFinals, NeedsLessThanHalfOfWhatCheckPlays) {
     EXPECT_FALSE(Finals().result.spent);
     EXPECT_LT(Finals().result.moves * 2, StorySearch::CHECK_MOVES);

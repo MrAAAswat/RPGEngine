@@ -7,6 +7,8 @@
 #include "StoryReach.hpp"
 #include "TestHelpers.hpp"
 
+#include <algorithm>
+
 using json = nlohmann::json;
 using Lines = std::vector<std::string>;
 
@@ -192,6 +194,51 @@ TEST_F(StoryReachTest, AnAfterThatNamesNoSituationIsLeftOut) {
         {"id": "end", "quest": "side", "after": ["met", "mte"], "ends": true}]})");
     EXPECT_TRUE(Find().Got("situation", "met"));
     EXPECT_TRUE(Find().Got("situation", "end"));
+}
+
+// The same for one that waits for itself, or closes a circle: that one is left out, the others stay.
+TEST_F(StoryReachTest, AnAfterThatClosesACircleIsLeftOut) {
+    const char* text = R"({"situations": [
+        {"id": "a", "after": "c"}, {"id": "b", "after": "a"}, {"id": "c", "after": "b"},
+        {"id": "self", "after": "self"},
+        {"id": "far", "when": [{"flag": "far"}]}, {"id": "later", "after": ["c", "far"]}]})";
+    f.Data("story.json", text);
+    Story story;
+    RegisterStoryRules(rules, story);
+    Lines errors;
+    story.ReadIds(json::parse(text));
+    story.Define(json::parse(text), rules, errors);
+    EXPECT_EQ(errors.size(), 2u);   // one mistake each
+    const StoryReach r = Find();
+    for (const char* id : {"a", "b", "c", "self"}) EXPECT_TRUE(r.Got("situation", id)) << id;
+    EXPECT_FALSE(r.Got("situation", "later"));   // "far" still counts
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_EQ(ContentTools::CheckStoryOutline(story, r, index, f.Root()).problems.size(), 2u);   // "far" and "later"
+}
+
+// What somebody sells can be had, whatever it costs: a quest that needs it can be finished.
+TEST_F(StoryReachTest, WhatAShopSellsCanBeHad) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": 1}, {"itemName": "StudentCard"}]}]}]})");
+    f.Data("story.json", R"({"situations": [{"id": "armed", "when": [{"has_item": "Axe_Item"}, {"has_item": "StudentCard"}]}]})");
+    EXPECT_TRUE(Find().Got("item", "Axe_Item"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    EXPECT_TRUE(Find().Got("situation", "armed"));
+    // The story report doesn't say that nothing gives it.
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    const auto uses = index.Of("item", "Axe_Item");
+    EXPECT_TRUE(std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.use == StoryIndex::Use::SETS && e.live; }));
+}
+
+// A trigger may name a person as text, as an event does; and the generated cave has its guards.
+TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": "103", "then": [{"set_flag": "talked"}]}]})");
+    EXPECT_TRUE(Find().Got("flag", "talked"));
+    f.Data("npcs.json", R"({"npcs": [{"id": 101, "texture": "Chief", "then": [{"set_flag": "guard"}]}]})");
+    EXPECT_FALSE(Find().Got("flag", "guard"));
+    f.Connections("T 2 0 -> GENERATED_CAVE 4 2\n");
+    EXPECT_TRUE(Find().Got("flag", "guard"));
 }
 
 // The real story: every situation of The Finals can be reached, and the outline has nothing to say.

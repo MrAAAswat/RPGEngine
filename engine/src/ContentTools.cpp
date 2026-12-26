@@ -315,7 +315,8 @@ std::string Finding::Text() const {
 }
 
 Finding MakeFinding(Finding::Severity severity, const std::string& text) {
-    static const std::regex PLACE("([^: ]+\\.(?:json|csv|txt))(?::([1-9][0-9]{0,8}))?: ");
+    // A map's name may have a space in it ("My Room_props.csv"); no other file's has.
+    static const std::regex PLACE("([^:]+_(?:props|ground)\\.csv|[^: ]+\\.(?:json|csv|txt))(?::([1-9][0-9]{0,8}))?: ");
     std::smatch place;
     if (!std::regex_search(text, place, PLACE, std::regex_constants::match_continuous)) return {severity, "", 0, text};
     return {severity, place[1], place[2].matched ? std::stoi(place[2]) : 0, place.suffix()};

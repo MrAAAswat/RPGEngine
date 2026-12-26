@@ -24,7 +24,9 @@
 // visited, and at most `maxMoves` moves played if that is given (a count, not
 // a time: the same files stop it at the same place on every machine). A search
 // that stops there says so, and what it was busy with, and reports only the
-// lockouts it is sure of.
+// lockouts it is sure of. Where a way wasn't followed to its end (Result::cut),
+// or a shop sells something the rules ask for, a lockout that this could undo is
+// reported as one that may be (Lockout::unsure).
 //
 // Most steps can't change what the order of play decides, and the search
 // takes those at once ("Order" in StorySearch.cpp says which things the order
@@ -49,7 +51,10 @@
 // what the effects of the last thing done asked for.
 class SearchScreen : public ActionScreen {
 public:
-    void OpenShop(const std::vector<ShopItem>&) override { shop = true; }
+    void OpenShop(const std::vector<ShopItem>& items) override {
+        shop = true;
+        for (const auto& item : items) sold.insert(item.itemName);
+    }
     void Warp(const std::string& map, int, int) override { warps.push_back(map); }
     void StartDialogue(const std::string& id) override { dialogue = id; }
     void OpenScreen(const std::string& name) override { screens.push_back(name); }
@@ -63,6 +68,7 @@ public:
     std::vector<std::string> warps, screens;
     std::string dialogue;
     bool shop = false;
+    std::set<std::string> sold;   // by every shop opened so far (Clear keeps it)
 };
 
 struct StorySearch {
@@ -118,6 +124,7 @@ struct StorySearch {
         Key thing;
         std::vector<std::string> moves;   // from a new game to a point where nothing can give it
         size_t closedBy = 0;              // the move after which it can't be got (an index into moves)
+        std::string unsure;               // "": sure; else why it may still be got: "not every way from there was followed"
     };
 
     struct Result {
@@ -125,8 +132,9 @@ struct StorySearch {
         size_t moves = 0;      // moves played: what the player does, and each answer picked in a conversation
         bool capped = false;   // stopped at `cap` states
         bool spent = false;    // stopped after `maxMoves` moves
-        // If it stopped, what it was busy with ("" if it can't say): a step done again and
-        // again (an item handed out every time), or the quests it was in the middle of.
+        // If it stopped (and Setup::ways wasn't asked for), what it was busy with ("" if it can't
+        // say): a step done again and again (an item handed out every time), the quests it was in
+        // the middle of, or the step that took most of the moves.
         std::string busyWith;
         size_t cut = 0;        // ways not followed: 12 choices deep in a conversation, 8 conversations in a row, a trigger loop
         std::vector<std::string> notFollowed;   // those: why, and in which move first; each why once

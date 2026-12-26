@@ -2,6 +2,8 @@
 
 #include "ContentTools.hpp"
 #include "Fields.hpp"
+#include "GameConfig.hpp"
+#include "GeneratedMaps.hpp"
 #include "MapGrid.hpp"
 #include "Triggers.hpp"
 #include "Zones.hpp"
@@ -40,8 +42,7 @@ public:
         m_Zones.Define(ReadFile(root, "zones.json"), errors);
         m_Items = ReadList(root, "items.json", "items");
         m_Situations = ReadList(root, "story.json", "situations");
-        for (const auto& s : m_Situations)
-            if (s.is_object() && s.contains("id") && s["id"].is_string()) m_SituationIds.insert(s["id"].get<std::string>());
+        ReadAfter();
         m_Warps = ContentTools::ReadWarps(root, nullptr);
     }
 
@@ -56,10 +57,10 @@ public:
                 if (Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
             for (const auto& s : m_Situations) {   // story.json: once its "after" are reached and its "when" can hold
                 if (!s.is_object() || !s.contains("id") || !s["id"].is_string() || !Holds(s, "when")) continue;
-                const auto before = ArgSpec::Names("situation").NamesIn(s.value("after", json()), "situation");
-                // One that names no situation is left out, as Story::Define does (and reports).
-                if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return !m_SituationIds.count(b) || r.Got("situation", b); }))
-                    r.got.insert({"situation", s["id"].get<std::string>()});
+                const std::string id = s["id"].get<std::string>();
+                const auto& before = m_After[id];
+                if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return r.Got("situation", b); }))
+                    r.got.insert({"situation", id});
             }
         }
         return r;
@@ -69,11 +70,30 @@ private:
     size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Nodes.size(); }
     bool Holds(const json& j, const char* key) const { return !j.contains(key) || r.Possible(j[key], m_Rules); }
 
+    // The situations each waits for, less those Story::Define leaves out (and reports):
+    // one that isn't there, itself, and one that closes a circle.
+    void ReadAfter() {
+        std::vector<StorySituation> situations;
+        std::set<std::string> ids;
+        for (const auto& s : m_Situations)
+            if (s.is_object() && s.contains("id") && s["id"].is_string() && ids.insert(s["id"].get<std::string>()).second) {
+                situations.emplace_back();
+                situations.back().id = s["id"].get<std::string>();
+                situations.back().after = ArgSpec::Names("situation").NamesIn(s.value("after", json()), "situation");
+            }
+        for (auto& s : situations)
+            s.after.erase(std::remove_if(s.after.begin(), s.after.end(), [&](const std::string& b) { return b == s.id || !ids.count(b); }),
+                          s.after.end());
+        DropCircles(situations);
+        for (auto& s : situations) m_After[s.id] = std::move(s.after);
+    }
+
     void Visit(const std::string& map) {
         const auto it = m_Placed.find(map);
         if (it == m_Placed.end()) {
             std::set<int>& ids = m_Placed[map];
             for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
+            if (GeneratedMaps::IsGenerated(map)) ids.insert(GameConfig::NPC_TA1);   // no files: MapGenerator puts its guards there
         }
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
@@ -145,7 +165,7 @@ private:
         for (const auto& [field, value] : t.items()) {
             const std::string name = Text(value);
             if (field == "map" && !r.maps.count(name)) return false;
-            if (field == "npc" && !(value.is_number_integer() && r.npcs.count(value.get<int>()))) return false;
+            if (field == "npc" && std::none_of(r.npcs.begin(), r.npcs.end(), [&](int id) { return std::to_string(id) == name; })) return false;
             if (field == "dialogue" && !r.dialogues.count(name)) return false;
             if (std::binary_search(m_Topics.begin(), m_Topics.end(), field) && !r.Got(field, name)) return false;
             if (field == "zone" && std::none_of(m_Zones.All().begin(), m_Zones.All().end(),
@@ -161,7 +181,7 @@ private:
     json m_Npcs, m_Dialogues, m_Items, m_Situations;
     std::vector<json> m_Triggers;   // those the game keeps, as its zones
     Zones m_Zones;
-    std::set<std::string> m_SituationIds;
+    std::map<std::string, std::vector<std::string>> m_After;   // situation -> those reached before it
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked

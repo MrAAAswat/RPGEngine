@@ -522,7 +522,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS, ArgSpec::Item()});
     rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE, ArgSpec::Lines()});
     rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE, ArgSpec::MapCell()});
-    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "", Use::NONE,
+    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "item", Use::SETS,   // what it sells can be had
                             ArgSpec::List(ArgSpec::Object({ArgSpec::Name("item").Key("itemName"), ArgSpec::Integer(-1).Key("quantity").Optional()}))});
     rules.AddNames("item", [] { return ItemDatabase::Names(); });
 
