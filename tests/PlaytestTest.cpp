@@ -1,5 +1,6 @@
 // Play scripts and the runner, against a fake game (no window).
 #include "GameInput.hpp"
+#include "MapViewerModel.hpp"
 #include "PlayScript.hpp"
 #include "Playtest.hpp"
 #include <filesystem>
@@ -172,11 +173,19 @@ public:
     std::vector<std::string> checkedMaps, mapProblems;
 };
 
+// A temp folder for the running test alone. ctest runs every test in a process
+// of its own, several at once, and each removes its folder when it is done.
+fs::path OwnFolder() {
+    const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
+    return fs::temp_directory_path() / (std::string("rpgengine_") + test->test_suite_name() + "_" + test->name() + "_" +
+                                        std::to_string(MapViewerModel::CurrentProcessId()));
+}
+
 class PlaytestTest : public ::testing::Test {
 protected:
     FakeGame game;
     std::unique_ptr<Playtest> run;
-    fs::path out = fs::temp_directory_path() / "rpgengine_playtest_test";
+    fs::path out = OwnFolder();
 
     void SetUp() override { fs::create_directories(out); }
     void TearDown() override {
@@ -499,7 +508,7 @@ class TalkTest : public ::testing::Test {
 protected:
     TalkingGame game;
     std::unique_ptr<Playtest> run;
-    fs::path out = fs::temp_directory_path() / "rpgengine_talk_test";
+    fs::path out = OwnFolder();
 
     void SetUp() override { fs::create_directories(out); }
     void TearDown() override {
