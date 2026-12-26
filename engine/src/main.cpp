@@ -28,6 +28,7 @@
 
 #include <SDL.h>
 #include <spdlog/sinks/base_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -140,6 +141,20 @@ public:
 
 private:
     spdlog::sink_ptr m_Sink;
+};
+
+// Log lines go to stderr for as long as this lives, not to stdout.
+class LogToStderr {
+public:
+    LogToStderr() : m_Sinks(spdlog::default_logger()->sinks()) {
+        spdlog::default_logger()->sinks() = {std::make_shared<spdlog::sinks::stderr_color_sink_mt>()};
+    }
+    ~LogToStderr() { spdlog::default_logger()->sinks() = m_Sinks; }
+    LogToStderr(const LogToStderr&) = delete;
+    LogToStderr& operator=(const LogToStderr&) = delete;
+
+private:
+    std::vector<spdlog::sink_ptr> m_Sinks;
 };
 
 void SetEnv(const char* name, const std::string& value) {
@@ -352,7 +367,11 @@ static void NextFrame(bool wait, Uint64 frameStart) {
 }
 
 int main(int argc, char** argv) {
-    if (const int code = RunContentTool(argc, argv); code >= 0) return code;
+    {
+        // A tool's stdout is only its output (--story-script X > f.play runs).
+        const LogToStderr logs;
+        if (const int code = RunContentTool(argc, argv); code >= 0) return code;
+    }
 
     std::string scriptPath, outArg;
     std::optional<std::pair<int, int>> windowSize;

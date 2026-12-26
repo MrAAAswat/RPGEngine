@@ -20,10 +20,9 @@
 
 using json = nlohmann::json;
 
-const std::string RES        = ResourcePaths::Root();
-const std::string TILE_DIR   = RES + "/tiles/";
-const std::string MAP_DIR    = RES + "/maps/";
-const std::string DATA_DIR   = RES + "/data/";
+// Not constants: see App.cpp.
+static std::string TileDir() { return ResourcePaths::Root() + "/tiles/"; }
+static std::string DataDir() { return ResourcePaths::Root() + "/data/"; }
 
 
 // ─────────────────────────── string‑to‑enum helpers ───────────────────────────
@@ -57,7 +56,7 @@ ItemCategory Map::StringToCategory(const std::string& s) {
 // MapCatalog, which the map preview uses too; this adds what only the game needs.
 void Map::LoadCatalog() {
     std::vector<std::string> errors;
-    m_Catalog = MapCatalog::Load(RES, errors);
+    m_Catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
     for (const auto& error : errors) LOG_ERROR("{}", error);
     for (const auto& e : m_Catalog.Entries())
         if (e.kind == EntryKind::TILE && !e.images.empty())
@@ -122,7 +121,7 @@ void Map::LoadItemsFromJSON(const std::string& path) {
         const int id = entry["id"];
 
         m_ItemRegistry[id] = {
-            RES + "/items/" + entry.value("shopTexture", ""),
+            ResourcePaths::Root() + "/items/" + entry.value("shopTexture", ""),
             entry["name"].get<std::string>(),
             StringToCategory(entry.value("category", "GENERAL")),
             entry.value("buyPrice", 0),         
@@ -137,7 +136,7 @@ void Map::LoadItemsFromJSON(const std::string& path) {
 std::vector<std::string> Map::SetGame(const Rules& rules, GameContext& game) {
     m_Rules = &rules;
     m_Game = &game;
-    return LoadNPCsFromJSON(DATA_DIR + "npcs.json");
+    return LoadNPCsFromJSON(DataDir() + "npcs.json");
 }
 
 bool Map::Holds(const Conditions& conditions) const {
@@ -154,8 +153,8 @@ std::string Map::Name() const {
     const size_t slash = m_CurrentLevelPath.find_last_of("/\\");
     return slash == std::string::npos ? m_CurrentLevelPath : m_CurrentLevelPath.substr(slash + 1);
 }
-void Map::InitPropRegistry()   { LoadPropsFromJSON(DATA_DIR + "props.json"); }
-void Map::InitItemRegistry()   { LoadItemsFromJSON(DATA_DIR + "items.json"); }
+void Map::InitPropRegistry()   { LoadPropsFromJSON(DataDir() + "props.json"); }
+void Map::InitItemRegistry()   { LoadItemsFromJSON(DataDir() + "items.json"); }
 
 Map::Map() { 
     LoadCatalog();   // NPCs: SetGame
@@ -263,7 +262,7 @@ static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
 std::shared_ptr<SpriteAnimation> Map::Water() {
     if (!m_FollowerWater) {
         std::vector<std::string> paths;
-        for (int i = 1; i <= 7; ++i) paths.push_back(TILE_DIR + "/Water" + std::to_string(i) + ".png");
+        for (int i = 1; i <= 7; ++i) paths.push_back(TileDir() + "/Water" + std::to_string(i) + ".png");
         m_FollowerWater = std::make_shared<SpriteAnimation>(paths, 500, true);
     }
     m_MapHasWater = true;

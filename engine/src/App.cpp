@@ -19,8 +19,9 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
-const std::string RES      = ResourcePaths::Root();
-const std::string MAP_DIR  = RES + "/maps/";
+// Not a constant: the folder must not be looked for before main has run (a tool
+// names another one, and sends the log line elsewhere).
+static std::string MapDir() { return ResourcePaths::Root() + "/maps/"; }
 
 // ==========================================
 // CORE LIFECYCLE
@@ -128,7 +129,7 @@ void App::InitSystems() {
     // The player isn't in PTSD's renderer: MapRenderer draws it with the map, first in the
     // order, as it was added to the renderer before any map.
 
-    m_BGM = std::make_shared<Util::BGM>(RES + "/audio/bgm/Route 1.mp3");
+    m_BGM = std::make_shared<Util::BGM>(ResourcePaths::Root() + "/audio/bgm/Route 1.mp3");
     m_CurrentBGMPath = "";
     GameSettings::Load();   // restores + applies the saved volume
     if (GameInput::IsScripted()) GameSettings::SetVolume(0);   // silent (not saved)
@@ -168,7 +169,7 @@ void App::InitGameLoad(int slot) {
         // the player starts at its way out, or else where a new game starts.
         const auto place = GeneratedMaps::SafePlace(GameConfig::DoorRouting, loadedState.mapPath, std::nullopt);
         const StartPosition start = m_Definition->Start();
-        loadedState.mapPath = place ? place->levelPath : MAP_DIR + start.map;
+        loadedState.mapPath = place ? place->levelPath : MapDir() + start.map;
         loadedState.gridX   = place ? place->spawnX : start.x;
         loadedState.gridY   = place ? place->spawnY : start.y;
         LOG_WARN("The save was made in a generated map; starting at {} {} {}", loadedState.mapPath, loadedState.gridX, loadedState.gridY);
@@ -192,7 +193,7 @@ void App::InitGameLoad(int slot) {
         // New Game defaults
         GameConfig::LootedItems.clear();
         const StartPosition start = m_Definition->Start();
-        m_Map->LoadLevel(MAP_DIR + start.map);
+        m_Map->LoadLevel(MapDir() + start.map);
         m_Character->SetGridPosition(start.x, start.y);
         m_Map->WarpTo(start.x, start.y);
         m_Game->ResetModules();
@@ -584,7 +585,7 @@ std::string App::GetMapBGM(const std::string& mapPath) {
     static bool s_ConfigLoaded = false;
 
     if (!s_ConfigLoaded) {
-        std::string configPath = RES + "/data/bgm_mapping.json";
+        std::string configPath = ResourcePaths::Root() + "/data/bgm_mapping.json";
         std::ifstream file(configPath);
 
         if (file.is_open()) {
@@ -622,15 +623,15 @@ std::string App::GetMapBGM(const std::string& mapPath) {
 
     // 3. Direct Key Lookup (highly reliable and case-sensitive matching)
     if (s_MapBGM.find(cleanKey) != s_MapBGM.end()) {
-        return s_MapBGM[cleanKey].empty() ? "" : RES + s_MapBGM[cleanKey];   // "" = silence
+        return s_MapBGM[cleanKey].empty() ? "" : ResourcePaths::Root() + s_MapBGM[cleanKey];   // "" = silence
     }
 
     // 4. Fallback sequence if no specific match is found
     if (s_MapBGM.find("DEFAULT") != s_MapBGM.end()) {
-        return s_MapBGM["DEFAULT"].empty() ? "" : RES + s_MapBGM["DEFAULT"];
+        return s_MapBGM["DEFAULT"].empty() ? "" : ResourcePaths::Root() + s_MapBGM["DEFAULT"];
     }
     
-    return RES + "/audio/bgm/Route 1.mp3"; 
+    return ResourcePaths::Root() + "/audio/bgm/Route 1.mp3"; 
 }
 // ==========================================
 // THE GAME'S SCREENS

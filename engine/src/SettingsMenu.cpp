@@ -6,7 +6,8 @@
 #include "Util/Keycode.hpp"
 #include "Util/Color.hpp"
 
-static const std::string FONT = ResourcePath("/Fonts/micross.ttf");
+// Not a constant: see App.cpp.
+static std::string Font() { return ResourcePath("/Fonts/micross.ttf"); }
 
 SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
     : m_Renderer(std::move(renderer))
@@ -18,10 +19,10 @@ SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
     m_Renderer->AddChild(m_Box);
 
     m_TitleObj = MakeText(std::make_shared<Util::Text>(
-        FONT, 36, "SETTINGS", Util::Color(50, 50, 50)), 0.0f, 120.0f);
+        Font(), 36, "SETTINGS", Util::Color(50, 50, 50)), 0.0f, 120.0f);
 
     m_HintObj = MakeText(std::make_shared<Util::Text>(
-        FONT, 18, "<- / -> : Adjust     Z / X : Close",
+        Font(), 18, "<- / -> : Adjust     Z / X : Close",
         Util::Color(110, 110, 110)), 0.0f, -125.0f);
 
     m_CursorObj = std::make_shared<Util::GameObject>();
@@ -38,7 +39,7 @@ SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
 
     for (size_t i = 0; i < m_Rows.size(); ++i) {
         auto& row = m_Rows[i];
-        row.text = std::make_shared<Util::Text>(FONT, 28, " ", Util::Color(50, 50, 50));
+        row.text = std::make_shared<Util::Text>(Font(), 28, " ", Util::Color(50, 50, 50));
         row.obj  = MakeText(row.text, 0.0f, ROW_START_Y - i * ROW_SPACING);
     }
 

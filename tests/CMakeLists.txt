@@ -26,6 +26,13 @@ include(GoogleTest)
 # PRE_TEST: list the tests when ctest runs, not at build time.
 gtest_discover_tests(RPGEngineTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 
+# A content tool's stdout holds its output only (--story-script X > f.play runs).
+if(TARGET RPGEngine)
+    add_test(NAME Tools.OutputIsOnlyOutput
+        COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:RPGEngine> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/tool_output
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/ToolOutput.cmake)
+endif()
+
 # The engine with another game: its content passes the same checks.
 if(TARGET RPGEngineSample)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
