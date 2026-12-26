@@ -92,12 +92,12 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
     }
 }
 
-std::vector<json> Triggers::Kept(const json& file, const Rules& rules) {
+std::vector<size_t> Triggers::Kept(const json& file, const Rules& rules) {
     Triggers triggers;
     std::vector<std::string> errors;   // the content checks report them
     triggers.Define(file, rules, errors);
-    std::vector<json> kept;
-    for (const auto& t : triggers.m_Triggers) kept.push_back(file["triggers"][t.at]);
+    std::vector<size_t> kept;
+    for (const auto& t : triggers.m_Triggers) kept.push_back(t.at);
     return kept;
 }
 

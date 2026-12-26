@@ -44,7 +44,8 @@ public:
         : m_Root(root), m_PresentTopic(presentTopic), m_Rules(rules), m_Topics(rules.Topics()) {
         m_Npcs = ReadList(root, "npcs.json", "npcs");
         m_Dialogues = ReadList(root, "dialogues.json", "dialogues");
-        m_Triggers = Triggers::Kept(ReadFile(root, "triggers.json"), rules);
+        const json triggers = ReadFile(root, "triggers.json");
+        for (const size_t i : Triggers::Kept(triggers, rules)) m_Triggers.push_back(triggers["triggers"][i]);
         std::vector<std::string> errors;
         m_Zones.Define(ReadFile(root, "zones.json"), errors);
         m_Items = ReadList(root, "items.json", "items");

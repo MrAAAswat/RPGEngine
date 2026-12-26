@@ -162,12 +162,33 @@ TEST(ZoneEditorTest, RemovingNamesTheTriggersThatWaitForIt) {
 TEST(ZoneEditorTest, EntriesWithValuesOfTheWrongTypeAreLeftAlone) {
     const std::string zones = R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "a", "map": "R", "x": 1, "y": 1}]})";
     const std::string triggers = R"({"triggers": [{"id": "t", "on": 7, "zone": "a"}, {"id": "u", "on": "ZoneEntered", "zone": "a"}]})";
-    EXPECT_EQ(ZoneEditor::UsedBy(nlohmann::json::parse(triggers), "a"), std::vector<std::string>{"u"});
+    EXPECT_EQ(ZoneEditor::UsedBy(nlohmann::json::parse(triggers), "a"), (std::vector<std::string>{"t", "u"}));
     const auto moved = ZoneEditor::Change(zones, "a", Make("a", 2, 1, 1, 1, "R"), 5, 5);
     EXPECT_EQ(moved.error, "");
     EXPECT_EQ(moved.zones, R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "a", "map": "R", "x": 2, "y": 1}]})");
     const auto renamed = ZoneEditor::Rename(zones, triggers, "a", "b");
     EXPECT_EQ(renamed.error, "");
     EXPECT_EQ(renamed.zones, R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "b", "map": "R", "x": 1, "y": 1}]})");
-    EXPECT_EQ(renamed.triggers, R"({"triggers": [{"id": "t", "on": 7, "zone": "a"}, {"id": "u", "on": "ZoneEntered", "zone": "b"}]})");
+    EXPECT_EQ(renamed.triggers, R"({"triggers": [{"id": "t", "on": 7, "zone": "b"}, {"id": "u", "on": "ZoneEntered", "zone": "b"}]})");
+}
+
+// A zone the game leaves out still has its name, and a trigger may name one under a misspelled field.
+TEST(ZoneEditorTest, ABrokenEntryThatNamesItStopsTheChange) {
+    const std::string zones = R"({"zones": [{"id": "b", "map": "R", "x": "0", "y": 0}, {"id": "a", "map": "R", "x": 1, "y": 1}]})";
+    const std::string broken = "zones.json: zone \"b\" is broken and still has that name; mend it first";
+    EXPECT_EQ(ZoneEditor::Rename(zones, "", "a", "b").error, broken);
+    EXPECT_EQ(ZoneEditor::Add(zones, Make("b", 2, 2, 1, 1, "R"), 5, 5).error, broken);
+    EXPECT_EQ(ZoneEditor::Rename(zones, "", "a", "c").error, "");
+    const std::string twice = R"({"zones": [{"id": "a", "map": "R", "x": "0", "y": 0}, {"id": "a", "map": "R", "x": 1, "y": 1}]})";
+    for (const auto& e : {ZoneEditor::Rename(twice, "", "a", "c"), ZoneEditor::Change(twice, "a", Make("a", 2, 1, 1, 1, "R"), 5, 5),
+                          ZoneEditor::Remove(twice, "", "a")})
+        EXPECT_EQ(e.error, "zones.json: zone \"a\" is broken and still has that name; mend it first");
+
+    const std::string one = R"({"zones": [{"id": "a", "map": "R", "x": 1, "y": 1}]})";
+    const auto trigger = [](const std::string& field) {
+        return R"({"triggers": [{"id": "t", "on": "ZoneEntered", ")" + field + R"(": "a", "then": []}]})";
+    };
+    EXPECT_EQ(ZoneEditor::Rename(one, trigger("zoen"), "a", "c").error, "triggers.json: trigger \"t\" is broken and still names \"a\"; mend it first");
+    EXPECT_EQ(ZoneEditor::Rename(one, trigger("map"), "a", "c").error, "");   // a map of the same name
+    EXPECT_EQ(ZoneEditor::Rename(one, trigger("zoen"), "a", "a").error, "");
 }

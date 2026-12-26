@@ -53,16 +53,23 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
 }
 
 // case.json: who can be accused (each suspect's "if") and the proof.
-void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index, const std::string& root) const {
+void DetectiveGame::AddStoryUses(const Rules& rules, StoryIndex& index, const std::string& root) const {
     // case.json as it is in `root` now (an editor's folder may have changed since the game read it).
     std::ifstream in(std::filesystem::u8path(root + "/data/case.json"), std::ios::binary);
     const nlohmann::json caseFile = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
     if (!caseFile.is_object()) return;
     const StoryRef file{"data", "case.json", ""};
     const nlohmann::json suspects = caseFile.value("suspects", nlohmann::json::array());
-    for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i)
-        if (const std::string id = Fields(suspects[i]).Text("id", ""); !id.empty() && suspects[i].contains("if"))
-            index.Walk(suspects[i]["if"], file.Child("suspects").Child(i).Child("if"), "case.json suspect \"" + id + "\" if");
+    for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i) {
+        const StoryRef suspect = file.Child("suspects").Child(i);
+        const std::string id = Fields(suspects[i]).Text("id", "");
+        if (id.empty()) index.AddBroken("case.json", "suspects[" + std::to_string(i) + "]", {}, suspects[i]);
+        if (id.empty() || !suspects[i].contains("if")) continue;
+        std::vector<std::string> errors;
+        rules.ParseConditions(suspects[i]["if"], "", errors);
+        if (!errors.empty()) index.AddBroken("case.json", "suspect \"" + id + "\"", suspect, suspects[i]);
+        index.Walk(suspects[i]["if"], suspect.Child("if"), "case.json suspect \"" + id + "\" if");
+    }
     const nlohmann::json proof = caseFile.value("proof", nlohmann::json::array());
     for (size_t i = 0; proof.is_array() && i < proof.size(); ++i)
         if (proof[i].is_string())

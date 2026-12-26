@@ -55,6 +55,10 @@ public:
 
     void Add(const std::string& topic, const std::string& name, Use use, const StoryRef& where, const std::string& label,
              bool live = true);
+    // An entry (or a part of one) the game leaves out, whole or in part, as it is written: what it
+    // names may not be among the uses. `file`: "npcs.json"; `what`: "NPC 103". `where` is
+    // empty (no kind) if no use can point into it: it has no id, or another entry has the same.
+    void AddBroken(const std::string& file, const std::string& what, const StoryRef& where, const nlohmann::json& entry);
     // Conditions, effects, or anything that holds them (an NPC, a dialogue tree).
     void Walk(const nlohmann::json& j, const StoryRef& at, const std::string& label, bool live = true);
 
@@ -64,6 +68,11 @@ public:
     const std::vector<Start>& Starts() const { return m_Starts; }
     const std::vector<Trigger>& Triggers() const { return m_Triggers; }
     const std::vector<Idle>& DoesNothing() const { return m_Idle; }
+    // The first broken entry ("triggers.json: trigger \"x\"") with the text `name` anywhere in it but
+    // in its id and in the uses of (topic, name) that are known; "" if there is none. Whoever
+    // renames `name`, takes it away or gives it to something new has to ask, or would miss it.
+    std::string BrokenNaming(const std::string& topic, const std::string& name) const;
+    std::vector<std::string> BrokenEntries() const;
     std::vector<std::string> Topics() const { return m_Rules.Topics(); }
     // Whether anything can react to a topic: a kind that reads it, "present"
     // in a dialogue, or an event field named after it.
@@ -74,8 +83,15 @@ private:
     void ReadTriggers(const nlohmann::json& file);
     void ReadSituations(const nlohmann::json& file);   // story.json
 
+    struct Broken {
+        std::string label;
+        StoryRef where;
+        nlohmann::json entry;
+    };
+
     const Rules& m_Rules;
     std::string m_PresentTopic;
+    std::vector<Broken> m_Broken;
     std::map<Key, std::vector<Entry>> m_Things;
     std::vector<Start> m_Starts;
     std::vector<Trigger> m_Triggers;
