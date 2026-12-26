@@ -117,11 +117,25 @@ StoryFindings CheckStoryOutline(const ::Story& story, const StoryReach& reach, c
 // Why a situation `reach` doesn't get can never be reached: "\"y\", before it,
 // can't be" (the first of its `after` that can't), or "its \"when\" can never hold".
 std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach);
+// What a check found, apart from its words: where it is, for a list that opens it.
+struct Finding {
+    enum class Severity { PROBLEM, WARNING };
+    Severity severity = Severity::PROBLEM;
+    std::string file;      // as its check names it: "npcs.json", "NTUT_props.csv"; "" if it names none
+    int line = 0;          // 0: not known
+    std::string message;   // what follows them
+
+    std::string Text() const;   // the check's words, as --check prints them: "connections.txt:3: ..."
+};
+// `text` ("file: ...", "file:3: ..." or without either) taken apart.
+Finding MakeFinding(Finding::Severity severity, const std::string& text);
+std::vector<std::string> Texts(const std::vector<Finding>& findings);
+
 // All of the above (loads items.json first): everything --check runs but the
 // story search. Returns the problems. `found`, if given, is told of each finding
 // as soon as its check is done, the warnings too: the story's, and CheckWarnings' last.
-using Found = std::function<void(const std::string& text, bool problem)>;
-std::vector<std::string> CheckAll(const Found& found = nullptr);
+using Found = std::function<void(const Finding& finding)>;
+std::vector<Finding> CheckAll(const Found& found = nullptr);
 
 // The story played in every order on the game's rules (StorySearch): the
 // result, --check's warnings (each lockout), and what of it wasn't checked, and

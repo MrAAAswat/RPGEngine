@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -308,19 +309,38 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
     return out;
 }
 
-std::vector<std::string> CheckAll(const Found& found) {
+std::string Finding::Text() const {
+    if (file.empty()) return message;
+    return file + (line != 0 ? ":" + std::to_string(line) : "") + ": " + message;
+}
+
+Finding MakeFinding(Finding::Severity severity, const std::string& text) {
+    static const std::regex PLACE("([^: ]+\\.(?:json|csv|txt))(?::([1-9][0-9]{0,8}))?: ");
+    std::smatch place;
+    if (!std::regex_search(text, place, PLACE, std::regex_constants::match_continuous)) return {severity, "", 0, text};
+    return {severity, place[1], place[2].matched ? std::stoi(place[2]) : 0, place.suffix()};
+}
+
+std::vector<std::string> Texts(const std::vector<Finding>& findings) {
+    std::vector<std::string> texts;
+    for (const auto& f : findings) texts.push_back(f.Text());
+    return texts;
+}
+
+std::vector<Finding> CheckAll(const Found& found) {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     const StoryReach reach = rules.Reach();
     const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
-    std::vector<std::string> all;
+    std::vector<Finding> all;
     const auto add = [&](const std::vector<std::string>& part) {   // as soon as a check is done
-        all.insert(all.end(), part.begin(), part.end());
-        if (found)
-            for (const auto& p : part) found(p, true);
+        for (const auto& p : part) {
+            all.push_back(MakeFinding(Finding::Severity::PROBLEM, p));
+            if (found) found(all.back());
+        }
     };
     const auto warn = [&](const std::vector<std::string>& part) {
-        for (const auto& w : part) found(w, false);
+        for (const auto& w : part) found(MakeFinding(Finding::Severity::WARNING, w));
     };
     add(CheckNpcs(rules.Get()));
     add(CheckTriggers(rules.Get()));
@@ -352,15 +372,16 @@ std::vector<std::string> CheckAll(const Found& found) {
 
 int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves) {
     size_t problems = 0, warnings = 0;
-    const auto print = [&](const std::string& text, bool problem) {
+    const auto print = [&](const Finding& f) {
+        const bool problem = f.severity == Finding::Severity::PROBLEM;
         ++(problem ? problems : warnings);
-        out << (problem ? "" : "warning: ") << text << std::endl;   // seen at once
+        out << (problem ? "" : "warning: ") << f.Text() << std::endl;   // seen at once
     };
     CheckAll(print);
     std::string unchecked;
     if (problems == 0) {
         const StoryCheck search = SearchStory(StorySearch::CAP, args.flags.count("--full") ? 0 : maxMoves);
-        for (const auto& w : search.warnings) print(w, false);
+        for (const auto& w : search.warnings) print(MakeFinding(Finding::Severity::WARNING, w));
         for (const auto& u : search.unchecked) unchecked += (unchecked.empty() ? "" : "; ") + u;
     } else {
         out << "the story wasn't played to look for what one order of play loses for good: there are problems to fix first\n";

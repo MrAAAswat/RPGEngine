@@ -125,7 +125,7 @@ TEST_F(StoryPanelTest, RenamingAFlagInItsFormAndCtrlZ) {
         const bool changed = file == "case.json" || file == "dialogues.json" || file == "story.json";
         EXPECT_EQ(text != before.at(file), changed) << file;
     }
-    EXPECT_EQ(ContentTools::CheckAll(), std::vector<std::string>{});   // --check on the renamed copy
+    EXPECT_EQ(ContentTools::Texts(ContentTools::CheckAll()), std::vector<std::string>{});   // --check on the renamed copy
     Frames(2);
     Press(ImGuiKey_Z, true);   // undo: all three files back
     EXPECT_EQ(Data(), before);
@@ -183,7 +183,7 @@ TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
     const auto after = Data();
     for (const auto& [file, text] : after) EXPECT_EQ(text != before.at(file), file == "dialogues.json") << file;
     EXPECT_NE(after.at("dialogues.json").find("\"goto\": \"janitor\""), std::string::npos);
-    EXPECT_EQ(ContentTools::CheckAll(), std::vector<std::string>{});
+    EXPECT_EQ(ContentTools::Texts(ContentTools::CheckAll()), std::vector<std::string>{});
     Frames(2);
     Press(ImGuiKey_Z, true);
     EXPECT_EQ(Data(), before);

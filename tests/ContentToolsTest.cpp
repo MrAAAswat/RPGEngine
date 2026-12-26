@@ -6,6 +6,7 @@
 #include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -21,7 +22,27 @@ protected:
 };
 
 TEST_F(ContentToolsTest, TheGamesContentHasNoProblems) {
-    for (const auto& problem : ContentTools::CheckAll()) ADD_FAILURE() << problem;
+    for (const auto& problem : ContentTools::CheckAll()) ADD_FAILURE() << problem.Text();
+}
+
+// A finding is its check's words taken apart, and put together again they are the same.
+TEST(FindingTest, NamesTheFileAndTheLineItsWordsBeginWith) {
+    using ContentTools::Finding;
+    const auto expect = [](const std::string& text, const std::string& file, int line, const std::string& message) {
+        const Finding f = ContentTools::MakeFinding(Finding::Severity::WARNING, text);
+        EXPECT_EQ(f.severity, Finding::Severity::WARNING);
+        EXPECT_EQ(f.file, file) << text;
+        EXPECT_EQ(f.line, line) << text;
+        EXPECT_EQ(f.message, message) << text;
+        EXPECT_EQ(f.Text(), text);
+    };
+    expect("npcs.json: NPC 103: then[0]: give_item: unknown item \"Lamb\"", "npcs.json", 0,
+           "NPC 103: then[0]: give_item: unknown item \"Lamb\"");
+    expect("connections.txt:3: there is no map \"X\"", "connections.txt", 3, "there is no map \"X\"");
+    expect("maps/T_props.csv: item 300 on T (map:T#/1/2): flag \"a\"", "maps/T_props.csv", 0, "item 300 on T (map:T#/1/2): flag \"a\"");
+    expect("the culprit \"boss\" can't be accused", "", 0, "the culprit \"boss\" can't be accused");
+    expect("map T: see T_props.csv:3: a wall", "", 0, "map T: see T_props.csv:3: a wall");   // not what it begins with
+    expect("zones.json:0: x", "", 0, "zones.json:0: x");                                      // no such line: left as it is
 }
 
 TEST_F(ContentToolsTest, WarningsAreReportedButDontFail) {
@@ -151,6 +172,28 @@ TEST_F(CheckCommandTest, AStoppedSearchIsntOk) {
     for (const char* part : {"no problems", "not everything was checked", "300 moves", "the item \"Coin\"", "talk to NPC 160 on PlayerHouse", "--full"})
         EXPECT_NE(LastLine().find(part), std::string::npos) << part << ": " << LastLine();
     EXPECT_EQ(LastLine().find("OK"), std::string::npos) << LastLine();
+}
+
+// CheckAll's findings are data: what --check prints, apart.
+TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
+    using ContentTools::Finding;
+    AddAProblem();
+    std::vector<Finding> found;
+    std::ofstream(dir / "maps" / "connections.txt") << "nonsense\n";
+    const std::vector<Finding> problems = ContentTools::CheckAll([&](const Finding& f) { found.push_back(f); });
+    const auto find = [&](const std::string& file) {
+        return std::find_if(found.begin(), found.end(), [&](const Finding& f) { return f.file == file; });
+    };
+    ASSERT_NE(find("triggers.json"), found.end());
+    EXPECT_EQ(find("triggers.json")->severity, Finding::Severity::PROBLEM);
+    EXPECT_EQ(find("triggers.json")->message, "trigger \"bad\": then[0]: unknown effect \"no_such_effect\"");
+    ASSERT_NE(find("connections.txt"), found.end());
+    EXPECT_EQ(find("connections.txt")->line, 1);
+    ASSERT_NE(find("props.json"), found.end());   // three too tall for the culling margin
+    EXPECT_EQ(find("props.json")->severity, Finding::Severity::WARNING);
+    // Returned: the problems, in the same order.
+    found.erase(std::remove_if(found.begin(), found.end(), [](const Finding& f) { return f.severity == Finding::Severity::WARNING; }), found.end());
+    EXPECT_EQ(ContentTools::Texts(problems), ContentTools::Texts(found));
 }
 
 TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
