@@ -28,18 +28,6 @@ const json& ListIn(const json& file, const char* key) {
     return file.is_object() && file.contains(key) && file[key].is_array() ? file[key] : none;
 }
 
-// The names an argument mentions: "x", ["x", "y"] or {"item": "x", ...}.
-std::vector<std::string> NamesIn(const json& arg) {
-    std::vector<std::string> names;
-    if (arg.is_string()) names.push_back(arg.get<std::string>());
-    else if (arg.is_array()) {
-        for (const auto& a : arg)
-            if (a.is_string()) names.push_back(a.get<std::string>());
-    } else if (arg.is_object() && arg.contains("item") && arg["item"].is_string())
-        names.push_back(arg["item"].get<std::string>());
-    return names;
-}
-
 std::string AsText(const json& v) { return v.is_string() ? v.get<std::string>() : v.dump(); }
 
 std::string Joined(const std::vector<std::string>& v) {
@@ -106,7 +94,7 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
             const Use use = info->use == KindInfo::Use::READS ? Use::READS
                             : info->use == KindInfo::Use::SETS ? Use::SETS
                                                                : Use::CLEARS;
-            for (const auto& name : NamesIn(value)) Add(info->topic, name, use, here, label, live);
+            for (const auto& name : info->spec.NamesIn(value, info->topic)) Add(info->topic, name, use, here, label, live);
         }
         if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label});
         if (key == "present" && value.is_object() && !m_PresentTopic.empty())
@@ -207,7 +195,7 @@ void StoryIndex::ReadSituations(const json& file) {
             AddBroken("story.json", label, twice ? StoryRef{} : ref, s);
         Add("situation", id, Use::SETS, ref, "story.json");   // reached when its "when" holds
         const json after = s.value("after", json());
-        const std::vector<std::string> before = NamesIn(after);
+        const std::vector<std::string> before = ArgSpec::Names("situation").NamesIn(after, "situation");
         for (size_t a = 0; a < before.size(); ++a) {
             const StoryRef at = after.is_array() ? ref.Child("after").Child(a) : ref.Child("after");
             Add("situation", before[a], Use::READS, at, label + " after");

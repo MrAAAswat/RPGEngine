@@ -149,18 +149,6 @@ std::optional<Conditions> ProbeFor(const Rules& rules, const std::string& topic,
     return std::nullopt;
 }
 
-// The names an argument mentions: "x", ["x", "y"] or {"item": "x", ...} (as StoryIndex reads them).
-std::vector<std::string> NamesIn(const json& arg) {
-    std::vector<std::string> names;
-    if (arg.is_string()) names.push_back(arg.get<std::string>());
-    else if (arg.is_array()) {
-        for (const auto& a : arg)
-            if (a.is_string()) names.push_back(a.get<std::string>());
-    } else if (arg.is_object() && arg.contains("item") && arg["item"].is_string())
-        names.push_back(arg["item"].get<std::string>());
-    return names;
-}
-
 // Whether effects decide anything themselves (an "if"), or start a dialogue that might.
 bool Decides(const Effects& es) {
     return std::any_of(es.begin(), es.end(), [](const Effect& e) {
@@ -356,7 +344,9 @@ private:
                 continue;
             }
             const bool no = negated != (c.kind.rfind("not", 0) == 0);
-            for (const auto& name : NamesIn(c.arg)) out.Add({info->topic, name}, how != How::PLAIN || no, decides);
+            const auto names = info->spec.NamesIn(c.arg, info->topic);
+            if (names.empty()) m_Unnamed.push_back(c);   // its ArgSpec doesn't say where they are
+            for (const auto& name : names) out.Add({info->topic, name}, how != How::PLAIN || no, decides);
         }
     }
 
@@ -402,11 +392,13 @@ private:
             }
             if (e.kind == "say" || e.kind == "shop") continue;   // the search buys nothing
             const KindInfo* info = m_Rules.Info(e.kind);
-            if (!info || info->topic.empty() || (info->use != KindInfo::Use::SETS && info->use != KindInfo::Use::CLEARS)) {
+            const bool says = info && !info->topic.empty() && (info->use == KindInfo::Use::SETS || info->use == KindInfo::Use::CLEARS);
+            const auto names = says ? info->spec.NamesIn(e.arg, info->topic) : std::vector<std::string>{};
+            if (names.empty()) {   // no topic, or an ArgSpec that doesn't say where its names are
                 if (m_Off.empty()) m_Off = "the effect \"" + e.kind + "\" doesn't say what it changes";
                 continue;
             }
-            for (const auto& name : NamesIn(e.arg)) {
+            for (const auto& name : names) {
                 m_Given.push_back({{info->topic, name}, guard});
                 if (info->use == KindInfo::Use::CLEARS) m_Removable.insert({info->topic, name});
             }
@@ -964,7 +956,7 @@ void Explorer::Note(const std::string& kind, const json& arg) {
     }
     const KindInfo* info = m_Rules.Info(kind);
     if (!info || info->topic.empty() || info->use == KindInfo::Use::NONE) return;   // names no thing: stays as it is (Unchanged)
-    for (const auto& name : NamesIn(arg)) Read({info->topic, name});
+    for (const auto& name : info->spec.NamesIn(arg, info->topic)) Read({info->topic, name});
 }
 
 // Whether a move that did nothing (or nothing safe) last time would do the same
@@ -1668,7 +1660,7 @@ void Explorer::LeavesOf(const Conditions& cs, std::set<Key>& out) const {
         }
         const KindInfo* info = m_Rules.Info(c.kind);
         if (!info || info->topic.empty()) continue;
-        for (const auto& name : NamesIn(c.arg)) out.insert({info->topic, name});
+        for (const auto& name : info->spec.NamesIn(c.arg, info->topic)) out.insert({info->topic, name});
     }
 }
 

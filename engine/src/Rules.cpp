@@ -144,6 +144,35 @@ ArgSpec ArgSpec::Optional() const {
     return s;
 }
 
+namespace {
+
+// `named`: `arg` is where the names are: the whole argument, or a field of the topic's.
+void AddNamesIn(const ArgSpec& spec, const json& arg, const std::string& topic, bool named, std::vector<std::string>& names) {
+    const auto add = [&](const json& name) {
+        if (name.is_string()) names.push_back(name.get<std::string>());
+    };
+    if (spec.type == ArgSpec::Type::OBJECT) {
+        for (const auto& field : spec.fields)
+            if (arg.is_object() && arg.contains(field.key))
+                AddNamesIn(field, arg[field.key], topic, field.names == topic || field.key == topic, names);
+    } else if (spec.type == ArgSpec::Type::LIST) {
+        if (arg.is_array() && !spec.fields.empty())
+            for (const auto& element : arg) AddNamesIn(spec.fields[0], element, topic, named, names);
+    } else if (named && arg.is_array()) {
+        for (const auto& name : arg) add(name);
+    } else if (named) {
+        add(arg.is_object() && arg.contains("item") ? arg["item"] : arg);
+    }
+}
+
+}  // namespace
+
+std::vector<std::string> ArgSpec::NamesIn(const json& arg, const std::string& topic) const {
+    std::vector<std::string> names;
+    AddNamesIn(*this, arg, topic, true, names);
+    return names;
+}
+
 std::vector<std::string> Rules::Topics() const {
     std::set<std::string> topics;
     for (const auto& [kind, info] : m_Info)

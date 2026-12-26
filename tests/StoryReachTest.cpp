@@ -82,6 +82,15 @@ TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
     EXPECT_TRUE(r.Got("flag", "never"));   // 105 is there, so the second choice can appear
 }
 
+// What a kind gives is where its ArgSpec says it is, whatever the key.
+TEST_F(StoryReachTest, AThingIsGivenUnderTheKindsOwnKey) {
+    rules.AddEffect("hand_out", [](GameContext&, const json&, EffectResult&) {}, nullptr);
+    rules.Describe("hand_out", {"hands a clue out", "{\"name\": \"clue_id\", \"by\": N}", "clue", KindInfo::Use::SETS,
+                                ArgSpec::Object({ArgSpec::Name("clue").Key("name"), ArgSpec::Integer(1).Key("by")})});
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"hand_out": {"name": "receipt", "by": 1}}]}]})");
+    EXPECT_TRUE(Find().Got("clue", "receipt"));
+}
+
 // The real case: every clue can be found, and the culprit accused and proved.
 TEST_F(StoryReachTest, TheCaseCanBeSolved) {
     ContentTools::GameRuleSet set;

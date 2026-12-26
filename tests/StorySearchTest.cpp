@@ -73,6 +73,23 @@ protected:
         return StorySearch::Run(setup);
     }
 
+    // An effect of a game's own that takes a thing the player holds, with an
+    // argument of the shape `spec`; `key` is where it has the thing's name.
+    void AddHandIn(const std::string& kind, const std::string& key, ArgSpec spec) {
+        rules.AddEffect(
+            kind, [key](GameContext& g, const json& arg, EffectResult&) { g.TakeItem(arg.at(key).get<std::string>()); }, nullptr);
+        rules.Describe(kind, {"hands a thing in", "{\"" + key + "\": \"Thing\", \"by\": N}", "item", KindInfo::Use::CLEARS, std::move(spec)});
+    }
+
+    // One card, and two people who each give a clue for it: whoever gets it
+    // first, the other's clue is missed.
+    void TwoWantTheCard(const std::string& handIn) {
+        f.Data("items.json", R"({"items": [{"id": 300, "name": "StudentCard", "category": "KEY_ITEMS", "texture": "Card.png"}]})");
+        f.Map("T", "0,0,0,0\n", "103,300,105,-1\n");
+        const std::string start = R"("texture": "Chief", "then": [{"if": [{"has_item": "StudentCard"}], "then": [)" + handIn;
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, )" + start + R"(, {"add_clue": "a"}]}]}, {"id": 105, )" + start + R"(, {"add_clue": "b"}]}]}]})");
+    }
+
     // Taking the steps that change nothing order-sensitive at once must find
     // the same endings and the same lockouts as trying every order. Returns
     // the lockouts.
@@ -289,6 +306,33 @@ TEST_F(StorySearchTest, ReductionKeepsWhatIsShown) {
         {"id": "1", "on": "ZoneEntered", "zone": "corner", "if": [{"flag": "asked"}], "then": [{"add_clue": "letter"}]}]})");
     EXPECT_EQ(SameBothWays(), std::set<Key>{});
     EXPECT_TRUE(AtEveryEnd(Search(), {"clue", "answer"}));
+}
+
+// ---- Which thing an argument names ----
+
+// A kind's ArgSpec says where its argument names the thing: the search must
+// find the same lockouts whatever the kind calls it there.
+TEST_F(StorySearchTest, TheThingIsFoundUnderTheKindsOwnKey) {
+    const auto shape = [](const char* key) { return ArgSpec::Object({ArgSpec::Name("item").Key(key), ArgSpec::Integer(1).Key("by")}); };
+    AddHandIn("hand_in", "item", shape("item"));
+    AddHandIn("hand_over_by_name", "name", shape("name"));
+    const std::set<Key> either{{"clue", "a"}, {"clue", "b"}};
+    TwoWantTheCard(R"({"hand_in": {"item": "StudentCard", "by": 1}})");
+    EXPECT_EQ(SameBothWays(), either);
+    TwoWantTheCard(R"({"hand_over_by_name": {"name": "StudentCard", "by": 1}})");
+    EXPECT_EQ(SameBothWays(), either);
+}
+
+// A kind that has a topic but doesn't say where the thing is can't be relied
+// on: every order is tried, and the result says why.
+TEST_F(StorySearchTest, AnEffectThatDoesntSayWhatItTakesMakesEveryOrderTried) {
+    AddHandIn("hand_in", "what", ArgSpec::Object({ArgSpec::Lines().Key("what"), ArgSpec::Integer(1).Key("by")}));
+    TwoWantTheCard(R"({"hand_in": {"what": "StudentCard", "by": 1}})");
+    const StorySearch::Result r = Search();
+    EXPECT_FALSE(r.reduced);
+    EXPECT_EQ(r.whyEveryOrder, "the effect \"hand_in\" doesn't say what it changes");
+    EXPECT_TRUE(Missed(r).count({"clue", "a"}));
+    EXPECT_TRUE(Missed(r).count({"clue", "b"}));
 }
 
 // ---- The Finals ----

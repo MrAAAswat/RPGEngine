@@ -25,16 +25,6 @@ json ReadList(const std::string& root, const std::string& file, const char* key)
     return j.is_object() && j.contains(key) && j[key].is_array() ? j[key] : json::array();
 }
 
-std::vector<std::string> Names(const json& arg) {
-    std::vector<std::string> names;
-    if (arg.is_string()) names.push_back(arg.get<std::string>());
-    if (arg.is_array())
-        for (const auto& a : arg)
-            if (a.is_string()) names.push_back(a.get<std::string>());
-    if (arg.is_object() && arg.contains("item") && arg["item"].is_string()) names.push_back(arg["item"].get<std::string>());
-    return names;
-}
-
 std::string Text(const json& j) { return j.is_string() ? j.get<std::string>() : j.dump(); }
 
 // Values of the wrong type are read as if they weren't there (Fields): the loaders name them.
@@ -64,7 +54,7 @@ public:
                 if (Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
             for (const auto& s : m_Situations) {   // story.json: once its "after" are reached and its "when" can hold
                 if (!s.is_object() || !s.contains("id") || !s["id"].is_string() || !Holds(s, "when")) continue;
-                const auto before = Names(s.value("after", json()));
+                const auto before = ArgSpec::Names("situation").NamesIn(s.value("after", json()), "situation");
                 if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return r.Got("situation", b); }))
                     r.got.insert({"situation", s["id"].get<std::string>()});
             }
@@ -138,7 +128,7 @@ private:
         }
         for (const auto& [kind, arg] : effects.items()) {
             if (const KindInfo* info = m_Rules.Info(kind); info && info->use == KindInfo::Use::SETS)
-                for (const auto& name : Names(arg)) r.got.insert({info->topic, name});
+                for (const auto& name : info->spec.NamesIn(arg, info->topic)) r.got.insert({info->topic, name});
             if (kind == "start_dialogue" && arg.is_string() && !r.dialogues.count(arg.get<std::string>())) Talk(arg.get<std::string>());
             if (kind == "warp" && arg.is_string()) {
                 std::istringstream in(arg.get<std::string>());
@@ -191,7 +181,7 @@ bool StoryReach::Possible(const json& conditions, const Rules& rules) const {
             return false;
         if (kind == "not_flag") continue;   // before it is set
         if (const KindInfo* info = rules.Info(kind); info && info->use == KindInfo::Use::READS)
-            for (const auto& name : Names(arg))
+            for (const auto& name : info->spec.NamesIn(arg, info->topic))
                 if (!Got(info->topic, name)) return false;
     }
     return true;
