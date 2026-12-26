@@ -32,6 +32,7 @@ public:
         std::string dialogue;
         StoryRef where;
         std::string label;
+        bool live = true;    // as an Entry's
     };
     struct Trigger {
         std::string id, on;

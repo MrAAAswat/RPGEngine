@@ -247,6 +247,27 @@ TEST_F(StoryReachTest, BuyingFiresNoItemObtained) {
     }
 }
 
+// A game's own effect may take a thing and give it back later, which emits ItemObtained, even for a thing bought.
+TEST_F(StoryReachTest, ABoughtThingThatCanComeBackIsObtained) {
+    for (const char* kind : {"lend", "call_in"}) rules.AddEffect(kind, [](GameContext&, const nlohmann::json&, EffectResult&) {}, nullptr);
+    rules.Describe("lend", {"lends a thing", "\"Item\"", "item", KindInfo::Use::CLEARS, ArgSpec::Item()});
+    rules.Describe("call_in", {"calls in what was lent", "true", "", KindInfo::Use::NONE, ArgSpec::Bool()});
+    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "ItemObtained", "item": "Axe_Item", "then": [{"set_flag": "lit"}]},
+                                             {"id": "2", "on": "ItemObtained", "then": [{"set_flag": "any"}]}]})");
+    struct Case {
+        const char* effect;
+        bool back;
+    };
+    for (const Case& c : {Case{R"({"take_item": "Axe_Item"})", false}, Case{R"({"lend": "StudentCard"})", false}, Case{R"({"say": "Hm."})", false},
+                          Case{R"({"lend": "Axe_Item"})", true}, Case{R"({"call_in": true})", true},
+                          Case{R"({"if": [{"flag": "never"}], "then": [{"call_in": true}]})", false}}) {
+        f.Data("npcs.json", std::string(R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}, )") + c.effect + "]}]}");
+        EXPECT_EQ(Find().Got("flag", "lit"), c.back) << c.effect;
+        EXPECT_EQ(Find().Got("flag", "any"), c.back) << c.effect;
+    }
+}
+
 // The shop screen sells nothing of which there are 0, and goes by an item's first entry.
 TEST_F(StoryReachTest, WhatIsOutOfStockCantBeHad) {
     f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [

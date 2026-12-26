@@ -567,6 +567,51 @@ TEST_F(StorySearchTest, OnlyALockoutThatHangsOnABoughtThingIsUnsure) {
         }
 }
 
+// A "present" with a "default" takes whatever is shown, so also what was only bought.
+TEST_F(StorySearchTest, WhatADefaultTakesMayHaveBeenBought) {
+    Presentables things;
+    things.topic = "item";
+    things.list = [](const GameContext& g) {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const auto& [name, item] : g.Player().GetInventory())
+            if (item.quantity > 0) out.emplace_back(name, name);
+        return out;
+    };
+    dialogues.SetPresentables(things);
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]},
+        {"id": 106, "texture": "Chief", "dialogue": "shown"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "shown", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "present": {"StudentCard": "u", "default": "t"}},
+        "u": {"lines": ["No."]},
+        "t": {"lines": ["!"], "then": [{"add_clue": "early"}]}}}]})");
+    for (const bool there : {true, false}) {   // whoever takes it stands on a map or not
+        f.Map("T", "0,0,0,0\n", there ? "103,104,105,106\n" : "103,104,105,-1\n");
+        const StorySearch::Result r = Search();
+        EXPECT_EQ(r.unbought, there ? std::set<std::string>{"Axe_Item"} : std::set<std::string>{});
+        ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+        EXPECT_EQ(r.lockouts[0].unsure, there ? "what shops sell wasn't bought" : "");
+    }
+}
+
+// What an NPC does after a talk waits for its end, and only a bought thing may end it.
+TEST_F(StorySearchTest, ATalkThatABoughtThingEndsMakesItUnsure) {
+    f.Map("T", "0,0,0,0\n", "103,104,105,106\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]},
+        {"id": 106, "texture": "Chief", "dialogue": "hub", "then": [{"add_clue": "early"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "hub", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "choices": [{"text": "Here.", "if": [{"has_item": "Axe_Item"}], "goto": "out"}, {"text": "Again.", "goto": "a"}]},
+        "out": {"lines": ["!"]}}}]})");
+    const StorySearch::Result r = Search();
+    ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+    EXPECT_NE(r.lockouts[0].unsure.find("what shops sell wasn't bought"), std::string::npos) << r.lockouts[0].unsure;
+}
+
 // ---- The Finals ----
 
 namespace {

@@ -1597,7 +1597,10 @@ std::optional<std::set<Key>> Explorer::HangOn(const std::set<std::string>& items
     std::set<Place> touched;
     for (const auto& [thing, entries] : m_S.index.Things())
         for (const auto& e : entries) (e.use == StoryIndex::Use::READS ? reads : changes)[placeOf(e.where)].insert(thing);
-    for (const auto& start : m_S.index.Starts()) leadsTo[placeOf(start.where)].insert({"dialogue", start.dialogue});
+    for (const auto& start : m_S.index.Starts()) {
+        leadsTo[placeOf(start.where)].insert({"dialogue", start.dialogue});
+        leadsTo[{"dialogue", start.dialogue}].insert(placeOf(start.where));   // what follows the talk waits for its end
+    }
     const auto topics = m_S.index.Topics();
     for (const auto& t : m_S.index.Triggers()) {
         const Place place = placeOf(t.where);
@@ -1706,6 +1709,13 @@ void Explorer::Analyse(StorySearch::Result& r) {
     // Whether something the shops sell is what a rule asks for or takes: then more
     // may be possible for who buys it than the search, which buys nothing, saw.
     // Not a trigger that waits for ItemObtained: buying doesn't emit it.
+    // A "present" with a "default" takes any item, if items are what is shown.
+    const auto takesAny = [&](const StoryIndex::Start& start) {
+        const DialogueTree* tree = start.live ? m_S.dialogues.Find(start.dialogue) : nullptr;
+        return tree && std::any_of(tree->nodes.begin(), tree->nodes.end(), [](const auto& n) { return n.second.present.count("default") > 0; });
+    };
+    if (m_S.dialogues.Presentable().topic == "item" && std::any_of(m_S.index.Starts().begin(), m_S.index.Starts().end(), takesAny))
+        r.unbought = m_Screen.sold;
     for (const auto& item : m_Screen.sold)
         for (const auto& e : m_S.index.Of("item", item))
             if (e.live && e.use != StoryIndex::Use::SETS && !(e.where.kind == "trigger" && e.where.pointer == "/item")) r.unbought.insert(item);

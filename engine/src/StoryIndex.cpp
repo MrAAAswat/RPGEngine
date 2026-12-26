@@ -99,7 +99,7 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
             for (const auto& name : info->spec.NamesIn(value, info->topic))
                 if (!shop || sold.count(name)) Add(info->topic, name, use, here, label, live);
         }
-        if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label});
+        if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label, live});
         if (key == "present" && value.is_object() && !m_PresentTopic.empty())
             for (const auto& [thing, node] : value.items())
                 if (thing != "default") Add(m_PresentTopic, thing, Use::READS, here.Child(thing), label, live);
@@ -131,7 +131,7 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
             if (npc.contains(field)) Walk(npc[field], ref.Child(field), label + " " + field, live);
         if (npc.contains("dialogue")) {
             if (npc["dialogue"].is_string())
-                m_Starts.push_back({npc["dialogue"].get<std::string>(), ref.Child("dialogue"), label});
+                m_Starts.push_back({npc["dialogue"].get<std::string>(), ref.Child("dialogue"), label, live});
             else
                 Walk(npc["dialogue"], ref.Child("dialogue"), label + " dialogue", live);
         }
