@@ -10,7 +10,9 @@
 //
 // The script goes to a map with a warp, onto a cell no NPC who sees is
 // watching and no zone covers (a door's landing first), and talks with
-// `talk` (no walking up). Where the search found no way (a situation reached
+// `talk` (no walking up). So it doesn't prove that a place can be reached on
+// foot, as its opening comment says (MapChecks::ReachErrors looks for walls).
+// Where the search found no way (a situation reached
 // only by playing a screen, such as an accusation), there is no script.
 #include "StorySearch.hpp"
 

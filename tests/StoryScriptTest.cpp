@@ -58,8 +58,10 @@ TEST(StoryScriptTest, SealExplainedScriptSetsItsPath) {
     EXPECT_NE(seal, lines.end());
     // The folder is examined (where the seal comes from) before the clerk sees it.
     EXPECT_LT(std::find(lines.begin(), lines.end(), "talk 143"), talk);
+    // It says what passing it doesn't show: that a player could walk there.
+    EXPECT_EQ(lines[3], "# It warps and never walks, so it doesn't prove that a place can be reached on foot.");
     // A new game first; every step settles; it ends checking what the game holds.
-    EXPECT_EQ(lines[3], "wait_until state TITLE max 600");
+    EXPECT_EQ(lines[4], "wait_until state TITLE max 600");
     EXPECT_TRUE(Has(lines, "expect modules.story {\"reached\":[\"case_assigned\",\"sent_to_ntut\",\"on_campus\","
                            "\"folder_examined\",\"clerk_questioned\",\"seal_explained\"]}"));
     EXPECT_TRUE(Has(lines, "expect flags.questioned_exam_clerk true"));
