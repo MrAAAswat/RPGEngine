@@ -216,7 +216,9 @@ std::string MapProblem(const std::string& message, const Words& words) {
     static const std::regex DOOR(R"re(door \(990\) at (\S+) \(x (\d+), y (\d+)\).*: no warp starts next to it, so it does nothing)re");
     static const std::regex MUSIC(R"re(no music for (\S+): walking in from (\S+) changes the music to DEFAULT)re");
     static const std::regex TOO_BIG(R"re(prop (\d+) \(.*\): .* world units from its centre to its edge, .*; it pops in at the screen edge)re");
-    static const std::regex AWAY(R"re((NPC|item) (\d+) .* at (\S+) \(x (\d+), y (\d+)\).*: the player can't get to it from where they enter)re");
+    static const std::string CUT_OFF = R"re(.*: the player can't get to it from where they enter(?:; the (triggers? .*))?)re";
+    static const std::regex AWAY(R"re((?:(NPC|item|prop) (\d+)(?: .*)?|the cell) at (\S+) \(x (-?\d+), y (-?\d+)\))re" + CUT_OFF);
+    static const std::regex ZONE_AWAY(R"re(zone "([^"]*)" at (\S+) \(x )re" + CUT_OFF);
     static const std::regex NO_WAY_BACK(R"re(.*there is no way back: no warps lead from (\S+) to (\S+))re");
     std::smatch m;
     auto at = [](const std::string& x, const std::string& y) { return " at " + x + "," + y; };
@@ -233,9 +235,13 @@ std::string MapProblem(const std::string& message, const Words& words) {
         return m[1].str() + " has no music of its own: walking in from " + m[2].str() + ", the default music plays";
     if (std::regex_match(message, m, TOO_BIG))
         return Capitalised(Thing("prop", m[1], words)) + " is so big that it can pop into view at the edge of the screen";
+    auto cutOff = [](const std::string& map, const std::ssub_match& triggers) {
+        return " on " + map + " can't be reached: the player can't get there from where they come in" +
+               (triggers.matched ? ". The " + triggers.str() : "");
+    };
     if (std::regex_match(message, m, AWAY))
-        return Capitalised(Thing(m[1], m[2], words)) + at(m[4], m[5]) + " on " + m[3].str() +
-               " can't be reached: the player can't get there from where they come in";
+        return (m[1].matched ? Capitalised(Thing(m[1], m[2], words)) : "The cell") + at(m[4], m[5]) + cutOff(m[3], m[6]);
+    if (std::regex_match(message, m, ZONE_AWAY)) return "The zone \"" + m[1].str() + "\"" + cutOff(m[2], m[3]);
     if (std::regex_match(message, m, NO_WAY_BACK))
         return "There is no way back from " + m[1].str() + " to " + m[2].str() + ": no warp in " + m[1].str() + " leads back";
     return "";

@@ -114,6 +114,40 @@ TEST(FriendlyErrorsTest, EveryZoneErrorHasAPlainVersion) {
               "The zone \"far\" is on a map called \"Somewhere_else\", but there is no such map");
 }
 
+TEST(FriendlyErrorsTest, EverythingWalledOffHasAPlainVersion) {
+    Fixture f;
+    f.Map("R", "0,0,0,0,0,0\n0,0,0,0,0,0\n", "-1,999,103,104,300,7\n990,999,-1,-1,-1,-1\n");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "x"}]},
+                                     {"id": 104, "texture": "Chief", "name": "Porter", "dialogue": [{"lines": ["Hm."]}]}]})");
+    f.Data("zones.json", R"({"zones": [{"id": "fuse_box", "map": "R", "x": 2, "y": 1, "w": 2}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "fit_fuse", "on": "ZoneEntered", "zone": "fuse_box", "then": []},
+        {"id": "desk", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
+        {"id": "lamp", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
+        {"id": "floor", "on": "PropExamined", "map": "R", "x": 5, "y": 1, "then": []},
+        {"id": "hello", "on": "NpcTalkedTo", "npc": 104, "then": []}]})");
+    f.Build("R");
+    MapChecks::MapSet maps(f.catalog);
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 104 ? std::string("Porter") : std::string(); };
+    words.thing = [](const std::string&, int id) { return id == 7 ? std::string("filing cabinet") : std::string(); };
+    std::vector<std::string> plain;
+    for (const auto& e : MapChecks::ReachErrors(maps)) {
+        EXPECT_TRUE(IsPlain(e.text, FriendlyErrors::Plain(e.text, words)));
+        plain.push_back(FriendlyErrors::Plain(e.text, words));
+        // As --check writes them, with the file and line first.
+        EXPECT_EQ(FriendlyErrors::Plain("R_props.csv:1: " + e.text, words), plain.back());
+    }
+    const std::string away = " can't be reached: the player can't get there from where they come in";
+    EXPECT_EQ(plain, (std::vector<std::string>{
+                         "The person at 2,0 on R" + away, "Porter at 3,0 on R" + away + ". The trigger \"hello\" waits for it",
+                         "The item at 4,0 on R" + away,
+                         "The filing cabinet at 5,0 on R" + away + ". The triggers \"desk\" and \"lamp\" wait for it",
+                         "The cell at 5,1 on R" + away + ". The trigger \"floor\" waits for it",
+                         "The zone \"fuse_box\" on R" + away + ". The trigger \"fit_fuse\" waits for it"}));
+}
+
 TEST(FriendlyErrorsTest, EveryRealMapWarningHasAPlainVersion) {
     std::vector<std::string> errors;
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
