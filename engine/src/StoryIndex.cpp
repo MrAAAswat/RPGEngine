@@ -4,6 +4,7 @@
 #include "Fields.hpp"
 #include "GameDefinition.hpp"
 #include "MapGrid.hpp"
+#include "Triggers.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -107,14 +108,12 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
 
 void StoryIndex::ReadTriggers(const json& file) {
     const auto topics = m_Rules.Topics();
-    for (const auto& trigger : ListIn(file, "triggers")) {
-        std::vector<std::string> wrong;   // Triggers::Define has named it, and left the trigger out
-        const Fields f(trigger, "", wrong);
+    for (const auto& trigger : ::Triggers::Kept(file, m_Rules)) {
+        const Fields f(trigger);
         Trigger t;
-        t.id = f.Text("id", "?");
+        t.id = f.Text("id", "");
         t.on = f.Text("on", "");
         t.once = f.Bool("once", false);
-        if (!trigger.is_object() || !wrong.empty()) continue;
         t.where = {"trigger", t.id, ""};
         const std::string label = "trigger \"" + t.id + "\"";
         if (const auto* fields = m_Rules.EventFields(t.on))

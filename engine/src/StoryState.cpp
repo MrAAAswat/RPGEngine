@@ -5,6 +5,7 @@
 StoryState::StoryState(const Rules& rules, std::set<std::string> flags) : m_Rules(rules), m_Flags(std::move(flags)) {}
 
 bool StoryState::Holds(const nlohmann::json& conditions) const {
+    if (conditions.is_null()) return true;   // none written
     std::vector<std::string> errors;
     const Conditions parsed = m_Rules.ParseConditions(conditions, "story state", errors);
     if (!errors.empty()) return false;

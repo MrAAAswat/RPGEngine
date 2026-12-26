@@ -7,6 +7,7 @@
 #include "NpcRules.hpp"
 #include "Story.hpp"
 #include "Triggers.hpp"
+#include "Zones.hpp"
 #include "Util/Logger.hpp"
 
 #include <algorithm>
@@ -735,8 +736,9 @@ void Explorer::ReadFiles() {
         if (entry.is_object() && entry.contains("id") && entry["id"].is_number_integer() && !Text(entry, "name").empty())
             m_Items[entry["id"].get<int>()] = {Text(entry, "name"),
                                                Text(entry, "category") == "KEY_ITEMS" ? ItemCategory::KEY_ITEMS : ItemCategory::GENERAL};
-    for (const auto& zone : ListIn(ReadFile(m_S.root, "zones.json"), "zones"))
-        if (zone.is_object()) m_Zones.emplace_back(Text(zone, "id"), Text(zone, "map"));
+    Zones zones;
+    zones.Define(ReadFile(m_S.root, "zones.json"), errors);
+    for (const auto& zone : zones.All()) m_Zones.emplace_back(zone.id, zone.map);
     m_Warps = ContentTools::ReadWarps(m_S.root, nullptr);
     if (const json triggers = ReadFile(m_S.root, "triggers.json"); triggers.is_object()) m_Triggers.Define(triggers, m_Rules, errors);
     m_Story = m_Game.GetModule<Story>();

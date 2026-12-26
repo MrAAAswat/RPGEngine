@@ -24,6 +24,7 @@ struct Trigger {
     Conditions when;
     Effects then;
     bool once = false;
+    size_t at = 0;   // its place in the file's list
 };
 
 class Triggers : public GameModule {
@@ -33,6 +34,9 @@ public:
     void Define(const nlohmann::json& file, const Rules& rules, std::vector<std::string>& errors,
                 const std::string& fileName = "triggers.json");
     const std::vector<Trigger>& All() const { return m_Triggers; }
+    // The triggers of `file` that Define keeps, as they are written: what the tools that read the
+    // file themselves go through, so that they never count one the game leaves out.
+    static std::vector<nlohmann::json> Kept(const nlohmann::json& file, const Rules& rules);
 
     // Runs, in file order, every trigger that matches `event` and whose
     // conditions hold. Returns how many fired.

@@ -18,7 +18,7 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     RegisterCasebookRules(rules, casebook);
     auto& caseFile = game.AddModule(std::make_unique<CaseFile>());
     RegisterCaseRules(rules, caseFile);
-    if (const auto file = LoadDataFile("case.json", errors); !file.is_null()) {
+    if (const auto file = LoadDataFile("case.json", errors); !file.is_discarded()) {
         caseFile.Define(ParseCase(file, rules, casebook, errors));
         m_Suspects = file.is_object() ? file.value("suspects", nlohmann::json()) : nlohmann::json();
     }

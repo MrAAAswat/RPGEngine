@@ -508,3 +508,21 @@ TEST(StoryStateTest, HoldsWithItsFlagsAndLeavesTheGameAlone) {
     EXPECT_EQ(later.Label(), "met_ta1");
     GameFlags::Flags.clear();
 }
+
+// Nothing written is no condition; null written is a mistake, or what it stands for would always hold.
+TEST_F(RulesTest, NullIsNoListOfConditionsOrEffects) {
+    std::vector<std::string> errors;
+    rules.ParseConditions(nullptr, "f.json: if", errors);
+    ASSERT_EQ(errors.size(), 1u);
+    EXPECT_EQ(errors[0].rfind("f.json: if: expected a condition", 0), 0u) << errors[0];
+    errors = EffectErrors(nullptr);
+    ASSERT_EQ(errors.size(), 1u);
+    EXPECT_EQ(errors[0].rfind("f.json: then: expected a effect", 0), 0u) << errors[0];
+    for (const char* key : {"if", "then", "else"}) {
+        json effect = json::parse(R"({"if": [{"flag": "a"}], "then": [{"say": "x"}], "else": [{"say": "y"}]})");
+        effect[key] = nullptr;
+        errors = EffectErrors(json::array({effect}));
+        ASSERT_EQ(errors.size(), 1u) << key;
+        EXPECT_EQ(errors[0].rfind(std::string("f.json: then[0].") + key + ": ", 0), 0u) << errors[0];
+    }
+}

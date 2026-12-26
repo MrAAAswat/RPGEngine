@@ -43,7 +43,7 @@ void ItemDatabase::Load(const std::string& jsonPath) {
         props.category    = Map::StringToCategory(f.Text("category", "GENERAL"));
         props.buyPrice    = f.Whole("buyPrice", 0);
         props.sellPrice   = f.Whole("sellPrice", 0);
-        if (props.name.empty()) continue;   // nothing can name it: ContentTools::CheckItems says so
+        if (props.name.empty()) continue;   // nothing can name it: MapCatalog says so
 
         if (entry.contains("found") && entry["found"].is_array())
             for (const auto& line : entry["found"])

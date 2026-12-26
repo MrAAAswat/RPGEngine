@@ -146,7 +146,8 @@ public:
     std::vector<std::string> EffectKinds() const;
     std::vector<std::string> EventTypes() const;
 
-    // Reads conditions or effects: a list of objects, or a single object.
+    // Reads conditions or effects: a list of objects, or a single object. Null is
+    // neither: for a field that isn't there, don't ask.
     // Problems are added to `errors` as "<where>: <problem>"; the parts that
     // are wrong are left out of the result.
     Conditions ParseConditions(const nlohmann::json& j, const std::string& where,

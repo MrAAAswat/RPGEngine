@@ -219,3 +219,10 @@ TEST_F(LostPropertyTest, SearchHandlesHandOver) {
     EXPECT_NE(check.warnings[0].find("every order was tried, since the effect \"take_back\" doesn't say what it changes"), std::string::npos)
         << check.warnings[0];
 }
+
+TEST_F(LostPropertyTest, AWrongLineIsOneMistake) {
+    std::vector<std::string> found;
+    LostProperty l;
+    l.Define(json::parse(R"({"things": [{"item": "A shadow", "look": "Shadow", "about": "x", "kept": [7]}], "people": []})"), found);
+    EXPECT_EQ(found, std::vector<std::string>{"lost.json: thing \"A shadow\": \"kept\": every line must be text"});
+}

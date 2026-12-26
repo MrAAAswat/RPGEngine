@@ -75,7 +75,9 @@ TEST_F(StoryReachTest, PickingAChoiceHasEffectsToo) {
 
 TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
     f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "met", "then": [{"warp": "Far 1 0"}]}]})");
+    const std::string real = ResourcePaths::Detail::UseRoot(f.Root());   // where the game looks for the map
     const StoryReach r = Find();
+    ResourcePaths::Detail::UseRoot(real);
     EXPECT_TRUE(r.maps.count("Far"));
     EXPECT_TRUE(r.Got("flag", "never"));   // 105 is there, so the second choice can appear
 }
@@ -100,17 +102,19 @@ TEST_F(StoryReachTest, TheCaseCanBeSolved) {
 // story.json: a situation is reached once its "after" are and its "when" can
 // hold; triggers on SituationReached and the condition "situation" follow it.
 TEST_F(StoryReachTest, SituationsAreReachedWhenTheirAfterAndWhenCanBe) {
-    f.Data("story.json", R"({"situations": [
+    const char* text = R"({"situations": [
         {"id": "asked", "after": ["met"], "when": [{"flag": "asked"}]},
         {"id": "met", "when": {"flag": "met"}},
         {"id": "far", "when": [{"flag": "far"}]},
         {"id": "after_far", "after": "far"},
-        {"id": "start"}]})");
+        {"id": "start"}]})";
+    f.Data("story.json", text);
     f.Data("triggers.json", R"({"triggers": [
         {"id": "1", "on": "SituationReached", "situation": "asked", "then": [{"add_clue": "letter"}]},
         {"id": "2", "on": "SituationReached", "situation": "after_far", "then": [{"add_clue": "nowhere"}]},
         {"id": "3", "on": "MapEntered", "if": [{"situation": "start"}], "then": [{"add_clue": "nothing"}]}]})");
     Story story;
+    story.ReadIds(json::parse(text));
     RegisterStoryRules(rules, story);
     const StoryReach r = Find();
     EXPECT_TRUE(r.Got("situation", "met"));
@@ -183,4 +187,42 @@ TEST_F(StoryReachTest, EveryMainSituationOfTheFinalsIsReachable) {
     const auto found = ContentTools::CheckStoryOutline(story, reach, set.Story(), ResourcePaths::Root());
     EXPECT_EQ(found.problems, Lines{});
     EXPECT_EQ(found.warnings, Lines{});
+}
+
+// A trigger or a zone the game leaves out can't be how the player gets something, and isn't a use of anything.
+TEST_F(StoryReachTest, WhatTheLoadersLeaveOutLeadsNowhere) {
+    const json triggers = json::parse(R"({"triggers": [
+        {"id": "1", "on": "ZoneEntered", "zone": "corner", "once": true, "if": [{"flag": "asked"}], "then": [{"add_clue": "letter"}]}]})");
+    const json zones = json::parse(R"({"zones": [{"id": "corner", "map": "X", "x": 0, "y": 0}]})");
+    const auto got = [&](const json& t, const json& z) {
+        f.Data("triggers.json", t.dump());
+        f.Data("zones.json", z.dump());
+        return Find().Got("clue", "letter");
+    };
+    const auto uses = [&] {
+        StoryIndex index(rules, "clue");
+        index.Read(f.Root(), nullptr);
+        return index.Triggers().size() + index.Of("clue", "letter").size();
+    };
+    ASSERT_TRUE(got(triggers, zones));
+    const size_t whole = uses();
+    const json wrongInTrigger = json::parse(R"({"id": 7, "on": 7, "once": "yes", "zone": [1], "map": 7, "colour": "red",
+                                                "if": null, "then": null})");
+    for (const auto& [field, value] : wrongInTrigger.items()) {
+        json broken = triggers;
+        broken["triggers"][0][field] = value;
+        EXPECT_FALSE(got(broken, zones)) << field;
+        EXPECT_EQ(uses(), whole - 2) << field;   // the trigger, and the clue it gives
+    }
+    const json wrongInZone = json::parse(R"({"id": 7, "map": 7, "x": "x", "y": null, "w": 0, "h": "x"})");
+    for (const auto& [field, value] : wrongInZone.items()) {
+        json broken = zones;
+        broken["zones"][0][field] = value;
+        EXPECT_FALSE(got(triggers, broken)) << field;
+    }
+    json twice = triggers;   // the second is left out, the first stays
+    twice["triggers"].push_back(triggers["triggers"][0]);
+    twice["triggers"][1]["then"] = json::parse(R"([{"add_clue": "other"}])");
+    EXPECT_TRUE(got(twice, zones));
+    EXPECT_FALSE(Find().Got("clue", "other"));
 }

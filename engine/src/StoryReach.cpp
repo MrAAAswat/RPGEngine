@@ -3,6 +3,8 @@
 #include "ContentTools.hpp"
 #include "Fields.hpp"
 #include "MapGrid.hpp"
+#include "Triggers.hpp"
+#include "Zones.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -13,9 +15,13 @@ using json = nlohmann::json;
 
 namespace {
 
-json ReadList(const std::string& root, const std::string& file, const char* key) {   // empty if it can't be read: other checks say why
+json ReadFile(const std::string& root, const std::string& file) {   // null if it can't be read: other checks say why
     std::ifstream in(std::filesystem::u8path(root + "/data/" + file), std::ios::binary);
-    const json j = in ? json::parse(in, nullptr, false) : json();
+    return in ? json::parse(in, nullptr, false) : json();
+}
+
+json ReadList(const std::string& root, const std::string& file, const char* key) {
+    const json j = ReadFile(root, file);
     return j.is_object() && j.contains(key) && j[key].is_array() ? j[key] : json::array();
 }
 
@@ -38,8 +44,9 @@ public:
         : m_Root(root), m_PresentTopic(presentTopic), m_Rules(rules), m_Topics(rules.Topics()) {
         m_Npcs = ReadList(root, "npcs.json", "npcs");
         m_Dialogues = ReadList(root, "dialogues.json", "dialogues");
-        m_Triggers = ReadList(root, "triggers.json", "triggers");
-        m_Zones = ReadList(root, "zones.json", "zones");
+        m_Triggers = Triggers::Kept(ReadFile(root, "triggers.json"), rules);
+        std::vector<std::string> errors;
+        m_Zones.Define(ReadFile(root, "zones.json"), errors);
         m_Items = ReadList(root, "items.json", "items");
         m_Situations = ReadList(root, "story.json", "situations");
         m_Warps = ContentTools::ReadWarps(root, nullptr);
@@ -53,7 +60,7 @@ public:
                 if (r.maps.count(w.from)) r.maps.insert(w.to);
             for (const auto& map : std::set<std::string>(r.maps)) Visit(map);
             for (const auto& t : m_Triggers)
-                if (t.is_object() && Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
+                if (Fires(t) && Holds(t, "if")) Apply(t.value("then", json()));
             for (const auto& s : m_Situations) {   // story.json: once its "after" are reached and its "when" can hold
                 if (!s.is_object() || !s.contains("id") || !s["id"].is_string() || !Holds(s, "when")) continue;
                 const auto before = Names(s.value("after", json()));
@@ -147,9 +154,8 @@ private:
             if (field == "npc" && !(value.is_number_integer() && r.npcs.count(value.get<int>()))) return false;
             if (field == "dialogue" && !r.dialogues.count(name)) return false;
             if (std::binary_search(m_Topics.begin(), m_Topics.end(), field) && !r.Got(field, name)) return false;
-            if (field == "zone" && std::none_of(m_Zones.begin(), m_Zones.end(), [&](const json& z) {
-                    return Fields(z).Text("id", "") == name && r.maps.count(Fields(z).Text("map", ""));
-                }))
+            if (field == "zone" && std::none_of(m_Zones.All().begin(), m_Zones.All().end(),
+                                                [&](const Zone& z) { return z.id == name && r.maps.count(z.map); }))
                 return false;
         }
         return true;
@@ -158,7 +164,9 @@ private:
     const std::string m_Root, m_PresentTopic;
     const Rules& m_Rules;
     const std::vector<std::string> m_Topics;
-    json m_Npcs, m_Dialogues, m_Triggers, m_Zones, m_Items, m_Situations;
+    json m_Npcs, m_Dialogues, m_Items, m_Situations;
+    std::vector<json> m_Triggers;   // those the game keeps, as its zones
+    Zones m_Zones;
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked

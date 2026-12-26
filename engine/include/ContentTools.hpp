@@ -94,7 +94,7 @@ std::vector<std::string> CheckTriggers(const Rules& rules);
 // Event fields that name something the rules have a list of (Rules::AddNames)
 // but name nothing in it: "situation": "x" of a SituationReached trigger.
 std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules);
-std::vector<std::string> CheckItems();                        // items.json names and categories
+std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids. And bgm_mapping.json.
 std::vector<std::string> CheckMaps(const MapCatalog& catalog);

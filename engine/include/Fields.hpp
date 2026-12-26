@@ -23,6 +23,7 @@ public:
     Fields(const Json& entry, const std::string& where, std::vector<std::string>& errors)
         : Fields(entry, where + ": ", &errors) {}
 
+    bool Has(const char* key) const { return Find(key) != nullptr; }
     float Number(const char* key, float fallback) const {
         const Json* value = Find(key);
         if (!value) return fallback;

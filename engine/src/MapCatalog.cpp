@@ -90,8 +90,12 @@ void CheckGameValues(const std::string& key, const json& entry, const Fields<jso
         movement.Number("moveInterval", 0);
         movement.Whole("wanderRadius");
         for (const Fields<json>& point : movement.Objects("patrolPoints"))
-            for (const char* cell : {"x", "y"}) point.Whole(cell);
+            for (const char* cell : {"x", "y"}) {
+                if (point.Has(cell)) point.Whole(cell);
+                else point.Error(cell, "missing");
+            }
     } else if (key == "items") {
+        if (!entry.contains("name") || entry["name"] == "") f.Error("name", "missing");   // the game leaves it out
         for (const char* text : {"shopTexture", "category"}) f.Text(text, "");
         for (const char* price : {"buyPrice", "sellPrice"}) f.Whole(price);
         if (!entry.contains("found")) return;
@@ -165,7 +169,12 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
 
         for (size_t i = 0; i < list.size(); ++i) {
             const json& entry = list[i];
-            const auto id = Fields(entry, std::string(src.file) + ": entry " + std::to_string(i), errors).Id();
+            const std::string nth = std::string(src.file) + ": entry " + std::to_string(i);
+            if (!entry.is_object()) {
+                errors.push_back(nth + ": must be an object");
+                continue;
+            }
+            const auto id = Fields(entry, nth, errors).Id();
             if (!id) continue;
             CatalogEntry e;
             e.id = *id;

@@ -47,6 +47,7 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
         }
         const size_t before = errors.size();
         Trigger trigger;
+        trigger.at = i;
         if (!t.contains("id") || !t["id"].is_string() || t["id"].get<std::string>().empty()) {
             errors.push_back(where + ": needs an \"id\"");
         } else {
@@ -89,6 +90,15 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
 
         if (errors.size() == before) m_Triggers.push_back(std::move(trigger));
     }
+}
+
+std::vector<json> Triggers::Kept(const json& file, const Rules& rules) {
+    Triggers triggers;
+    std::vector<std::string> errors;   // the content checks report them
+    triggers.Define(file, rules, errors);
+    std::vector<json> kept;
+    for (const auto& t : triggers.m_Triggers) kept.push_back(file["triggers"][t.at]);
+    return kept;
 }
 
 int Triggers::Handle(const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {

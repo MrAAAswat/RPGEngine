@@ -198,7 +198,6 @@ std::vector<std::string> Rules::EventTypes() const {
 Conditions Rules::ParseConditions(const json& j, const std::string& where,
                                   std::vector<std::string>& errors) const {
     Conditions out;
-    if (j.is_null()) return out;
     if (j.is_array()) {
         for (size_t i = 0; i < j.size(); ++i)
             if (auto c = ParseCondition(j[i], where + "[" + std::to_string(i) + "]", errors))
@@ -249,7 +248,6 @@ std::optional<Condition> Rules::ParseCondition(const json& j, const std::string&
 
 Effects Rules::ParseEffects(const json& j, const std::string& where, std::vector<std::string>& errors) const {
     Effects out;
-    if (j.is_null()) return out;
     if (j.is_array()) {
         for (size_t i = 0; i < j.size(); ++i)
             if (auto e = ParseEffect(j[i], where + "[" + std::to_string(i) + "]", errors))

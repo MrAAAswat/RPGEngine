@@ -70,18 +70,19 @@ std::vector<Warp> ReadWarps(std::vector<std::string>* errors) { return ReadWarps
 
 namespace {
 
-// A data file as JSON; a problem goes to `errors` and gives null.
+// A data file as JSON; a problem goes to `errors` and gives a discarded value (not null, which the
+// file itself may hold).
 json LoadJson(const std::string& relative, std::vector<std::string>* errors) {
     std::ifstream file(fs::u8path(ResourcePath("/" + relative)));
     if (!file.is_open()) {
         if (errors) errors->push_back(relative + ": missing");
-        return nullptr;
+        return json::value_t::discarded;
     }
     try {
         return json::parse(file);
     } catch (const json::exception& e) {
         if (errors) errors->push_back(relative + ": not valid JSON: " + e.what());
-        return nullptr;
+        return json::value_t::discarded;
     }
 }
 
@@ -131,18 +132,18 @@ StoryIndex GameRuleSet::Story() const {
 std::vector<std::string> CheckNpcs(const Rules& rules) {
     std::vector<std::string> errors;
     const json npcs = LoadJson("data/npcs.json", &errors);
-    if (npcs.is_null()) return errors;
+    if (npcs.is_discarded()) return errors;
     return ::CheckNpcs(npcs, rules);
 }
 
 std::vector<std::string> CheckTriggers(const Rules& rules) {
     std::vector<std::string> errors;
     const json file = LoadJson("data/triggers.json", &errors);
-    if (file.is_null()) return errors;
+    if (file.is_discarded()) return errors;
     Triggers triggers;
     triggers.Define(file, rules, errors);
     Zones zones;
-    if (const json z = LoadJson("data/zones.json", &errors); !z.is_null()) zones.Define(z, errors);
+    if (const json z = LoadJson("data/zones.json", &errors); !z.is_discarded()) zones.Define(z, errors);
     std::vector<std::string> ids;
     for (const auto& zone : zones.All()) ids.push_back(zone.id);
     for (const auto& t : triggers.All())
@@ -178,12 +179,9 @@ std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers,
 
 std::vector<std::string> CheckItems() {
     std::vector<std::string> errors;
-    const json file = LoadJson("data/items.json", &errors), items = List(file, "items");
-    for (size_t i = 0; i < items.size(); ++i) {
-        const Fields f(items[i]);   // the catalog names the values of the wrong type
+    for (const auto& item : List(LoadJson("data/items.json", &errors), "items")) {
+        const Fields f(item);   // the catalog names the values of the wrong type
         const std::string name = f.Text("name", ""), category = f.Text("category", "GENERAL");
-        if (items[i].is_object() && (!items[i].contains("name") || items[i]["name"] == ""))
-            errors.push_back("items.json: items[" + std::to_string(i) + "]: needs a \"name\"");
         if (category != "GENERAL" && category != "KEY_ITEMS")
             errors.push_back("items.json: item \"" + (name.empty() ? "?" : name) + "\": category \"" + category +
                              "\" (GENERAL or KEY_ITEMS)");
@@ -215,8 +213,9 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
         for (const auto& d : MapPreview::ReadLayers(map, catalog).problems)
             errors.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
     MapChecks::MapSet maps(catalog);
+    std::error_code ec;
     if (const json& music = maps.Data("bgm_mapping.json"); music.is_discarded()) errors.push_back("bgm_mapping.json: not valid JSON");
-    else if (!music.is_null()) MapChecks::ReadMusic(music, errors);
+    else if (fs::exists(fs::u8path(catalog.root + "/data/bgm_mapping.json"), ec)) MapChecks::ReadMusic(music, errors);
     return errors;
 }
 

@@ -215,12 +215,7 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
         props.wanderRadius = mov.Whole("wanderRadius", 3);
         for (const auto& pt : mov.Objects("patrolPoints")) {
             const auto x = pt.Whole("x"), y = pt.Whole("y");
-            if (!x || !y) {
-                LOG_WARN("NPCRegistry: NPC id={} patrol point missing x or y, "
-                         "skipping point", *id);
-                continue;
-            }
-            props.patrolPoints.push_back({ *x, *y });
+            if (x && y) props.patrolPoints.push_back({ *x, *y });
         }
 
         m_NPCRegistry[*id] = std::move(props);
