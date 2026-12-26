@@ -255,7 +255,12 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         const auto ids = catalog.Names("dialogue");
         if (!ids.empty()) {
             ImGui::SameLine();
+            const std::string blocked = NpcEditor::ConversationBlocked(said);
+            ImGui::BeginDisabled(!blocked.empty());
             if (ImGui::SmallButton("a conversation instead")) set("dialogue", ids.front());
+            ImGui::EndDisabled();
+            if (!blocked.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", blocked.c_str());
         }
     }
 

@@ -154,6 +154,16 @@ std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
     return lines;
 }
 
+std::string ConversationBlocked(const ordered_json& dialogue) {
+    if (dialogue.is_array())
+        for (const auto& entry : dialogue) {
+            if (!entry.is_object() || !entry.contains("lines")) continue;
+            for (const auto& line : ArgValue::List(entry["lines"]))
+                if (!line.empty()) return "Take the lines away first: a conversation would replace them.";
+        }
+    return "";
+}
+
 const std::vector<std::string>& MovementTypes() {
     static const std::vector<std::string> types = {"STILL", "WANDER", "PATROL", "LOOK_AROUND"};
     return types;

@@ -40,6 +40,10 @@ nlohmann::ordered_json WithId(const nlohmann::ordered_json& entry, int id);
 // `exists(path)` says whether an image file is there (relative to Resources: "npcs/X_Up.png").
 std::vector<std::string> Warnings(const nlohmann::json& entry, const std::function<bool(const std::string&)>& exists);
 
+// Why the person window can't swap this "dialogue" for a conversation: it has
+// typed lines, which would be lost. "" if there are none.
+std::string ConversationBlocked(const nlohmann::ordered_json& dialogue);
+
 // The entry for people, a line per thing: ("says", "Hello."), ("appears when", "flag met_ta1"), ...
 std::vector<std::pair<std::string, std::string>> Summary(const nlohmann::json& entry);
 

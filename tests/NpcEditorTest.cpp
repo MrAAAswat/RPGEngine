@@ -91,3 +91,16 @@ TEST(NpcEditorTest, MovementKeepsWhatItDoesntChange) {
     EXPECT_EQ(NpcEditor::FromMovement(none, nullptr), ordered_json::parse(R"({"type": "WANDER"})"));
     EXPECT_EQ(NpcEditor::MovementTypes().size(), 4u);
 }
+
+TEST(NpcEditorTest, AConversationCantReplaceTypedLines) {
+    const char* why = "Take the lines away first: a conversation would replace them.";
+    const auto blocked = [](const char* dialogue) { return NpcEditor::ConversationBlocked(ordered_json::parse(dialogue)); };
+    EXPECT_EQ(blocked(R"([{"lines": ["Mind the floor."]}])"), why);
+    // Any entry, whatever its conditions, and a line written as one text.
+    EXPECT_EQ(blocked(R"([{"if": [{"flag": "x"}], "lines": []}, {"lines": ["Sit."]}])"), why);
+    EXPECT_EQ(blocked(R"([{"lines": "Sit."}])"), why);
+    // Nothing typed: nothing to lose.
+    EXPECT_EQ(NpcEditor::ConversationBlocked(ordered_json()), "");
+    EXPECT_EQ(blocked("[]"), "");
+    EXPECT_EQ(blocked(R"([{"lines": []}, {"lines": [""]}, {"if": []}])"), "");
+}
