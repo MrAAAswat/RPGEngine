@@ -138,6 +138,7 @@ struct StorySearch {
         std::string busyWith;
         size_t cut = 0;        // ways not followed: 12 choices deep in a conversation, 8 conversations in a row, a trigger loop
         std::vector<std::string> notFollowed;   // those: why, and in which move first; each why once
+        std::set<std::string> unbought;   // items a shop it opened sells and a rule asks for or takes: it buys nothing
         double seconds = 0;
         bool reduced = false;  // steps whose order can't matter were taken at once
         std::string whyEveryOrder;   // if not: why ("the effect "take_back" doesn't say what it changes")

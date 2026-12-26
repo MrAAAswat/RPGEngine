@@ -1645,11 +1645,10 @@ void Explorer::Analyse(StorySearch::Result& r) {
 
     // Whether something the shops sell is what a rule asks for or takes: then more
     // may be possible for who buys it than the search, which buys nothing, saw.
-    const auto asked = [&](const std::string& item) {
-        const auto uses = m_S.index.Of("item", item);
-        return std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.live && e.use != StoryIndex::Use::SETS; });
-    };
-    const bool buying = std::any_of(m_Screen.sold.begin(), m_Screen.sold.end(), asked);
+    // Not a trigger that waits for ItemObtained: buying doesn't emit it.
+    for (const auto& item : m_Screen.sold)
+        for (const auto& e : m_S.index.Of("item", item))
+            if (e.live && e.use != StoryIndex::Use::SETS && !(e.where.kind == "trigger" && e.where.pointer == "/item")) r.unbought.insert(item);
 
     for (size_t i = 0; i < w; ++i) {
         // Got somewhere, but not at some end: the nearest such end shows how.
@@ -1699,7 +1698,7 @@ void Explorer::Analyse(StorySearch::Result& r) {
         lockout.moves = Recipe(path, path.empty() ? 0 : path.size() - 1);
         lockout.closedBy = lockout.moves.empty() ? 0 : lockout.moves.size() - 1;
         if (!sure) lockout.unsure = "not every way from there was followed";
-        if (buying || (m_Watched[i].first == "item" && m_Screen.sold.count(m_Watched[i].second)))
+        if (!r.unbought.empty() || (m_Watched[i].first == "item" && m_Screen.sold.count(m_Watched[i].second)))
             lockout.unsure += (lockout.unsure.empty() ? "" : ", and ") + std::string("what shops sell wasn't bought");
         r.lockouts.push_back(std::move(lockout));
     }

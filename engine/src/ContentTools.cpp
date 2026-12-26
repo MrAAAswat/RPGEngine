@@ -424,6 +424,17 @@ StoryCheck SearchStory(int cap, size_t maxMoves) {
         for (const auto& way : r.notFollowed) ways += (ways.empty() ? "" : ", ") + way;
         check.unchecked.push_back("the story search left " + std::to_string(r.cut) + " way(s) unfollowed: " + ways);
     }
+    if (!r.unbought.empty()) {
+        std::string goods;
+        for (const auto& item : r.unbought) {
+            std::string sellers;
+            for (const auto& e : index.Of("item", item))
+                if (e.live && e.where.pointer.size() >= 5 && e.where.pointer.compare(e.where.pointer.size() - 5, 5, "/shop") == 0)
+                    sellers += (sellers.empty() ? "" : ", ") + e.label;
+            goods += (goods.empty() ? "" : "; ") + ("the item \"" + item + "\"") + (sellers.empty() ? "" : " (" + sellers + ")");
+        }
+        check.unchecked.push_back("what shops sell wasn't bought: " + goods);
+    }
     return check;
 }
 

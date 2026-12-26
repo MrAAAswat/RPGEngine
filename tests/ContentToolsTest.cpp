@@ -198,6 +198,49 @@ TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
     EXPECT_EQ(ContentTools::Texts(problems), ContentTools::Texts(found));
 }
 
+// The search buys nothing. Where a rule asks for what a shop sells or takes it,
+// the last line says so, with who sells it; other goods change nothing.
+TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Lamp"}, {"itemName": "Oil"}]}]})");
+    const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
+    std::stringstream text;
+    text << std::ifstream(props, std::ios::binary).rdbuf();
+    std::string map = text.str();
+    size_t at = 0;
+    for (int row = 0; row < 3; ++row) at = map.find('\n', at) + 1;
+    at = map.find(',', at) + 1;
+    map.replace(at, map.find(',', at) - at, "160");
+    std::ofstream(props, std::ios::binary) << map;
+
+    const fs::path triggers = dir / "data" / "triggers.json", as = dir / "triggers_before.json";
+    fs::copy_file(triggers, as);
+    struct Case {
+        const char* trigger;
+        int code;
+    };
+    // Buying emits no ItemObtained: a trigger that waits for it doesn't ask for what is bought.
+    for (const Case& c : {Case{R"({"id": "none", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"say": "Hm."}]})", 0},
+                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 0},
+                          Case{R"({"id": "asks", "on": "MapEntered", "map": "NTUT", "once": true, "if": [{"has_item": "Lamp"}], "then": [{"say": "Hm."}]})", 3},
+                          Case{R"({"id": "takes", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"take_item": "Lamp"}]})", 3}}) {
+        SCOPED_TRACE(c.trigger);
+        fs::copy_file(as, triggers, fs::copy_options::overwrite_existing);
+        Append("triggers.json", "triggers", c.trigger);
+        shown.str("");
+        EXPECT_EQ(Check(StorySearch::CHECK_MOVES), c.code) << shown.str();
+        if (c.code == 0) {
+            EXPECT_EQ(LastLine().rfind("OK: no problems", 0), 0u) << LastLine();
+            continue;
+        }
+        EXPECT_NE(LastLine().find("INCOMPLETE: no problems"), std::string::npos) << LastLine();
+        EXPECT_NE(LastLine().find("what shops sell wasn't bought: the item \"Lamp\" (NPC 160 (Student1) on PlayerHouse then)"), std::string::npos)
+            << LastLine();
+        EXPECT_EQ(LastLine().find("Oil"), std::string::npos) << LastLine();
+    }
+}
+
 TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
     EXPECT_EQ(Check(5), 3);
     shown.str("");
