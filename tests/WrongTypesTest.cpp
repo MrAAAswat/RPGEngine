@@ -121,7 +121,7 @@ protected:
         const std::string what = file + " " + field.at.to_string() + " = " + wrong.dump();
         std::vector<std::string> problems;
         try {
-            problems = ContentTools::CheckAll();
+            problems = ContentTools::Texts(ContentTools::CheckAll());
         } catch (const std::exception& e) {
             ADD_FAILURE() << what << ": " << e.what();
             return;
@@ -146,7 +146,7 @@ protected:
 
 TEST_P(WrongTypesTest, IsNamedByTheChecks) {
     const std::string file = GetParam().file;
-    ASSERT_EQ(ContentTools::CheckAll(), std::vector<std::string>{}) << "the copy as it is";
+    ASSERT_EQ(ContentTools::Texts(ContentTools::CheckAll()), std::vector<std::string>{}) << "the copy as it is";
     std::ifstream in(m_Dir / "data" / file, std::ios::binary);
     const json content = json::parse(in);
     std::vector<Field> fields{{"", json::json_pointer()}};   // the file as a whole

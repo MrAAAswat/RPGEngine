@@ -261,8 +261,11 @@ TEST_F(StoryReachTest, WhatIsOutOfStockCantBeHad) {
 
 // A trigger may name a person as text, as an event does; and the generated cave has its guards.
 TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
-    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": "103", "then": [{"set_flag": "talked"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": 103, "then": [{"set_flag": "talked"}]}]})");
     EXPECT_TRUE(Find().Got("flag", "talked"));
+    // An id written as text: the game leaves the trigger out.
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": "103", "then": [{"set_flag": "talked"}]}]})");
+    EXPECT_FALSE(Find().Got("flag", "talked"));
     f.Data("npcs.json", R"({"npcs": [{"id": 101, "texture": "Chief", "then": [{"set_flag": "guard"}]}]})");
     EXPECT_FALSE(Find().Got("flag", "guard"));
     f.Connections("T 2 0 -> GENERATED_CAVE 4 2\n");

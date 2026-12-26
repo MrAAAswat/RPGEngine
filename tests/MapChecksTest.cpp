@@ -432,9 +432,9 @@ TEST_F(MapChecksTest, CheckFailsWhenAGoalIsWalledOff) {
     add("triggers.json", "triggers", R"({"id": "to_the_shed", "on": "MapEntered", "map": "Shed", "then": [{"warp": "Shed 0 0"}]})");
     add("triggers.json", "triggers", R"({"id": "find_it", "on": "ZoneEntered", "zone": "far_end", "then": [{"say": "There."}]})");
     const std::string before = ResourcePaths::Detail::UseRoot(dir.generic_u8string());
-    const Texts walledOff = ContentTools::CheckAll();
+    const Texts walledOff = ContentTools::Texts(ContentTools::CheckAll());
     std::ofstream(dir / "maps" / "Shed_props.csv", std::ios::binary) << "-1,-1,-1\n";
-    const Texts open = ContentTools::CheckAll();
+    const Texts open = ContentTools::Texts(ContentTools::CheckAll());
     ResourcePaths::Detail::UseRoot(before);
     ASSERT_EQ(walledOff.size(), 1u);
     EXPECT_NE(walledOff[0].find(": zone \"far_end\" at Shed (x 2, y 0)" + AWAY + "; the trigger \"find_it\" waits for it"), std::string::npos)
