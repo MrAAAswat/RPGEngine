@@ -104,11 +104,11 @@ std::vector<std::string> CheckDisplay();  // display.json
 std::vector<std::string> CheckWarps(const MapCatalog& catalog);
 // Images the game can't load or draw, and NPCs without a sprite.
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
-// story.json against the rest of the content. Problems: a situation of the
-// main quest that can never be reached, a quest whose ends can't be, and with
-// "strictFlags" a flag the content uses that "flags" doesn't list. Warnings: the
-// same for a side quest, a listed flag nothing uses, and a flag that isn't listed
-// but looks like a typo of one that is.
+// story.json against the rest of the content. Problems: a situation of any
+// quest that can never be reached, a quest none of whose ends can be, a flag
+// the content uses that "flags" doesn't list but that looks like a typo of one
+// that is, and with "strictFlags" every flag that isn't listed. Warnings: a
+// listed flag nothing uses.
 struct StoryFindings {
     std::vector<std::string> problems, warnings;
 };

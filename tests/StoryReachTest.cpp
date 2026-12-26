@@ -163,27 +163,35 @@ TEST_F(StoryReachTest, OutlineChecksNameWhatCantBeReached) {
     EXPECT_EQ(found.problems, (Lines{
                                   "story.json: situation \"far\" (main quest): can never be reached: its \"when\" can never hold",
                                   "story.json: situation \"end\" (main quest): can never be reached: \"far\", before it, can't be",
+                                  "story.json: situation \"lost\": can never be reached: its \"when\" can never hold",
+                                  "story.json: situation \"found\": can never be reached: \"lost\", before it, can't be",
                                   "story.json: quest \"main\": none of its ends (end) can be reached",
+                                  "story.json: quest \"side\": none of its ends (found) can be reached",
+                                  "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags; "
+                                  "is it a typo of \"asked\"? (If not, list it there.)",
                               }));
-    EXPECT_EQ(found.warnings,
-              (Lines{
-                  "story.json: situation \"lost\": can never be reached: its \"when\" can never hold",
-                  "story.json: situation \"found\": can never be reached: \"lost\", before it, can't be",
-                  "story.json: quest \"side\": none of its ends (found) can be reached",
-                  "story.json: flags: \"unused\" is never set or read",
-                  "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags; "
-                  "is it a typo of \"asked\"? (If not, list it there.)",
-              }));
+    EXPECT_EQ(found.warnings, (Lines{"story.json: flags: \"unused\" is never set or read"}));   // nothing is broken by that
 
     // With strictFlags every flag the content uses must be listed.
     json strict = file;
     strict["strictFlags"] = true;
     story.Define(strict, rules, errors);
     found = ContentTools::CheckStoryOutline(story, Find(), index, f.Root());
-    EXPECT_EQ(found.problems.size(), 6u);   // the three above, and "aksed", "far" and "never" aren't listed
-    EXPECT_EQ(found.problems[3],
+    ASSERT_EQ(found.problems.size(), 9u);   // the six of the two quests, and "aksed", "far" and "never" aren't listed
+    EXPECT_EQ(found.problems[6],
               "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags (strictFlags); "
               "did you mean \"asked\"?");
+}
+
+// An "after" that names no situation is an error of its own (Story::Define says it
+// and leaves it out): the situation isn't out of reach as well.
+TEST_F(StoryReachTest, AnAfterThatNamesNoSituationIsLeftOut) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "met"}]}]})");
+    f.Data("story.json", R"({"quests": [{"id": "side"}], "situations": [
+        {"id": "met", "quest": "side", "after": "mte", "when": [{"flag": "met"}]},
+        {"id": "end", "quest": "side", "after": ["met", "mte"], "ends": true}]})");
+    EXPECT_TRUE(Find().Got("situation", "met"));
+    EXPECT_TRUE(Find().Got("situation", "end"));
 }
 
 // The real story: every situation of The Finals can be reached, and the outline has nothing to say.

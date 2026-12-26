@@ -264,9 +264,8 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (reach.Got("situation", s.id)) continue;
         const StoryQuest* quest = story.FindQuest(s.quest);
         const bool main = quest && quest->main;
-        (main ? out.problems : out.warnings)
-            .push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
-                       WhyUnreachable(s, reach));
+        out.problems.push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
+                               WhyUnreachable(s, reach));
     }
     for (const auto& q : story.Quests()) {
         std::vector<std::string> ends;
@@ -279,8 +278,7 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (ends.empty() || one) continue;
         std::string list;
         for (const auto& e : ends) list += (list.empty() ? "" : ", ") + e;
-        (q.main ? out.problems : out.warnings)
-            .push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
+        out.problems.push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
     }
 
     for (const auto& [old, name] : story.Renamed())   // a rename left half done
@@ -305,7 +303,7 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (story.StrictFlags())
             out.problems.push_back(where + " (strictFlags)" + (typo.empty() ? "" : "; did you mean \"" + typo + "\"?"));
         else if (!typo.empty())
-            out.warnings.push_back(where + "; is it a typo of \"" + typo + "\"? (If not, list it there.)");
+            out.problems.push_back(where + "; is it a typo of \"" + typo + "\"? (If not, list it there.)");
     }
     return out;
 }

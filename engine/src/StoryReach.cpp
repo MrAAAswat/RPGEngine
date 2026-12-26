@@ -40,6 +40,8 @@ public:
         m_Zones.Define(ReadFile(root, "zones.json"), errors);
         m_Items = ReadList(root, "items.json", "items");
         m_Situations = ReadList(root, "story.json", "situations");
+        for (const auto& s : m_Situations)
+            if (s.is_object() && s.contains("id") && s["id"].is_string()) m_SituationIds.insert(s["id"].get<std::string>());
         m_Warps = ContentTools::ReadWarps(root, nullptr);
     }
 
@@ -55,7 +57,8 @@ public:
             for (const auto& s : m_Situations) {   // story.json: once its "after" are reached and its "when" can hold
                 if (!s.is_object() || !s.contains("id") || !s["id"].is_string() || !Holds(s, "when")) continue;
                 const auto before = ArgSpec::Names("situation").NamesIn(s.value("after", json()), "situation");
-                if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return r.Got("situation", b); }))
+                // One that names no situation is left out, as Story::Define does (and reports).
+                if (std::all_of(before.begin(), before.end(), [&](const std::string& b) { return !m_SituationIds.count(b) || r.Got("situation", b); }))
                     r.got.insert({"situation", s["id"].get<std::string>()});
             }
         }
@@ -158,6 +161,7 @@ private:
     json m_Npcs, m_Dialogues, m_Items, m_Situations;
     std::vector<json> m_Triggers;   // those the game keeps, as its zones
     Zones m_Zones;
+    std::set<std::string> m_SituationIds;
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked
