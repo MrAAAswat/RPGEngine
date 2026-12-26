@@ -8,9 +8,10 @@ rpgengine_add_executable(RPGEngineSample SampleGame)
 # Its folder: the engine's own pictures and fonts and the few images it uses
 # from the main game, then its own data and maps. The map viewer, run on the
 # folder here, takes those images from the main game's (Resources/assets-from.txt).
+# Copied on every build, so that edited data is used.
 set(OUT ${CMAKE_CURRENT_BINARY_DIR}/Resources)
 set(MAIN ${CMAKE_SOURCE_DIR}/Resources)
-add_custom_command(TARGET RPGEngineSample POST_BUILD
+add_custom_target(SampleResources ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MAIN}/UI ${OUT}/UI
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MAIN}/Fonts ${OUT}/Fonts
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${MAIN}/player ${OUT}/player
@@ -23,3 +24,4 @@ add_custom_command(TARGET RPGEngineSample POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E touch ${OUT}/.copied-by-build
     COMMENT "The sample game's Resources"
     VERBATIM)
+add_dependencies(RPGEngineSample SampleResources)
