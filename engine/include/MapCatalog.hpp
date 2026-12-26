@@ -36,6 +36,7 @@ struct CatalogEntry {
     bool moves = false;               // an NPC that wanders or patrols
     bool patrols = false;             // an NPC that patrols: its cells in npcs.json are the map's, not its own
     bool talks = false;               // an NPC with something to say
+    bool acts = false;                // an NPC who does something when talked to: "then", or a conversation tree
     std::optional<LightSource> light;           // prop: props.json "light" (phase 41)
     std::optional<ParticleSettings> particles;  // prop: props.json "particles"
     std::string file;                 // the JSON file and where its "id" is

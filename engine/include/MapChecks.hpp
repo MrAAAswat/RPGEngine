@@ -1,8 +1,9 @@
 #pragma once
-// Checks of how maps are joined (every warp in connections.txt) and of things
-// a map probably forgot. The map preview, the viewer and --check all use
-// these, so they say the same.
+// Checks of how maps are joined (every warp in connections.txt), of what the
+// player can't get to and of things a map probably forgot. The map preview, the
+// viewer and --check all use these, so they say the same.
 #include "ContentTools.hpp"
+#include "GameDefinition.hpp"
 #include "MapPreview.hpp"
 
 #include <filesystem>
@@ -15,7 +16,8 @@ namespace MapChecks {
 // The maps on disk, each read once and only when asked for.
 class MapSet {
 public:
-    explicit MapSet(const MapCatalog& catalog);
+    // `start`: where a new game begins (the game's own; tests say another).
+    explicit MapSet(const MapCatalog& catalog, StartPosition start = MakeGame()->Start());
     // Forgets what changed on disk since it was read: a map whose CSVs have
     // another time, and what came from a data file whose bytes changed. The map
     // editor keeps one MapSet and calls this before each rebuild, so only those
@@ -29,7 +31,8 @@ public:
     const MapPreview::MapLayers& Get(const std::string& map);   // only for a map that exists
     const std::vector<std::string>& Names() const { return m_Names; }
     const MapCatalog& Catalog() const { return *m_Catalog; }
-    // Cells that a "warp" effect in npcs.json or triggers.json can put the player on.
+    const StartPosition& Start() const { return m_Start; }
+    // Cells that a "warp" effect in npcs.json, triggers.json or dialogues.json can put the player on.
     const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
     // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
     const std::map<std::string, std::string>& Music();
@@ -41,6 +44,7 @@ public:
 
 private:
     const MapCatalog* m_Catalog;
+    StartPosition m_Start;
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
     std::map<std::string, nlohmann::json> m_Data;
@@ -55,6 +59,15 @@ private:
 // zones.json: maps that don't exist, zones outside their map or where nobody can walk.
 // (Its format is judged by Zones::Define.)
 std::vector<Diagnostic> ZoneErrors(MapSet& maps);
+
+// What the story needs on `map` and the player can't get to from where they enter
+// it (where a warp or a warp effect lands, or a new game begins): an item, a person
+// who does something when talked to or whom a trigger waits for, a zone or a cell to
+// examine that a trigger waits at. Only what nothing in the data can take away is in
+// the way: people who can be away or walk, and items, are not. All errors; none for
+// a map nobody can enter.
+std::vector<Diagnostic> ReachErrors(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
+std::vector<Diagnostic> ReachErrors(MapSet& maps);   // of every map
 
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {
@@ -72,7 +85,8 @@ Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, co
 
 // Mistakes that break nothing but are probably not meant, seen from `map`: a
 // door no warp uses, two warps from one cell, a warp with no way back, music
-// that changes to DEFAULT on the way in, and NPCs and items the player can't get to. Never errors.
+// that changes to DEFAULT on the way in, and people who only talk whom the player
+// can't get to. Never errors.
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
 // What refers to cells of `map` by their numbers, outside its own CSVs: "2 warps

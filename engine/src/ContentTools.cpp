@@ -324,6 +324,8 @@ std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
         all.insert(all.end(), part.begin(), part.end());
     MapChecks::MapSet maps(catalog);
     for (const auto& d : MapChecks::ZoneErrors(maps)) all.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
+    for (const auto& d : MapChecks::ReachErrors(maps))
+        all.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
     return all;
 }
 

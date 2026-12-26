@@ -1,7 +1,13 @@
-// MapChecks::Warnings: mistakes that break nothing but are probably not meant.
+// MapChecks::Warnings: mistakes that break nothing but are probably not meant,
+// and MapChecks::ReachErrors: what the story needs and the player can't get to.
 #include "MapChecks.hpp"
 #include "ContentTools.hpp"
+#include "GameDefinition.hpp"
 #include "MapFixture.hpp"
+#include "ResourcePaths.hpp"
+#include "TestHelpers.hpp"
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -14,13 +20,30 @@ protected:
         MapChecks::MapSet maps(catalog);
         for (const auto& d : MapChecks::Warnings(map, ContentTools::ReadWarps(f.Root(), nullptr), maps)) {
             EXPECT_FALSE(d.error);
-            out.push_back(d.file.substr(d.file.find_last_of('/') + 1) + ":" + std::to_string(d.line) + ": " + d.text);
+            out.push_back(Line(d));
         }
         return out;
     }
+    // The same for what the player can't get to and the story needs, on every map.
+    std::vector<std::string> CutOff() {
+        std::vector<std::string> errors, out;
+        const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+        MapChecks::MapSet maps(catalog, start);
+        for (const auto& d : MapChecks::ReachErrors(maps)) {
+            EXPECT_TRUE(d.error);
+            out.push_back(Line(d));
+        }
+        return out;
+    }
+    static std::string Line(const Diagnostic& d) {
+        return d.file.substr(d.file.find_last_of('/') + 1) + ":" + std::to_string(d.line) + ": " + d.text;
+    }
     using Texts = std::vector<std::string>;
     Fixture f;
+    StartPosition start;   // of a new game: nowhere, unless a test says
 };
+
+const std::string AWAY = ": the player can't get to it from where they enter";
 
 }  // namespace
 
@@ -92,21 +115,183 @@ TEST_F(MapChecksTest, ThingsThePlayerCantReach) {
     f.Data("props.json", R"({"props": [{"id": 24, "walkable": false}, {"id": 990, "walkable": false}, {"id": 999, "walkable": false}]})");
     f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,999,103,300,-1\n990,999,-1,-1,-1\n");
-    EXPECT_EQ(Warnings("R"), (Texts{"R_props.csv:1: NPC 103 \"Help!\" at R (x 2, y 0) = line 1, field 3: the player can't get to it from where they enter",
-                                    "R_props.csv:1: item 300 Card at R (x 3, y 0) = line 1, field 4: the player can't get to it from where they enter"}));
+    EXPECT_EQ(Warnings("R"), Texts{"R_props.csv:1: NPC 103 \"Help!\" at R (x 2, y 0) = line 1, field 3" + AWAY});
+    EXPECT_EQ(CutOff(), Texts{"R_props.csv:1: item 300 Card at R (x 3, y 0) = line 1, field 4" + AWAY});
     // A conditional NPC in the way can go, an item can be picked up, and 24 is talked across.
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,104,300,24,103\n990,999,999,999,-1\n");
     EXPECT_EQ(Warnings("R"), Texts{});
+    EXPECT_EQ(CutOff(), Texts{});
     // Nothing to say, or not staying there: nobody misses them.
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,999,105,106,-1\n990,999,-1,-1,-1\n");
     EXPECT_EQ(Warnings("R"), Texts{});
+    EXPECT_EQ(CutOff(), Texts{});
     // A warp effect is another way in.
     f.Data("triggers.json", R"({"triggers": [{"id": "t", "then": [{"if": [], "then": [{"warp": "R 4 1"}]}]}]})");
     f.Map("R", "0,0,0,0,0\n0,0,0,0,0\n", "-1,999,103,300,-1\n990,999,-1,-1,-1\n");
     EXPECT_EQ(Warnings("R"), Texts{});
+    EXPECT_EQ(CutOff(), Texts{});
     // Nowhere to enter: nothing to judge.
-    f.Map("Lone", "0,0\n", "103,-1\n");
+    f.Map("Lone", "0,0,0\n", "103,-1,300\n");
     EXPECT_EQ(Warnings("Lone"), Texts{});
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+TEST_F(MapChecksTest, PeopleWhoDoSomethingMustBeReachable) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 101, "texture": "Chief", "name": "Baker", "dialogue": [{"lines": ["Nice day."]}]},
+        {"id": 102, "texture": "Chief", "name": "Porter", "dialogue": "porter"},
+        {"id": 103, "texture": "Chief", "name": "Clerk", "dialogue": [{"lines": ["Here."]}], "then": [{"set_flag": "x"}]},
+        {"id": 104, "texture": "Chief", "name": "Lever", "then": {"set_flag": "x"}},
+        {"id": 105, "texture": "Chief", "name": "Guest", "dialogue": [{"lines": ["Hm."]}], "then": []},
+        {"id": 106, "texture": "Chief", "name": "Stroller", "movement": {"type": "WANDER"}, "dialogue": "porter"},
+        {"id": 107, "texture": "Chief", "name": "Guard", "sightRange": 3, "dialogue": "porter"}]})");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    const std::string ground = "0,0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0,0\n";
+    f.Map("R", ground, "-1,999,101,102,103,104,105,106,107\n990,999,-1,-1,-1,-1,-1,-1,-1\n");
+    EXPECT_EQ(CutOff(), (Texts{"R_props.csv:1: NPC 102 \"Porter\" at R (x 3, y 0) = line 1, field 4" + AWAY,
+                               "R_props.csv:1: NPC 103 \"Clerk\" at R (x 4, y 0) = line 1, field 5" + AWAY,
+                               "R_props.csv:1: NPC 104 \"Lever\" at R (x 5, y 0) = line 1, field 6" + AWAY}));
+    // Those who only talk stay warnings, unless a trigger waits for one of them.
+    const std::string baker = "R_props.csv:1: NPC 101 \"Baker\" at R (x 2, y 0) = line 1, field 3" + AWAY;
+    const std::string guest = "R_props.csv:1: NPC 105 \"Guest\" at R (x 6, y 0) = line 1, field 7" + AWAY;
+    EXPECT_EQ(Warnings("R"), (Texts{baker, guest}));
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "first_clue", "on": "DialogueEnded", "npc": 101, "then": []},
+        {"id": "greeting", "on": "NpcTalkedTo", "npc": "101", "then": []},
+        {"id": "anybody", "on": "NpcTalkedTo", "then": []}]})");
+    EXPECT_EQ(Warnings("R"), Texts{guest});
+    ASSERT_EQ(CutOff().size(), 4u);
+    EXPECT_EQ(CutOff()[0], baker + "; the triggers \"first_clue\" and \"greeting\" wait for it");
+    // Across a counter is near enough to talk.
+    f.Data("props.json", R"({"props": [{"id": 24, "walkable": false}, {"id": 990, "walkable": false}, {"id": 999, "walkable": false}]})");
+    f.Map("R", ground, "-1,24,102,999,999,999,999,999,999\n990,999,999,999,999,999,999,999,999\n");
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+TEST_F(MapChecksTest, AZoneATriggerWaitsForBehindAWall) {
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("zones.json", R"({"zones": [
+  {"id": "fuse_box", "map": "R", "x": 3, "y": 0, "w": 2, "h": 2},
+  {"id": "spare", "map": "R", "x": 3, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "empty", "on": "ZoneEntered", "zone": "fuse_box", "then": []},
+        {"id": "fit", "on": "ZoneEntered", "zone": "fuse_box", "map": "R", "then": []},
+        {"id": "never", "on": "ZoneEntered", "zone": "fuse_box", "map": "X", "then": []},
+        {"id": "arrive", "on": "MapEntered", "map": "R", "then": []}]})");
+    const std::string ground = "0,0,0,0,0\n0,0,0,0,0\n";
+    const Texts walledOff = {"zones.json:2: zone \"fuse_box\" at R (x 3-4, y 0-1)" + AWAY +
+                             "; the triggers \"empty\" and \"fit\" wait for it"};
+    f.Map("R", ground, "-1,-1,999,-1,-1\n990,-1,999,-1,-1\n");
+    EXPECT_EQ(CutOff(), walledOff);   // "spare" is walled off as well, but nothing waits for it
+    EXPECT_EQ(Warnings("R"), Texts{});
+    // A way to one of its cells is enough.
+    f.Map("R", ground, "-1,-1,999,999,-1\n990,-1,-1,-1,999\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    // Somebody who can be away or something to pick up is no wall, somebody who always stands there is.
+    f.Map("R", ground, "-1,-1,999,-1,-1\n990,-1,103,-1,-1\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    f.Map("R", ground, "-1,-1,999,-1,-1\n990,-1,300,-1,-1\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    f.Map("R", ground, "-1,-1,999,-1,-1\n990,-1,105,-1,-1\n");
+    EXPECT_EQ(CutOff(), walledOff);
+    f.Data("triggers.json", R"({"triggers": []})");
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+TEST_F(MapChecksTest, AZoneWithoutAFreeCellIsSaidOnce) {
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "R", "x": 3, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "look", "on": "ZoneEntered", "zone": "corner", "then": []}]})");
+    auto zoneErrors = [&] {
+        std::vector<std::string> errors;
+        Texts out;
+        const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+        MapChecks::MapSet maps(catalog, start);
+        for (const auto& d : MapChecks::ZoneErrors(maps)) out.push_back(d.text);
+        return out;
+    };
+    f.Map("R", "0,0,0,0\n", "-1,990,999,999\n");
+    EXPECT_EQ(zoneErrors(), Texts{"zone \"corner\": the player can't walk on any of it"});
+    EXPECT_EQ(CutOff(), Texts{});
+    // What lies there can be picked up, and then it can be walked on.
+    f.Map("R", "0,0,0,0\n", "-1,-1,-1,300\n");
+    EXPECT_EQ(zoneErrors(), Texts{});
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+TEST_F(MapChecksTest, ACellATriggerWaitsAtBehindAWall) {
+    f.Data("props.json", R"({"props": [{"id": 7, "comment": "BOX", "walkable": false}, {"id": 24, "walkable": false},
+                                       {"id": 990, "walkable": false}, {"id": 999, "walkable": false}]})");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    const std::string ground = "0,0,0,0,0\n0,0,0,0,0\n";
+    auto examining = [&](const std::string& cell) {
+        f.Data("triggers.json", R"({"triggers": [{"id": "desk", "on": "PropExamined", "map": "R", )" + cell + R"(, "then": []},
+            {"id": "any_box", "on": "PropExamined", "map": "R", "prop": 7, "then": []}]})");
+    };
+    examining(R"("x": 4, "y": 0)");
+    const Texts walledOff = {"R_props.csv:1: prop 7 BOX at R (x 4, y 0) = line 1, field 5" + AWAY + "; the trigger \"desk\" waits for it"};
+    f.Map("R", ground, "-1,-1,999,-1,7\n990,-1,999,-1,-1\n");
+    EXPECT_EQ(CutOff(), walledOff);
+    EXPECT_EQ(Warnings("R"), Texts{});
+    f.Map("R", ground, "-1,-1,-1,-1,7\n990,-1,999,-1,-1\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    // Only people are talked to across a counter: facing it, the game examines the counter itself.
+    f.Map("R", ground, "-1,-1,-1,24,7\n990,-1,999,999,999\n");
+    EXPECT_EQ(CutOff(), walledOff);
+    examining(R"("x": 3, "y": 0)");
+    EXPECT_EQ(CutOff(), Texts{});
+    // A field may be written as text, and nothing may be there.
+    examining(R"("x": "4", "y": "1")");
+    f.Map("R", ground, "-1,-1,999,-1,7\n990,-1,999,-1,-1\n");
+    EXPECT_EQ(CutOff(), Texts{"R_props.csv:2: the cell at R (x 4, y 1) = line 2, field 5" + AWAY + "; the trigger \"desk\" waits for it"});
+}
+
+TEST_F(MapChecksTest, ANewGameStartsOnAMapToo) {
+    // No warp goes there: only the start says where the player is.
+    f.Map("R", "0,0,0,0,0\n", "-1,-1,999,300,-1\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    start = {"R", 0, 0};
+    EXPECT_EQ(CutOff(), Texts{"R_props.csv:1: item 300 Card at R (x 3, y 0) = line 1, field 4" + AWAY});
+    start = {"R", 4, 0};
+    EXPECT_EQ(CutOff(), Texts{});
+    // The game that is linked in says where, if nobody else does (The Finals: a cell of this map).
+    start = MakeGame()->Start();
+    std::string ground, props;
+    for (int y = 0; y <= start.y; ++y)
+        for (int x = 0; x <= start.x + 2; ++x) {
+            const std::string end = x == start.x + 2 ? "\n" : ",";
+            ground += "0" + end;
+            props += (x == start.x + 1 ? "999" : x == start.x + 2 && y == start.y ? "300" : "-1") + end;
+        }
+    f.Map(start.map, ground, props);
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    MapChecks::MapSet maps(catalog);
+    EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 1u);
+}
+
+TEST_F(MapChecksTest, TriggersThatCantBeReadAreLeftOut) {
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "R", "x": 3, "y": 0}]})");
+    f.Map("R", "0,0,0,0\n", "-1,990,999,-1\n");
+    for (const char* triggers :
+         {R"(5)", R"({"triggers": 5})", R"({"triggers": [5, null, "corner", ["corner"]]})", R"({"triggers": [{}]})",
+          R"({"triggers": [{"on": "ZoneEntered", "zone": "corner"}]})",
+          R"({"triggers": [{"id": ["a"], "on": "ZoneEntered", "zone": "corner"}]})",
+          R"({"triggers": [{"id": "a", "on": ["ZoneEntered"], "zone": "corner"}]})",
+          R"({"triggers": [{"id": "a", "on": "ZoneEntered", "zone": ["corner"]}]})",
+          R"({"triggers": [{"id": "a", "on": "ZoneEntered", "zone": "corner", "map": null}]})",
+          R"({"triggers": [{"id": "a", "on": "PropExamined", "map": "R", "x": 3.5, "y": 0}]})",
+          R"({"triggers": [{"id": "a", "on": "PropExamined", "map": "R", "x": "three", "y": 0}]})",
+          R"({"triggers": [{"id": "a", "on": "PropExamined", "map": "R", "x": 3}]})",
+          R"({"triggers": [{"id": "a", "on": "PropExamined", "map": "R", "x": 99999999999999999999, "y": 0}]})",
+          R"({"triggers": [{"id": "a", "on": "NpcTalkedTo", "npc": {"id": 103}}]})"}) {
+        f.Data("triggers.json", triggers);
+        EXPECT_EQ(CutOff(), Texts{}) << triggers;
+    }
+    // One of them beside a good one takes nothing from it.
+    f.Data("triggers.json", R"({"triggers": [{"id": "a", "on": 5}, {"id": "look", "on": "ZoneEntered", "zone": "corner"}]})");
+    EXPECT_EQ(CutOff().size(), 1u);
 }
 
 TEST_F(MapChecksTest, ThePreviewAndCheckSayTheSame) {
@@ -125,4 +310,55 @@ TEST_F(MapChecksTest, ThePreviewAndCheckSayTheSame) {
     int count = 0;
     for (const auto& w : ContentTools::CheckWarnings(f.catalog, f.images)) count += w.find("no way back") != std::string::npos;
     EXPECT_EQ(count, 1);
+}
+
+TEST_F(MapChecksTest, ThePreviewSaysWhatIsWalledOffAsAnError) {
+    f.Map("A", "0,0,0,0\n", "-1,990,999,300\n");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "A", "x": 3, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "look", "on": "ZoneEntered", "zone": "corner", "then": []}]})");
+    f.Connections("A 0 0 -> X 1 1\nX 0 0 -> A 0 0\n");
+    const Scene s = f.Build("A");
+    ASSERT_EQ(s.diagnostics.size(), 2u);
+    for (const auto& d : s.diagnostics) {
+        EXPECT_TRUE(d.error);
+        EXPECT_EQ(d.x, 3);   // both marked on the map
+        EXPECT_EQ(d.y, 0);
+    }
+    EXPECT_EQ(Line(s.diagnostics[0]), "A_props.csv:1: item 300 Card at A (x 3, y 0) = line 1, field 4" + AWAY);
+    EXPECT_EQ(Line(s.diagnostics[1]), "zones.json:1: zone \"corner\" at A (x 3, y 0)" + AWAY + "; the trigger \"look\" waits for it");
+    EXPECT_EQ(CutOff(), (Texts{Line(s.diagnostics[0]), Line(s.diagnostics[1])}));
+}
+
+// `--check` on a copy of The Finals with a shed added to it: its far end is walled off, and a trigger waits there.
+TEST_F(MapChecksTest, CheckFailsWhenAGoalIsWalledOff) {
+    InitDatabasesOnce();
+    const std::string real = ResourcePaths::Root();
+    const fs::path dir = fs::u8path(f.Root()) / "game";
+    for (const char* folder : {"data", "maps"}) {
+        fs::create_directories(dir / folder);
+        fs::copy(fs::u8path(real) / folder, dir / folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    }
+    std::ofstream(dir / "assets-from.txt") << real << "\n";   // the pictures stay where they are
+    std::ofstream(dir / "maps" / "Shed_ground.csv", std::ios::binary) << "17,17,17\n";
+    std::ofstream(dir / "maps" / "Shed_props.csv", std::ios::binary) << "-1,999,-1\n";
+    auto add = [&](const char* file, const char* list, const char* entry) {
+        std::ifstream in(dir / "data" / file, std::ios::binary);
+        auto data = nlohmann::json::parse(in);
+        in.close();
+        data[list].push_back(nlohmann::json::parse(entry));
+        std::ofstream(dir / "data" / file, std::ios::binary) << data.dump(2);
+    };
+    add("zones.json", "zones", R"({"id": "far_end", "map": "Shed", "x": 2, "y": 0})");
+    add("triggers.json", "triggers", R"({"id": "to_the_shed", "on": "MapEntered", "map": "Shed", "then": [{"warp": "Shed 0 0"}]})");
+    add("triggers.json", "triggers", R"({"id": "find_it", "on": "ZoneEntered", "zone": "far_end", "then": [{"say": "There."}]})");
+    const std::string before = ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    const Texts walledOff = ContentTools::CheckAll();
+    std::ofstream(dir / "maps" / "Shed_props.csv", std::ios::binary) << "-1,-1,-1\n";
+    const Texts open = ContentTools::CheckAll();
+    ResourcePaths::Detail::UseRoot(before);
+    ASSERT_EQ(walledOff.size(), 1u);
+    EXPECT_NE(walledOff[0].find(": zone \"far_end\" at Shed (x 2, y 0)" + AWAY + "; the trigger \"find_it\" waits for it"), std::string::npos)
+        << walledOff[0];
+    EXPECT_EQ(walledOff[0].rfind("zones.json:", 0), 0u) << walledOff[0];
+    EXPECT_EQ(open, Texts{});
 }

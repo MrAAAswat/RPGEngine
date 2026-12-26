@@ -242,6 +242,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.label = e.opening;
                 e.talks = !e.label.empty();
                 if (!e.talks) e.label = tex;
+                e.acts = !entry.value("then", json()).empty() || entry.value("dialogue", json()).is_string();
                 e.name = f.Text("name", "");
                 if (!e.name.empty()) e.label = e.name;   // a person's name, if they have one
                 if (entry.contains("movement") && entry["movement"].is_object()) {

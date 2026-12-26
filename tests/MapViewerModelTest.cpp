@@ -49,6 +49,7 @@ TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
     std::vector<std::string> expected = {
         r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
         r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/data/zones.json", r + "/maps/E_ground.csv",
+        r + "/data/dialogues.json",   // its warps are ways onto a map
         r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
         // The Chief's other facings, looked for (an NPC shows another sprite when one appears).
         r + "/npcs/Chief_Left.png",   r + "/npcs/Chief_Right.png", r + "/npcs/Chief_Up.png",
@@ -485,6 +486,31 @@ TEST_F(MapViewerModelTest, NoEditingOfABrokenLayer) {
     MapViewerModel m = Model();   // drawn, as there is no older picture
     EXPECT_NE(m.WhyNotEditable().find("E_props.csv"), std::string::npos) << m.WhyNotEditable();
     EXPECT_FALSE(m.Do({{{2, 1, 7}}, "a"}));
+}
+
+TEST_F(MapViewerModelTest, WhatIsWalledOffCanBeRepairedInTheEditor) {
+    f.Map("R", "0,0,0,0\n0,0,0,0\n", "-1,-1,999,-1\n990,-1,999,-1\n");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "R", "x": 3, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "look", "on": "ZoneEntered", "zone": "corner", "then": []}]})");
+    MapViewerModel m = Model("R");
+    auto walledOff = [&] { return !m.Problems().empty() && m.Problems()[0].error && Texts(m).find("\"corner\"") != std::string::npos; };
+    ASSERT_TRUE(walledOff()) << Texts(m);
+    // The map is shown as it is, and editing stays on.
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    EXPECT_EQ(m.statusLine, "opened R");
+    EXPECT_NE(m.HoverText(3, 0).find("error: zone \"corner\""), std::string::npos) << m.HoverText(3, 0);
+    ASSERT_TRUE(m.Do({{{2, 0, -1}}, "took a wall away"}));
+    EXPECT_EQ(m.CurrentScene().props[0][2], -1);
+    EXPECT_FALSE(walledOff());
+    // The wall is back, and a conversation leads behind it instead.
+    ASSERT_TRUE(m.Undo());
+    EXPECT_TRUE(walledOff());
+    EXPECT_EQ(m.CurrentScene().props[0][2], 999);
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "guide", "nodes": {"start": {"then": [{"warp": "R 3 0"}]}}}]})");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_FALSE(walledOff());
 }
 
 TEST_F(MapViewerModelTest, AnOutsideChangeBeforeTheEditWins) {
