@@ -213,3 +213,38 @@ TEST_F(StoryPanelOnABuildCopyTest, IsNotEditedUnlessAllowed) {
     EXPECT_TRUE(panel->OpenForm("rename"));
     EXPECT_TRUE(panel->Editing());
 }
+
+namespace {
+class StoryPanelWithWrongTypesTest : public StoryPanelTest {
+protected:
+    void Prepare() override {
+        const std::string file = Root() + "/data/dialogues.json";
+        std::ifstream in(fs::u8path(file), std::ios::binary);
+        auto content = nlohmann::ordered_json::parse(in);
+        in.close();
+        auto& tree = content["dialogues"][0];
+        id = tree["id"].get<std::string>();
+        tree["start"] = nlohmann::ordered_json::parse(R"([{"node": 7}, 5])");
+        node = tree["nodes"].begin().key();
+        content["dialogues"][1]["start"] = 7;
+        other = content["dialogues"][1]["id"].get<std::string>();
+        tree["nodes"][node]["choices"] = nlohmann::ordered_json::parse(R"([7, {"text": 5, "goto": 6, "if": 7, "then": "x"}])");
+        std::ofstream(fs::u8path(file), std::ios::binary) << content.dump(2);
+    }
+    std::string id, other, node;
+};
+}  // namespace
+
+// A conversation the game leaves out can still be opened, to put it right.
+TEST_F(StoryPanelWithWrongTypesTest, TheConversationIsDrawn) {
+    for (const bool editing : {false, true}) {
+        panel->SetEditing(editing);
+        ASSERT_TRUE(panel->Select("dialogue:" + id));
+        ASSERT_NO_THROW(Frames(2)) << editing;
+        ASSERT_TRUE(panel->Select("dialogue:" + id + "#/nodes/" + node));
+        ASSERT_NO_THROW(Frames(2)) << editing;
+        ASSERT_TRUE(panel->Select("dialogue:" + other));
+        ASSERT_NO_THROW(Frames(2)) << editing;
+    }
+    EXPECT_EQ(Data(), before);
+}

@@ -157,3 +157,17 @@ TEST(ZoneEditorTest, RemovingNamesTheTriggersThatWaitForIt) {
     EXPECT_EQ(e.what, "took away the zone \"back_of_the_class\"; 1 trigger in triggers.json still waits for it and won't fire "
                       "now: ink_on_the_floor");
 }
+
+// An entry the game leaves out (its id isn't text) doesn't stop the others from being edited.
+TEST(ZoneEditorTest, EntriesWithValuesOfTheWrongTypeAreLeftAlone) {
+    const std::string zones = R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "a", "map": "R", "x": 1, "y": 1}]})";
+    const std::string triggers = R"({"triggers": [{"id": "t", "on": 7, "zone": "a"}, {"id": "u", "on": "ZoneEntered", "zone": "a"}]})";
+    EXPECT_EQ(ZoneEditor::UsedBy(nlohmann::json::parse(triggers), "a"), std::vector<std::string>{"u"});
+    const auto moved = ZoneEditor::Change(zones, "a", Make("a", 2, 1, 1, 1, "R"), 5, 5);
+    EXPECT_EQ(moved.error, "");
+    EXPECT_EQ(moved.zones, R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "a", "map": "R", "x": 2, "y": 1}]})");
+    const auto renamed = ZoneEditor::Rename(zones, triggers, "a", "b");
+    EXPECT_EQ(renamed.error, "");
+    EXPECT_EQ(renamed.zones, R"({"zones": [{"id": 5, "map": "R", "x": 0, "y": 0}, {"id": "b", "map": "R", "x": 1, "y": 1}]})");
+    EXPECT_EQ(renamed.triggers, R"({"triggers": [{"id": "t", "on": 7, "zone": "a"}, {"id": "u", "on": "ZoneEntered", "zone": "b"}]})");
+}

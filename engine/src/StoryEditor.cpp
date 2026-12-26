@@ -1,5 +1,6 @@
 #include "StoryEditor.hpp"
 
+#include "Fields.hpp"
 #include "JsonEdit.hpp"
 #include "SafeFile.hpp"
 
@@ -155,7 +156,7 @@ Edit SetSituation(const std::string& root, const std::string& id, const std::str
     if (field == "quest" && !Empty(value)) {
         bool known = false;
         if (story.contains("quests") && story["quests"].is_array())
-            for (const auto& q : story["quests"]) known = known || (q.is_object() && q.value("id", "") == value.get<std::string>());
+            for (const auto& q : story["quests"]) known = known || Fields(q).Text("id", "") == value.get<std::string>();
         if (!known) return Refused("story.json has no quest \"" + value.get<std::string>() + "\"");
     }
     if (field == "after" && value.is_array()) {
@@ -230,7 +231,7 @@ Edit RemoveSituation(const std::string& root, const StoryIndex& index, const std
     if (!JsonEdit::Apply(before, changes, after, error)) return Refused("story.json: " + error);
     if (story.contains("flags") && story["flags"].is_object())
         for (const auto& [name, f] : story["flags"].items())
-            if (f.is_object() && f.value("situation", "") == id &&
+            if (Fields(f).Text("situation", "") == id &&
                 !JsonEdit::RemoveMember(after, "/flags/" + Escaped(name), "situation", after, error))
                 return Refused("story.json: " + error);
     return One("took away the situation \"" + id + "\"", StoryPath(root), before, after);
@@ -260,7 +261,7 @@ std::vector<ordered_json> ReachedTriggers(const std::string& root, const std::st
     std::vector<ordered_json> out;
     if (file.is_object() && file.contains("triggers") && file["triggers"].is_array())
         for (const auto& t : file["triggers"])
-            if (t.is_object() && t.value("on", "") == "SituationReached" && t.value("situation", "") == situation &&
+            if (Fields(t).Text("on", "") == "SituationReached" && Fields(t).Text("situation", "") == situation &&
                 t.contains("id") && t["id"].is_string())
                 out.push_back(t);
     return out;
@@ -349,7 +350,7 @@ Edit NewFlag(const std::string& root, const StoryIndex& index, const std::string
         const ordered_json story = ordered_json::parse(text);
         ordered_json when;
         for (const auto& s : story["situations"])
-            if (s.is_object() && s.value("id", "") == situation) when = s.value("when", ordered_json());
+            if (Fields(s).Text("id", "") == situation) when = s.value("when", ordered_json());
         if (!JsonEdit::Apply(text, {JsonEdit::Change::Set("situations", situation, "when", With(when, ordered_json{{"flag", name}}))}, text,
                              error))
             return Refused("story.json: " + error);

@@ -104,3 +104,15 @@ TEST(NpcEditorTest, AConversationCantReplaceTypedLines) {
     EXPECT_EQ(blocked("[]"), "");
     EXPECT_EQ(blocked(R"([{"lines": []}, {"lines": [""]}, {"if": []}])"), "");
 }
+
+// The checks name a value of the wrong type; what the editor says about the person goes on without it.
+TEST(NpcEditorTest, ValuesOfTheWrongTypeAreReadAsMissing) {
+    const auto all = [](const std::string&) { return true; };
+    const json entry = json::parse(R"({"id": 101, "name": 5, "texture": 7, "facing": 1, "visible": "no", "movement": {"type": 3},
+                                       "sightRange": "x", "sightDirection": 2, "flagOnInteract": 4, "dialogue": [7]})");
+    EXPECT_EQ(NpcEditor::Warnings(entry, all).size(), 1u);   // the flag nobody sets
+    using Lines = std::vector<std::pair<std::string, std::string>>;
+    EXPECT_EQ(NpcEditor::Summary(entry), (Lines{{"name", ""}, {"looks like", "?, facing Down"}, {"moves", "stands still"}}));
+    const json watching = json::parse(R"({"id": 101, "texture": "TA0", "sightRange": 3, "sightDirection": 2, "flagOnInteract": 4})");
+    EXPECT_EQ(NpcEditor::Summary(watching).back().second, "3 cells Down, then walks up and sets ");
+}

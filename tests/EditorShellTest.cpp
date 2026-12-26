@@ -185,3 +185,15 @@ TEST(EditorShellTest, RemembersSmallThingsInTheLayoutFile) {
     }
     ImGui::DestroyContext(imgui);
 }
+
+TEST(EditorShellTest, RevealGoesOnWithoutValuesOfTheWrongType) {
+    Fixture f;   // NPC 103 stands on T (0, 2)
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": 5, "x": "x", "y": 1}]})");
+    f.Data("npcs.json", R"({"npcs": [{"id": "x", "dialogue": "talk"}, {"id": 103, "texture": "Chief", "dialogue": "talk"}]})");
+    std::string why;
+    EXPECT_FALSE(Place(f, "zone:corner", "", why));
+    EXPECT_EQ(why, "the zone \"corner\" has no map");
+    const auto place = Place(f, "dialogue:talk", "", why);
+    ASSERT_TRUE(place) << why;
+    EXPECT_EQ(place->cells, (Cells{{0, 2}}));
+}

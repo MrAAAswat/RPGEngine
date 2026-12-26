@@ -1,5 +1,6 @@
 #include "MapViewerModel.hpp"
 
+#include "Fields.hpp"
 #include "FriendlyErrors.hpp"
 #include "JsonEdit.hpp"
 
@@ -950,7 +951,7 @@ nlohmann::ordered_json MapViewerModel::NpcEntry(int id) {
     const auto file = nlohmann::ordered_json::parse(m_Journal.Text(m_Root + "/data/npcs.json"), nullptr, false);
     if (file.is_object() && file.contains("npcs") && file["npcs"].is_array())
         for (const auto& e : file["npcs"])
-            if (e.is_object() && e.value("id", -1) == id) return e;
+            if (Fields(e).Id() == id) return e;
     return nullptr;
 }
 

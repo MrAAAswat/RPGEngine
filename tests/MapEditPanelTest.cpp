@@ -3,6 +3,7 @@
 // tools' keys; a palette entry dropped on a cell.
 #include "MapEditPanel.hpp"
 #include "MapFixture.hpp"
+#include "PersonWindow.hpp"
 
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -165,4 +166,22 @@ TEST_F(MapEditPanelTest, TheZonesToolDrawsMovesAndDeletesAZoneAsUndoSteps) {
     Press(ImGuiKey_Z, true);
     EXPECT_FALSE(std::filesystem::exists(std::filesystem::u8path(file)));
     EXPECT_EQ(Csv(), before);   // the map's own files were never touched
+}
+
+// The person window opens for an entry with values of the wrong type, so they can be put right in it.
+TEST_F(MapEditPanelTest, ThePersonWindowShowsAnEntryWithValuesOfTheWrongType) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "name": 1, "texture": 2, "facing": 3, "movement": 4, "sightRange": "x",
+                                      "visibleIf": 5, "then": 6, "dialogue": [7], "looks": [8]}]})");
+    MapViewerModel broken(f.Root(), f.Root() + "/mapview");
+    broken.Open("R");
+    const Rules rules;
+    PersonWindow window;
+    window.Open(103);
+    for (int i = 0; i < 2; ++i) {
+        ImGui::GetIO().DeltaTime = 1.0f / 60;
+        ImGui::NewFrame();
+        ASSERT_NO_THROW(window.Draw(broken, rules, {}));
+        ImGui::EndFrame();
+    }
+    EXPECT_EQ(window.Shown(), 103);
 }

@@ -1,5 +1,6 @@
 #include "ZoneEditor.hpp"
 
+#include "Fields.hpp"
 #include "JsonEdit.hpp"
 
 #include <algorithm>
@@ -136,7 +137,7 @@ std::vector<std::string> UsedBy(const json& triggers, const std::string& id) {
     const json& list = triggers["triggers"];
     for (size_t i = 0; i < list.size(); ++i) {
         const json& t = list[i];
-        if (t.is_object() && t.value("on", "") == "ZoneEntered" && t.contains("zone") && t["zone"] == id)
+        if (Fields(t).Text("on", "") == "ZoneEntered" && t.contains("zone") && t["zone"] == id)
             out.push_back(t.contains("id") && t["id"].is_string() ? t["id"].get<std::string>() : "triggers[" + std::to_string(i) + "]");
     }
     return out;
@@ -190,7 +191,7 @@ Edit Change(const std::string& zonesText, const std::string& id, const Zone& to,
     const json file = json::parse(zonesText, nullptr, false);   // (it parses: the zone was found in it)
     json entry = json::object();
     for (const auto& z : file["zones"])
-        if (z.is_object() && z.value("id", "") == id) {
+        if (Fields(z).Text("id", "") == id) {
             entry = z;
             break;
         }
@@ -225,7 +226,7 @@ Edit Rename(const std::string& zonesText, const std::string& triggersText, const
     std::string error;
     const json file = json::parse(zonesText, nullptr, false);
     size_t index = 0;
-    while (index < file["zones"].size() && !(file["zones"][index].is_object() && file["zones"][index].value("id", "") == from)) ++index;
+    while (index < file["zones"].size() && Fields(file["zones"][index]).Text("id", "") != from) ++index;
     if (!JsonEdit::ReplaceString(zonesText, "/zones/" + std::to_string(index) + "/id", from, to, e.zones, error)) {
         e.error = "zones.json: " + error;
         return e;
@@ -238,7 +239,7 @@ Edit Rename(const std::string& zonesText, const std::string& triggersText, const
         const json& list = triggers["triggers"];
         for (size_t i = 0; i < list.size(); ++i) {
             const json& t = list[i];
-            if (!t.is_object() || t.value("on", "") != "ZoneEntered" || !t.contains("zone") || t["zone"] != from) continue;
+            if (Fields(t).Text("on", "") != "ZoneEntered" || !t.contains("zone") || t["zone"] != from) continue;
             std::string out;
             if (!JsonEdit::ReplaceString(text, "/triggers/" + std::to_string(i) + "/zone", from, to, out, error)) {
                 e = Edit{};

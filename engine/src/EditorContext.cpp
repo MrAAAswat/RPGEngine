@@ -1,5 +1,6 @@
 #include "EditorContext.hpp"
 
+#include "Fields.hpp"
 #include "MapGrid.hpp"
 #include "MapViewerModel.hpp"
 
@@ -45,8 +46,13 @@ std::optional<MapPlace> ZonePlace(const std::string& root, const std::string& id
         why = "no zone \"" + id + "\" in zones.json";
         return std::nullopt;
     }
-    MapPlace place{zone->value("map", ""), {}};
-    const int x = zone->value("x", 0), y = zone->value("y", 0), w = zone->value("w", 1), h = zone->value("h", 1);
+    const Fields f(*zone);
+    MapPlace place{f.Text("map", ""), {}};
+    if (place.map.empty()) {
+        why = "the zone \"" + id + "\" has no map";
+        return std::nullopt;
+    }
+    const int x = f.Whole("x", 0), y = f.Whole("y", 0), w = f.Whole("w", 1), h = f.Whole("h", 1);
     for (int r = y; r < y + h; ++r)
         for (int c = x; c < x + w; ++c) place.cells.push_back({c, r});
     return place;
@@ -123,7 +129,7 @@ std::optional<MapPlace> EditorContext::PlaceOf(const std::string& root, const St
             for (const auto& npc : npcs["npcs"])
                 if (npc.is_object() && npc.contains("dialogue") && npc["dialogue"] == ref.id) {
                     std::string ignored;
-                    if (auto place = PlaceOf(root, {"npc", std::to_string(npc.value("id", 0)), ""}, prefer, ignored))
+                    if (auto place = PlaceOf(root, {"npc", std::to_string(Fields(npc).Id().value_or(0)), ""}, prefer, ignored))
                         return place;
                 }
         why = "no one on a map starts the conversation \"" + ref.id + "\"";

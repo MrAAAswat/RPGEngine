@@ -910,6 +910,13 @@ TEST_F(MapViewerModelTest, NpcFieldChangeIsOneUndoStep) {
     EXPECT_EQ(m.NpcEntry(103)["then"], then);
 }
 
+TEST_F(MapViewerModelTest, AnIdThatIsNoNumberHidesNoOtherNpc) {
+    f.Data("npcs.json", R"({"npcs": [{"id": "x", "texture": "Chief"}, {"id": 103, "texture": "Chief", "sightRange": "x"}]})");
+    MapViewerModel m = Model();
+    EXPECT_EQ(m.NpcEntry(103)["sightRange"], "x");
+    EXPECT_TRUE(m.NpcEntry(5).is_null());
+}
+
 TEST_F(MapViewerModelTest, StoryMomentRedrawsTheMap) {
     MapViewerModel m = Model();   // NPC 103 (visibleIf flag x) at 0,1
     auto drawn = [&] { return std::count_if(m.CurrentScene().sprites.begin(), m.CurrentScene().sprites.end(),

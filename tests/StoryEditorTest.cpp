@@ -305,3 +305,20 @@ TEST_F(StoryEditorTest, ANewFlagComesWithItsFirstUseInOneStep) {
     for (int i = 0; i < 3; ++i) ASSERT_EQ(journal.Undo(status), SafeFile::Result::DONE) << status;
     EXPECT_EQ(AllData(), before);
 }
+
+// Entries the game leaves out (an id or a type that isn't text) don't stop the others from being edited.
+TEST_F(StoryEditorTest, EntriesWithValuesOfTheWrongTypeAreLeftAlone) {
+    std::ofstream(fs::u8path(Data("story.json")), std::ios::binary)
+        << R"({"quests": [{"id": 5}, {"id": "q", "title": "Q"}],
+               "situations": [{"id": 6, "quest": "q"}, {"id": "a", "quest": 7, "title": "A"}, {"id": "b", "title": "B"}],
+               "flags": {"seen": {"situation": 8}}})";
+    std::ofstream(fs::u8path(Data("triggers.json")), std::ios::binary)
+        << R"({"triggers": [{"id": "x", "on": 7}, {"id": "y", "on": "SituationReached", "situation": 8},
+                            {"id": "z", "on": "SituationReached", "situation": "a"}]})";
+    EXPECT_EQ(StoryEditor::SetSituation(Root(), "a", "quest", "q").error, "");
+    EXPECT_EQ(StoryEditor::RemoveSituation(Root(), Index(), "b").error, "");
+    const auto triggers = StoryEditor::ReachedTriggers(Root(), "a");
+    ASSERT_EQ(triggers.size(), 1u);
+    EXPECT_EQ(triggers[0]["id"], "z");
+    EXPECT_EQ(StoryEditor::NewFlag(Root(), Index(), "met", "", "a", StoryEditor::FirstUse::WAITED_FOR).error, "");
+}
