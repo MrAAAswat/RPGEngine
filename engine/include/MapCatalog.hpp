@@ -51,7 +51,8 @@ class MapCatalog {
 public:
     // Reads <resourceRoot>/data/*.json. Problems go to `errors` naming file and
     // field ("props.json: prop 7: offsetX: must be a number"); a bad field
-    // keeps its default and the entry stays.
+    // keeps its default and the entry stays. The values only the game reads (an
+    // item's price, how an NPC moves) are judged here too.
     static MapCatalog Load(const std::string& resourceRoot, std::vector<std::string>& errors);
 
     // groundLayer: a tile id; otherwise a props-layer id (NPC, prop or item). nullptr if unknown.

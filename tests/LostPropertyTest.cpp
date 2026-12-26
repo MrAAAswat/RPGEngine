@@ -143,9 +143,10 @@ TEST_F(LostPropertyTest, TheTrainAsksBeforeItGoes) {
 TEST_F(LostPropertyTest, MistakesInTheDataNameThePlace) {
     std::vector<std::string> found;
     LostProperty l;
-    l.Define(json::parse(R"({"things": [{"item": "A shadow", "look": "Shadow", "about": "x", "kept": ["y"]}, {"item": "A shoe", "look": "S", "about": "x"}],
+    l.Define(json::parse(R"({"things": [{"item": "A shadow", "look": "Shadow", "about": "x", "kept": ["y", 7]}, {"item": "A shoe", "look": "S", "about": "x"}],
                              "people": [{"id": "boy", "name": "the boy", "texture": "Boy", "leaves": {"A shadow": "z", "A hat": "w"}, "away": "A hat"}]})"), found);
-    EXPECT_EQ(found, (std::vector<std::string>{"lost.json: thing \"A shoe\": not in items.json",
+    EXPECT_EQ(found, (std::vector<std::string>{"lost.json: thing \"A shadow\": \"kept\": every line must be text",
+                                               "lost.json: thing \"A shoe\": not in items.json",
                                                "lost.json: thing \"A shoe\": \"kept\" needs at least one line",
                                                "lost.json: person \"boy\": leaves: needs \"A shoe\"",
                                                "lost.json: person \"boy\": leaves: \"A hat\" isn't one of the things",

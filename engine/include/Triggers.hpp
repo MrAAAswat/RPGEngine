@@ -6,8 +6,8 @@
 //         "if": [conditions], "then": [effects], "once": true } ] }
 //
 // "on" is an event type registered in Rules; any other key except id/if/then/
-// once must be one of that event's fields and matches it exactly (numbers are
-// compared as text, so "npc": 101 matches the NPC with id 101). A trigger with
+// once must be one of that event's fields, of its described type ("npc" a whole
+// number, "map" text), and matches it exactly. A trigger with
 // "once" fires only the first time; which ones have fired is saved, so this is
 // a game module ("triggers" section of the save).
 #include "GameContext.hpp"

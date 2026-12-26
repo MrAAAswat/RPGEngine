@@ -240,7 +240,7 @@ TEST_F(StorySearchTest, ReductionKeepsAPersonsTrigger) {
     f.Data("npcs.json", R"({"npcs": [
         {"id": 103, "texture": "Chief", "visibleIf": [{"not_flag": "k"}], "dialogue": [{"lines": ["Hello."]}]},
         {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
-    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "DialogueEnded", "npc": "103", "once": true, "then": [{"add_clue": "d"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "DialogueEnded", "npc": 103, "once": true, "then": [{"add_clue": "d"}]}]})");
     EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "d"}}));
 }
 

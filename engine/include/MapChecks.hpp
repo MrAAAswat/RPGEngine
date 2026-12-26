@@ -62,6 +62,10 @@ private:
     bool m_ReadEffects = false, m_ReadMusic = false, m_ReadZones = false;
 };
 
+// bgm_mapping.json's music: map -> file, "DEFAULT" for the maps it leaves out. The game reads it with
+// this too. A value that isn't text is named ("bgm_mapping.json: Cave: must be text") and left out.
+std::map<std::string, std::string> ReadMusic(const nlohmann::json& file, std::vector<std::string>& errors);
+
 // zones.json: maps that don't exist, zones outside their map or where nobody can walk.
 // (Its format is judged by Zones::Define.)
 std::vector<Diagnostic> ZoneErrors(MapSet& maps);

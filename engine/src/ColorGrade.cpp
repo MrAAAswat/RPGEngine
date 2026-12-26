@@ -31,9 +31,9 @@ ColorGrade ColorGrade::Parse(const json& j, const std::string& where, std::vecto
         if (std::find(known.begin(), known.end(), key) == known.end())
             errors.push_back(where + ": unknown field \"" + key + "\" (mode, contrast, black, white, tint, vignette)");
 
-    const std::string mode = j.value("mode", "none");
+    const json mode = j.value("mode", json("none"));
     if (mode == "noir") grade.mode = Mode::NOIR;
-    else if (mode != "none") errors.push_back(where + ".mode: expected \"none\" or \"noir\", got \"" + mode + "\"");
+    else if (mode != "none") errors.push_back(where + ".mode: expected \"none\" or \"noir\", got " + mode.dump());
 
     ReadNumber(j, "contrast", 0, 1, grade.contrast, where, errors);
     ReadNumber(j, "black", 0, 1, grade.black, where, errors);
@@ -59,6 +59,7 @@ ColorGrade ColorGrade::Load(const std::string& path, std::vector<std::string>& e
     if (!file.is_open()) return {};
     try {
         const json j = json::parse(file);
+        if (!j.is_object()) errors.push_back("display.json: expected an object");
         if (!j.contains("colorGrade")) return {};
         return Parse(j["colorGrade"], "display.json: colorGrade", errors);
     } catch (const json::exception& e) {

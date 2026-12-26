@@ -1,5 +1,6 @@
 #include "MapChecks.hpp"
 
+#include "Fields.hpp"
 #include "GameConfig.hpp"
 #include "JsonEdit.hpp"
 
@@ -558,10 +559,8 @@ const std::vector<glm::ivec2>& MapSet::EffectLandings(const std::string& map) {
 }
 
 const std::map<std::string, std::string>& MapSet::Music() {
-    if (!m_ReadMusic)
-        if (const json& music = Data("bgm_mapping.json"); music.is_object())
-            for (const auto& [map, file] : music.items())
-                if (file.is_string()) m_Music[map] = file.get<std::string>();
+    std::vector<std::string> errors;   // the content checks report them
+    if (!m_ReadMusic) m_Music = ReadMusic(Data("bgm_mapping.json"), errors);
     m_ReadMusic = true;
     return m_Music;
 }
@@ -575,6 +574,19 @@ const std::vector<Zone>& MapSet::AllZones() {
     }
     m_ReadZones = true;
     return m_Zones;
+}
+
+std::map<std::string, std::string> ReadMusic(const json& file, std::vector<std::string>& errors) {
+    std::map<std::string, std::string> music;
+    if (!file.is_object()) {
+        errors.push_back("bgm_mapping.json: expected an object: a map's name -> its music file");
+        return music;
+    }
+    const Fields maps(file, "bgm_mapping.json", errors);
+    for (const auto& [map, to] : file.items())
+        if (to.is_string()) music[map] = to.get<std::string>();
+        else maps.Error(map, "must be text");
+    return music;
 }
 
 std::vector<Diagnostic> ZoneErrors(MapSet& maps) {

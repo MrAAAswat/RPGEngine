@@ -3,6 +3,7 @@
 #include "AccusationScreen.hpp"
 #include "Casebook.hpp"
 #include "CaseFile.hpp"
+#include "Fields.hpp"
 #include "NotebookScreen.hpp"
 #include "StoryIndex.hpp"
 
@@ -44,7 +45,7 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
     const auto unsolvable = [&](const std::string& why) { problems.push_back("case.json: the case can't be solved: " + why); };
     if (!reach.Got("screen", "accusation")) unsolvable("nothing opens the screen \"accusation\"");
     for (const auto& suspect : m_Suspects)
-        if (suspect.is_object() && suspect.value("id", "") == c.culprit && suspect.contains("if") && !reach.Possible(suspect["if"], rules))
+        if (suspect.is_object() && Fields(suspect).Text("id", "") == c.culprit && suspect.contains("if") && !reach.Possible(suspect["if"], rules))
             unsolvable("the culprit \"" + c.culprit + "\" can never be accused");
     for (const auto& clue : c.proof)
         if (!reach.Got("clue", clue)) unsolvable("the player can never get the proof \"" + clue + "\"");
@@ -60,9 +61,8 @@ void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index, const std::str
     const StoryRef file{"data", "case.json", ""};
     const nlohmann::json suspects = caseFile.value("suspects", nlohmann::json::array());
     for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i)
-        if (suspects[i].is_object() && suspects[i].contains("if"))
-            index.Walk(suspects[i]["if"], file.Child("suspects").Child(i).Child("if"),
-                       "case.json suspect \"" + suspects[i].value("id", "?") + "\" if");
+        if (const std::string id = Fields(suspects[i]).Text("id", ""); !id.empty() && suspects[i].contains("if"))
+            index.Walk(suspects[i]["if"], file.Child("suspects").Child(i).Child("if"), "case.json suspect \"" + id + "\" if");
     const nlohmann::json proof = caseFile.value("proof", nlohmann::json::array());
     for (size_t i = 0; proof.is_array() && i < proof.size(); ++i)
         if (proof[i].is_string())

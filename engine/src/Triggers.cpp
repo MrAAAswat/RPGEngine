@@ -4,6 +4,31 @@
 
 using json = nlohmann::json;
 
+namespace {
+
+// What is wrong with the value an event's field has to match; "" if it is of the described type
+// (Rules::DescribeEvent). A field nobody described takes text, a whole number, true or false.
+std::string WrongValue(const json& value, const EventInfo* event, const std::string& field) {
+    using T = ArgSpec::Type;
+    for (const ArgSpec& spec : event ? event->fields : std::vector<ArgSpec>{}) {
+        if (spec.key != field) continue;
+        if (spec.type == T::NAME) return value.is_string() ? "" : "must be text";
+        if (spec.type == T::INTEGER) return value.is_number_integer() ? "" : "must be a whole number";
+        if (spec.type == T::BOOL) return value.is_boolean() ? "" : "must be true or false";
+        if (spec.type == T::ENUM) {
+            std::string known;
+            for (const auto& v : spec.values) {
+                if (value == v) return "";
+                known += (known.empty() ? "" : ", ") + v;
+            }
+            return "must be one of: " + known;
+        }
+    }
+    return value.is_string() || value.is_number_integer() || value.is_boolean() ? "" : "must be text or a whole number";
+}
+
+}  // namespace
+
 void Triggers::Define(const json& file, const Rules& rules, std::vector<std::string>& errors,
                       const std::string& fileName) {
     m_Triggers.clear();
@@ -49,9 +74,9 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
                 errors.push_back(where + ": " + trigger.on + " has no field \"" + key + "\"");
                 continue;
             }
-            if (value.is_string()) trigger.match[key] = value.get<std::string>();
-            else if (value.is_number_integer() || value.is_boolean()) trigger.match[key] = value.dump();
-            else errors.push_back(where + ": \"" + key + "\" must be text or a whole number");
+            if (const std::string wrong = WrongValue(value, rules.Event(trigger.on), key); !wrong.empty())
+                errors.push_back(where + ": \"" + key + "\" " + wrong);
+            else trigger.match[key] = value.is_string() ? value.get<std::string>() : value.dump();
         }
 
         if (t.contains("once")) {

@@ -5,6 +5,7 @@
 #include "GeneratedMaps.hpp"
 #include "InventoryMenu.hpp"
 #include "ItemDatabase.hpp"
+#include "MapChecks.hpp"
 #include "MapGenerator.hpp"
 #include "Prop.hpp"
 #include "ResourceManager.hpp"
@@ -592,9 +593,9 @@ std::string App::GetMapBGM(const std::string& mapPath) {
             try {
                 nlohmann::json jsonConfig;
                 file >> jsonConfig;
-                for (auto& [key, value] : jsonConfig.items()) {
-                    s_MapBGM[key] = value.get<std::string>();
-                }
+                std::vector<std::string> errors;
+                for (const auto& [map, music] : MapChecks::ReadMusic(jsonConfig, errors)) s_MapBGM[map] = music;
+                for (const auto& error : errors) LOG_ERROR("{}", error);
                 s_ConfigLoaded = true;
                 LOG_INFO("Successfully loaded bgm_mapping.json");
             } catch (const std::exception& e) {

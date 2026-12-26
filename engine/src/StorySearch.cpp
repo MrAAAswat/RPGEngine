@@ -2,6 +2,7 @@
 
 #include "Character.hpp"
 #include "ContentTools.hpp"
+#include "Fields.hpp"
 #include "MapGrid.hpp"
 #include "NpcRules.hpp"
 #include "Story.hpp"
@@ -725,13 +726,13 @@ void Explorer::ReadFiles() {
         const std::string name = Text(entry, "name"), id = std::to_string(npc.id);
         npc.label = name.empty() ? "NPC " + id : name + " (NPC " + id + ")";
         npc.rules = ParseNpcRules(entry, m_Rules, "npcs.json: NPC " + id, errors);
-        if (entry.contains("sightRange") && entry["sightRange"].is_number_integer() && entry["sightRange"].get<int>() > 0)
+        if (Fields(entry).Whole("sightRange", 0) > 0)
             npc.sightFlag = Text(entry, "flagOnInteract");
         m_NpcAt[npc.id] = m_Npcs.size();
         m_Npcs.push_back(std::move(npc));
     }
     for (const auto& entry : ListIn(ReadFile(m_S.root, "items.json"), "items"))
-        if (entry.is_object() && entry.contains("id") && entry["id"].is_number_integer())
+        if (entry.is_object() && entry.contains("id") && entry["id"].is_number_integer() && !Text(entry, "name").empty())
             m_Items[entry["id"].get<int>()] = {Text(entry, "name"),
                                                Text(entry, "category") == "KEY_ITEMS" ? ItemCategory::KEY_ITEMS : ItemCategory::GENERAL};
     for (const auto& zone : ListIn(ReadFile(m_S.root, "zones.json"), "zones"))

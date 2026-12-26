@@ -4,6 +4,7 @@
 #include "ColorGrade.hpp"
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
+#include "Fields.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -94,8 +95,9 @@ MapLayer Layer(const std::string& map, const char* which) {
 }
 
 std::string NpcLabel(const json& npc) {
-    const std::string name = npc.is_object() && npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
-    return "NPC " + std::to_string(npc.value("id", 0)) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
+    const Fields f(npc);
+    const std::string name = f.Text("name", "");
+    return "NPC " + std::to_string(f.Id().value_or(0)) + (name.empty() ? "" : " " + name) + " (" + f.Text("texture", "?") + ")";
 }
 
 }  // namespace
@@ -176,11 +178,14 @@ std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers,
 
 std::vector<std::string> CheckItems() {
     std::vector<std::string> errors;
-    const json items = LoadJson("data/items.json", &errors);
-    for (const auto& item : List(items, "items")) {
-        const std::string category = item.value("category", "GENERAL");
+    const json file = LoadJson("data/items.json", &errors), items = List(file, "items");
+    for (size_t i = 0; i < items.size(); ++i) {
+        const Fields f(items[i]);   // the catalog names the values of the wrong type
+        const std::string name = f.Text("name", ""), category = f.Text("category", "GENERAL");
+        if (items[i].is_object() && (!items[i].contains("name") || items[i]["name"] == ""))
+            errors.push_back("items.json: items[" + std::to_string(i) + "]: needs a \"name\"");
         if (category != "GENERAL" && category != "KEY_ITEMS")
-            errors.push_back("items.json: item \"" + item.value("name", "?") + "\": category \"" + category +
+            errors.push_back("items.json: item \"" + (name.empty() ? "?" : name) + "\": category \"" + category +
                              "\" (GENERAL or KEY_ITEMS)");
     }
     return errors;
@@ -193,11 +198,11 @@ std::vector<std::string> CheckIds() {
         {"data/props.json", "props"}, {"data/npcs.json", "npcs"}, {"data/items.json", "items"}};
     for (const auto& [file, key] : files) {
         for (const auto& entry : List(LoadJson(file, &errors), key)) {
-            if (!entry.contains("id") || !entry["id"].is_number_integer()) continue;
-            const int id = entry["id"].get<int>();
-            const auto [it, added] = seen.emplace(id, key);
+            const auto id = Fields(entry).Id();
+            if (!id) continue;
+            const auto [it, added] = seen.emplace(*id, key);
             if (!added)
-                errors.push_back(std::string(file) + ": id " + std::to_string(id) + " is also used in " +
+                errors.push_back(std::string(file) + ": id " + std::to_string(*id) + " is also used in " +
                                  it->second + " (props, NPCs and items share one id space)");
         }
     }
@@ -209,6 +214,9 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     for (const auto& map : MapNames(catalog.root))
         for (const auto& d : MapPreview::ReadLayers(map, catalog).problems)
             errors.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
+    MapChecks::MapSet maps(catalog);
+    if (const json& music = maps.Data("bgm_mapping.json"); music.is_discarded()) errors.push_back("bgm_mapping.json: not valid JSON");
+    else if (!music.is_null()) MapChecks::ReadMusic(music, errors);
     return errors;
 }
 
@@ -747,13 +755,15 @@ std::string MapText(const std::string& mapName, std::string& error) {
     const MapLayer ground = Layer(mapName, "ground"), props = Layer(mapName, "props");
     std::map<int, bool> tileWalkable, propWalkable;
     for (const auto& t : List(LoadJson("data/tiles.json", nullptr), "tiles"))
-        tileWalkable[t.value("id", -999)] = t.value("walkable", true);
+        if (const auto id = Fields(t).Id()) tileWalkable[*id] = Fields(t).Bool("walkable", true);
     for (const auto& p : List(LoadJson("data/props.json", nullptr), "props"))
-        propWalkable[p.value("id", -999)] = p.value("walkable", true);
+        if (const auto id = Fields(p).Id()) propWalkable[*id] = Fields(p).Bool("walkable", true);
     std::map<int, json> npcs;
-    for (const auto& n : List(LoadJson("data/npcs.json", nullptr), "npcs")) npcs[n.value("id", 0)] = n;
+    for (const auto& n : List(LoadJson("data/npcs.json", nullptr), "npcs"))
+        if (const auto id = Fields(n).Id()) npcs[*id] = n;
     std::map<int, std::string> items;
-    for (const auto& i : List(LoadJson("data/items.json", nullptr), "items")) items[i.value("id", 0)] = i.value("name", "?");
+    for (const auto& i : List(LoadJson("data/items.json", nullptr), "items"))
+        if (const auto id = Fields(i).Id()) items[*id] = Fields(i).Text("name", "?");
     std::map<std::pair<int, int>, std::string> warps;
     for (const auto& w : ReadWarps(nullptr))
         if (w.from == mapName)

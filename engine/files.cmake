@@ -139,6 +139,7 @@ set(INCLUDE_FILES
     GameSettings.hpp
     SettingsMenu.hpp
     ResourcePaths.hpp
+    Fields.hpp
     GameContext.hpp
     RandomService.hpp
     Rules.hpp
@@ -307,4 +308,5 @@ set(TEST_FILES
     DevOverlayTest.cpp
     RendererTest.cpp
     GeneratedMapsTest.cpp
+    WrongTypesTest.cpp
 )

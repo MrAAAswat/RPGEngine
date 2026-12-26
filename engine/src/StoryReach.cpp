@@ -1,6 +1,7 @@
 #include "StoryReach.hpp"
 
 #include "ContentTools.hpp"
+#include "Fields.hpp"
 #include "MapGrid.hpp"
 
 #include <algorithm>
@@ -30,6 +31,7 @@ std::vector<std::string> Names(const json& arg) {
 
 std::string Text(const json& j) { return j.is_string() ? j.get<std::string>() : j.dump(); }
 
+// Values of the wrong type are read as if they weren't there (Fields): the loaders name them.
 class Search {
 public:
     Search(const std::string& root, const Rules& rules, const std::string& presentTopic)
@@ -74,11 +76,13 @@ private:
         }
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
-            if (ids.count(item.value("id", -1))) r.got.insert({"item", item.value("name", "")});
+            if (const auto id = Fields(item).Id(); id && ids.count(*id)) r.got.insert({"item", Fields(item).Text("name", "")});
         for (const auto& npc : m_Npcs) {
-            if (!npc.is_object() || !ids.count(npc.value("id", -1)) || !Holds(npc, "visibleIf")) continue;
-            r.npcs.insert(npc["id"].get<int>());
-            if (const std::string flag = npc.value("flagOnInteract", ""); !flag.empty() && npc.value("sightRange", 0) > 0) r.got.insert({"flag", flag});
+            const Fields f(npc);
+            const auto id = f.Id();
+            if (!id || !ids.count(*id) || !Holds(npc, "visibleIf")) continue;
+            r.npcs.insert(*id);
+            if (const std::string flag = f.Text("flagOnInteract", ""); !flag.empty() && f.Whole("sightRange", 0) > 0) r.got.insert({"flag", flag});
             if (npc.contains("dialogue") && npc["dialogue"].is_string()) Talk(npc["dialogue"].get<std::string>());
             Apply(npc.value("then", json()));
         }
@@ -87,30 +91,31 @@ private:
     void Talk(const std::string& id) {
         r.dialogues.insert(id);
         for (const auto& d : m_Dialogues) {
-            if (!d.is_object() || d.value("id", "") != id || !d.contains("nodes")) continue;
+            if (Fields(d).Text("id", "") != id || !d.contains("nodes")) continue;
             const json start = d.value("start", json());
             if (start.is_string()) Node(d, start.get<std::string>());
             if (start.is_array())
                 for (const auto& s : start)
-                    if (s.is_object() && Holds(s, "if")) Node(d, s.value("node", ""));
+                    if (s.is_object() && Holds(s, "if")) Node(d, Fields(s).Text("node", ""));
         }
     }
 
     void Node(const json& dialogue, const std::string& name) {
-        const std::string id = dialogue.value("id", "") + "/" + name;
-        if (!dialogue["nodes"].contains(name) || !m_Open.insert(id).second) return;   // already on the way
+        const std::string id = Fields(dialogue).Text("id", "") + "/" + name;
+        if (!dialogue["nodes"].contains(name) || !dialogue["nodes"][name].is_object()) return;
+        if (!m_Open.insert(id).second) return;   // already on the way
         m_Nodes.insert(id);
         const json& node = dialogue["nodes"][name];
         Apply(node.value("then", json()));
         for (const auto& c : node.value("choices", json::array()))
             if (c.is_object() && Holds(c, "if")) {
                 Apply(c.value("then", json()));
-                Node(dialogue, c.value("goto", ""));
+                Node(dialogue, Fields(c).Text("goto", ""));
             }
         const json present = node.value("present", json::object());
         for (const auto& [thing, to] : present.items())
             if (thing == "default" || r.Got(m_PresentTopic, thing)) Node(dialogue, Text(to));
-        Node(dialogue, node.value("goto", ""));
+        Node(dialogue, Fields(node).Text("goto", ""));
         m_Open.erase(id);
     }
 
@@ -143,7 +148,7 @@ private:
             if (field == "dialogue" && !r.dialogues.count(name)) return false;
             if (std::binary_search(m_Topics.begin(), m_Topics.end(), field) && !r.Got(field, name)) return false;
             if (field == "zone" && std::none_of(m_Zones.begin(), m_Zones.end(), [&](const json& z) {
-                    return z.is_object() && z.value("id", "") == name && r.maps.count(z.value("map", ""));
+                    return Fields(z).Text("id", "") == name && r.maps.count(Fields(z).Text("map", ""));
                 }))
                 return false;
         }

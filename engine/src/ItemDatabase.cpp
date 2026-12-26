@@ -1,4 +1,5 @@
 #include "ItemDatabase.hpp"
+#include "Fields.hpp"
 #include "ResourcePaths.hpp"
 #include <algorithm>
 #include <fstream>
@@ -23,15 +24,26 @@ void ItemDatabase::Load(const std::string& jsonPath) {
     }
 
     json root;
-    file >> root;
+    try {
+        file >> root;
+    } catch (const json::exception& e) {
+        LOG_ERROR("ItemDatabase: JSON parse error in '{}': {}", jsonPath, e.what());
+        return;
+    }
+    if (!root.is_object() || !root.contains("items") || !root["items"].is_array()) {
+        LOG_ERROR("ItemDatabase: '{}' missing \"items\" array", jsonPath);
+        return;
+    }
 
     for (const auto& entry : root["items"]) {
+        const Fields f(entry);   // MapCatalog names the values of the wrong type
         ItemProperties props;
-        props.shopTexturePath = PROP_DIR + entry.value("shopTexture", ""); 
-        props.name        = entry["name"].get<std::string>();
-        props.category    = Map::StringToCategory(entry.value("category", "GENERAL"));
-        props.buyPrice    = entry.value("buyPrice", 0);
-        props.sellPrice   = entry.value("sellPrice", 0);
+        props.shopTexturePath = PROP_DIR + f.Text("shopTexture", "");
+        props.name        = f.Text("name", "");
+        props.category    = Map::StringToCategory(f.Text("category", "GENERAL"));
+        props.buyPrice    = f.Whole("buyPrice", 0);
+        props.sellPrice   = f.Whole("sellPrice", 0);
+        if (props.name.empty()) continue;   // nothing can name it: ContentTools::CheckItems says so
 
         if (entry.contains("found") && entry["found"].is_array())
             for (const auto& line : entry["found"])

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <limits>
 #include "ResourcePaths.hpp"
+#include "Fields.hpp"
 #include "Map.hpp"
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
@@ -51,6 +52,7 @@ ItemCategory Map::StringToCategory(const std::string& s) {
 }
 
 // ──────────────────────────── JSON LOADERS ─────────────────────────────────────
+// They read each value with its default if it has the wrong type: LoadCatalog has logged it by then.
 
 // What each id looks like, where it is drawn and whether it blocks comes from
 // MapCatalog, which the map preview uses too; this adds what only the game needs.
@@ -71,7 +73,7 @@ void Map::LoadPropsFromJSON(const std::string& path) {
     }
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         LOG_ERROR("PropRegistry: JSON parse error in '{}': {}", path, e.what());
         return;
     }
@@ -83,15 +85,16 @@ void Map::LoadPropsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["props"]) {
-        if (!entry.contains("id")) { LOG_WARN("PropRegistry: entry missing id"); continue; }
-        const int id = entry["id"];
+        const Fields f(entry);
+        const auto id = f.Id();
+        if (!id) continue;
 
         PropProperties props;
-        props.animMode       = ParseAnimMode(entry.value("animMode", "STATIC"));
-        props.animFrameDelay = entry.value("frameDelay", 100);
-        props.interaction    = entry.value("interaction", "");
+        props.animMode       = ParseAnimMode(f.Text("animMode", "STATIC"));
+        props.animFrameDelay = f.Whole("frameDelay", 100);
+        props.interaction    = f.Text("interaction", "");
 
-        m_PropRegistry[id] = std::move(props);
+        m_PropRegistry[*id] = std::move(props);
         ++loaded;
     }
     LOG_INFO("PropRegistry: loaded {} props from '{}'", loaded, path);
@@ -105,7 +108,7 @@ void Map::LoadItemsFromJSON(const std::string& path) {
     }
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         LOG_ERROR("ItemRegistry: JSON parse error in '{}': {}", path, e.what());
         return;
     }
@@ -117,15 +120,17 @@ void Map::LoadItemsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["items"]) {
-        if (!entry.contains("id")) { LOG_WARN("ItemRegistry: entry missing id"); continue; }
-        const int id = entry["id"];
+        const Fields f(entry);
+        const auto id = f.Id();
+        const std::string name = f.Text("name", "");
+        if (!id || name.empty()) continue;   // without a name: not in the ItemDatabase either
 
-        m_ItemRegistry[id] = {
-            ResourcePaths::Root() + "/items/" + entry.value("shopTexture", ""),
-            entry["name"].get<std::string>(),
-            StringToCategory(entry.value("category", "GENERAL")),
-            entry.value("buyPrice", 0),         
-            entry.value("sellPrice", 0)        
+        m_ItemRegistry[*id] = {
+            ResourcePaths::Root() + "/items/" + f.Text("shopTexture", ""),
+            name,
+            StringToCategory(f.Text("category", "GENERAL")),
+            f.Whole("buyPrice", 0),
+            f.Whole("sellPrice", 0)
         };
         ++loaded;
     }
@@ -174,7 +179,7 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         errors.push_back(std::string("npcs.json: ") + e.what());
         LOG_ERROR("{}", errors.back());
         return errors;
@@ -190,41 +195,35 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["npcs"]) {
-        if (!entry.contains("id")) {
-            LOG_WARN("NPCRegistry: entry missing \"id\", skipping");
-            continue;
-        }
-        const int id = entry["id"].get<int>();
+        const Fields f(entry);
+        const auto id = f.Id();
+        if (!id) continue;
         NPCProperties props;
 
-        props.flagOnInteract = entry.value("flagOnInteract","");
+        props.flagOnInteract = f.Text("flagOnInteract", "");
         props.rules = std::make_shared<const NpcRules>(
-            ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(id), errors));
-        props.visible      = entry.value("visible",       true);
+            ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(*id), errors));
+        props.visible      = f.Bool("visible", true);
         // ── Sight (NPC spots the player and walks up) ──────────────────────────────
-        props.sightRange     = entry.value("sightRange", 0);
-        props.sightDirection = entry.value("sightDirection", "Down");
-        props.initialFacing = entry.value("facing", "Down");
+        props.sightRange     = f.Whole("sightRange", 0);
+        props.sightDirection = f.Text("sightDirection", "Down");
+        props.initialFacing = f.Text("facing", "Down");
         // ── Movement ────────────────────────────────────────────────────────
-        if (entry.contains("movement") && entry["movement"].is_object()) {
-            const auto& mov = entry["movement"];
-            props.movementType = StringToMovement(mov.value("type",         "STILL"));
-            props.moveInterval = mov.value("moveInterval", 2.0f);
-            props.wanderRadius = mov.value("wanderRadius", 3);
-
-            if (mov.contains("patrolPoints") && mov["patrolPoints"].is_array()) {
-                for (const auto& pt : mov["patrolPoints"]) {
-                    if (!pt.contains("x") || !pt.contains("y")) {
-                        LOG_WARN("NPCRegistry: NPC id={} patrol point missing x or y, "
-                                 "skipping point", id);
-                        continue;
-                    }
-                    props.patrolPoints.push_back({ pt["x"].get<int>(), pt["y"].get<int>() });
-                }
+        const Fields mov = f.Object("movement");
+        props.movementType = StringToMovement(mov.Text("type", "STILL"));
+        props.moveInterval = mov.Number("moveInterval", 2.0f);
+        props.wanderRadius = mov.Whole("wanderRadius", 3);
+        for (const auto& pt : mov.Objects("patrolPoints")) {
+            const auto x = pt.Whole("x"), y = pt.Whole("y");
+            if (!x || !y) {
+                LOG_WARN("NPCRegistry: NPC id={} patrol point missing x or y, "
+                         "skipping point", *id);
+                continue;
             }
+            props.patrolPoints.push_back({ *x, *y });
         }
 
-        m_NPCRegistry[id] = std::move(props);
+        m_NPCRegistry[*id] = std::move(props);
         ++loaded;
     }
     for (const auto& error : errors) LOG_ERROR("{}", error);

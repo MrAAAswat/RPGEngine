@@ -1,6 +1,7 @@
 #include "StoryIndex.hpp"
 
 #include "ContentTools.hpp"
+#include "Fields.hpp"
 #include "GameDefinition.hpp"
 #include "MapGrid.hpp"
 
@@ -76,12 +77,13 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
 
 void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std::string>>& placed) {
     for (const auto& npc : ListIn(file, "npcs")) {
-        if (!npc.is_object()) continue;
-        const int id = npc.value("id", 0);
-        const StoryRef ref{"npc", std::to_string(id), ""};
-        const std::string name = npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
-        std::string label = "NPC " + std::to_string(id) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
-        const auto where = placed.find(id);
+        const Fields f(npc);   // the loaders have named what is wrong
+        const auto id = f.Id();
+        if (!id) continue;
+        const StoryRef ref{"npc", std::to_string(*id), ""};
+        const std::string name = f.Text("name", "");
+        std::string label = "NPC " + std::to_string(*id) + (name.empty() ? "" : " " + name) + " (" + f.Text("texture", "?") + ")";
+        const auto where = placed.find(*id);
         const bool live = where != placed.end();
         label += live ? " on " + Joined(where->second) : " [not on any map]";
         for (const char* field : {"visibleIf", "looks", "then"})
@@ -93,9 +95,9 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
                 Walk(npc["dialogue"], ref.Child("dialogue"), label + " dialogue", live);
         }
         // The game sets flagOnInteract only after an NPC that can see walks up to the player.
-        const std::string walkUp = npc.value("flagOnInteract", "");
+        const std::string walkUp = f.Text("flagOnInteract", "");
         if (walkUp.empty()) continue;
-        if (npc.value("sightRange", 0) > 0)
+        if (f.Whole("sightRange", 0) > 0)
             Add("flag", walkUp, Use::SETS, ref.Child("flagOnInteract"), label + " flagOnInteract", live);
         else
             m_Idle.push_back({ref.Child("flagOnInteract"), label,
@@ -106,11 +108,13 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
 void StoryIndex::ReadTriggers(const json& file) {
     const auto topics = m_Rules.Topics();
     for (const auto& trigger : ListIn(file, "triggers")) {
-        if (!trigger.is_object()) continue;
+        std::vector<std::string> wrong;   // Triggers::Define has named it, and left the trigger out
+        const Fields f(trigger, "", wrong);
         Trigger t;
-        t.id = trigger.value("id", "?");
-        t.on = trigger.value("on", "");
-        t.once = trigger.value("once", false);
+        t.id = f.Text("id", "?");
+        t.on = f.Text("on", "");
+        t.once = f.Bool("once", false);
+        if (!trigger.is_object() || !wrong.empty()) continue;
         t.where = {"trigger", t.id, ""};
         const std::string label = "trigger \"" + t.id + "\"";
         if (const auto* fields = m_Rules.EventFields(t.on))
@@ -149,7 +153,7 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
     std::map<int, std::string> itemIds;
     const json items = ReadFile(root + "/data/items.json"), dialogues = ReadFile(root + "/data/dialogues.json");
     for (const auto& item : ListIn(items, "items"))
-        if (item.is_object()) itemIds[item.value("id", 0)] = item.value("name", "?");
+        if (const auto id = Fields(item).Id()) itemIds[*id] = Fields(item).Text("name", "?");
     std::map<int, std::vector<std::string>> placed;
     for (const auto& map : ContentTools::MapNames(root)) {
         const MapLayer props = MapGrid::LoadCsv(root + "/maps/" + map + "_props.csv");
@@ -164,8 +168,8 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
     }
     ReadNpcs(ReadFile(root + "/data/npcs.json"), placed);
     for (const auto& dialogue : ListIn(dialogues, "dialogues")) {
-        if (!dialogue.is_object()) continue;
-        const std::string id = dialogue.value("id", "?");
+        const std::string id = Fields(dialogue).Text("id", "");
+        if (id.empty()) continue;
         Walk(dialogue, {"dialogue", id, ""}, "dialogue \"" + id + "\"");
     }
     ReadTriggers(ReadFile(root + "/data/triggers.json"));
