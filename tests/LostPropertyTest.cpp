@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <set>
+#include <sstream>
 
 using json = nlohmann::json;
 
@@ -215,9 +216,23 @@ TEST_F(LostPropertyTest, SearchHandlesHandOver) {
     for (const char* thing : {"A shadow", "An afternoon", "An apology", "A laugh", "A name"})
         EXPECT_NE(std::find(check.result.watched.begin(), check.result.watched.end(), StorySearch::Key("item", thing)), check.result.watched.end())
             << thing;
-    ASSERT_EQ(check.warnings.size(), 1u);
-    EXPECT_NE(check.warnings[0].find("every order was tried, since the effect \"take_back\" doesn't say what it changes"), std::string::npos)
-        << check.warnings[0];
+    EXPECT_TRUE(check.warnings.empty());   // it found nothing wrong: it didn't look at everything
+    ASSERT_EQ(check.unchecked.size(), 1u);
+    EXPECT_NE(check.unchecked[0].find("every order was tried, since the effect \"take_back\" doesn't say what it changes"), std::string::npos)
+        << check.unchecked[0];
+}
+
+// So --check doesn't say OK here, with or without --full: exit code 3 (the
+// test LostProperty.ContentIsValid expects it), and the last line says why.
+TEST_F(LostPropertyTest, CheckSaysThatNotEveryOrderWasTried) {
+    std::ostringstream out;
+    EXPECT_EQ(ContentTools::CheckCommand(ParsedArgs{"--check", {}, {}, ""}, out, 300), 3);
+    std::string text = out.str();
+    ASSERT_FALSE(text.empty());
+    text.pop_back();
+    const std::string last = text.substr(text.rfind('\n') + 1);
+    EXPECT_NE(last.find("not everything was checked"), std::string::npos) << last;
+    EXPECT_NE(last.find("take_back"), std::string::npos) << last;
 }
 
 TEST_F(LostPropertyTest, AWrongLineIsOneMistake) {

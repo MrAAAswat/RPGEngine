@@ -21,8 +21,10 @@
 // apart: the flags set, the items, money, every module's StateKey, the maps
 // reached and entered, the items picked up, and what was once got and has gone
 // again. At most `cap` states are
-// visited; a search that stops there says so, and reports only the lockouts
-// it is sure of.
+// visited, and at most `maxMoves` moves played if that is given (a count, not
+// a time: the same files stop it at the same place on every machine). A search
+// that stops there says so, and what it was busy with, and reports only the
+// lockouts it is sure of.
 //
 // Most steps can't change what the order of play decides, and the search
 // takes those at once ("Order" in StorySearch.cpp says which things the order
@@ -66,6 +68,7 @@ public:
 struct StorySearch {
     static constexpr int CAP = 20000;
     static constexpr int PLAIN_CAP = 1000;   // when every order is tried
+    static constexpr size_t CHECK_MOVES = 14000;   // --check's maxMoves (--check --full: none)
     using Key = StoryIndex::Key;   // topic and name: ("clue", "red_ink")
 
     struct Setup {
@@ -80,6 +83,7 @@ struct StorySearch {
         int cap = CAP;
         bool reduce = true;                  // take at once the steps whose order can't matter (false: try every order)
         bool ways = false;                   // find a way to each situation (Result::ways)
+        size_t maxMoves = 0;                 // stop after so many moves (0: only at `cap`)
     };
 
     // One thing a player does, as a play script can do it (StoryScript).
@@ -118,9 +122,14 @@ struct StorySearch {
 
     struct Result {
         size_t states = 0;     // different states visited
-        size_t tries = 0;      // moves tried
+        size_t moves = 0;      // moves played: what the player does, and each answer picked in a conversation
         bool capped = false;   // stopped at `cap` states
+        bool spent = false;    // stopped after `maxMoves` moves
+        // If it stopped, what it was busy with ("" if it can't say): a step done again and
+        // again (an item handed out every time), or the quests it was in the middle of.
+        std::string busyWith;
         size_t cut = 0;        // ways not followed: 12 choices deep in a conversation, 8 conversations in a row, a trigger loop
+        std::vector<std::string> notFollowed;   // those: why, and in which move first; each why once
         double seconds = 0;
         bool reduced = false;  // steps whose order can't matter were taken at once
         std::string whyEveryOrder;   // if not: why ("the effect "take_back" doesn't say what it changes")

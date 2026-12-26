@@ -5,6 +5,7 @@
 #include "GameFlags.hpp"
 #include "MapFixture.hpp"
 #include "ResourcePaths.hpp"
+#include "Story.hpp"
 #include "StoryIndex.hpp"
 #include "StorySearch.hpp"
 #include "TestHelpers.hpp"
@@ -59,7 +60,7 @@ protected:
             {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
     }
 
-    StorySearch::Result Search(int cap = StorySearch::CAP, bool reduce = true) {
+    StorySearch::Result Search(int cap = StorySearch::CAP, bool reduce = true, size_t maxMoves = 0) {
         std::vector<std::string> errors;
         std::ifstream in(fs::u8path(f.Root() + "/data/dialogues.json"), std::ios::binary);
         if (in) {
@@ -69,7 +70,7 @@ protected:
         }
         index = std::make_unique<StoryIndex>(rules, "clue");
         index->Read(f.Root(), nullptr);
-        const StorySearch::Setup setup{f.Root(), "T", rules, dialogues, game, screen, *index, {}, cap, reduce};
+        const StorySearch::Setup setup{f.Root(), "T", rules, dialogues, game, screen, *index, {}, cap, reduce, false, maxMoves};
         return StorySearch::Run(setup);
     }
 
@@ -335,6 +336,105 @@ TEST_F(StorySearchTest, AnEffectThatDoesntSayWhatItTakesMakesEveryOrderTried) {
     EXPECT_TRUE(Missed(r).count({"clue", "b"}));
 }
 
+// ---- Where the search stops ----
+
+// A count of moves, not a time: it stops at the same place every time, and
+// what it then says of lockouts is no more than a whole search says.
+TEST_F(StorySearchTest, StopsAfterSoManyMovesAtTheSamePlace) {
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result whole = Search(StorySearch::CAP, reduce);
+        EXPECT_FALSE(whole.spent);
+        EXPECT_FALSE(Search(StorySearch::CAP, reduce, whole.moves).spent) << "as many as it needs";
+        ASSERT_GT(whole.moves, 2u);
+        for (size_t most = 1; most < whole.moves; ++most) {
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce, most), again = Search(StorySearch::CAP, reduce, most);
+            EXPECT_TRUE(r.spent) << most;
+            EXPECT_EQ(r.moves, most);
+            EXPECT_EQ(r.states, again.states) << most;
+            for (const Key& thing : Missed(r)) EXPECT_TRUE(Missed(whole).count(thing)) << most << " moves: " << thing.second;
+        }
+    }
+}
+
+// Something handed out every time makes a new state every time: only the limit
+// ends it, and the result says what it was. Whether the search takes it at once
+// (nothing asks for the axe), in every order (105 takes it), or tries every order.
+TEST_F(StorySearchTest, SaysWhatIsHandedOutWithoutEnd) {
+    f.Data("items.json", R"({"items": [{"id": 300, "name": "Axe_Item", "category": "GENERAL", "texture": "Card.png"}]})");
+    const std::string giver = R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+        {"id": 105, "texture": "Chief", "then": [)";
+    for (const std::string other : {R"({"set_flag": "k"})", R"({"if": [{"has_item": "Axe_Item"}], "then": [{"take_item": "Axe_Item"}, {"set_flag": "k"}]})"})
+        for (const bool reduce : {true, false}) {
+            f.Data("npcs.json", giver + other + "]}]}");
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce, 100);
+            EXPECT_TRUE(r.spent);
+            EXPECT_NE(r.busyWith.find("the item \"Axe_Item\""), std::string::npos) << other << ": " << r.busyWith;
+            EXPECT_NE(r.busyWith.find("talk to NPC 103 on T"), std::string::npos) << other << ": " << r.busyWith;
+        }
+}
+
+// One conversation can have more ways through it than all the rest of a story:
+// eight questions, each asked whenever the others haven't been. So each answer
+// picked counts as a move, and the search stops in the middle of the talk.
+TEST_F(StorySearchTest, AnswersPickedInAConversationAreMoves) {
+    std::string choices, nodes;
+    for (const char q : std::string("abcdefgh")) {
+        choices += std::string(R"({"text": "About )") + q + R"(?", "goto": ")" + q + "\"}, ";
+        nodes += std::string(", \"") + q + R"(": {"lines": ["Well."], "then": [{"set_flag": "asked_)" + q + R"("}], "goto": "ask"})";
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "t"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "t", "start": "ask", "nodes": {"ask": {"lines": ["?"], "choices": [)" + choices +
+                                 R"({"text": "Bye."}]})" + nodes + "}}]}");
+    const StorySearch::Result r = Search(StorySearch::CAP, true, 1000);
+    EXPECT_TRUE(r.spent);
+    EXPECT_EQ(r.moves, 1000u);
+    EXPECT_EQ(r.busyWith.rfind("one step (talk to NPC 103 on T: ", 0), 0u) << r.busyWith;
+    EXPECT_TRUE(r.lockouts.empty());
+}
+
+// Quests that don't depend on each other multiply: the ones it was in the
+// middle of are named, those that are the same whatever is done next aren't.
+TEST_F(StorySearchTest, SaysWhichQuestsItWasInTheMiddleOf) {
+    Story& story = game.AddModule(std::make_unique<Story>());
+    RegisterStoryRules(rules, story);
+    std::string npcs, map, quests = R"({"id": "calm"})", situations = R"({"id": "begun", "quest": "calm"})";
+    for (int k = 1; k <= 3; ++k) {   // each: a clue only while its flag isn't set, and somebody who sets it
+        const std::string n = std::to_string(k), flag = "\"k" + n + "\"";
+        map += "10" + n + ",11" + n + ",";
+        npcs += (k > 1 ? ", " : "") + (R"({"id": 10)" + n) + R"(, "texture": "Chief", "then": [{"if": [{"not_flag": )" + flag +
+                R"(}], "then": [{"add_clue": "c)" + n + R"("}]}]}, {"id": 11)" + n + R"(, "texture": "Chief", "then": [{"set_flag": )" + flag + "}]}";
+        quests += R"(, {"id": "q)" + n + "\"}";
+        situations += R"(, {"id": "s)" + n + R"(", "quest": "q)" + n + R"(", "when": [{"flag": )" + flag + "}]}";
+    }
+    f.Map("T", "0,0,0,0,0,0,0\n", map + "-1\n");
+    f.Data("npcs.json", R"({"npcs": [)" + npcs + "]}");
+    const json outline = json::parse(R"({"quests": [)" + quests + R"(], "situations": [)" + situations + "]}");
+    std::vector<std::string> errors;
+    story.ReadIds(outline);
+    story.Define(outline, rules, errors);
+    ASSERT_EQ(errors, std::vector<std::string>{});
+
+    const StorySearch::Result whole = Search();
+    EXPECT_EQ(whole.busyWith, "");   // it wasn't stopped
+    const StorySearch::Result r = Search(StorySearch::CAP, true, whole.moves / 2);
+    EXPECT_TRUE(r.spent);
+    EXPECT_EQ(r.busyWith, "the quests \"q1\", \"q2\" and \"q3\"");
+}
+
+// A way not followed is named by the move it is in, and by why.
+TEST_F(StorySearchTest, SaysWhichWaysWerentFollowed) {
+    std::string nodes;
+    for (int i = 0; i < 14; ++i)   // fourteen questions, one after another
+        nodes += (i ? ", \"n" : "\"n") + std::to_string(i) + R"(": {"lines": ["?"], "choices": [{"text": "Go on.", "goto": "n)" +
+                 std::to_string(i + 1) + "\"}]}";
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "long"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "long", "start": "n0", "nodes": {)" + nodes +
+                                 R"(, "n14": {"lines": ["!"], "then": [{"add_clue": "at_last"}]}}}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_GT(r.cut, 0u);
+    EXPECT_EQ(r.notFollowed, std::vector<std::string>{"a conversation 12 choices deep (talk to NPC 103 on T)"});
+}
+
 // ---- The Finals ----
 
 namespace {
@@ -367,11 +467,19 @@ TEST(StorySearchFinals, FinalsLockoutsAreTheKnownOnes) {
 
 TEST(StorySearchFinals, ReportsSearchTime) {
     const ContentTools::StoryCheck& check = Finals();
-    std::cout << "story search: " << check.result.states << " states, " << check.result.tries << " moves tried, "
+    std::cout << "story search: " << check.result.states << " states, " << check.result.moves << " moves, "
               << check.result.ends.size() << " end(s), " << check.result.sensitive << " order-sensitive things, "
               << check.result.seconds << " s\n";
     EXPECT_TRUE(check.result.reduced);
     EXPECT_LT(check.result.seconds, 10.0);
+}
+
+// --check stops at CHECK_MOVES (StorySearch.hpp): four times what this story needs,
+// 3,265 moves when that was measured, and 10 to 15 s in a Debug build. If this fails
+// the story has grown: measure again and raise it.
+TEST(StorySearchFinals, NeedsLessThanHalfOfWhatCheckPlays) {
+    EXPECT_FALSE(Finals().result.spent);
+    EXPECT_LT(Finals().result.moves * 2, StorySearch::CHECK_MOVES);
 }
 
 // Phase 12's bug, put back on a copy of the game: a player who gets the card

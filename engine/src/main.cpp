@@ -2,7 +2,6 @@
 #include "CommandLine.hpp"
 #include "ContentTools.hpp"
 #include "EditorBench.hpp"
-#include "FallbackImages.hpp"
 #include "ItemDatabase.hpp"
 #include "ColorGradePass.hpp"
 #include "DevOverlay.hpp"
@@ -14,7 +13,6 @@
 #include "FramePacer.hpp"
 #include "ScreenTarget.hpp"
 #include "StepInput.hpp"
-#include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
 #include "StoryScript.hpp"
@@ -49,7 +47,7 @@ namespace {
 
 void Usage() {
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
-                 "       RPGEngine --check [RESOURCES_DIR] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
+                 "       RPGEngine --check [RESOURCES_DIR] [--full] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
                  "       RPGEngine --map-palette [--out FILE] [--scale 1..8] [--no-grade]\n"
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
@@ -58,7 +56,9 @@ void Usage() {
                  "                 [--state start|F1,F2] [--guide]] [--simple] [--import DIR|PNG] | --bench N\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple] [--screenshot FILE [--form NAME]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
-                 "  --check         check all game content; prints file: where: problem (exit 1 if any), then warnings\n"
+                 "  --check         check all game content; prints file: where: problem as it finds them (exit 1 if any),\n"
+                 "                  then warnings, then what one order of play can miss for good (exit 3: no problems,\n"
+                 "                  but not everything was checked; --full: play the story as far as it takes)\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
                  "  --story-script  a play script from a new game to a situation of story.json, checking what the\n"
@@ -183,6 +183,7 @@ int RunContentTool(int argc, char** argv) {
          {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool",
            "--import"}},
+         {"--check", 0, 1, {"--full"}, {}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
          {"--story-scripts", 1, 1, {"--play"}, {}},
@@ -190,6 +191,10 @@ int RunContentTool(int argc, char** argv) {
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
+    if (map.tool == "--check") {
+        if (!map.positional.empty() && !map.positional[0].empty()) SetEnv("RPGENGINE_RESOURCE_DIR", map.positional[0]);   // before anything reads the root
+        return ContentTools::CheckCommand(map, std::cout);
+    }
     if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
     if (map.tool == "--story-script" || map.tool == "--story-scripts") return StoryScript::Command(map, std::cout);
     if (map.tool == "--story-view") {   // a window, but no game
@@ -257,24 +262,9 @@ int RunContentTool(int argc, char** argv) {
 
     const std::string tool = argv[1];
     const std::string arg = argc > 2 ? argv[2] : "";
-    if (tool != "--check" && tool != "--schema" && tool != "--story-report" && tool != "--map-text") return -1;
+    if (tool != "--schema" && tool != "--story-report" && tool != "--map-text") return -1;
     if (argc > 3) { Usage(); return 2; }
 
-    if (tool == "--check") {
-        if (!arg.empty()) SetEnv("RPGENGINE_RESOURCE_DIR", arg);   // before anything reads the root
-        std::vector<std::string> storyWarnings;
-        const auto problems = ContentTools::CheckAll(&storyWarnings);
-        for (const auto& p : problems) std::cout << p << '\n';
-        std::vector<std::string> ignored;   // CheckAll has reported these
-        FallbackImages images(ResourcePaths::Root());
-        auto warnings = ContentTools::CheckWarnings(MapCatalog::Load(ResourcePaths::Root(), ignored), images);
-        warnings.insert(warnings.end(), storyWarnings.begin(), storyWarnings.end());
-        for (const auto& w : warnings) std::cout << "warning: " << w << '\n';
-        std::cout << (problems.empty() ? "OK: no problems" : std::to_string(problems.size()) + " problem(s)");
-        if (!warnings.empty()) std::cout << " (" << warnings.size() << (warnings.size() == 1 ? " warning)" : " warnings)");
-        std::cout << " in " << ResourcePaths::Root() << std::endl;
-        return problems.empty() ? 0 : 1;
-    }
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     const ContentTools::GameRuleSet rules;
     if (tool == "--schema") {

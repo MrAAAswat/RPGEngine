@@ -11,6 +11,7 @@
 #include "Triggers.hpp"
 
 #include <nlohmann/json.hpp>
+#include <functional>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -116,24 +117,33 @@ StoryFindings CheckStoryOutline(const ::Story& story, const StoryReach& reach, c
 // Why a situation `reach` doesn't get can never be reached: "\"y\", before it,
 // can't be" (the first of its `after` that can't), or "its \"when\" can never hold".
 std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach);
-// All of the above (loads items.json first). `warnings`, if given, gets the
-// story's warnings (CheckWarnings has the maps').
-std::vector<std::string> CheckAll(std::vector<std::string>* warnings = nullptr);
+// All of the above (loads items.json first): everything --check runs but the
+// story search. Returns the problems. `found`, if given, is told of each finding
+// as soon as its check is done, the warnings too: the story's, and CheckWarnings' last.
+using Found = std::function<void(const std::string& text, bool problem)>;
+std::vector<std::string> CheckAll(const Found& found = nullptr);
 
 // The story played in every order on the game's rules (StorySearch): the
-// result, and --check's warnings: each lockout, and a search that stopped
-// before the end or left ways unfollowed.
+// result, --check's warnings (each lockout), and what of it wasn't checked, and
+// why: the search stopped before the end, or left ways unfollowed.
 struct StoryCheck {
     StorySearch::Result result;
-    std::vector<std::string> warnings;
+    std::vector<std::string> warnings, unchecked;
 };
-StoryCheck SearchStory(int cap = StorySearch::CAP);
+StoryCheck SearchStory(int cap = StorySearch::CAP, size_t maxMoves = 0);
 // The search's setup on the game's rules (`rules` made with `screen`, `index` its Story()).
 StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap = StorySearch::CAP);
 
 // Things worth knowing that don't make --check fail: props so big that they
 // pop in at the screen edge, and MapChecks::Warnings of every map.
 std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& images);
+
+// --check [DIR] [--full]: CheckAll, each finding printed to `out` as soon as it
+// is found; then, if there is no problem, the story search, which stops after
+// `maxMoves` moves unless --full is given. The last line says how it went. Returns the
+// exit code: 0 everything checked and no problems, 1 problems, 3 no problems,
+// but not everything was checked.
+int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves = StorySearch::CHECK_MOVES);
 
 // ---- --map-image and --map-palette: maps as pictures ----
 

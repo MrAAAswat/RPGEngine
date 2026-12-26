@@ -1,11 +1,15 @@
 // The content tools (--check, --schema, --story-report, --map-text) on the
 // game's real content, without a window.
+#include "CommandLine.hpp"
 #include "ContentTools.hpp"
 #include "MapFixture.hpp"
+#include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -31,6 +35,129 @@ TEST_F(ContentToolsTest, WarningsAreReportedButDontFail) {
     EXPECT_EQ(ContentTools::CheckImages(catalog, f.images),
               std::vector<std::string>{"npcs.json: NPC 105: no sprite for texture \"Foo\" (the game draws Grant)"});
     EXPECT_TRUE(ContentTools::CheckAll().empty());
+}
+
+// ---- --check as a person sees it ----
+
+namespace {
+
+// A stream that says when what was written to it is shown.
+class Shown : public std::stringbuf {
+public:
+    std::function<void()> onFlush;
+
+protected:
+    int sync() override {
+        if (onFlush) onFlush();
+        return 0;
+    }
+};
+
+// ContentTools::CheckCommand on a copy of the game's files.
+class CheckCommandTest : public GameDataTest {
+protected:
+    void SetUp() override {
+        GameDataTest::SetUp();
+        const std::string real = ResourcePaths::Root();
+        dir = fs::temp_directory_path() / ("rpgengine_check_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(dir);
+        for (const char* folder : {"data", "maps"}) fs::copy(fs::u8path(real) / folder, dir / folder, fs::copy_options::recursive);
+        std::ofstream(dir / "assets-from.txt") << real << "\n";   // the pictures
+        m_Real = ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    }
+    void TearDown() override {
+        ResourcePaths::Detail::UseRoot(m_Real);
+        ItemDatabase::Load(ResourcePath("/data/items.json"));   // the copy's was loaded
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+
+    void Append(const std::string& file, const char* list, const std::string& entry) {
+        json data;
+        std::ifstream(dir / "data" / file) >> data;
+        data[list].push_back(json::parse(entry));
+        std::ofstream(dir / "data" / file) << data.dump(1);
+    }
+    // A trigger whose effect doesn't exist: a problem one of the first checks finds.
+    void AddAProblem() { Append("triggers.json", "triggers", R"({"id": "bad", "on": "MapEntered", "then": [{"no_such_effect": "x"}]})"); }
+
+    int Check(size_t maxMoves, bool full = false) {
+        ParsedArgs args;
+        args.tool = "--check";
+        if (full) args.flags["--full"] = "";
+        std::ostream out(&shown);
+        return ContentTools::CheckCommand(args, out, maxMoves);
+    }
+    std::string LastLine() const {
+        std::istringstream in(shown.str());
+        std::string line, last;
+        while (std::getline(in, line)) last = line;
+        return last;
+    }
+
+    fs::path dir;
+    Shown shown;
+
+private:
+    std::string m_Real;
+};
+
+}  // namespace
+
+// Whoever waits sees the first finding at once: here they repair, on seeing
+// it, a file that a later check reads, and that one finds nothing any more.
+TEST_F(CheckCommandTest, AFindingIsShownBeforeTheNextCheckRuns) {
+    AddAProblem();
+    const fs::path warps = dir / "maps" / "connections.txt", good = dir / "connections.good";
+    fs::copy_file(warps, good);
+    std::ofstream(warps, std::ios::app) << "\nnonsense\n";
+    shown.onFlush = [&] {
+        if (shown.str().find("no_such_effect") != std::string::npos) fs::copy_file(good, warps, fs::copy_options::overwrite_existing);
+    };
+    EXPECT_EQ(Check(StorySearch::CHECK_MOVES), 1);
+    EXPECT_NE(shown.str().find("no_such_effect"), std::string::npos) << shown.str();
+    EXPECT_EQ(shown.str().find("connections.txt"), std::string::npos) << shown.str();
+}
+
+TEST_F(CheckCommandTest, TheStoryIsntPlayedWhileThereAreProblems) {
+    AddAProblem();
+    EXPECT_EQ(Check(1), 1);
+    EXPECT_NE(shown.str().find("the story wasn't played"), std::string::npos) << shown.str();
+    EXPECT_EQ(shown.str().find("the story search stopped"), std::string::npos) << shown.str();
+    EXPECT_EQ(LastLine().rfind("1 problem(s)", 0), 0u) << LastLine();
+}
+
+// Somebody hands out a coin every time: the story has no end. The last line
+// says that not everything was checked, what the search was busy with, and
+// who hands it out; the exit code is neither "fine" nor "problems".
+TEST_F(CheckCommandTest, AStoppedSearchIsntOk) {
+    Append("items.json", "items", R"({"id": 260, "name": "Coin", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "dialogue": [{"lines": ["A coin."]}], "then": [{"give_item": "Coin"}]})");
+    const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
+    std::vector<std::string> rows;
+    {
+        std::ifstream in(props);
+        for (std::string row; std::getline(in, row);) rows.push_back(row);
+    }
+    ASSERT_GT(rows.size(), 3u);
+    const size_t from = rows[3].find(',') + 1;
+    rows[3].replace(from, rows[3].find(',', from) - from, "160");
+    {
+        std::ofstream out(props);
+        for (const auto& row : rows) out << row << '\n';
+    }
+
+    EXPECT_EQ(Check(300), 3) << shown.str();
+    for (const char* part : {"no problems", "not everything was checked", "300 moves", "the item \"Coin\"", "talk to NPC 160 on PlayerHouse", "--full"})
+        EXPECT_NE(LastLine().find(part), std::string::npos) << part << ": " << LastLine();
+    EXPECT_EQ(LastLine().find("OK"), std::string::npos) << LastLine();
+}
+
+TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
+    EXPECT_EQ(Check(5), 3);
+    shown.str("");
+    EXPECT_EQ(Check(5, true), 0) << shown.str();
+    EXPECT_EQ(LastLine().rfind("OK: no problems", 0), 0u) << LastLine();
 }
 
 TEST_F(ContentToolsTest, CheckImagesNamesTheField) {

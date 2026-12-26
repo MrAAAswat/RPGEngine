@@ -310,30 +310,69 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
     return out;
 }
 
-std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
+std::vector<std::string> CheckAll(const Found& found) {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     const StoryReach reach = rules.Reach();
     const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
-    if (warnings) {
-        warnings->insert(warnings->end(), outline.warnings.begin(), outline.warnings.end());
-        const StoryCheck search = SearchStory();
-        warnings->insert(warnings->end(), search.warnings.begin(), search.warnings.end());
-    }
     std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(),
-                      rules.Definition().CheckStory(rules.Get(), reach), outline.problems, CheckItems(), CheckIds(),
-                      CheckDisplay()})
+    const auto add = [&](const std::vector<std::string>& part) {   // as soon as a check is done
         all.insert(all.end(), part.begin(), part.end());
-    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
+        if (found)
+            for (const auto& p : part) found(p, true);
+    };
+    const auto warn = [&](const std::vector<std::string>& part) {
+        for (const auto& w : part) found(w, false);
+    };
+    add(CheckNpcs(rules.Get()));
+    add(CheckTriggers(rules.Get()));
+    add(rules.Errors());
+    add(rules.Definition().CheckStory(rules.Get(), reach));
+    add(outline.problems);
+    if (found) warn(outline.warnings);
+    add(CheckItems());
+    add(CheckIds());
+    add(CheckDisplay());
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    add(errors);
     FallbackImages images(ResourcePaths::Root());   // as the game finds them: also from assets-from.txt's folder
-    for (auto part : {CheckMaps(catalog), CheckWarps(catalog), CheckImages(catalog, images)})
-        all.insert(all.end(), part.begin(), part.end());
+    add(CheckMaps(catalog));
+    add(CheckWarps(catalog));
+    add(CheckImages(catalog, images));
     MapChecks::MapSet maps(catalog);
-    for (const auto& d : MapChecks::ZoneErrors(maps)) all.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
+    std::vector<std::string> zones;
+    for (const auto& d : MapChecks::ZoneErrors(maps)) zones.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
+    add(zones);
+    std::vector<std::string> walled;
     for (const auto& d : MapChecks::ReachErrors(maps))
-        all.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
+        walled.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
+    add(walled);
+    if (found) warn(CheckWarnings(catalog, images));
     return all;
+}
+
+int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves) {
+    size_t problems = 0, warnings = 0;
+    const auto print = [&](const std::string& text, bool problem) {
+        ++(problem ? problems : warnings);
+        out << (problem ? "" : "warning: ") << text << std::endl;   // seen at once
+    };
+    CheckAll(print);
+    std::string unchecked;
+    if (problems == 0) {
+        const StoryCheck search = SearchStory(StorySearch::CAP, args.flags.count("--full") ? 0 : maxMoves);
+        for (const auto& w : search.warnings) print(w, false);
+        for (const auto& u : search.unchecked) unchecked += (unchecked.empty() ? "" : "; ") + u;
+    } else {
+        out << "the story wasn't played to look for what one order of play loses for good: there are problems to fix first\n";
+    }
+    out << (problems != 0 ? std::to_string(problems) + " problem(s)" : unchecked.empty() ? "OK: no problems" : "INCOMPLETE: no problems");
+    if (warnings != 0) out << " (" << warnings << (warnings == 1 ? " warning)" : " warnings)");
+    out << " in " << ResourcePaths::Root();
+    if (!unchecked.empty()) out << ", but not everything was checked: " << unchecked;
+    out << std::endl;
+    return problems != 0 ? 1 : unchecked.empty() ? 0 : 3;
 }
 
 StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap) {
@@ -343,22 +382,28 @@ StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const S
     return {ResourcePaths::Root(), rules.Definition().Start().map, rules.Get(), rules.Dialogues(), rules.Context(), screen, index, menu, cap};
 }
 
-StoryCheck SearchStory(int cap) {
+StoryCheck SearchStory(int cap, size_t maxMoves) {
     SearchScreen screen;
     GameRuleSet rules(&screen);
     const StoryIndex index = rules.Story();
-    const StorySearch::Setup setup = SearchSetup(rules, screen, index, cap);
+    StorySearch::Setup setup = SearchSetup(rules, screen, index, cap);
+    setup.maxMoves = maxMoves;
     StoryCheck check;
     check.result = StorySearch::Run(setup);
-    for (const auto& lockout : check.result.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));
-    if (check.result.capped)
-        check.warnings.push_back("story search: stopped after " + std::to_string(check.result.states) +
-                                 " states; orders of play past those weren't tried" +
-                                 (check.result.reduced ? "" : " (every order was tried, since " + check.result.whyEveryOrder + ")"));
-    if (check.result.cut)
-        check.warnings.push_back("story search: " + std::to_string(check.result.cut) +
-                                 " way(s) not followed: a conversation 12 choices deep, 8 conversations in a row, "
-                                 "or triggers that keep causing each other");
+    const StorySearch::Result& r = check.result;
+    for (const auto& lockout : r.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));
+    if (r.capped || r.spent) {
+        std::string stopped = "the story search stopped after " +
+                              (r.capped ? std::to_string(r.states) + " states" : std::to_string(r.moves) + " moves (\"--check --full\" plays on)");
+        if (!r.busyWith.empty()) stopped += ", busy with " + r.busyWith;
+        if (!r.reduced) stopped += "; every order was tried, since " + r.whyEveryOrder;
+        check.unchecked.push_back(stopped);
+    }
+    if (r.cut) {
+        std::string ways;
+        for (const auto& way : r.notFollowed) ways += (ways.empty() ? "" : ", ") + way;
+        check.unchecked.push_back("the story search left " + std::to_string(r.cut) + " way(s) unfollowed: " + ways);
+    }
     return check;
 }
 
