@@ -101,25 +101,33 @@ std::vector<size_t> Triggers::Kept(const json& file, const Rules& rules) {
     return kept;
 }
 
+bool Triggers::Fire(const Trigger& t, const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {
+    if (t.on != event.type) return false;
+    if (t.once && m_Fired.count(t.id)) return false;
+    for (const auto& [field, value] : t.match) {
+        const auto it = event.fields.find(field);
+        if (it == event.fields.end() || it->second != value) return false;
+    }
+    if (!rules.Holds(t.when, game)) return false;
+    if (t.once) m_Fired.insert(t.id);
+    rules.Run(t.then, game, out);
+    return true;
+}
+
 int Triggers::Handle(const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {
     int fired = 0;
-    for (const auto& t : m_Triggers) {
-        if (t.on != event.type) continue;
-        if (t.once && m_Fired.count(t.id)) continue;
-        bool matches = true;
-        for (const auto& [field, value] : t.match) {
-            const auto it = event.fields.find(field);
-            if (it == event.fields.end() || it->second != value) {
-                matches = false;
-                break;
-            }
-        }
-        if (!matches || !rules.Holds(t.when, game)) continue;
-        if (t.once) m_Fired.insert(t.id);
-        rules.Run(t.then, game, out);
-        ++fired;
-    }
+    for (const auto& t : m_Triggers) fired += Fire(t, event, game, rules, out);
     return fired;
+}
+
+void Triggers::HandleNext(GameContext& game, const Rules& rules, EffectResult& out, const std::function<bool()>& opened) {
+    const GameEvent event = game.NextEvent();   // a copy: effects add events
+    for (size_t i = event.from; i < m_Triggers.size(); ++i) {
+        if (!Fire(m_Triggers[i], event, game, rules, out) || !opened()) continue;
+        game.NextEvent().from = i + 1;
+        return;
+    }
+    game.DropEvent();
 }
 
 json Triggers::Save() const { return {{"fired", std::vector<std::string>(m_Fired.begin(), m_Fired.end())}}; }

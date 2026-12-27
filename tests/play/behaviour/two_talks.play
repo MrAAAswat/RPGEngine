@@ -1,0 +1,28 @@
+# Two things bought, each with a trigger that starts a conversation: one after the other.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do {"shop": [{"itemName": "Lamp"}, {"itemName": "Rope"}]}
+wait 2
+press Z
+wait 12                     # keys rest a moment after a row changes
+press Down
+wait 12
+press Z
+expect items.Lamp 1
+expect items.Rope 1
+press X
+wait 2
+expect state DIALOGUE
+expect dialogue "About the lamp."
+expect modules.triggers.fired ["lamp_bought"]
+press Z
+wait 2
+expect state DIALOGUE
+expect dialogue "About the rope."
+expect flags.lamp_done true
+press Z
+wait 5
+expect state OVERWORLD
+expect flags.rope_done true

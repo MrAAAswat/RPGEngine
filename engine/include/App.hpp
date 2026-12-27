@@ -145,7 +145,8 @@ private:
     // (UPDATE unless an effect opens something) and shows any `say` lines.
     void RunEffects(const Effects& effects);
     // Runs triggers for the zones just entered and the events since the last call.
-    // Only in the overworld: events from dialogue and menus wait until they close.
+    // Only in the overworld: events from dialogue and menus wait until they close, and
+    // so do those behind a trigger that opens a conversation, a shop or a screen.
     void ProcessEvents();
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;

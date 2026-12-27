@@ -1,0 +1,20 @@
+# Triggers on the same event that each start a conversation: one after the other, in the order of
+# the file, and what comes after them there comes last.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag both
+wait 2
+expect dialogue "About the lamp."
+expect flags.both_after null
+press Z
+wait 2
+expect dialogue "About the rope."
+expect flags.both_after null
+press Z
+wait 2
+expect state OVERWORLD
+expect flags.lamp_done true
+expect flags.rope_done true
+expect flags.both_after true

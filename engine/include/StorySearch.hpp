@@ -11,7 +11,7 @@
 // then their "then"), being seen by an NPC with a sight flag, picking up an
 // item lying on a map, and walking into a map or a zone, or examining a prop,
 // that a trigger waits for. After each, events are handled as App handles
-// them (Story::Update, Triggers::Handle, a dialogue an effect starts), so
+// them (Story::Update, Triggers::HandleNext, a dialogue an effect starts), so
 // every rule runs its own code. Walls inside a map are ignored (a map a warp
 // joins is reachable), a screen is opened but not played (an accusation ends
 // the game: it is no move), and nothing is bought or sold in shops.

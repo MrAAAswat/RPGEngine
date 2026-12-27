@@ -489,6 +489,26 @@ TEST_F(StorySearchTest, EventsThatMultiplyEndTheMove) {
     }
 }
 
+// Two conversations asked for in one go come one after the other, as in the game, whether two
+// events ask for them or one; so does what is behind a shop.
+TEST_F(StorySearchTest, WhatWaitsBehindAConversationOrAShopStillComes) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "a"}, {"set_flag": "b"}, {"set_flag": "c"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [
+        {"id": "d1", "start": "n", "nodes": {"n": {"lines": ["1"], "then": [{"add_clue": "one"}]}}},
+        {"id": "d2", "start": "n", "nodes": {"n": {"lines": ["2"], "then": [{"add_clue": "two"}]}}},
+        {"id": "d3", "start": "n", "nodes": {"n": {"lines": ["3"], "then": [{"add_clue": "three"}]}}}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "1", "on": "FlagChanged", "flag": "a", "once": true, "then": [{"start_dialogue": "d1"}]},
+        {"id": "2", "on": "FlagChanged", "flag": "a", "once": true, "then": [{"start_dialogue": "d2"}]},
+        {"id": "3", "on": "FlagChanged", "flag": "b", "once": true, "then": [{"shop": [{"itemName": "StudentCard"}]}]},
+        {"id": "4", "on": "FlagChanged", "flag": "c", "once": true, "then": [{"start_dialogue": "d3"}]}]})");
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_EQ(r.cut, 0u);
+        for (const char* clue : {"one", "two", "three"}) EXPECT_TRUE(AtEveryEnd(r, {"clue", clue})) << clue;
+    }
+}
+
 // ---- What it can't be sure of ----
 
 // 103 gives the flag x at the end of a talk too long to follow; 104 gives it

@@ -1,0 +1,26 @@
+# What a bought thing sets off comes after the shop closes; so does what happened after the shop
+# was asked for.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do [{"set_flag": "shop_opens"}, {"set_flag": "both"}]
+wait 2
+expect state SHOP
+press Z
+expect items.Bell 1
+wait 5
+expect state SHOP
+expect flags.bell_rang null
+press X
+wait 2
+expect state DIALOGUE
+expect dialogue "About the lamp."
+press Z
+wait 2
+expect dialogue "About the rope."
+press Z
+wait 2
+expect state OVERWORLD
+expect flags.bell_rang true
+expect flags.both_after true

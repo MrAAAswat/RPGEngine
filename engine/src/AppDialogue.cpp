@@ -115,20 +115,21 @@ void App::ProcessEvents() {
         if (!m_Character->IsMoving())
             for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
         m_Story->Update(*m_Game, m_Rules);   // what the last round changed may reach a situation
-        const auto events = m_Game->TakeEvents();
-        if (events.empty()) return;
+        size_t events = m_Game->Events().size();
+        if (events == 0) return;
         EffectResult result;
-        for (const auto& event : events) m_Triggers->Handle(event, *m_Game, m_Rules, result);
+        // One thing at a time: after a trigger that opens something, the others wait until it closes.
+        const auto opened = [this] { return m_CurrentState != State::UPDATE || !m_NextDialogue.empty(); };
+        for (; events > 0 && !opened(); --events) m_Triggers->HandleNext(*m_Game, m_Rules, result, opened);
         ShowResult(result);
     }
     if (!m_Game->HasEvents()) return;
     // Name what is still pending so the looping triggers can be found.
     std::string pending;
-    for (const auto& event : m_Game->TakeEvents()) {
+    for (const auto& event : m_Game->Events()) {   // they stay there and run next frame
         pending += pending.empty() ? "" : ", ";
         pending += event.type;
         for (const auto& [field, value] : event.fields) pending += " " + field + "=" + value;
-        m_Game->Emit(event);   // put it back: it runs next frame
     }
     LOG_WARN("Triggers kept causing events for 8 rounds (a trigger loop?); waiting for the next frame: {}", pending);
 }

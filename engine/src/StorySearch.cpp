@@ -1136,6 +1136,7 @@ std::string Explorer::Identity(bool betweenMoves) {
     for (const auto& e : m_Game.Events()) {
         k += '\x1e' + e.type;
         for (const auto& [field, value] : e.fields) k += ' ' + field + '=' + value;
+        if (e.from) k += '@' + std::to_string(e.from);
     }
     return k;
 }
@@ -1326,7 +1327,8 @@ void Explorer::StartPending(const std::vector<std::string>& before, const std::v
     else Settle(said, chain + 1, out);
 }
 
-// App::ProcessEvents, frame after frame, until nothing more happens.
+// App::ProcessEvents, frame after frame, until nothing more happens. As there, what comes after a
+// trigger that opens something waits: a shop or a screen closes at once here, a dialogue is played.
 void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vector<Outcome>& out) {
     bool cut = false;
     size_t events = 0;
@@ -1344,7 +1346,8 @@ void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vect
             break;
         }
         EffectResult result;
-        for (const auto& e : m_Game.TakeEvents()) {
+        const auto opened = [this] { return m_Screen.shop || !m_Screen.screens.empty() || !m_Screen.dialogue.empty(); };
+        for (size_t left = m_Game.Events().size(); left > 0 && !opened(); --left) {
             if (++events > FREE_EVENTS) {
                 if (Spent()) return;
                 ++m_Moves;
@@ -1355,7 +1358,7 @@ void Explorer::Settle(const std::vector<std::string>& said, int chain, std::vect
                 m_Game.TakeEvents();
                 return;
             }
-            m_Triggers.Handle(e, m_Game, m_Rules, result);
+            m_Triggers.HandleNext(m_Game, m_Rules, result, opened);
         }
         Absorb();
         if (!m_Pending.empty()) {

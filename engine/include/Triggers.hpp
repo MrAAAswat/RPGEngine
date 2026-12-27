@@ -12,6 +12,7 @@
 // a game module ("triggers" section of the save).
 #include "GameContext.hpp"
 #include "Rules.hpp"
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -42,6 +43,11 @@ public:
     // conditions hold. Returns how many fired.
     int Handle(const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out);
 
+    // The same for the oldest event waiting in `game`, which is then taken away. But only up to the
+    // trigger after which `opened` says that an effect asked for a conversation, a shop or a screen:
+    // the triggers after that one wait with the event for the next call. There must be an event.
+    void HandleNext(GameContext& game, const Rules& rules, EffectResult& out, const std::function<bool()>& opened);
+
     bool HasFired(const std::string& id) const { return m_Fired.count(id) > 0; }
 
     // GameModule: the ids of "once" triggers that have fired.
@@ -51,6 +57,8 @@ public:
     void Reset() override { m_Fired.clear(); }
 
 private:
+    bool Fire(const Trigger& trigger, const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out);
+
     std::vector<Trigger> m_Triggers;
     std::set<std::string> m_Fired;
 };

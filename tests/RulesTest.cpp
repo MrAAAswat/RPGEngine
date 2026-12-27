@@ -317,6 +317,32 @@ protected:
     Triggers triggers;
 };
 
+// What asks for a shop keeps the rest waiting: the later triggers on the same event, not fired
+// yet, and the events behind it, before those the effects added.
+TEST_F(TriggersTest, WhatOpensSomethingKeepsTheRestWaiting) {
+    ASSERT_TRUE(Define(R"({ "triggers": [
+        { "id": "other", "on": "MapEntered", "map": "Hall", "once": true, "then": [{ "say": "Hall." }] },
+        { "id": "shop", "on": "MapEntered", "map": "Study", "once": true, "then": [{ "set_flag": "open" }, { "say": "Shop." }] },
+        { "id": "after", "on": "MapEntered", "map": "Study", "once": true, "then": [{ "say": "After." }] }
+    ]})").empty());
+    game.SetFlag("open", false);
+    game.TakeEvents();
+    game.Emit({"MapEntered", {{"map", "Study"}}});
+    game.Emit({"MapEntered", {{"map", "Hall"}}});
+    const auto next = [&](bool stops) {
+        EffectResult out;
+        triggers.HandleNext(game, rules, out, [&] { return stops && game.Flag("open"); });
+        return out.dialogue;
+    };
+    EXPECT_EQ(next(true), std::vector<std::string>{"Shop."});
+    EXPECT_FALSE(triggers.HasFired("after"));
+    EXPECT_FALSE(triggers.HasFired("other"));
+    EXPECT_EQ(next(false), std::vector<std::string>{"After."});   // the same event goes on, the first trigger isn't run again
+    EXPECT_EQ(next(false), std::vector<std::string>{"Hall."});
+    ASSERT_EQ(game.Events().size(), 1u);
+    EXPECT_EQ(game.Events()[0].type, "FlagChanged");
+}
+
 TEST_F(TriggersTest, MatchingEventsRunTheEffects) {
     ASSERT_TRUE(Define(R"({ "triggers": [
         { "id": "study", "on": "MapEntered", "map": "Study", "then": [{ "say": "Dusty." }] },
