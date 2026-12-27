@@ -154,6 +154,7 @@ set(INCLUDE_FILES
     ContentTools.hpp
     GameInput.hpp
     FramePacer.hpp
+    KeptKey.hpp
     StepInput.hpp
     PresentRect.hpp
     ScreenTarget.hpp

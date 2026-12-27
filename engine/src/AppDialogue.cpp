@@ -111,6 +111,9 @@ void App::ProcessEvents() {
     // Effects can cause more events; a few rounds settle chains, more is a loop.
     for (int round = 0; round < 8; ++round) {
         if (m_CurrentState != State::UPDATE) return;
+        // Asked every round: a trigger of the last one may have warped the player into a zone.
+        if (!m_Character->IsMoving())
+            for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
         m_Story->Update(*m_Game, m_Rules);   // what the last round changed may reach a situation
         const auto events = m_Game->TakeEvents();
         if (events.empty()) return;

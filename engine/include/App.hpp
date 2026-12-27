@@ -16,6 +16,7 @@
 #include "Zones.hpp"
 #include "InventoryMenu.hpp"
 #include "Item.hpp"
+#include "KeptKey.hpp"
 #include "Map.hpp"
 #include "MapRenderer.hpp"
 #include "MapEffectsPass.hpp"
@@ -107,6 +108,7 @@ private:
     std::string m_Screen;             // the open one
     bool m_ScreenFromMenu = false;    // closing it goes back to the start menu
     Zones m_Zones;   // zones.json
+    KeptKey m_MenuKey, m_SaveKey;   // I and F, pressed in the middle of a step
     // Dialogue: the trees of dialogues.json, the one that is open, and its box.
     DialogueLibrary m_Dialogues;
     std::unique_ptr<DialogueRunner> m_Dialogue;
@@ -142,8 +144,8 @@ private:
     // Runs effects (an NPC's "then", a script's "do"); sets m_CurrentState
     // (UPDATE unless an effect opens something) and shows any `say` lines.
     void RunEffects(const Effects& effects);
-    // Runs triggers for the events since the last call. Only in the overworld:
-    // events from dialogue and menus wait until they close.
+    // Runs triggers for the zones just entered and the events since the last call.
+    // Only in the overworld: events from dialogue and menus wait until they close.
     void ProcessEvents();
     // ActionScreen
     void OpenShop(const std::vector<ShopItem>& items) override;
@@ -177,8 +179,7 @@ private:
     void ShowResult(const EffectResult& result);
     // `tree`: the id of the dialogue that ended, "" for plain lines.
     void EndDialogue(const std::string& tree);
-    // In the overworld, at the start of a step: the zones just entered and the events
-    // since the last call. True if a trigger opened something.
+    // ProcessEvents, in the overworld at the start of a step. True if a trigger opened something.
     bool HandleWaitingEvents();
     void ProcessOverworldUpdateState();
     void ProcessShopState();

@@ -1,0 +1,14 @@
+# A trigger that takes the player into a zone: what the zone does comes before the keys, too.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag walker_gone
+warp Yard 15 6
+wait 5
+hold Up 2                   # into a zone whose trigger warps into another
+wait_until moving false max 60
+press I                     # on the very step the trigger runs
+expect state START_MENU
+expect map Midway
+expect flags.in_the_way true

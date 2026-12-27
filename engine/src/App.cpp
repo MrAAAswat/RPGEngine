@@ -50,16 +50,12 @@ bool App::Step() {
         return false;
     }
 
-    // What the last step left waiting comes before the keys below: a save holds what its triggers do.
+    // Zones just entered and events still waiting come before the keys below, and I and F wait until
+    // the player stands: so nothing the overworld left waiting is missing from a save.
     const bool overworld = m_CurrentState == State::UPDATE;
     const bool opened = overworld && HandleWaitingEvents();
 
     HandleGlobalShortcuts();
-
-    // Handle QuickSave trigger
-    if (GameInput::IsKeyDown(Util::Keycode::F) && m_CurrentState == State::UPDATE) {
-        if (!PerformQuickSave()) ShowDialogue({"The game could not be saved."});
-    }
 
     // Main State Machine routing (what a trigger just opened starts with the next step)
     if (!opened) switch (m_CurrentState) {
@@ -311,8 +307,6 @@ void App::ProcessStartMenuState() {
 }
 
 bool App::HandleWaitingEvents() {
-    if (!m_Character->IsMoving())
-        for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
     ProcessEvents();
     return m_CurrentState != State::UPDATE;
 }
@@ -430,6 +424,8 @@ void App::PlacePlayer(int x, int y) {
 
 void App::ArriveAt(int x, int y) {
     PlacePlayer(x, y);
+    m_MenuKey.Forget();
+    m_SaveKey.Forget();
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
@@ -438,12 +434,17 @@ void App::ArriveAt(int x, int y) {
 // ==========================================
 
 void App::HandleGlobalShortcuts() {
-    if (GameInput::IsKeyDown(Util::Keycode::I)) {
-        if (m_CurrentState == State::UPDATE) {
-            OpenStartMenu();
-        } else if (m_CurrentState == State::START_MENU) {
-            CloseAllMenus();
-        }
+    const bool menuKey = GameInput::IsKeyDown(Util::Keycode::I);
+    if (m_CurrentState == State::UPDATE) {
+        const bool standing = !m_Character->IsMoving();
+        const bool save = m_SaveKey.Acts(GameInput::IsKeyDown(Util::Keycode::F), standing);
+        const bool menu = m_MenuKey.Acts(menuKey, standing);
+        if (save && !PerformQuickSave()) ShowDialogue({"The game could not be saved."});
+        else if (menu) OpenStartMenu();
+    } else {
+        m_MenuKey.Forget();
+        m_SaveKey.Forget();
+        if (menuKey && m_CurrentState == State::START_MENU) CloseAllMenus();
     }
     if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE)) {
         if (m_CurrentState == State::INVENTORY_MENU) ReturnToStartMenu();

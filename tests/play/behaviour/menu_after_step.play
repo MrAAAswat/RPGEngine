@@ -1,0 +1,27 @@
+# I pressed in the middle of a step waits until it ends: what the zone stepped into does comes first.
+# A direction key held on doesn't keep it waiting any longer.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag walker_gone
+warp Midway 6 4
+wait 5
+hold Up 2
+expect moving true
+press I
+expect state OVERWORLD      # not yet
+expect flags.in_the_way null
+wait_until state START_MENU max 60
+expect y 3
+expect moving false
+expect offset [0, 0]
+expect flags.in_the_way true
+press I
+wait 2
+expect state OVERWORLD
+hold Up 2
+hold Up I 60                # held: three steps long
+expect state START_MENU
+expect y 2                  # the step under way was the last
+expect offset [0, 0]

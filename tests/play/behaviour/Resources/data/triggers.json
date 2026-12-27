@@ -1,4 +1,13 @@
 { "triggers": [
   { "id": "long_ended", "on": "DialogueEnded", "dialogue": "long", "then": [{ "set_flag": "long_ended" }] },
-  { "id": "step_between", "on": "ZoneEntered", "zone": "seen_cell", "then": [{ "set_flag": "in_the_way" }] }
+  { "id": "step_between", "on": "ZoneEntered", "zone": "seen_cell", "then": [{ "set_flag": "in_the_way" }] },
+  { "id": "talk_in_the_yard", "on": "ZoneEntered", "zone": "yard_corner", "then": [{ "start_dialogue": "lamp_talk" }] },
+  { "id": "into_the_zone", "on": "ZoneEntered", "zone": "yard_gate", "then": [{ "warp": "Midway 6 3" }] },
+  { "id": "lamp_bought", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{ "start_dialogue": "lamp_talk" }] },
+  { "id": "rope_bought", "on": "ItemObtained", "item": "Rope", "once": true, "then": [{ "start_dialogue": "rope_talk" }] },
+  { "id": "bell_bought", "on": "ItemObtained", "item": "Bell", "once": true, "then": [{ "set_flag": "bell_rang" }] },
+  { "id": "shop_opens", "on": "FlagChanged", "flag": "shop_opens", "once": true, "then": [{ "shop": [{ "itemName": "Bell" }] }] },
+  { "id": "both_lamp", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "start_dialogue": "lamp_talk" }] },
+  { "id": "both_rope", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "start_dialogue": "rope_talk" }] },
+  { "id": "both_after", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "set_flag": "both_after" }] }
 ] }
