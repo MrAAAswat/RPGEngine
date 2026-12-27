@@ -1,0 +1,19 @@
+# Picking something up with the key towards it held: no half step under the box.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Kitchen 2 3
+wait 3
+hold Down 5
+expect y 3
+press Down Z
+expect state DIALOGUE
+expect items.Axe 1
+expect y 3
+expect offset [0, 0]
+press Z
+wait 2
+expect state OVERWORLD
+hold Down 3
+expect y 4                  # free now

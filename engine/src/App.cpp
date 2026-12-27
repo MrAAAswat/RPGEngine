@@ -325,6 +325,11 @@ void App::ProcessOverworldUpdateState() {
         if (facing == Character::Direction::RIGHT) checkX += 1;
 
         HandleOverworldInteraction(checkX, checkY);
+        if (m_CurrentState != State::UPDATE) {   // it opened something: no step under it
+            m_Character->Stand();
+            m_Map->SetPlayerGridPosition(m_Character->GetGridX(), m_Character->GetGridY());   // a warp may have come first
+            return;
+        }
     }
 
     // B. PROCESSING MOVEMENT
