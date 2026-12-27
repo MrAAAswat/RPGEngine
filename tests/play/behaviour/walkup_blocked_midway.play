@@ -1,0 +1,29 @@
+# Somebody steps in the way of a walk-up (a zone where the player was seen): after two seconds
+# without a step the walker speaks from where they are, as if they had arrived.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Midway 6 4
+wait 5
+expect approaching false
+walk Up 1
+expect approaching true
+wait 5
+expect flags.in_the_way true
+wait 100                    # two cells walked, then the way is blocked
+expect approaching true
+expect state OVERWORLD
+wait_until state DIALOGUE max 150
+expect dialogue "Hey you!"
+expect approaching false
+dump from_afar
+press Z
+expect state OVERWORLD
+wait 2
+expect flags.walker_spoke true
+expect flags.walker_done true
+walk Down 1
+expect y 4
+wait 200
+expect state OVERWORLD      # once

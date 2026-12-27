@@ -313,8 +313,8 @@ void App::ProcessOverworldUpdateState() {
     ProcessEvents();
     if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
 
-    // A. INTERACTION
-    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
+    // A. INTERACTION (not while somebody walks up: the player is locked)
+    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving() && !m_Character->IsLocked()) {
         int checkX = m_Character->GetGridX();
         int checkY = m_Character->GetGridY();
 

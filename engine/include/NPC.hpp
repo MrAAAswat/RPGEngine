@@ -68,13 +68,13 @@ public:
     const std::string& GetInteractFlag() const { return m_InteractFlag; }
 
     // --- Sight & Chase ---
+    // A walk-up that can't take a step for this long (game time) ends where it is.
+    static constexpr float BLOCKED_MS = 2000.0f;
     void SetSight(int range, const std::string& facing);
+    // The player stands in a cell they look over (Sight::Cells: nobody sees past what blocks).
     bool PlayerInSight(std::shared_ptr<Map> map);
     glm::vec2 ChasePlayer(std::shared_ptr<Map> map);
     void SetChaseTarget(int x, int y) { m_PlayerTargetX = x; m_PlayerTargetY = y; }
-
-    // Helper to convert string to Direction
-    static Character::Direction StringToDirection(const std::string& s);
 
     // Shown and talkable: its visibleIf holds (updated every step by Refresh).
     bool IsActive() const { return m_Active; }
@@ -95,13 +95,14 @@ protected:
     // Sight data
     bool      m_HasSight      = false;
     int       m_SightRange    = 3;
-    Direction m_SightDirection = Direction::DOWN;
+    std::string m_SightDirection = "Down";
 
     // Chase / trigger state
     bool m_Chasing       = false;
     bool m_Triggered     = false;
     int  m_PlayerTargetX = -1;
     int  m_PlayerTargetY = -1;
+    float m_BlockedMs = 0.0f;   // since the last step of the walk-up
 
 private:
     std::string m_SpritePath;   // what it is drawn as now
@@ -132,6 +133,7 @@ private:
     void LoadDialogue(const std::string& path, std::vector<std::string>& out);
     std::vector<std::string> BuildWalkCycle(const std::string& baseFramePath) const;
     static bool FileExists(const std::string& path);
+    void EndWalkUp(std::shared_ptr<Map> map);   // the player is free, and they speak from where they are
     bool TryMoveInDirection(int dx, int dy, std::shared_ptr<Map> map);
     void DoLookAround(RandomService& random);
     void DoWander(std::shared_ptr<Map> map);
