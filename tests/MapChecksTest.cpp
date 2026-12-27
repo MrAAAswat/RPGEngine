@@ -17,7 +17,7 @@ protected:
     std::vector<std::string> Warnings(const std::string& map) {
         std::vector<std::string> errors, out;
         const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
-        MapChecks::MapSet maps(catalog);
+        MapChecks::MapSet maps(catalog, start);
         const auto warps = ContentTools::ReadWarps(f.Root(), nullptr);
         for (const auto& d : MapChecks::Warnings(map, warps, maps)) {
             EXPECT_FALSE(d.error);
@@ -348,6 +348,95 @@ TEST_F(MapChecksTest, ANewGameStartsOnAMapToo) {
     const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
     MapChecks::MapSet maps(catalog);
     EXPECT_EQ(MapChecks::ReachErrors(maps).size(), 1u);
+}
+
+// ---- Doors the player can't walk to ----
+
+// S, where a new game begins, joins R by a door at its far end. R's own door lands
+// beside that far door, which doesn't open it: the player never gets into R.
+TEST_F(MapChecksTest, ADoorBehindAWall) {
+    f.Map("S", "0,0,0,0,0\n", "-1,-1,-1,-1,990\n");
+    f.Map("R", "0,0,0\n", "990,-1,300\n");
+    const std::string there = "S 3 0 -> R 1 0\n", back = "R 1 0 -> S 3 0\n";
+    f.Connections(there + back);
+    EXPECT_EQ(CutOff(), Texts{});   // nobody says where a game begins: nothing to walk from
+    start = {"S", 0, 0};
+    EXPECT_EQ(CutOff(), Texts{});
+    f.Map("S", "0,0,0,0,0\n", "-1,-1,999,-1,990\n");
+    const std::string walled = "connections.txt:1: S 3 0 -> R 1 0: the player can't walk to S 3 0 from where they enter";
+    EXPECT_EQ(CutOff(), Texts{walled + ", and nothing else leads to R 1 0"});
+
+    // An effect that leads there too: R's own door then takes them to the far side.
+    const std::string effect = R"({"triggers": [{"id": "t", "then": [{"warp": "R 1 0"}]}]})";
+    f.Data("triggers.json", effect);
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(Warnings("S"), Texts{});
+    f.Data("triggers.json", R"({"triggers": []})");
+
+    // With no way back, that door stays closed, but R isn't: a warning. So with a door they can walk to.
+    f.Map("R", "0,0,0\n", "-1,-1,300\n");
+    const std::string butElse = walled + ", but R can be reached another way";
+    const auto said = [&] {   // beside "there is no way back"
+        const Texts all = Warnings("S");
+        return std::count(all.begin(), all.end(), butElse);
+    };
+    f.Connections(there);
+    f.Data("triggers.json", effect);
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(said(), 1);
+    f.Data("triggers.json", R"({"triggers": []})");
+    f.Map("S", "0,0,0,0,0\n0,0,0,0,0\n", "-1,-1,999,-1,990\n990,-1,999,-1,-1\n");
+    f.Connections(there + "S 1 1 -> R 1 0\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    EXPECT_EQ(said(), 1);
+    f.Connections(there + "S 3 1 -> R 1 0\n");   // behind the same wall: no way either, and said once
+    f.Map("S", "0,0,0,0,0\n0,0,0,0,0\n", "-1,-1,999,-1,990\n-1,-1,999,-1,990\n");
+    EXPECT_EQ(CutOff(), Texts{walled + ", and nothing else leads to R 1 0"});
+    // Someone who can go away is no wall.
+    f.Map("S", "0,0,0,0,0\n", "-1,-1,103,-1,990\n");
+    f.Connections(there + back);
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+// The other door leads to another part of the same map: the goal in this one stays out of reach.
+TEST_F(MapChecksTest, ADoorBehindAWallToAPartOfItsOwn) {
+    start = {"S", 0, 0};
+    f.Map("S", "0,0,0,0,0\n", "990,-1,999,-1,990\n");
+    f.Map("R", "0,0,0,0,0\n", "990,-1,999,-1,300\n");
+    f.Connections("S 1 0 -> R 1 0\nR 1 0 -> S 1 0\nS 3 0 -> R 3 0\n");
+    EXPECT_EQ(CutOff(), Texts{"connections.txt:3: S 3 0 -> R 3 0: the player can't walk to S 3 0 from where they enter, "
+                              "and nothing else leads to R 3 0"});
+}
+
+TEST_F(MapChecksTest, OnlyTheFirstDoorInTheWayIsNamed) {
+    // S -> R -> Q, each door behind a wall: R is never entered, so Q's isn't judged yet.
+    start = {"S", 0, 0};
+    f.Map("S", "0,0,0,0\n", "-1,999,-1,990\n");
+    f.Map("R", "0,0,0,0\n", "-1,999,-1,990\n");
+    f.Map("Q", "0,0\n", "990,-1\n");
+    f.Connections("S 2 0 -> R 0 0\nR 2 0 -> Q 1 0\n");
+    ASSERT_EQ(CutOff().size(), 1u);
+    EXPECT_EQ(CutOff()[0].rfind("connections.txt:1: ", 0), 0u);
+    f.Map("S", "0,0,0,0\n", "-1,-1,-1,990\n");
+    ASSERT_EQ(CutOff().size(), 1u);
+    EXPECT_EQ(CutOff()[0].rfind("connections.txt:2: ", 0), 0u);
+    // A map with a broken layer is taken to be open: its own errors come first.
+    f.Map("R", "0,0,0,0\n", "-1,999\n");
+    EXPECT_EQ(CutOff(), Texts{});
+}
+
+// A one-way door, and the cave, which sends the player back to the door they came in by.
+TEST_F(MapChecksTest, OneWayDoorsAndTheCave) {
+    start = {"S", 0, 0};
+    f.Map("S", "0,0,0,0\n", "-1,-1,-1,990\n");
+    f.Map("R", "0,0,0\n", "-1,-1,-1\n");
+    f.Connections("S 2 0 -> R 1 0\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    f.Connections("S 2 0 -> GENERATED_CAVE 0 0\nGENERATED_CAVE 0 0 -> S 2 0\n");
+    EXPECT_EQ(CutOff(), Texts{});
+    f.Map("S", "0,0,0,0\n", "-1,999,-1,990\n");
+    EXPECT_EQ(CutOff(), Texts{"connections.txt:1: S 2 0 -> GENERATED_CAVE 0 0: the player can't walk to S 2 0 from where "
+                              "they enter, and nothing else leads to GENERATED_CAVE 0 0"});
 }
 
 TEST_F(MapChecksTest, TriggersThatCantBeReadAreLeftOut) {

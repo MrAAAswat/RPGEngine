@@ -150,6 +150,16 @@ TEST(FriendlyErrorsTest, EverythingWalledOffHasAPlainVersion) {
                          "The zone \"fuse_box\" on R" + away + ". The trigger \"fit_fuse\" waits for it"}));
 }
 
+TEST(FriendlyErrorsTest, ADoorBehindAWallHasAPlainVersion) {
+    const std::string walled = "connections.txt:4: S 3 0 -> My Room 1 0: the player can't walk to S 3 0 from where they enter";
+    EXPECT_EQ(FriendlyErrors::Plain(walled + ", and nothing else leads to My Room 1 0"),
+              "The way from S to My Room at 3,0 can't be reached: the player can't walk there from where they come in, and "
+              "nothing else leads where it goes");
+    EXPECT_EQ(FriendlyErrors::Plain(walled + ", but My Room can be reached another way"),
+              "The way from S to My Room at 3,0 can't be reached: the player can't walk there from where they come in. My Room "
+              "can be reached another way");
+}
+
 TEST(FriendlyErrorsTest, EveryRealMapWarningHasAPlainVersion) {
     std::vector<std::string> errors;
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);

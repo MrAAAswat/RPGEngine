@@ -220,6 +220,7 @@ std::string MapProblem(const std::string& message, const Words& words) {
     static const std::regex AWAY(R"re((?:(NPC|item|prop) (\d+)(?: .*)?|the cell) at (\S+) \(x (-?\d+), y (-?\d+)\))re" + CUT_OFF);
     static const std::regex WAITS_OUTSIDE(R"re(trigger "([^"]*)": (-?\d+) (-?\d+) is outside (\S+), which is .*)re");
     static const std::regex ZONE_AWAY(R"re(zone "([^"]*)" at (\S+) \(x )re" + CUT_OFF);
+    static const std::regex WARP_AWAY(R"re((.+) (-?\d+) (-?\d+) -> (.+) -?\d+ -?\d+: the player can't walk to .* from where they enter, (and|but) .*)re");
     static const std::regex NO_WAY_BACK(R"re(.*there is no way back: no warps lead from (\S+) to (\S+))re");
     std::smatch m;
     auto at = [](const std::string& x, const std::string& y) { return " at " + x + "," + y; };
@@ -245,6 +246,10 @@ std::string MapProblem(const std::string& message, const Words& words) {
     if (std::regex_match(message, m, WAITS_OUTSIDE))
         return "The trigger \"" + m[1].str() + "\" waits" + at(m[2], m[3]) + ", which is past the edge of " + m[4].str();
     if (std::regex_match(message, m, ZONE_AWAY)) return "The zone \"" + m[1].str() + "\"" + cutOff(m[2], m[3]);
+    if (std::regex_match(message, m, WARP_AWAY))
+        return "The way from " + m[1].str() + " to " + m[4].str() + at(m[2], m[3]) +
+               " can't be reached: the player can't walk there from where they come in" +
+               (m[5].str() == "and" ? ", and nothing else leads where it goes" : ". " + m[4].str() + " can be reached another way");
     if (std::regex_match(message, m, NO_WAY_BACK))
         return "There is no way back from " + m[1].str() + " to " + m[2].str() + ": no warp in " + m[1].str() + " leads back";
     return "";
