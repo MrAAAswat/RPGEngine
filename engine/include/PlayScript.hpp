@@ -23,6 +23,8 @@
 //                           to them and pressing Z does (wherever the player stands)
 //   interact X Y            what pressing Z facing cell X,Y does: talk to who stands
 //                           there, pick up what lies there, or examine the prop
+//                           (talk and interact stop the run while somebody walks up
+//                           to the player, when Z does nothing: settle first)
 //   answer TEXT             in the dialogue (pressing Z through its lines, waiting
 //                           while one is about to open): move to the choice TEXT
 //                           and pick it; TEXT may be a JSON string ("Yes.")

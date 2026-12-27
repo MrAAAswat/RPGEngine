@@ -156,6 +156,7 @@ std::string App::Do(const json& effects) {
 std::string App::Talk(int npc) {
     if (m_CurrentState != State::UPDATE)
         return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (m_Character->IsLocked()) return "somebody is walking up to the player";   // as Z does nothing then
     const auto who = m_Map->FindNPC(npc);
     if (!who)
         return "NPC " + std::to_string(npc) + " isn't on " + fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string() + " now";
@@ -167,6 +168,7 @@ std::string App::Talk(int npc) {
 std::string App::Interact(int x, int y) {
     if (m_CurrentState != State::UPDATE)
         return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (m_Character->IsLocked()) return "somebody is walking up to the player";
     if (!m_Map->GetNPCAt(x, y) && m_Map->GetPropType(x, y) <= 0)
         return "nothing at " + std::to_string(x) + "," + std::to_string(y) + " on " +
                fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
