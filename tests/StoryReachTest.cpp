@@ -84,6 +84,38 @@ TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
     EXPECT_TRUE(r.Got("flag", "never"));   // 105 is there, so the second choice can appear
 }
 
+// Each node is walked once a pass, not once for every way to it: a conversation
+// where every topic offers all the others, or with thirty choices in a row whose
+// two ways meet again, has more ways than can be walked.
+TEST_F(StoryReachTest, AConversationWithManyWaysThroughItEnds) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d"}]})");
+    json topics = json::object(), choices = json::object();
+    for (int i = 0; i < 12; ++i) {
+        json& node = topics["n" + std::to_string(i)] = {{"lines", "?"}, {"then", {{{"set_flag", "topic" + std::to_string(i)}}}}};
+        for (int j = 0; j < 12; ++j) node["choices"].push_back({{"text", "?"}, {"goto", "n" + std::to_string(j)}});
+    }
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", topics}}}}}.dump());
+    EXPECT_TRUE(Find().Got("flag", "topic11"));
+
+    for (int i = 0; i < 30; ++i) {
+        const std::string n = std::to_string(i), next = "n" + std::to_string(i + 1);
+        choices["n" + n] = {{"lines", "?"}, {"choices", {{{"text", "1"}, {"goto", "l" + n}}, {{"text", "2"}, {"goto", "r" + n}}}}};
+        choices["l" + n] = choices["r" + n] = {{"lines", "!"}, {"goto", next}};
+    }
+    choices["n30"] = {{"lines", "!"}, {"then", {{{"set_flag", "through"}}}}};
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", choices}}}}}.dump());
+    EXPECT_TRUE(Find().Got("flag", "through"));
+}
+
+// A conversation that only an effect starts is walked in every pass too: here
+// its second choice appears only after what comes later in the first.
+TEST_F(StoryReachTest, AStartedConversationIsWalkedAgain) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"start_dialogue": "d"}, {"set_flag": "later"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "d", "start": "a", "nodes": {
+        "a": {"lines": "?", "choices": [{"text": "1", "if": [{"flag": "later"}], "then": [{"set_flag": "found"}]}, {"text": "2"}]}}}]})");
+    EXPECT_TRUE(Find().Got("flag", "found"));
+}
+
 // What a kind gives is where its ArgSpec says it is, whatever the key.
 TEST_F(StoryReachTest, AThingIsGivenUnderTheKindsOwnKey) {
     rules.AddEffect("hand_out", [](GameContext&, const json&, EffectResult&) {}, nullptr);
