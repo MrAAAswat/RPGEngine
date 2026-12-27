@@ -4,8 +4,8 @@ Branch `phase42/honest-tools`: built, reviewed as a whole, the review's wave of 
 merge**. Not pushed; that is the owner's call.
 
 Checked at e1ea7f2: ctest 830 of 830; the 24 play scripts pass and their 78 pictures are the same as main's; the 13 story scripts pass; `--check`: The Finals
-0 (9 warnings), the sample 0, Lost Property 3 (its search tries every order and stops). Not settled: `--map-view NTUT --bench 20` gave a p95 of
-68-103 ms while other builds ran (limit 100 ms; 36.7-39.3 ms before the fixes): run it once on an idle machine.
+0 (9 warnings), the sample 0, Lost Property 3 (its search tries every order and stops). `--map-view NTUT --bench 20` gave a p95 of
+68-103 ms while other builds ran; on the phase 43 branch, with nothing else running, 43-66 ms (limit 100 ms).
 
 Left for a person: a play-test of the greyed-out *a conversation instead* and its hover text.
 
