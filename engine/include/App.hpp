@@ -183,6 +183,9 @@ private:
     // Overworld sub-helpers
     void HandleOverworldInteraction(int checkX, int checkY);
     void HandleOverworldWarping();
+    // After any map is loaded: the player stands at x,y of it, still, and its music plays.
+    void ArriveAt(int x, int y);
+    void PlacePlayer(int x, int y);   // the same without the music (check_map only looks at maps)
 
     void HandleGlobalShortcuts();
     void OpenStartMenu();

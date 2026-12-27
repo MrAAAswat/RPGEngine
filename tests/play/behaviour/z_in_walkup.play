@@ -1,0 +1,20 @@
+# While somebody walks up, Z towards somebody else does nothing: one conversation at a time.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Beside 6 3
+wait 30
+expect facing Down          # to the neighbour
+expect approaching true
+press Z
+wait 5
+expect state OVERWORLD
+expect approaching true
+wait_until state DIALOGUE max 200
+expect dialogue "Hey you!"
+press Z
+wait 2
+expect state OVERWORLD
+press Z
+expect dialogue "Nice weather."

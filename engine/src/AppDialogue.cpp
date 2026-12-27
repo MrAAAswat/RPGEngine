@@ -44,7 +44,6 @@ void App::ProcessDialogueState() {
 void App::EndDialogue(const std::string& tree) {
     m_Dialogue->Stop();
     m_DialogueScreen->Hide();
-    m_Map->SetPaused(false);
 
     // No NPC, or its level was unloaded while the box was open: nothing of its own to run.
     const std::shared_ptr<NPC> npc = m_ActiveNPC.lock();
@@ -145,8 +144,5 @@ void App::OpenShop(const std::vector<ShopItem>& items) {
 void App::Warp(const std::string& mapFile, int x, int y) {
     m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + mapFile);
     m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
-    m_Character->SetGridPosition(x, y);
-    m_Map->WarpTo(x, y);
-    m_Character->StopMoving();
-    m_Character->ClearDoorFlag();
+    ArriveAt(x, y);
 }

@@ -2,6 +2,7 @@
 #include "ResourcePaths.hpp"
 #include "GameInput.hpp"
 #include "Map.hpp"
+#include "Sight.hpp"
 #include "Util/Logger.hpp"
 #include "Util/GameObject.hpp" 
 #include "Util/SFX.hpp"
@@ -14,18 +15,6 @@
 #include <unordered_map>
 #include <unordered_set>
 
-// ============================================================
-//  Helper: StringToDirection (static)
-// ============================================================
-Character::Direction NPC::StringToDirection(const std::string& s) {
-    std::string upper = s;
-    for (auto& c : upper) c = static_cast<char>(toupper(c));
-    if (upper == "UP")    return Character::Direction::UP;
-    if (upper == "DOWN")  return Character::Direction::DOWN;
-    if (upper == "LEFT")  return Character::Direction::LEFT;
-    if (upper == "RIGHT") return Character::Direction::RIGHT;
-    return Character::Direction::DOWN; // default
-}
 // ============================================================
 //  Constructor
 // ============================================================
@@ -46,7 +35,7 @@ NPC::NPC(float x, float y, const std::string& spritePath, bool visible)
 void NPC::SetSight(int range, const std::string& facing) {
     m_HasSight = true;
     m_SightRange = range;
-    m_SightDirection = StringToDirection(facing);
+    m_SightDirection = facing;
 }
 
 // ============================================================
@@ -67,20 +56,28 @@ void NPC::RefreshLook(const Map& map) {
     UpdateSprite();
 }
 
+void NPC::Refresh(const Map& map) {
+    RefreshActive(map);
+    RefreshLook(map);
+    ApplyVisibility();
+    UpdateDepth();
+}
+
 // ============================================================
 //  Update
 // ============================================================
 glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
-    RefreshActive(*map);
-    RefreshLook(*map);
-
     // 1. Locked NPCs do nothing
     if (m_Locked) return glm::vec2(0.0f, 0.0f);
 
-    // 2. Shown only while it is there and near the screen; while it isn't there (visibleIf or
-    // config), STOP all logic
-    ApplyVisibility();
-    if (!IsActive() || !m_IsVisibleFromConfig) return glm::vec2(0.0f, 0.0f);
+    // 2. While it isn't there (visibleIf or config), STOP all logic; a walk-up ends without a word
+    if (!IsActive() || !m_IsVisibleFromConfig) {
+        if (m_Chasing) {
+            m_Chasing = false;
+            map->EndNPCApproach();
+        }
+        return glm::vec2(0.0f, 0.0f);
+    }
 
     // If chasing but mid‑step, finish the current tile first
     if (m_Chasing && m_IsMoving) {
@@ -107,6 +104,7 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
             // Reuse your excellent tile-approach logic for standard dialogue/events
             map->StartNPCApproach(shared_from_this(), m_PlayerTargetX, m_PlayerTargetY);
             m_Chasing = true;
+            m_BlockedMs = 0.0f;
             return m_Transform.translation;
         }
     }
@@ -368,48 +366,56 @@ void NPC::LoadDialogue(const std::string&, std::vector<std::string>&) {
 //  Sight & Chase
 // ============================================================
 bool NPC::PlayerInSight(std::shared_ptr<Map> map) {
-    int px = map->GetPlayerGridX();
-    int py = map->GetPlayerGridY();
-
-    int nx = m_GridX, ny = m_GridY;
-    switch (m_SightDirection) {
-        case Direction::UP:    return (px == nx && py < ny && py >= ny - m_SightRange);
-        case Direction::DOWN:  return (px == nx && py > ny && py <= ny + m_SightRange);
-        case Direction::LEFT:  return (py == ny && px < nx && px >= nx - m_SightRange);
-        case Direction::RIGHT: return (py == ny && px > nx && px <= nx + m_SightRange);
-    }
-    return false;
+    const Sight::Cell player{map->GetPlayerGridX(), map->GetPlayerGridY()};
+    // The player blocks the way as anybody does, but is what is looked for.
+    const auto open = [&](int x, int y) { return Sight::Cell{x, y} == player || map->IsWalkable(x, y); };
+    const auto cells = Sight::Cells(m_GridX, m_GridY, m_SightDirection, m_SightRange, open);
+    return std::find(cells.begin(), cells.end(), player) != cells.end();
 }
 
 glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
     int dx = m_PlayerTargetX - m_GridX;
     int dy = m_PlayerTargetY - m_GridY;
 
+    // The player finishes the step they are on before anybody speaks: ended in the middle of
+    // it, the map would stay between two cells.
+    const bool playerMoving = map->GetPlayer() && map->GetPlayer()->IsMoving();
+
     // NPC has arrived next to the player
-    // Inside NPC.cpp -> NPC::ChasePlayer
     if (std::abs(dx) <= 1 && std::abs(dy) <= 1 && !(dx == 0 && dy == 0)) {
-        while (m_IsMoving) {  // Finish the final step animation frame
-            Character::Update(map);
+        if (playerMoving) {   // stand and wait
+            StopMoving();
+            UpdateSprite();
+        } else {
+            EndWalkUp(map);
         }
-        m_Chasing = false;
-        m_Triggered = true;
-        m_State = State::IDLE;
-
-        map->EndNPCApproach();
-        // ────────────────────────────────────────────────────────────────
-
-        // 3. Hand control over to the dialogue system
-        map->TriggerInteraction(shared_from_this());
-
-        // The flag stops them from walking up again. It is set after their words
-        // are chosen: what they say may depend on it.
-        if (!m_InteractFlag.empty() && map->Game()) map->Game()->SetFlag(m_InteractFlag, true);
         return m_Transform.translation;
     }
     // Move one step closer
     int stepX = (dx > 0) ? 1 : (dx < 0) ? -1 : 0;
     int stepY = (dy > 0) ? 1 : (dy < 0) ? -1 : 0;
 
-    TryMoveInDirection(stepX, stepY, map);
+    if (TryMoveInDirection(stepX, stepY, map)) {
+        m_BlockedMs = 0.0f;
+        return m_Transform.translation;
+    }
+    // Something is in the way: wait a while, then speak from here, so that the player isn't
+    // held for good.
+    m_BlockedMs += GameInput::DeltaMs();
+    if (m_BlockedMs >= BLOCKED_MS && !playerMoving) EndWalkUp(map);
     return m_Transform.translation;
+}
+
+void NPC::EndWalkUp(std::shared_ptr<Map> map) {
+    m_Chasing = false;
+    m_Triggered = true;
+    m_State = State::IDLE;
+    map->EndNPCApproach();
+
+    // Hand control over to the dialogue system
+    map->TriggerInteraction(shared_from_this());
+
+    // The flag stops them from walking up again. It is set after their words
+    // are chosen: what they say may depend on it.
+    if (!m_InteractFlag.empty() && map->Game()) map->Game()->SetFlag(m_InteractFlag, true);
 }

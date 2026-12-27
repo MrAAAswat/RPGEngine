@@ -74,6 +74,7 @@ bool App::Step() {
     }
 
     if (m_CurrentState != State::TITLE) {
+        m_Map->SetPaused(m_CurrentState != State::UPDATE);   // the world stands still under menus and conversations
         m_Map->Update();
     }
     return true;
@@ -180,8 +181,7 @@ void App::InitGameLoad(int slot) {
         GameConfig::LootedItems    = loadedState.lootedItems;
         m_Character->SetMoney(loadedState.money);
         m_Map->LoadLevel(loadedState.mapPath);
-        m_Character->SetGridPosition(loadedState.gridX, loadedState.gridY);
-        m_Map->WarpTo(loadedState.gridX, loadedState.gridY);
+        ArriveAt(loadedState.gridX, loadedState.gridY);
         m_Character->SetDirection(
             static_cast<Character::Direction>(loadedState.direction));
         m_Character->SetInventory(loadedState.inventory);
@@ -195,12 +195,10 @@ void App::InitGameLoad(int slot) {
         GameConfig::LootedItems.clear();
         const StartPosition start = m_Definition->Start();
         m_Map->LoadLevel(MapDir() + start.map);
-        m_Character->SetGridPosition(start.x, start.y);
-        m_Map->WarpTo(start.x, start.y);
+        ArriveAt(start.x, start.y);
         m_Game->ResetModules();
         m_ActiveSaveSlot = slot; // could be -1 until the player first saves
     }
-    PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
 void App::InitUI() {
@@ -312,8 +310,8 @@ void App::ProcessOverworldUpdateState() {
     ProcessEvents();
     if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
 
-    // A. INTERACTION
-    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
+    // A. INTERACTION (not while somebody walks up: the player is locked)
+    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving() && !m_Character->IsLocked()) {
         int checkX = m_Character->GetGridX();
         int checkY = m_Character->GetGridY();
 
@@ -405,17 +403,24 @@ void App::HandleOverworldWarping() {
         m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
-        m_Character->SetGridPosition(generated.spawnX, generated.spawnY);
-        m_Map->WarpTo(generated.spawnX, generated.spawnY);
+        ArriveAt(generated.spawnX, generated.spawnY);
     } 
     else {
         m_Map->LoadLevel(dest.levelPath); 
-        m_Character->SetGridPosition(dest.spawnX, dest.spawnY);
-        m_Map->WarpTo(dest.spawnX, dest.spawnY);
+        ArriveAt(dest.spawnX, dest.spawnY);
         LOG_INFO("Warped to prop ID: {}", m_Map->GetPropType(dest.spawnX, dest.spawnY));
     }
+}
+
+void App::PlacePlayer(int x, int y) {
+    m_Character->SetGridPosition(x, y);
+    m_Map->WarpTo(x, y);
     m_Character->StopMoving();
-    m_Character->ClearDoorFlag(); 
+    m_Character->ClearDoorFlag();
+}
+
+void App::ArriveAt(int x, int y) {
+    PlacePlayer(x, y);
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
@@ -550,7 +555,8 @@ void App::ProcessTitleState() {
     m_CurrentState = State::UPDATE;
 }
 
-void App::PlayBGM(const std::string& path, bool loop) {
+void App::PlayBGM(const std::string& asked, bool loop) {
+    const std::string path = ResourcePaths::Fallback(asked);   // also from assets-from.txt's folder, as images
     if (m_CurrentBGMPath == path) return;
     if (path.empty()) {   // a map without music
         m_CurrentBGMPath.clear();

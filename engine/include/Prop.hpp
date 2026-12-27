@@ -15,7 +15,8 @@ public:
     // UPDATE CONSTRUCTOR: Take a vector of strings instead of 1 or 2 strings
     Prop(const std::vector<std::string>& imagePaths, const glm::vec2& startPosition, float scale = 3.0f, float zIndex = 0.0f, int gridX = -1, int gridY = -1);
 
-    void Update();
+    void Update();        // one step of its animation; not while the map is paused
+    void UpdateDepth();   // depth follows the height on the screen: every step, paused or not
 
     int GetGridX() const { return m_GridX; }
     int GetGridY() const { return m_GridY; }

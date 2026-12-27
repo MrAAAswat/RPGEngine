@@ -1,0 +1,12 @@
+# Nobody sees past a plant: the walker doesn't come, and the player is free.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Blocked 5 3
+wait 120
+expect approaching false
+expect state OVERWORLD
+hold Down 10
+expect y 4
+expect flags.walker_spoke null

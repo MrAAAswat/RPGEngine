@@ -1,0 +1,23 @@
+# A menu stops the world: somebody walking up stands still under it, and comes when it is closed.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Clear 6 3
+wait 30
+expect approaching true
+press I
+wait 600
+expect state START_MENU
+expect approaching true
+press I
+wait 100
+expect state OVERWORLD      # they had most of the way to go: not one step was made under the menu
+expect approaching true
+wait_until state DIALOGUE max 60
+expect dialogue "Hey you!"
+expect approaching false
+press Z
+wait 60
+expect state OVERWORLD      # once
+expect flags.walker_done true

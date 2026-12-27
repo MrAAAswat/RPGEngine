@@ -410,6 +410,31 @@ void Map::LoadLevel(const std::string& mapName) {
     EmitMapEntered();
 }
 
+// What is drawn of the map as it is now, and in front of what: paused or not, before anybody
+// moves, and again when somebody who spoke may have loaded another map.
+void Map::PlaceForDrawing() {
+    // ── Culling: only what is near the screen is drawn (ViewCull) ────
+    const ViewCull::ViewRect view = ViewCull::Window();
+    const glm::vec2 centreOnly{0.0f, 0.0f};
+    m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
+
+    // Props by their centre
+    for (auto& prop : m_Props) {
+        const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
+        prop->SetVisible(inView);
+        if (inView) prop->UpdateDepth();
+    }
+
+    // Vehicle culling
+    for (auto& vehicle : m_Vehicles)
+        vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
+
+    // Who is there, how they look and everybody's depth
+    if (m_Player) m_Player->UpdateDepth();
+    for (auto& npc : m_NPCs) npc->Refresh(*this);
+    for (auto& vehicle : m_Vehicles) vehicle->UpdateDepth();
+}
+
 void Map::Update() {
     // ── Water animation – completely independent of tile visibility, on the game's frame
     // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
@@ -418,37 +443,40 @@ void Map::Update() {
     m_EffectMs += GameInput::DeltaMs();
     m_Particles.Step(GameInput::DeltaMs());
 
-    // ── Culling: only what is near the screen is drawn (ViewCull) ────
-    const ViewCull::ViewRect view = ViewCull::Window();
-    const glm::vec2 centreOnly{0.0f, 0.0f};
-    m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
+    PlaceForDrawing();
+    if (!m_Paused)
+        for (auto& prop : m_Props)
+            if (prop->IsVisible()) prop->Update();
 
-    // Props by their centre; their animation pauses during dialogue
-    for (auto& prop : m_Props) {
-        const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
-        prop->SetVisible(inView);
-        if (inView && !m_Paused) prop->Update();
-    }
-
-    // Vehicle culling
-    for (auto& vehicle : m_Vehicles)
-        vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
-
-    // NPCs freeze entirely during dialogue — no movement decisions,
-    // no animation advancement, no Z-sort updates.
-    if (!m_Paused) {
-        for (auto& npc : m_NPCs) npc->Update(shared_from_this());
-        for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
-    }
+    // Under a menu or a conversation nobody moves, decides or sees.
+    if (!m_Paused) MoveEverybody();
 
     // People and things on the ground by their size, where they are now. Off the screen an
     // NPC still walks and looks; only its drawing stops.
+    const ViewCull::ViewRect view = ViewCull::Window();
     auto sizeOf = [](const Util::GameObject& o) { return o.HasDrawable() ? o.GetScaledSize() : glm::vec2{0.0f, 0.0f}; };
     for (auto& npc : m_NPCs)
         npc->SetInView(ViewCull::InView(view, npc->m_Transform.translation, sizeOf(*npc), ViewCull::MARGIN_PEOPLE));
     for (auto& item : m_Items)
         item->SetVisible(!item->IsCollected() &&
                          ViewCull::InView(view, item->m_Transform.translation, sizeOf(*item), ViewCull::MARGIN_PEOPLE));
+}
+
+// One step of everybody. Somebody who reaches the player speaks at once, and what they say or do
+// may open a conversation or load another map (which destroys everybody here): nobody after them
+// moves in this step.
+void Map::MoveEverybody() {
+    m_SomebodySpoke = false;
+    const auto people = m_NPCs;   // a copy: they live to the end of the step
+    for (const auto& npc : people) {
+        npc->Update(shared_from_this());
+        if (m_SomebodySpoke) break;
+    }
+    if (m_SomebodySpoke) {
+        PlaceForDrawing();   // the flags or the map may be others now
+        return;
+    }
+    for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
 }
 
 // Everything on the map keeps its place on the screen, moved by each step as the camera is: an
@@ -634,6 +662,7 @@ std::vector<LitPoint> Map::LightsOnScreen() const {
 void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
+    EndNPCApproach();   // whoever walked up goes with the map; the player is free
     m_Camera.Reset();
     m_DrawOrder.clear();   // MapRenderer draws the map from it; PTSD's renderer never holds the map
     m_Ground = MapGroundMesh{};
@@ -680,6 +709,7 @@ void Map::EndNPCApproach() {
 }
 
 void Map::TriggerInteraction(const std::shared_ptr<NPC>& npc) {
+    m_SomebodySpoke = true;
     if (m_InteractionCallback) {
         m_InteractionCallback(npc);
     } else {

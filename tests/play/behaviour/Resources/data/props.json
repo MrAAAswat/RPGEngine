@@ -1,0 +1,6 @@
+{ "props": [
+  { "id": 990, "comment": "DOOR",  "textures": [], "zIndex": 0.0, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 999, "comment": "WALL",  "textures": [], "zIndex": 0.0, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 1,   "comment": "PLANT", "textures": ["Plant1.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 2,   "comment": "LOW PLANT", "textures": ["Plant1.png"], "zIndex": 0.05, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 }
+] }

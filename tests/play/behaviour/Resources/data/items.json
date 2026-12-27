@@ -1,0 +1,3 @@
+{ "items": [
+  { "id": 255, "name": "Axe", "texture": "Axe_Item.png", "shopTexture": "Axe_Item.png", "category": "KEY_ITEMS", "zIndex": 0.5, "buyPrice": 0, "sellPrice": 0 }
+] }

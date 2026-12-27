@@ -1,0 +1,4 @@
+{ "triggers": [
+  { "id": "long_ended", "on": "DialogueEnded", "dialogue": "long", "then": [{ "set_flag": "long_ended" }] },
+  { "id": "step_between", "on": "ZoneEntered", "zone": "seen_cell", "then": [{ "set_flag": "in_the_way" }] }
+] }

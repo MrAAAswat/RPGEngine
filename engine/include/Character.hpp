@@ -37,6 +37,8 @@ public:
     void SetBaseZIndex(float z) { m_BaseZIndex = z; }
     
     virtual glm::vec2 Update(std::shared_ptr<Map> map);
+    // Depth follows the height on the screen: Map::Update sets it every step, paused or not.
+    void UpdateDepth();
     void SetDirection(Direction dir);
     Direction GetFacingDirection() const { return m_Direction; }
 

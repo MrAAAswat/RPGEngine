@@ -1,0 +1,15 @@
+# Somebody who says nothing and only takes the player to another map: they are gone with their
+# own map while they still act.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Guard 5 3
+wait 5
+expect approaching true
+wait_until map Kitchen max 200
+expect state OVERWORLD
+expect approaching false
+expect flags.guard_came true
+hold Up 10
+expect y 2

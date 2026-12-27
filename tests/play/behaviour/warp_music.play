@@ -1,0 +1,16 @@
+# The warp effect changes the music with the map, as a door does.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+expect music "Lab.mp3"
+flag walker_gone
+warp Clear 6 4
+wait 2
+expect music "Cave.mp3"
+warp Blocked 6 4            # a map without music
+wait 2
+expect music null
+warp Kitchen 2 3
+wait 2
+expect music "Lab.mp3"
