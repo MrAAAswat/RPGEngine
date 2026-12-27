@@ -15,6 +15,7 @@ public:
     bool IsLocked() const { return m_Locked; }
     float GetVisualOffsetY() const { return m_VisualOffsetY; }
     void SnapToGrid();
+    void Stand();   // still, and drawn so (StopMoving leaves the picture of the walk)
 
 protected:
     void LoadSprites() override; // Loads the Red character sprites

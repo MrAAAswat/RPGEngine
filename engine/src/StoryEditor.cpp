@@ -1,5 +1,6 @@
 #include "StoryEditor.hpp"
 
+#include "Fields.hpp"
 #include "JsonEdit.hpp"
 #include "SafeFile.hpp"
 
@@ -23,6 +24,13 @@ Edit Refused(std::string why) {
     Edit e;
     e.error = std::move(why);
     return e;
+}
+
+// Why `name` can't change hands now: an entry the game leaves out names it, where the index may not
+// see it. "" if there is none.
+std::string BrokenNaming(const StoryIndex& index, const std::string& topic, const std::string& name) {
+    const std::string entry = index.BrokenNaming(topic, name);
+    return entry.empty() ? "" : entry + " is broken and still names \"" + name + "\"; mend it first";
 }
 
 bool Exists(const std::string& path) {
@@ -155,7 +163,7 @@ Edit SetSituation(const std::string& root, const std::string& id, const std::str
     if (field == "quest" && !Empty(value)) {
         bool known = false;
         if (story.contains("quests") && story["quests"].is_array())
-            for (const auto& q : story["quests"]) known = known || (q.is_object() && q.value("id", "") == value.get<std::string>());
+            for (const auto& q : story["quests"]) known = known || Fields(q).Text("id", "") == value.get<std::string>();
         if (!known) return Refused("story.json has no quest \"" + value.get<std::string>() + "\"");
     }
     if (field == "after" && value.is_array()) {
@@ -212,6 +220,7 @@ Edit RemoveSituation(const std::string& root, const StoryIndex& index, const std
         if (!own && !after)
             return Refused("\"" + id + "\" is still named by " + use.label + " (" + use.where.Text() + "): change that first");
     }
+    if (const std::string broken = BrokenNaming(index, "situation", id); !broken.empty()) return Refused(broken);
     std::string before;
     if (!Read(StoryPath(root), before) || before.empty()) return Refused("there is no story.json");
     const json story = json::parse(before, nullptr, false);
@@ -230,7 +239,7 @@ Edit RemoveSituation(const std::string& root, const StoryIndex& index, const std
     if (!JsonEdit::Apply(before, changes, after, error)) return Refused("story.json: " + error);
     if (story.contains("flags") && story["flags"].is_object())
         for (const auto& [name, f] : story["flags"].items())
-            if (f.is_object() && f.value("situation", "") == id &&
+            if (Fields(f).Text("situation", "") == id &&
                 !JsonEdit::RemoveMember(after, "/flags/" + Escaped(name), "situation", after, error))
                 return Refused("story.json: " + error);
     return One("took away the situation \"" + id + "\"", StoryPath(root), before, after);
@@ -260,7 +269,7 @@ std::vector<ordered_json> ReachedTriggers(const std::string& root, const std::st
     std::vector<ordered_json> out;
     if (file.is_object() && file.contains("triggers") && file["triggers"].is_array())
         for (const auto& t : file["triggers"])
-            if (t.is_object() && t.value("on", "") == "SituationReached" && t.value("situation", "") == situation &&
+            if (Fields(t).Text("on", "") == "SituationReached" && Fields(t).Text("situation", "") == situation &&
                 t.contains("id") && t["id"].is_string())
                 out.push_back(t);
     return out;
@@ -339,6 +348,7 @@ Edit NewFlag(const std::string& root, const StoryIndex& index, const std::string
              const std::string& situation, FirstUse use) {
     if (!IsName(name)) return Refused("a flag's name is letters, digits and _");
     if (!index.Of("flag", name).empty()) return Refused("there is a flag \"" + name + "\" already");
+    if (const std::string broken = BrokenNaming(index, "flag", name); !broken.empty()) return Refused(broken);
     if (use != FirstUse::NONE && situation.empty()) return Refused("which situation sets it or waits for it?");
     Edit edit = SetFlag(root, name, about, situation);   // the registry entry
     if (!edit.Ok()) return edit;
@@ -349,7 +359,7 @@ Edit NewFlag(const std::string& root, const StoryIndex& index, const std::string
         const ordered_json story = ordered_json::parse(text);
         ordered_json when;
         for (const auto& s : story["situations"])
-            if (s.is_object() && s.value("id", "") == situation) when = s.value("when", ordered_json());
+            if (Fields(s).Text("id", "") == situation) when = s.value("when", ordered_json());
         if (!JsonEdit::Apply(text, {JsonEdit::Change::Set("situations", situation, "when", With(when, ordered_json{{"flag", name}}))}, text,
                              error))
             return Refused("story.json: " + error);
@@ -359,7 +369,13 @@ Edit NewFlag(const std::string& root, const StoryIndex& index, const std::string
         if (!Read(TriggersPath(root), before)) return Refused("can't read triggers.json");
         std::string text = before;
         const ordered_json effect = {{"set_flag", name}};
-        const auto triggers = ReachedTriggers(root, situation);
+        auto triggers = ReachedTriggers(root, situation);   // of those the game keeps
+        triggers.erase(std::remove_if(triggers.begin(), triggers.end(),
+                                      [&](const ordered_json& t) {
+                                          const auto& kept = index.Triggers();
+                                          return std::none_of(kept.begin(), kept.end(), [&](const auto& k) { return t["id"] == k.id; });
+                                      }),
+                       triggers.end());
         if (triggers.empty()) {
             std::string made;
             if (!AddReachedTrigger(root, text, situation, ordered_json::array({effect}), made, error))
@@ -391,6 +407,8 @@ Edit RenameFlag(const std::string& root, const StoryIndex& index, const std::str
             if (f.is_object() && f.contains("was") && f["was"].is_array() &&
                 std::find(f["was"].begin(), f["was"].end(), json(to)) != f["was"].end())
                 return Refused("\"" + to + "\" was the name of \"" + name + "\": saves made then would mix the two");
+    for (const auto& name : {from, to})
+        if (const std::string broken = BrokenNaming(index, "flag", name); !broken.empty()) return Refused(broken);
     const auto uses = index.Of("flag", from);
     if (uses.empty() && !(flags.is_object() && flags.contains(from))) return Refused("nothing names the flag \"" + from + "\"");
 

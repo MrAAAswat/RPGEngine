@@ -4,6 +4,31 @@
 
 using json = nlohmann::json;
 
+namespace {
+
+// What is wrong with the value an event's field has to match; "" if it is of the described type
+// (Rules::DescribeEvent). A field nobody described takes text, a whole number, true or false.
+std::string WrongValue(const json& value, const EventInfo* event, const std::string& field) {
+    using T = ArgSpec::Type;
+    for (const ArgSpec& spec : event ? event->fields : std::vector<ArgSpec>{}) {
+        if (spec.key != field) continue;
+        if (spec.type == T::NAME) return value.is_string() ? "" : "must be text";
+        if (spec.type == T::INTEGER) return value.is_number_integer() ? "" : "must be a whole number";
+        if (spec.type == T::BOOL) return value.is_boolean() ? "" : "must be true or false";
+        if (spec.type == T::ENUM) {
+            std::string known;
+            for (const auto& v : spec.values) {
+                if (value == v) return "";
+                known += (known.empty() ? "" : ", ") + v;
+            }
+            return "must be one of: " + known;
+        }
+    }
+    return value.is_string() || value.is_number_integer() || value.is_boolean() ? "" : "must be text or a whole number";
+}
+
+}  // namespace
+
 void Triggers::Define(const json& file, const Rules& rules, std::vector<std::string>& errors,
                       const std::string& fileName) {
     m_Triggers.clear();
@@ -22,6 +47,7 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
         }
         const size_t before = errors.size();
         Trigger trigger;
+        trigger.at = i;
         if (!t.contains("id") || !t["id"].is_string() || t["id"].get<std::string>().empty()) {
             errors.push_back(where + ": needs an \"id\"");
         } else {
@@ -49,9 +75,9 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
                 errors.push_back(where + ": " + trigger.on + " has no field \"" + key + "\"");
                 continue;
             }
-            if (value.is_string()) trigger.match[key] = value.get<std::string>();
-            else if (value.is_number_integer() || value.is_boolean()) trigger.match[key] = value.dump();
-            else errors.push_back(where + ": \"" + key + "\" must be text or a whole number");
+            if (const std::string wrong = WrongValue(value, rules.Event(trigger.on), key); !wrong.empty())
+                errors.push_back(where + ": \"" + key + "\" " + wrong);
+            else trigger.match[key] = value.is_string() ? value.get<std::string>() : value.dump();
         }
 
         if (t.contains("once")) {
@@ -66,25 +92,42 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
     }
 }
 
+std::vector<size_t> Triggers::Kept(const json& file, const Rules& rules) {
+    Triggers triggers;
+    std::vector<std::string> errors;   // the content checks report them
+    triggers.Define(file, rules, errors);
+    std::vector<size_t> kept;
+    for (const auto& t : triggers.m_Triggers) kept.push_back(t.at);
+    return kept;
+}
+
+bool Triggers::Fire(const Trigger& t, const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {
+    if (t.on != event.type) return false;
+    if (t.once && m_Fired.count(t.id)) return false;
+    for (const auto& [field, value] : t.match) {
+        const auto it = event.fields.find(field);
+        if (it == event.fields.end() || it->second != value) return false;
+    }
+    if (!rules.Holds(t.when, game)) return false;
+    if (t.once) m_Fired.insert(t.id);
+    rules.Run(t.then, game, out);
+    return true;
+}
+
 int Triggers::Handle(const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {
     int fired = 0;
-    for (const auto& t : m_Triggers) {
-        if (t.on != event.type) continue;
-        if (t.once && m_Fired.count(t.id)) continue;
-        bool matches = true;
-        for (const auto& [field, value] : t.match) {
-            const auto it = event.fields.find(field);
-            if (it == event.fields.end() || it->second != value) {
-                matches = false;
-                break;
-            }
-        }
-        if (!matches || !rules.Holds(t.when, game)) continue;
-        if (t.once) m_Fired.insert(t.id);
-        rules.Run(t.then, game, out);
-        ++fired;
-    }
+    for (const auto& t : m_Triggers) fired += Fire(t, event, game, rules, out);
     return fired;
+}
+
+void Triggers::HandleNext(GameContext& game, const Rules& rules, EffectResult& out, const std::function<bool()>& opened) {
+    const GameEvent event = game.NextEvent();   // a copy: effects add events
+    for (size_t i = event.from; i < m_Triggers.size(); ++i) {
+        if (!Fire(m_Triggers[i], event, game, rules, out) || !opened()) continue;
+        game.NextEvent().from = i + 1;
+        return;
+    }
+    game.DropEvent();
 }
 
 json Triggers::Save() const { return {{"fired", std::vector<std::string>(m_Fired.begin(), m_Fired.end())}}; }

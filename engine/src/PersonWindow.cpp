@@ -1,5 +1,6 @@
 #include "PersonWindow.hpp"
 
+#include "Fields.hpp"
 #include "NpcEditor.hpp"
 #include "NpcRules.hpp"
 #include "RuleFormWidget.hpp"
@@ -169,11 +170,12 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         }
     }
     if (moved) set("movement", NpcEditor::FromMovement(m, movementNow));
-    int sight = entry.value("sightRange", 0);
+    int sight = Fields(entry).Whole("sightRange", 0);
     if (Number("cells they see (0: they don't watch)##sight", sight)) set("sightRange", sight > 0 ? ordered_json(sight) : ordered_json());
     if (sight > 0) {
         ImGui::SameLine();
-        std::string direction = Text(entry, "sightDirection", "Down");
+        std::string direction = Text(entry, "sightDirection");
+        if (direction.empty()) direction = "Down";   // as the game reads it
         if (Choose("looking##sightDirection", direction, {std::begin(DIRECTIONS), std::end(DIRECTIONS)}, 90))
             setOr("sightDirection", direction, "Down");
         ImGui::TextColored(DIM, "Seeing the player, they walk up and talk; then they don't any more.");
@@ -206,6 +208,7 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         for (size_t i = 0; i < said.size(); ++i) {
             ImGui::PushID(static_cast<int>(i) + 2000);
             ordered_json& one = said[i];
+            if (!one.is_object()) one = ordered_json::object();   // written only if something is changed here
             bool saidChanged = false;
             ImGui::TextColored(DIM, "%d.", static_cast<int>(i) + 1);
             ImGui::SameLine();
@@ -255,7 +258,12 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         const auto ids = catalog.Names("dialogue");
         if (!ids.empty()) {
             ImGui::SameLine();
+            const std::string blocked = NpcEditor::ConversationBlocked(said);
+            ImGui::BeginDisabled(!blocked.empty());
             if (ImGui::SmallButton("a conversation instead")) set("dialogue", ids.front());
+            ImGui::EndDisabled();
+            if (!blocked.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", blocked.c_str());
         }
     }
 
@@ -265,6 +273,7 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
     for (size_t i = 0; i < looks.size(); ++i) {
         ImGui::PushID(static_cast<int>(i) + 1000);
         ordered_json& look = looks[i];
+        if (!look.is_object()) look = ordered_json::object();
         std::string tex = Text(look, "texture");
         bool lookChanged = Choose("picture##look", tex, m_Sprites, 180);
         if (lookChanged) look["texture"] = tex;

@@ -1,0 +1,66 @@
+# F in the middle of a step saves when the step is done, never a zone's cell without what
+# the zone does: a conversation that opens there comes instead of the save.
+wait_until state TITLE max 60
+wait 5
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+warp Class12F 3 4
+wait 5
+hold Left 2                 # into the zone back_of_the_class
+expect moving true
+press F
+wait_until state DIALOGUE max 60
+expect dialogue "Red drops on the floor. Ink, not blood. They stop at the far desk."
+press Z
+wait 30
+expect state OVERWORLD
+# To the title: the case is solved.
+do [{"set_flag": "questioned_professor"}, {"add_clue": "sealed_by_professor"}, {"add_clue": "red_ink"}]
+settle
+do {"open_screen": "accusation"}
+press Z
+press Z
+press Down
+press Z
+press Down
+press Z
+expect screen.title "Case closed"
+press Z
+expect state TITLE
+wait 5
+press Z                     # nothing was saved: the cursor is on New game
+wait_until state OVERWORLD max 300
+expect map PlayerHouse2F
+
+warp Class12F 4 4
+wait 5
+hold Left 2
+expect moving true
+press F
+expect moving true
+wait 30
+expect state OVERWORLD
+warp Class12F 6 4           # after the save
+wait 5
+do [{"set_flag": "questioned_professor"}, {"add_clue": "sealed_by_professor"}, {"add_clue": "red_ink"}]
+settle
+do {"open_screen": "accusation"}
+press Z
+press Z
+press Down
+press Z
+press Down
+press Z
+expect screen.title "Case closed"
+press Z
+expect state TITLE
+wait 5
+press Z                     # the save
+wait_until state OVERWORLD max 300
+expect map Class12F
+expect x 3
+expect y 4
+expect modules.casebook.clues []
+walk Left 1                 # the zone still has its say
+wait_until state DIALOGUE max 30
+expect dialogue "Red drops on the floor. Ink, not blood. They stop at the far desk."

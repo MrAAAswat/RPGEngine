@@ -427,3 +427,96 @@ TEST(MapPreviewTest, StatePicksTheLook) {
     EXPECT_EQ(imageOf103([](const nlohmann::json& c) { return c.dump().find("\"y\"") != std::string::npos; }), "Grant_Down.png");
     EXPECT_EQ(imageOf103([](const nlohmann::json&) { return false; }), "Chief_Down.png");
 }
+
+namespace {
+
+// The text of the SIGHT marker of whoever stands at x,y; "" if they have none.
+std::string Sees(const Scene& s, int x, int y) {
+    for (const auto& m : s.markers)
+        if (m.kind == Marker::SIGHT && m.x == x && m.y == y) return m.text;
+    return "";
+}
+
+// A watcher (110, looks right over 4 cells), one who always stands there (111) and one who can be away (103).
+void Watchers(Fixture& f) {
+    f.Data("tiles.json", R"({"tiles": [{"id": 0, "texture": "Grass1.png", "walkable": true},
+                                       {"id": 1, "texture": "Grass1.png", "walkable": false}]})");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"flag": "x"}]},
+        {"id": 110, "texture": "Chief", "sightRange": 4, "sightDirection": "Right"},
+        {"id": 111, "texture": "Chief"},
+        {"id": 112, "texture": "Chief", "sightRange": 2, "sightDirection": "right"}]})");
+}
+
+}  // namespace
+
+TEST(MapPreviewTest, SightStopsAtACellThatNeverOpens) {
+    Fixture f;
+    Watchers(f);
+    f.Map("S", "0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,1,0,0\n0,0,0,0,0\n0,0,0,0,0\n0,0,0,0,0\n",
+          "110,-1,-1,999,-1\n"     // a wall
+          "110,-1,111,-1,-1\n"     // somebody who always stands there
+          "110,300,103,-1,-1\n"    // an item and somebody who can be away: both can go
+          "110,-1,-1,-1,-1\n"      // a solid tile
+          "-1,-1,-1,110,-1\n"      // the edge of the map
+          "110,999,-1,-1,-1\n"     // nothing at all
+          "112,-1,-1,-1,-1\n");    // any letters, as in the game
+    const Scene s = f.Build("S");
+    EXPECT_EQ(Sees(s, 0, 0), "Right 2");
+    EXPECT_EQ(Sees(s, 0, 1), "Right 1");
+    EXPECT_EQ(Sees(s, 0, 2), "Right 4");
+    EXPECT_EQ(Sees(s, 0, 3), "Right 1");
+    EXPECT_EQ(Sees(s, 3, 4), "Right 1");
+    EXPECT_EQ(Sees(s, 0, 5), "Right 0");
+    EXPECT_EQ(Sees(s, 0, 6), "right 2");
+}
+
+TEST(MapPreviewTest, AWallPutIntoASightLineRedrawsIt) {
+    Fixture f;
+    Watchers(f);
+    const std::string ground = "0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n0,0,0,0,0,0,0,0\n";
+    const std::string rest = "-1,-1,-1,-1,-1,-1,-1,-1\n";
+    f.Map("S", ground, rest + "110,-1,-1,-1,-1,-1,-1,-1\n" + rest + rest + rest);
+    const Scene open = f.Build("S");
+    f.Map("S", ground, rest + "110,-1,999,-1,-1,-1,-1,-1\n" + rest + rest + rest);
+    const Scene walled = f.Build("S");
+    EXPECT_EQ(Sees(open, 0, 1), "Right 4");
+    EXPECT_EQ(Sees(walled, 0, 1), "Right 1");
+
+    RenderOptions o;
+    o.legend = false;
+    o.grid = false;
+    // The middle of a cell beyond the wall: tinted before, as the floor around it afterwards.
+    const auto pixel = [&](const Rgba& img, const Scene& s, int x, int y) {
+        const glm::ivec2 at = MapPreview::CellToPixel(s, o, x, y);
+        return img.px[static_cast<size_t>(at.y + 8) * img.w + at.x + 8];
+    };
+    const Rgba before = MapPreview::Render(open, f.catalog, f.images, {}, o);
+    const Rgba after = MapPreview::Render(walled, f.catalog, f.images, {}, o);
+    EXPECT_NE(pixel(before, open, 3, 1), pixel(before, open, 3, 2));
+    EXPECT_EQ(pixel(after, walled, 3, 1), pixel(after, walled, 3, 2));
+    const auto part = MapPreview::ChangedPart(open, walled, o);
+    ASSERT_TRUE(part.has_value());
+    Rgba picture = before;
+    MapPreview::RenderPart(picture, *part, walled, f.images, {}, o);
+    EXPECT_EQ(picture.px, after.px);
+}
+
+TEST(MapPreviewTest, TheMazeWatcherDoesntSeeThroughItsWall) {
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    ASSERT_TRUE(errors.empty());
+    PngIO images;
+    const Scene s = MapPreview::Build("maze", catalog, images, ContentTools::ReadWarps(ResourcePaths::Root(), nullptr));
+    std::vector<std::string> sees;
+    for (const auto& m : s.markers)
+        if (m.kind == Marker::SIGHT && MapGrid::CellAt(s.props, m.x, m.y, -1) == 133) sees.push_back(m.text.substr(m.text.find(' ') + 1));
+    EXPECT_EQ(sees, std::vector<std::string>{"2"});
+}
+
+TEST(MapPreviewTest, AnEmptySightDirectionIsDownAsInTheGame) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 110, "texture": "Chief", "sightRange": 3, "sightDirection": ""}]})");
+    f.Map("S", "0\n0\n0\n", "110\n-1\n999\n");
+    EXPECT_EQ(Sees(f.Build("S"), 0, 0), "Down 1");
+}

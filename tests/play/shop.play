@@ -1,0 +1,77 @@
+# A shop: buying, selling, and pages with nothing on them.
+wait_until state TITLE max 60
+wait 90
+press Right
+press Right
+press Right
+press Z
+wait_until state OVERWORLD max 300
+expect money 3000
+
+# Nothing for sale and nothing to sell: it says so, and both pages can be left.
+do {"shop": [{"itemName": "StudentCard", "quantity": 0}]}
+wait 2
+expect state SHOP
+dump nothing_for_sale
+press Z                     # nothing to buy
+expect money 3000
+press X
+expect state OVERWORLD
+do {"shop": [{"itemName": "StudentCard", "quantity": 0}]}
+wait 2
+press Tab
+dump nothing_to_sell
+press Escape
+expect state OVERWORLD
+
+# TAB before anything was bought, with something in the bag.
+give StudentCard
+do {"shop": [{"itemName": "Axe_Item", "quantity": 1}, {"itemName": "StudentCard"}]}
+wait 2
+dump buy
+press Tab
+dump sell
+wait 12                     # keys rest a moment after a page or a row changes
+press Tab
+wait 12
+press Z                     # the only axe: the row goes, the next one is picked
+expect items.Axe_Item 1
+expect money 1500
+wait 2
+dump bought_the_last
+press Z
+expect items.StudentCard 2
+expect money 0
+press Z                     # no money left
+expect items.StudentCard 2
+
+# Selling the last row's last thing picks the row above.
+press Tab
+wait 12
+press Down
+wait 12
+press Z
+press Z
+expect items.StudentCard null
+expect items.Axe_Item 1
+expect money 1600
+dump sold_the_last_row
+press Z
+expect items.Axe_Item null
+expect money 2400
+dump sold_everything
+press X
+expect state OVERWORLD
+
+# Another shop: only its own goods, also after TAB.
+do {"shop": [{"itemName": "StudentCard"}]}
+wait 2
+press Tab
+wait 12
+press Tab
+wait 12
+dump another_shop
+press Z
+expect items.StudentCard 1
+press X
+expect state OVERWORLD

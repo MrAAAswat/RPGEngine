@@ -90,6 +90,36 @@ DialogueEditor::Result Done(const std::string& before, const std::string& after,
 
 bool HasNode(const Located& l, const std::string& node) { return l.tree["nodes"].contains(node); }
 
+// Whether `name` stands as a text anywhere in `j`.
+bool Holds(const ordered_json& j, const std::string& name) {
+    if (j.is_string()) return j.get<std::string>() == name;
+    return j.is_structured() && std::any_of(j.begin(), j.end(), [&](const ordered_json& v) { return Holds(v, name); });
+}
+
+// Whether a field the game doesn't know ("gotoo") names it: an arrow nothing here can follow.
+bool Misspelled(const ordered_json& j, std::initializer_list<const char*> known, const std::string& name) {
+    if (!j.is_object()) return false;
+    for (const auto& [key, value] : j.items())
+        if (std::find(known.begin(), known.end(), key) == known.end() && Holds(value, name)) return true;
+    return false;
+}
+
+// Why the node `name` can't be renamed or taken away now; "" if it can. `except`: a node not looked at.
+std::string BrokenNaming(const Located& l, const std::string& tree, const std::string& name, const std::string& except = "") {
+    const std::string why = " of " + Quoted(tree) + " is broken and still names " + Quoted(name) + "; mend it first";
+    if (l.tree.contains("start") && l.tree["start"].is_array())
+        for (const auto& s : l.tree["start"])
+            if (Misspelled(s, {"if", "node"}, name)) return "the start" + why;
+    for (const auto& [id, n] : l.tree["nodes"].items()) {
+        if (id == except) continue;
+        bool broken = Misspelled(n, {"lines", "then", "choices", "present", "goto"}, name);
+        if (n.is_object() && n.contains("choices") && n["choices"].is_array())
+            for (const auto& c : n["choices"]) broken = broken || Misspelled(c, {"text", "if", "then", "goto"}, name);
+        if (broken) return "node " + Quoted(id) + why;
+    }
+    return "";
+}
+
 std::string NodeAt(const Located& l, const std::string& node) { return l.at + "/nodes/" + Token(node); }
 
 // A target: "" or a node of the tree.
@@ -273,6 +303,7 @@ Result RenameNode(const std::string& text, const std::string& tree, const std::s
     if (to == from) return Refused("that is its name already");
     if (!StoryEditor::IsName(to)) return Refused("a node's name is letters, digits and _");
     if (HasNode(l, to)) return Refused("dialogue " + Quoted(tree) + " has a node " + Quoted(to) + " already");
+    if (const std::string broken = BrokenNaming(l, tree, from); !broken.empty()) return Refused(broken);
     // Every place that names it, as a pointer to the string.
     std::vector<std::string> places;
     if (l.tree.contains("start")) {
@@ -343,6 +374,7 @@ Result RemoveNode(const std::string& text, const std::string& tree, const std::s
         for (size_t i = 0; i < others.size(); ++i) list += (i ? "; " : "") + others[i];
         return Refused(Quoted(node) + " is still led to by " + list + ": change that first");
     }
+    if (const std::string broken = BrokenNaming(l, tree, node, node); !broken.empty()) return Refused(broken);
     std::string out, error;
     if (!JsonEdit::RemoveMember(text, l.at + "/nodes", node, out, error)) return Refused("dialogues.json: " + error);
     return Done(text, out, tree, "took the node " + Quoted(node) + " out of " + Quoted(tree));

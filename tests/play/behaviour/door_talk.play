@@ -1,0 +1,22 @@
+# A direction first pressed together with Z: the conversation opens, and the player stays, though
+# there is a door that way.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Hall 6 4
+wait 3
+hold Down 3                 # to face the neighbour
+expect facing Down
+press Left Z
+expect state DIALOGUE
+expect map Hall
+expect facing Down
+expect offset [0, 0]
+press Z
+wait 5
+expect state OVERWORLD
+expect flags.neighbour_done true
+hold Left 3                 # the door itself works
+wait 2
+expect map Kitchen

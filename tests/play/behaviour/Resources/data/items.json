@@ -1,0 +1,6 @@
+{ "items": [
+  { "id": 255, "name": "Axe", "texture": "Axe_Item.png", "shopTexture": "Axe_Item.png", "category": "KEY_ITEMS", "zIndex": 0.5, "buyPrice": 0, "sellPrice": 0 },
+  { "id": 256, "name": "Lamp", "texture": "Axe_Item.png", "shopTexture": "Axe_Item.png", "category": "KEY_ITEMS", "buyPrice": 10 },
+  { "id": 257, "name": "Rope", "texture": "Axe_Item.png", "shopTexture": "Axe_Item.png", "category": "KEY_ITEMS", "buyPrice": 10 },
+  { "id": 258, "name": "Bell", "texture": "Axe_Item.png", "shopTexture": "Axe_Item.png", "category": "KEY_ITEMS", "buyPrice": 10 }
+] }

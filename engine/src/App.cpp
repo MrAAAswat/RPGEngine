@@ -5,6 +5,7 @@
 #include "GeneratedMaps.hpp"
 #include "InventoryMenu.hpp"
 #include "ItemDatabase.hpp"
+#include "MapChecks.hpp"
 #include "MapGenerator.hpp"
 #include "Prop.hpp"
 #include "ResourceManager.hpp"
@@ -19,8 +20,9 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
-const std::string RES      = ResourcePaths::Root();
-const std::string MAP_DIR  = RES + "/maps/";
+// Not a constant: the folder must not be looked for before main has run (a tool
+// names another one, and sends the log line elsewhere).
+static std::string MapDir() { return ResourcePaths::Root() + "/maps/"; }
 
 // ==========================================
 // CORE LIFECYCLE
@@ -48,21 +50,23 @@ bool App::Step() {
         return false;
     }
 
+    // Zones just entered and events still waiting come before the keys below, and I and F wait until
+    // the player stands: so nothing the overworld left waiting is missing from a save.
+    const bool overworld = m_CurrentState == State::UPDATE;
+    const bool opened = overworld && HandleWaitingEvents();
+
     HandleGlobalShortcuts();
 
-    // Handle QuickSave trigger
-    if (GameInput::IsKeyDown(Util::Keycode::F) && m_CurrentState == State::UPDATE) {
-        if (!PerformQuickSave()) ShowDialogue({"The game could not be saved."});
-    }
-
-    // Main State Machine routing
-    switch (m_CurrentState) {
+    // Main State Machine routing (what a trigger just opened starts with the next step)
+    if (!opened) switch (m_CurrentState) {
         case State::START:            break;
         case State::DIALOGUE:         ProcessDialogueState();       break;
         case State::START_MENU:       ProcessStartMenuState();      break;
         case State::TITLE:            ProcessTitleState();          break;
         case State::INVENTORY_MENU:   ProcessInventoryMenuState();  break;
-        case State::UPDATE:           ProcessOverworldUpdateState(); break;
+        case State::UPDATE:           // back from a menu this step: its events haven't been handled yet
+            if (overworld || !HandleWaitingEvents()) ProcessOverworldUpdateState();
+            break;
         case State::SHOP:             ProcessShopState();           break;
         case State::SETTINGS:
             if (m_SettingsMenu->Update()) ReturnToStartMenu();
@@ -72,6 +76,7 @@ bool App::Step() {
     }
 
     if (m_CurrentState != State::TITLE) {
+        m_Map->SetPaused(m_CurrentState != State::UPDATE);   // the world stands still under menus and conversations
         m_Map->Update();
     }
     return true;
@@ -128,7 +133,7 @@ void App::InitSystems() {
     // The player isn't in PTSD's renderer: MapRenderer draws it with the map, first in the
     // order, as it was added to the renderer before any map.
 
-    m_BGM = std::make_shared<Util::BGM>(RES + "/audio/bgm/Route 1.mp3");
+    m_BGM = std::make_shared<Util::BGM>(ResourcePaths::Root() + "/audio/bgm/Route 1.mp3");
     m_CurrentBGMPath = "";
     GameSettings::Load();   // restores + applies the saved volume
     if (GameInput::IsScripted()) GameSettings::SetVolume(0);   // silent (not saved)
@@ -168,7 +173,7 @@ void App::InitGameLoad(int slot) {
         // the player starts at its way out, or else where a new game starts.
         const auto place = GeneratedMaps::SafePlace(GameConfig::DoorRouting, loadedState.mapPath, std::nullopt);
         const StartPosition start = m_Definition->Start();
-        loadedState.mapPath = place ? place->levelPath : MAP_DIR + start.map;
+        loadedState.mapPath = place ? place->levelPath : MapDir() + start.map;
         loadedState.gridX   = place ? place->spawnX : start.x;
         loadedState.gridY   = place ? place->spawnY : start.y;
         LOG_WARN("The save was made in a generated map; starting at {} {} {}", loadedState.mapPath, loadedState.gridX, loadedState.gridY);
@@ -178,8 +183,7 @@ void App::InitGameLoad(int slot) {
         GameConfig::LootedItems    = loadedState.lootedItems;
         m_Character->SetMoney(loadedState.money);
         m_Map->LoadLevel(loadedState.mapPath);
-        m_Character->SetGridPosition(loadedState.gridX, loadedState.gridY);
-        m_Map->WarpTo(loadedState.gridX, loadedState.gridY);
+        ArriveAt(loadedState.gridX, loadedState.gridY);
         m_Character->SetDirection(
             static_cast<Character::Direction>(loadedState.direction));
         m_Character->SetInventory(loadedState.inventory);
@@ -192,13 +196,11 @@ void App::InitGameLoad(int slot) {
         // New Game defaults
         GameConfig::LootedItems.clear();
         const StartPosition start = m_Definition->Start();
-        m_Map->LoadLevel(MAP_DIR + start.map);
-        m_Character->SetGridPosition(start.x, start.y);
-        m_Map->WarpTo(start.x, start.y);
+        m_Map->LoadLevel(MapDir() + start.map);
+        ArriveAt(start.x, start.y);
         m_Game->ResetModules();
         m_ActiveSaveSlot = slot; // could be -1 until the player first saves
     }
-    PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
 void App::InitUI() {
@@ -304,14 +306,15 @@ void App::ProcessStartMenuState() {
     }
 }
 
-void App::ProcessOverworldUpdateState() {
-    if (!m_Character->IsMoving())
-        for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
+bool App::HandleWaitingEvents() {
     ProcessEvents();
-    if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
+    return m_CurrentState != State::UPDATE;
+}
 
-    // A. INTERACTION
-    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {
+void App::ProcessOverworldUpdateState() {
+
+    // A. INTERACTION (not while somebody walks up: the player is locked)
+    if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving() && !m_Character->IsLocked()) {
         int checkX = m_Character->GetGridX();
         int checkY = m_Character->GetGridY();
 
@@ -322,6 +325,11 @@ void App::ProcessOverworldUpdateState() {
         if (facing == Character::Direction::RIGHT) checkX += 1;
 
         HandleOverworldInteraction(checkX, checkY);
+        if (m_CurrentState != State::UPDATE) {   // it opened something: no step under it
+            m_Character->Stand();
+            m_Map->SetPlayerGridPosition(m_Character->GetGridX(), m_Character->GetGridY());   // a warp may have come first
+            return;
+        }
     }
 
     // B. PROCESSING MOVEMENT
@@ -403,17 +411,26 @@ void App::HandleOverworldWarping() {
         m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
-        m_Character->SetGridPosition(generated.spawnX, generated.spawnY);
-        m_Map->WarpTo(generated.spawnX, generated.spawnY);
+        ArriveAt(generated.spawnX, generated.spawnY);
     } 
     else {
         m_Map->LoadLevel(dest.levelPath); 
-        m_Character->SetGridPosition(dest.spawnX, dest.spawnY);
-        m_Map->WarpTo(dest.spawnX, dest.spawnY);
+        ArriveAt(dest.spawnX, dest.spawnY);
         LOG_INFO("Warped to prop ID: {}", m_Map->GetPropType(dest.spawnX, dest.spawnY));
     }
+}
+
+void App::PlacePlayer(int x, int y) {
+    m_Character->SetGridPosition(x, y);
+    m_Map->WarpTo(x, y);
     m_Character->StopMoving();
-    m_Character->ClearDoorFlag(); 
+    m_Character->ClearDoorFlag();
+}
+
+void App::ArriveAt(int x, int y) {
+    PlacePlayer(x, y);
+    m_MenuKey.Forget();
+    m_SaveKey.Forget();
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
@@ -422,12 +439,17 @@ void App::HandleOverworldWarping() {
 // ==========================================
 
 void App::HandleGlobalShortcuts() {
-    if (GameInput::IsKeyDown(Util::Keycode::I)) {
-        if (m_CurrentState == State::UPDATE) {
-            OpenStartMenu();
-        } else if (m_CurrentState == State::START_MENU) {
-            CloseAllMenus();
-        }
+    const bool menuKey = GameInput::IsKeyDown(Util::Keycode::I);
+    if (m_CurrentState == State::UPDATE) {
+        const bool standing = !m_Character->IsMoving();
+        const bool save = m_SaveKey.Acts(GameInput::IsKeyDown(Util::Keycode::F), standing);
+        const bool menu = m_MenuKey.Acts(menuKey, standing);
+        if (save && !PerformQuickSave()) ShowDialogue({"The game could not be saved."});
+        else if (menu) OpenStartMenu();
+    } else {
+        m_MenuKey.Forget();
+        m_SaveKey.Forget();
+        if (menuKey && m_CurrentState == State::START_MENU) CloseAllMenus();
     }
     if (GameInput::IsKeyDown(Util::Keycode::X) || GameInput::IsKeyDown(Util::Keycode::ESCAPE)) {
         if (m_CurrentState == State::INVENTORY_MENU) ReturnToStartMenu();
@@ -453,63 +475,21 @@ void App::ReturnToStartMenu() {
 }
 
 void App::ProcessShopState() {
-    ShopMenu::Result result = m_ShopMenu->Update();
-
-    auto getProps = [](const std::string& name) -> const ItemProperties& {
-        return ItemDatabase::GetProperties(name);
-    };
+    const ShopMenu::Result result = m_ShopMenu->Update();
+    const std::string itemName = m_ShopMenu->GetSelectedItemName();
 
     switch (result) {
-        case ShopMenu::Result::BUY_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            auto it = std::find_if(m_CurrentShopData.items.begin(), m_CurrentShopData.items.end(),
-                [&](const ShopItem& si) { return si.itemName == itemName; });
-            int stock = (it != m_CurrentShopData.items.end()) ? it->quantity : -1;
-
-            if (stock == 0) {
-                LOG_INFO("Item out of stock!");
-                break;
-            }
-
-            if (m_Character->SpendMoney(props.buyPrice)) {
-                m_Character->AddItem(itemName, props.category, 1);
-
-                if (it != m_CurrentShopData.items.end() && stock > 0)
-                    it->quantity--;
-
-                m_ShopMenu->SetBuyData(m_CurrentShopData.items, getProps);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
-            } else {
-                LOG_INFO("Not enough money!");
-            }
+        case ShopMenu::Result::BUY_ITEM: {   // its ItemObtained waits until the shop closes (ProcessEvents)
+            if (BuyItem(m_CurrentShopData.items, itemName, ItemDatabase::GetProperties(itemName), *m_Game))
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
+            else
+                LOG_INFO("Not enough money!");   // what is sold out or has no price isn't listed
             break;
         }
 
         case ShopMenu::Result::SELL_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            if (m_Character->GetItemCount(itemName) > 0) {
-                m_Character->RemoveItem(itemName, 1);
-                m_Character->AddMoney(props.sellPrice);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadSellItems(inv, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::SELL, m_Character->GetMoney());
-            }
+            if (SellItem(itemName, ItemDatabase::GetProperties(itemName), *m_Game))
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
             break;
         }
 
@@ -548,7 +528,8 @@ void App::ProcessTitleState() {
     m_CurrentState = State::UPDATE;
 }
 
-void App::PlayBGM(const std::string& path, bool loop) {
+void App::PlayBGM(const std::string& asked, bool loop) {
+    const std::string path = ResourcePaths::Fallback(asked);   // also from assets-from.txt's folder, as images
     if (m_CurrentBGMPath == path) return;
     if (path.empty()) {   // a map without music
         m_CurrentBGMPath.clear();
@@ -584,16 +565,16 @@ std::string App::GetMapBGM(const std::string& mapPath) {
     static bool s_ConfigLoaded = false;
 
     if (!s_ConfigLoaded) {
-        std::string configPath = RES + "/data/bgm_mapping.json";
+        std::string configPath = ResourcePaths::Root() + "/data/bgm_mapping.json";
         std::ifstream file(configPath);
 
         if (file.is_open()) {
             try {
                 nlohmann::json jsonConfig;
                 file >> jsonConfig;
-                for (auto& [key, value] : jsonConfig.items()) {
-                    s_MapBGM[key] = value.get<std::string>();
-                }
+                std::vector<std::string> errors;
+                for (const auto& [map, music] : MapChecks::ReadMusic(jsonConfig, errors)) s_MapBGM[map] = music;
+                for (const auto& error : errors) LOG_ERROR("{}", error);
                 s_ConfigLoaded = true;
                 LOG_INFO("Successfully loaded bgm_mapping.json");
             } catch (const std::exception& e) {
@@ -622,15 +603,15 @@ std::string App::GetMapBGM(const std::string& mapPath) {
 
     // 3. Direct Key Lookup (highly reliable and case-sensitive matching)
     if (s_MapBGM.find(cleanKey) != s_MapBGM.end()) {
-        return s_MapBGM[cleanKey].empty() ? "" : RES + s_MapBGM[cleanKey];   // "" = silence
+        return s_MapBGM[cleanKey].empty() ? "" : ResourcePaths::Root() + s_MapBGM[cleanKey];   // "" = silence
     }
 
     // 4. Fallback sequence if no specific match is found
     if (s_MapBGM.find("DEFAULT") != s_MapBGM.end()) {
-        return s_MapBGM["DEFAULT"].empty() ? "" : RES + s_MapBGM["DEFAULT"];
+        return s_MapBGM["DEFAULT"].empty() ? "" : ResourcePaths::Root() + s_MapBGM["DEFAULT"];
     }
     
-    return RES + "/audio/bgm/Route 1.mp3"; 
+    return ResourcePaths::Root() + "/audio/bgm/Route 1.mp3"; 
 }
 // ==========================================
 // THE GAME'S SCREENS

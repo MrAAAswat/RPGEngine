@@ -23,6 +23,7 @@ class Character;
 struct GameEvent {
     std::string type;
     std::map<std::string, std::string> fields;
+    size_t from = 0;   // of the triggers, in file order, the first that hasn't had it (Triggers::HandleNext)
     bool operator==(const GameEvent& o) const { return type == o.type && fields == o.fields; }
 };
 
@@ -77,6 +78,9 @@ public:
     void Emit(GameEvent event);
     // The events since the last call, oldest first.
     std::vector<GameEvent> TakeEvents();
+    // The oldest event waiting, to change or to take away; there must be one.
+    GameEvent& NextEvent() { return m_Events.front(); }
+    void DropEvent() { m_Events.erase(m_Events.begin()); }
     bool HasEvents() const { return !m_Events.empty(); }
     // The events waiting, oldest first, without taking them.
     const std::vector<GameEvent>& Events() const { return m_Events; }

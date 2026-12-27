@@ -15,6 +15,8 @@ set(SRC_FILES
     GeneratedMaps.cpp
     ShopMenu.cpp
     ShopData.cpp
+    ShopList.cpp
+    Sight.cpp
     ItemDatabase.cpp
     TitleScreen.cpp
     GameSettings.cpp
@@ -134,11 +136,14 @@ set(INCLUDE_FILES
     GeneratedMaps.hpp
     ShopMenu.hpp
     ShopData.hpp
+    ShopList.hpp
+    Sight.hpp
     ItemDatabase.hpp
     TitleScreen.hpp
     GameSettings.hpp
     SettingsMenu.hpp
     ResourcePaths.hpp
+    Fields.hpp
     GameContext.hpp
     RandomService.hpp
     Rules.hpp
@@ -149,6 +154,7 @@ set(INCLUDE_FILES
     ContentTools.hpp
     GameInput.hpp
     FramePacer.hpp
+    KeptKey.hpp
     StepInput.hpp
     PresentRect.hpp
     ScreenTarget.hpp
@@ -262,6 +268,8 @@ set(TEST_FILES
     MapDrawListTest.cpp
     MapGroundMeshTest.cpp
     LightingTest.cpp
+    SightTest.cpp
+    ShopListTest.cpp
     SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp
@@ -307,4 +315,5 @@ set(TEST_FILES
     DevOverlayTest.cpp
     RendererTest.cpp
     GeneratedMapsTest.cpp
+    WrongTypesTest.cpp
 )

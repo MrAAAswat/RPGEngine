@@ -37,7 +37,8 @@ Edit SetSituation(const std::string& root, const std::string& id, const std::str
 Edit NewSituation(const std::string& root, const std::string& title, const std::string& quest,
                   const std::string& after, std::string* id = nullptr);
 // Takes a situation away, and its id from the `after` of others and from the
-// flag registry. Refused while anything else names it (`index`: a condition, a trigger).
+// flag registry. Refused while anything else names it (`index`: a condition, a trigger), an entry
+// the game leaves out too.
 Edit RemoveSituation(const std::string& root, const StoryIndex& index, const std::string& id);
 
 // The situations, in file order, that can be put in the `after` of `id`: not
@@ -64,7 +65,8 @@ enum class FirstUse { NONE, SET_WHEN_REACHED, WAITED_FOR };
 Edit NewFlag(const std::string& root, const StoryIndex& index, const std::string& name, const std::string& about,
              const std::string& situation, FirstUse use);
 // Renames a flag in every file that names it (`index`'s uses of it) and in the
-// registry, whose "was" gets the old name so saves made before carry over.
+// registry, whose "was" gets the old name so saves made before carry over. Refused while an entry
+// the game leaves out names it where the index doesn't see it (StoryIndex::BrokenNaming).
 Edit RenameFlag(const std::string& root, const StoryIndex& index, const std::string& from, const std::string& to);
 
 // Whether `name` can be an id: letters, digits and _.

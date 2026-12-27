@@ -1,5 +1,6 @@
 // Play scripts and the runner, against a fake game (no window).
 #include "GameInput.hpp"
+#include "MapViewerModel.hpp"
 #include "PlayScript.hpp"
 #include "Playtest.hpp"
 #include <filesystem>
@@ -172,11 +173,19 @@ public:
     std::vector<std::string> checkedMaps, mapProblems;
 };
 
+// A temp folder for the running test alone. ctest runs every test in a process
+// of its own, several at once, and each removes its folder when it is done.
+fs::path OwnFolder() {
+    const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
+    return fs::temp_directory_path() / (std::string("rpgengine_") + test->test_suite_name() + "_" + test->name() + "_" +
+                                        std::to_string(MapViewerModel::CurrentProcessId()));
+}
+
 class PlaytestTest : public ::testing::Test {
 protected:
     FakeGame game;
     std::unique_ptr<Playtest> run;
-    fs::path out = fs::temp_directory_path() / "rpgengine_playtest_test";
+    fs::path out = OwnFolder();
 
     void SetUp() override { fs::create_directories(out); }
     void TearDown() override {
@@ -321,6 +330,34 @@ TEST_F(PlaytestTest, PlayHandsTheKeyboardBack) {
     Start("quit");
     RunAll();
     EXPECT_FALSE(run->HandedOver());
+}
+
+TEST_F(PlaytestTest, ALoggedErrorFailsTheRunAndIsReportedOnce) {
+    Start("wait 2");
+    run->Logged("items.json: could not open");   // while the game starts, before any frame
+    for (int i = 0; i < 37; ++i) run->Logged("no such image:\nUI/x.png");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 2);   // one for each text, however often it came
+    EXPECT_EQ(run->Report(), (std::vector<std::string>{
+                                 "the game logged an error: items.json: could not open",
+                                 "the game logged an error: no such image: UI/x.png (37 times)",
+                             }));
+}
+
+TEST_F(PlaytestTest, TheRunnersOwnMessagesDontCountTwice) {
+    Start("expect state SHOP");
+    RunAll();
+    run->Logged("[play] " + run->Report().back());
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_EQ(run->Report().size(), 1u);
+}
+
+TEST_F(PlaytestTest, ErrorsAfterPlayDontCount) {
+    Start("play");
+    RunAll();
+    ASSERT_TRUE(run->HandedOver());
+    run->Logged("something the player ran into");
+    EXPECT_EQ(run->Failures(), 0);
 }
 
 TEST(GameInputTest, AScriptReplacesTheKeyboardAndFrameTime) {
@@ -471,7 +508,7 @@ class TalkTest : public ::testing::Test {
 protected:
     TalkingGame game;
     std::unique_ptr<Playtest> run;
-    fs::path out = fs::temp_directory_path() / "rpgengine_talk_test";
+    fs::path out = OwnFolder();
 
     void SetUp() override { fs::create_directories(out); }
     void TearDown() override {

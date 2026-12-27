@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, and what one order of play can miss for good. Prints `file: where: problem` per problem; exit code 1 if there are any. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -105,6 +105,8 @@ The conversation is in `Resources/data/dialogues.json`:
 - A node says its `lines`, runs `then`, and offers the `choices` whose `if` holds. Without choices it
   goes to `goto`; without `goto` the dialogue ends. The NPC's own `then` runs after that.
 - `{"start_dialogue": "porter"}` opens a dialogue from any effect, for example a trigger.
+  If several triggers each open something (a dialogue, a shop, a screen) at once, they come one after
+  another, in the order of `triggers.json`; within one trigger's `then`, only the last `start_dialogue` counts.
 - When it ends, the event `DialogueEnded` has the field `dialogue` (and `npc`, if it was one).
 
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
@@ -169,7 +171,10 @@ failed one with the condition `{ "case_outcome": "weak" }`.
 
 `--check` also works out what a player could ever reach from the start map, and reports a clue nobody can
 find, a culprit who can never be accused and a proof that can't be had. It is generous (it ignores the order
-of things and walls inside a map), so what it reports is really broken.
+of things and walls inside a map), so what it reports is really broken. Walls are judged one map at a time: an item, a
+person who does something, or a zone or cell a trigger waits for is a problem if the player can't walk to it.
+So is a door they can't walk to (see *A door between two maps*). A file that can't be read is said once and
+first; what follows from it, such as clues nobody can find, comes after.
 
 Order is what the next check is about: `--check` plays the story from a new game, on the game's own rules,
 in every order that can matter, and warns about anything one order of play misses for good. That can be a
@@ -183,18 +188,29 @@ warning: triggers.json: trigger "first_clue" then: the clue "ta_handed_over_card
 (That is phase 12's bug, put back to try it: the TA gave their clue only to someone without a card.) Fix it
 by giving the thing another way after that point (an `else`, another way into a dialogue). If the story
 means it, the warning stays: warnings don't fail `--check`. Steps whose order can't matter are taken at once,
-which keeps the search to seconds. That needs every condition and effect to say what it reads and changes
-(its kind's documentation). When one can't, every order is tried, up to 1,000 states, and the warning says
-which: `story search: stopped after 1001 states; orders of play past those weren't tried (every order was
-tried, since the effect "take_back" doesn't say what it changes)`. Like the other check, it ignores walls
-inside a map; it buys nothing in shops, and opens a screen without playing it.
+which keeps the search to seconds. The search runs only when there are no problems, ignores walls inside a
+map, buys nothing in shops, and opens a screen without playing it.
+
+When it couldn't try everything, `--check` ends with `INCOMPLETE: ...` and exit code 3 instead of OK:
+
+- **It stopped** after 14,000 moves (about 10 seconds), and names what kept it busy, often an item somebody
+  hands out every time: give it once (a flag). `--check --full` plays on. A game with an effect that can't
+  say what it changes has every order tried, up to 1,000 states, and the line names the effect.
+- **It didn't follow a way to its end**, such as a conversation more than 12 choices deep.
+- **A shop sells something a rule asks for.** The line names the item and who sells it. A trigger on `ItemObtained`
+  asks for it too.
+- **The player can sell something a rule asks for**, in any shop, and might then never get it back. Leave out the
+  `sellPrice` of a thing the story needs.
+
+A warning that says something "**may** be missed for good" is one of these: a way that wasn't followed, or
+something bought, could still give it.
 
 ### Playing from a moment of the story
 
 In the story view (or the studio's Story tab), select a situation and press **Play this situation**. The game
 opens, plays itself from a new game until the story reaches that situation, and gives you the keyboard. It
 goes the shortest way the story search found, with only the steps the situation needs: it warps from map to
-map (past roadblocks, which the search doesn't see), talks to people and picks the answers that matter.
+map (past roadblocks and walls, which the search doesn't see, so it doesn't prove a place can be walked to), talks to people and picks the answers that matter.
 The script is `mapview/play/<situation>.play`, and the game's saves go to `mapview/play/run/user`, so yours
 are never touched. A situation that only playing a screen reaches, such as an ending after the accusation,
 has no script, and the status line says so.
@@ -248,17 +264,17 @@ quests. The game runs without it; with it, triggers can react to how far the sto
   up when it is loaded, without the events, so old saves fire no triggers.
 - `ends` marks a situation that ends its quest; `main` the quest the game is about. `title` and
   `about` are for people.
-- `flags` says what each flag means (optional). Once it has entries, `--check` warns about a flag the
+- `flags` says what each flag means (optional). Once it has entries, `--check` reports a flag the
   content uses that isn't listed but looks like a typo of one that is; with `"strictFlags": true`
   every flag the content uses must be listed.
 - A flag's `"was"` lists the names it had before: `"heard_alibi": { "about": "...", "was": ["questioned_professor"] }`.
   A save made under an old name carries over to the new one when it is loaded, and `--check` reports
   content that still uses an old name. Renaming a flag in the story view writes it for you.
 
-`--check` reports a situation of the main quest that can never be reached (and says which `after` or
+`--check` reports a situation that can never be reached (and says which `after` or
 `when` is to blame), a quest none of whose ends can be reached, an `after` that names no situation or
-goes round in a circle, and a trigger that waits for a situation there isn't; for side quests the same
-are warnings. The story report lists every situation, what it waits for and what reacts to it, and
+goes round in a circle, and a trigger that waits for a situation there isn't, for main and side quests
+alike; a listed flag nothing uses is a warning. The story report lists every situation, what it waits for and what reacts to it, and
 `RPGEngine --story-view` draws them as blocks on a timeline.
 
 #### Editing the story without JSON
@@ -329,6 +345,20 @@ The event comes each time the player walks in from outside, not while they stand
   "then": [{ "say": "The study smells of cold pipe smoke." }] }
 ```
 
+### Somebody who stops the player on sight
+
+`"sightRange": 4, "sightDirection": "Left"` on an NPC (in the editor: **Edit this person...**, *cells they see*). When the
+player comes into view they walk up and speak; `"flagOnInteract": "some_flag"` makes it happen once. They don't see past walls,
+props, things on the floor or other people. If something blocks their way for two seconds, they speak from where they
+are. `--check` warns about somebody who looks straight at a wall and so never sees anyone.
+
+### A shop
+
+The effect `{"shop": [{"itemName": "Axe"}, {"itemName": "Lamp", "quantity": 1}]}`, for example in an NPC's `then`. In `items.json`
+each thing needs a `buyPrice` above 0, or the shop doesn't offer it and `--check` warns. TAB turns to the page where the
+player sells; it lists what has a `sellPrice`. `shopTexture` is the picture shown (none: an empty box). Buying a thing is an
+`ItemObtained` event like finding it; its triggers run when the shop closes.
+
 ### A door that needs an item
 
 An NPC (a guard, or a prop-like NPC such as the tree) that disappears once a flag is set:
@@ -391,6 +421,14 @@ Coordinates are `x y`, counted from 0. Write both lines: each is one direction. 
 In the picture a green box is a cell where a warp starts and a green ring is where one lands. A
 warp that can't work is red, and the message is at its line in `connections.txt`.
 
+`--check` follows the warps from where a new game begins, through every door the player can walk to. A door
+behind a wall (`the player can't walk to Hall 3 4 from where they enter`) is a problem if nothing else leads
+where it goes: no other door they can use and no `warp` effect. If something does, it is a warning. The door's
+own way back doesn't count, since nobody gets to the other side. It takes every `warp` effect to be
+possible, and names the first door in the way: once that is open, the next one may be named.
+
+A game without `connections.txt` has a problem too, unless it has one map and no door (`990`) on it.
+
 #### Something to examine
 
 A prop has no text. To make a thing the player can read or inspect, make it an NPC with a picture
@@ -404,7 +442,9 @@ of the thing:
 
 The folders in `ExamOffice` (NPCs 143, 144 and 145, texture `CaseFile`) work this way. An NPC
 blocks its cell, so it needs no `999`. It can lie on a table: 143 is in a cell the table covers.
-The player must be able to stand next to it; `--check` warns if they can't.
+The player must be able to stand next to it: if they can't, `--check` calls it a problem when it does
+something (or a trigger waits for it), else a warning. A person can be talked to across a counter, a prop
+behind one can't be examined.
 
 #### Seeing the map from VS Code
 

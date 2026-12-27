@@ -365,3 +365,16 @@ TEST(MapCatalogTest, LightFieldErrorsNameField) {
     ASSERT_TRUE(catalog.Find(8, false)->light);   // the entry and its light stay, with defaults where they were wrong
     EXPECT_FLOAT_EQ(catalog.Find(8, false)->light->radius, LightSource{}.radius);
 }
+
+TEST(MapCatalogTest, WhatTheGameNeedsOfAnItemAndAPatrolIsNamed) {
+    FixtureRoot root("needed");
+    root.Write("items.json", R"({"items": [{"id": 300, "texture": "a.png"}, {"id": 301, "name": "", "texture": "a.png"},
+                                           {"id": 302, "name": 7, "texture": "a.png"}]})");
+    root.Write("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "movement": {"type": "PATROL", "patrolPoints": [{"x": 1}, {"x": 1, "y": "x"}]}}]})");
+    std::vector<std::string> errors;
+    MapCatalog::Load(root.Root(), errors);
+    for (const char* expected : {"items.json: item 300: name: missing", "items.json: item 301: name: missing",
+                                 "items.json: item 302: name: must be text", "npcs.json: NPC 103: movement.patrolPoints[0].y: missing",
+                                 "npcs.json: NPC 103: movement.patrolPoints[1].y: must be a whole number"})
+        EXPECT_EQ(std::count(errors.begin(), errors.end(), expected), 1) << expected;
+}

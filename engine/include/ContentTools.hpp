@@ -11,6 +11,7 @@
 #include "Triggers.hpp"
 
 #include <nlohmann/json.hpp>
+#include <functional>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -94,20 +95,22 @@ std::vector<std::string> CheckTriggers(const Rules& rules);
 // Event fields that name something the rules have a list of (Rules::AddNames)
 // but name nothing in it: "situation": "x" of a SituationReached trigger.
 std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules);
+// Shops that list a thing without a buyPrice above 0, which can't be bought there: warnings.
+std::vector<std::string> CheckShops(const GameRuleSet& game);
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
-// Each map's layers: every cell a number, the same rectangle, known ids.
+// Each map's layers: every cell a number, the same rectangle, known ids. And bgm_mapping.json.
 std::vector<std::string> CheckMaps(const MapCatalog& catalog);
 std::vector<std::string> CheckDisplay();  // display.json
 // connections.txt: malformed lines, then every warp that can't work (MapChecks.hpp).
 std::vector<std::string> CheckWarps(const MapCatalog& catalog);
 // Images the game can't load or draw, and NPCs without a sprite.
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
-// story.json against the rest of the content. Problems: a situation of the
-// main quest that can never be reached, a quest whose ends can't be, and with
-// "strictFlags" a flag the content uses that "flags" doesn't list. Warnings: the
-// same for a side quest, a listed flag nothing uses, and a flag that isn't listed
-// but looks like a typo of one that is.
+// story.json against the rest of the content. Problems: a situation of any
+// quest that can never be reached, a quest none of whose ends can be, a flag
+// the content uses that "flags" doesn't list but that looks like a typo of one
+// that is, and with "strictFlags" every flag that isn't listed. Warnings: a
+// listed flag nothing uses.
 struct StoryFindings {
     std::vector<std::string> problems, warnings;
 };
@@ -116,24 +119,47 @@ StoryFindings CheckStoryOutline(const ::Story& story, const StoryReach& reach, c
 // Why a situation `reach` doesn't get can never be reached: "\"y\", before it,
 // can't be" (the first of its `after` that can't), or "its \"when\" can never hold".
 std::string WhyUnreachable(const StorySituation& s, const StoryReach& reach);
-// All of the above (loads items.json first). `warnings`, if given, gets the
-// story's warnings (CheckWarnings has the maps').
-std::vector<std::string> CheckAll(std::vector<std::string>* warnings = nullptr);
+// What a check found, apart from its words: where it is, for a list that opens it.
+struct Finding {
+    enum class Severity { PROBLEM, WARNING };
+    Severity severity = Severity::PROBLEM;
+    std::string file;      // as its check names it: "npcs.json", "NTUT_props.csv"; "" if it names none
+    int line = 0;          // 0: not known
+    std::string message;   // what follows them
+
+    std::string Text() const;   // the check's words, as --check prints them: "connections.txt:3: ..."
+};
+// `text` ("file: ...", "file:3: ..." or without either) taken apart.
+Finding MakeFinding(Finding::Severity severity, const std::string& text);
+std::vector<std::string> Texts(const std::vector<Finding>& findings);
+
+// All of the above (loads items.json first): everything --check runs but the
+// story search. Returns the problems. `found`, if given, is told of each finding
+// as soon as its check is done, the warnings too: the story's, the shops', and CheckWarnings' last.
+using Found = std::function<void(const Finding& finding)>;
+std::vector<Finding> CheckAll(const Found& found = nullptr);
 
 // The story played in every order on the game's rules (StorySearch): the
-// result, and --check's warnings: each lockout, and a search that stopped
-// before the end or left ways unfollowed.
+// result, --check's warnings (each lockout), and what of it wasn't checked, and
+// why: the search stopped before the end, or left ways unfollowed.
 struct StoryCheck {
     StorySearch::Result result;
-    std::vector<std::string> warnings;
+    std::vector<std::string> warnings, unchecked;
 };
-StoryCheck SearchStory(int cap = StorySearch::CAP);
+StoryCheck SearchStory(int cap = StorySearch::CAP, size_t maxMoves = 0);
 // The search's setup on the game's rules (`rules` made with `screen`, `index` its Story()).
 StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap = StorySearch::CAP);
 
 // Things worth knowing that don't make --check fail: props so big that they
 // pop in at the screen edge, and MapChecks::Warnings of every map.
 std::vector<std::string> CheckWarnings(const MapCatalog& catalog, ImageSource& images);
+
+// --check [DIR] [--full]: CheckAll, each finding printed to `out` as soon as it
+// is found; then, if there is no problem, the story search, which stops after
+// `maxMoves` moves unless --full is given. The last line says how it went. Returns the
+// exit code: 0 everything checked and no problems, 1 problems, 3 no problems,
+// but not everything was checked.
+int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves = StorySearch::CHECK_MOVES);
 
 // ---- --map-image and --map-palette: maps as pictures ----
 

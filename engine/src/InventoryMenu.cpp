@@ -194,30 +194,11 @@ void InventoryMenu::UpdatePreviewImage() {
     }
 
     std::string itemName = currentList[m_SelectedIndex].first;
-    std::string path = "";
-
-    // 1. Try pulling the registry path if the lambda was provided
-    if (m_GetProps) {
-        path = m_GetProps(itemName).shopTexturePath;
-    }
+    const std::string path = m_GetProps ? m_GetProps(itemName).shopTexturePath : "";
 
     std::shared_ptr<Util::Image> img = nullptr;
-    if (!path.empty()) {
+    if (!path.empty()) {   // the store never says that a file isn't there: it gives the missing-texture picture
         img = ResourceManager::GetImageStore().Get(path);
-    }
-
-    // 2. Resilient Fallback (If getProps is null or path is empty)
-    if (!img) {
-        std::vector<std::string> fallbacks = {
-            ResourcePath("/items/") + itemName + ".png",
-            ResourcePath("/UI/") + itemName + ".png",
-            ResourcePath("/items/") + itemName + ".PNG",
-            ResourcePath("/UI/") + itemName + ".PNG"
-        };
-        for (const auto& p : fallbacks) {
-            img = ResourceManager::GetImageStore().Get(p);
-            if (img) break;
-        }
     }
 
     if (img) {

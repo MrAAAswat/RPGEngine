@@ -1,5 +1,6 @@
 #include "ZoneEditor.hpp"
 
+#include "Fields.hpp"
 #include "JsonEdit.hpp"
 
 #include <algorithm>
@@ -39,6 +40,32 @@ std::string OneLine(const ordered_json& entry) {
 }
 
 bool Blank(const std::string& text) { return text.find_first_not_of(" \t\r\n") == std::string::npos; }
+
+// Why the name `id` can't change hands now: a zone the game leaves out has it. "" if none has.
+std::string BrokenZone(const std::string& zonesText, const std::string& id) {
+    const json file = Blank(zonesText) ? json() : json::parse(zonesText, nullptr, false);
+    if (!file.is_object() || !file.contains("zones") || !file["zones"].is_array()) return "";
+    const auto kept = ZonesIn(zonesText);
+    const auto named = std::count_if(file["zones"].begin(), file["zones"].end(), [&](const json& z) { return Fields(z).Text("id", "") == id; });
+    const auto whole = std::count_if(kept.begin(), kept.end(), [&](const Zone& z) { return z.id == id; });
+    return named > whole ? "zones.json: zone \"" + id + "\" is broken and still has that name; mend it first" : "";
+}
+
+// The same for a trigger that waits for a zone and names `id` in a field ZoneEntered hasn't got.
+std::string BrokenTrigger(const json& triggers, const std::string& id) {
+    if (!triggers.is_object() || !triggers.contains("triggers") || !triggers["triggers"].is_array()) return "";
+    const json& list = triggers["triggers"];
+    for (size_t i = 0; i < list.size(); ++i) {
+        if (Fields(list[i]).Text("on", "") != "ZoneEntered") continue;
+        for (const auto& [key, value] : list[i].items())
+            if (key != "id" && key != "map" && key != "zone" && value == id) {
+                const std::string name = Fields(list[i]).Text("id", "");
+                return "triggers.json: " + (name.empty() ? "triggers[" + std::to_string(i) + "]" : "trigger \"" + name + "\"") +
+                       " is broken and still names \"" + id + "\"; mend it first";
+            }
+    }
+    return "";
+}
 
 std::string Count(size_t n, const std::string& thing) { return std::to_string(n) + " " + thing + (n == 1 ? "" : "s"); }
 
@@ -136,7 +163,7 @@ std::vector<std::string> UsedBy(const json& triggers, const std::string& id) {
     const json& list = triggers["triggers"];
     for (size_t i = 0; i < list.size(); ++i) {
         const json& t = list[i];
-        if (t.is_object() && t.value("on", "") == "ZoneEntered" && t.contains("zone") && t["zone"] == id)
+        if (t.is_object() && t.contains("zone") && t["zone"] == id)   // whatever its "on": it may be misspelled
             out.push_back(t.contains("id") && t["id"].is_string() ? t["id"].get<std::string>() : "triggers[" + std::to_string(i) + "]");
     }
     return out;
@@ -153,7 +180,9 @@ std::string Where(const Zone& z) {
 
 Edit Add(const std::string& zonesText, const Zone& zone, int mapW, int mapH, const std::string& schema) {
     Edit e;
-    if (!(e.error = IdProblem(zone.id, ZonesIn(zonesText))).empty() || !(e.error = Outside(zone, mapW, mapH)).empty()) return e;
+    if (!(e.error = IdProblem(zone.id, ZonesIn(zonesText))).empty() || !(e.error = Outside(zone, mapW, mapH)).empty() ||
+        !(e.error = BrokenZone(zonesText, zone.id)).empty())
+        return e;
     e.what = "made the zone \"" + zone.id + "\": " + Where(zone);
     if (Blank(zonesText)) {   // the game's first zone
         e.zones = "{\n" + (schema.empty() ? std::string() : "  \"$schema\": " + json(schema).dump() + ",\n") +
@@ -185,12 +214,12 @@ Edit Change(const std::string& zonesText, const std::string& id, const Zone& to,
     Zone moved = to;
     moved.id = id;
     moved.map = it->map;
-    if (!(e.error = Outside(moved, mapW, mapH)).empty()) return e;
+    if (!(e.error = Outside(moved, mapW, mapH)).empty() || !(e.error = BrokenZone(zonesText, id)).empty()) return e;
     // Only the numbers that change; w and h of 1 aren't written into a zone that leaves them out.
     const json file = json::parse(zonesText, nullptr, false);   // (it parses: the zone was found in it)
     json entry = json::object();
     for (const auto& z : file["zones"])
-        if (z.is_object() && z.value("id", "") == id) {
+        if (Fields(z).Text("id", "") == id) {
             entry = z;
             break;
         }
@@ -220,25 +249,27 @@ Edit Rename(const std::string& zonesText, const std::string& triggersText, const
         e.error = "zones.json has no zone \"" + from + "\" now";
         return e;
     }
-    if (!(e.error = IdProblem(to, zones, from)).empty()) return e;
+    const json triggers = Blank(triggersText) ? json() : json::parse(triggersText, nullptr, false);
+    if (!(e.error = IdProblem(to, zones, from)).empty() || !(e.error = BrokenZone(zonesText, from)).empty() ||
+        !(e.error = BrokenZone(zonesText, to)).empty() || !(e.error = BrokenTrigger(triggers, from)).empty())
+        return e;
     // (JsonEdit::Apply keeps an entry's id: the name is changed where it stands.)
     std::string error;
     const json file = json::parse(zonesText, nullptr, false);
     size_t index = 0;
-    while (index < file["zones"].size() && !(file["zones"][index].is_object() && file["zones"][index].value("id", "") == from)) ++index;
+    while (index < file["zones"].size() && Fields(file["zones"][index]).Text("id", "") != from) ++index;
     if (!JsonEdit::ReplaceString(zonesText, "/zones/" + std::to_string(index) + "/id", from, to, e.zones, error)) {
         e.error = "zones.json: " + error;
         return e;
     }
     // The triggers waiting for it wait for the new name.
-    const json triggers = Blank(triggersText) ? json() : json::parse(triggersText, nullptr, false);
     const auto users = UsedBy(triggers, from);
     if (!users.empty()) {
         std::string text = triggersText;
         const json& list = triggers["triggers"];
         for (size_t i = 0; i < list.size(); ++i) {
             const json& t = list[i];
-            if (!t.is_object() || t.value("on", "") != "ZoneEntered" || !t.contains("zone") || t["zone"] != from) continue;
+            if (!t.is_object() || !t.contains("zone") || t["zone"] != from) continue;
             std::string out;
             if (!JsonEdit::ReplaceString(text, "/triggers/" + std::to_string(i) + "/zone", from, to, out, error)) {
                 e = Edit{};
@@ -256,6 +287,7 @@ Edit Rename(const std::string& zonesText, const std::string& triggersText, const
 
 Edit Remove(const std::string& zonesText, const std::string& triggersText, const std::string& id) {
     Edit e;
+    if (!(e.error = BrokenZone(zonesText, id)).empty()) return e;
     std::string error;
     if (!JsonEdit::Apply(zonesText, {JsonEdit::Change::Remove("zones", id)}, e.zones, error)) {
         e.error = "zones.json: " + error;

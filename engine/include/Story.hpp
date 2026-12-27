@@ -32,6 +32,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct StoryQuest {
@@ -46,6 +47,11 @@ struct StorySituation {
     nlohmann::json whenWritten;       // the "when" as story.json has it (null: none), for tools
     bool ends = false;
 };
+
+// Takes out each `after` that closes a circle (none of the situations in it could
+// ever be reached), found from each situation in the list's order. Returns them:
+// the situation, and the circle in words ("a after b after a").
+std::vector<std::pair<std::string, std::string>> DropCircles(std::vector<StorySituation>& situations);
 
 struct StoryFlag {
     std::string about, situation;   // either may be ""

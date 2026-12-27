@@ -94,6 +94,12 @@ struct ArgSpec {
     static ArgSpec List(ArgSpec element);
     ArgSpec Key(std::string name) const;   // this, as the field `name`
     ArgSpec Optional() const;              // this, as a field that may be left out
+
+    // The names of `topic` (KindInfo::topic) in an argument of this shape: "x",
+    // ["x", "y"], the item of {"item": "x", "count": 2}; of an OBJECT, those of the
+    // fields that take their names from `topic` or are called after it, as "x" of
+    // {"name": "x", "by": 1}, and none if the argument isn't an object.
+    std::vector<std::string> NamesIn(const nlohmann::json& arg, const std::string& topic) const;
 };
 
 // What a kind is for, for people and tools (JSON Schema, the story report, forms).
@@ -146,7 +152,8 @@ public:
     std::vector<std::string> EffectKinds() const;
     std::vector<std::string> EventTypes() const;
 
-    // Reads conditions or effects: a list of objects, or a single object.
+    // Reads conditions or effects: a list of objects, or a single object. Null is
+    // neither: for a field that isn't there, don't ask.
     // Problems are added to `errors` as "<where>: <problem>"; the parts that
     // are wrong are left out of the result.
     Conditions ParseConditions(const nlohmann::json& j, const std::string& where,

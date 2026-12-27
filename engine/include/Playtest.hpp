@@ -5,6 +5,7 @@
 #include "GameInput.hpp"
 #include "PlayScript.hpp"
 #include <nlohmann/json.hpp>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -57,6 +58,12 @@ public:
     // frame is shown. Runs the script up to the next frame's keys.
     void EndFrame(PlaytestHost& host);
 
+    // A message the game logged at error level or above (main sends them here).
+    // While the script drives the game it is a failure: one line in the report
+    // for each text, with how often it came. The runner's own messages ("[play]
+    // ...") are failures already; after `play` nothing counts.
+    void Logged(const std::string& text);
+
     bool Finished() const { return m_Finished; }
     // The script ended with `play`: the game goes on with the real keyboard
     // and clock (main stops calling EndFrame and takes the source away).
@@ -93,6 +100,12 @@ private:
     bool m_HandedOver = false;
     int m_Failures = 0;
     std::vector<std::string> m_Report;
+    // Logged: each text's line in m_Report and how often it came.
+    struct LoggedError {
+        size_t line;
+        int times;
+    };
+    std::map<std::string, LoggedError> m_Logged;
 
     // ANSWER, SETTLE: a key held for one frame is let go in the next.
     void Press(Util::Keycode key);

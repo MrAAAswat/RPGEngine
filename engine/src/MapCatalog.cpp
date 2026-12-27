@@ -1,13 +1,14 @@
 #include "MapCatalog.hpp"
 
+#include "Fields.hpp"
 #include "GameConfig.hpp"
 #include "MapLayout.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -63,7 +64,7 @@ bool ReadFile(const std::string& path, const std::string& name, const char* key,
     try {
         root = json::parse(text);
     } catch (const json::exception& e) {   // also numbers too big to read
-        errors.push_back(name + ": " + e.what());
+        errors.push_back(name + ": not valid JSON: " + e.what());
         return false;
     }
     if (!root.is_object() || !root.contains(key) || !root[key].is_array()) {
@@ -74,48 +75,39 @@ bool ReadFile(const std::string& path, const std::string& name, const char* key,
     return true;
 }
 
-// Typed field readers: a field of the wrong type is an error and keeps `fallback`.
-class Fields {
-public:
-    Fields(const json& entry, std::string where, std::vector<std::string>& errors)
-        : m_Entry(entry), m_Where(std::move(where)), m_Errors(errors) {}
-
-    float Number(const char* key, float fallback) const {
-        if (!m_Entry.contains(key)) return fallback;
-        if (m_Entry[key].is_number()) return m_Entry[key].get<float>();
-        Error(key, "must be a number");
-        return fallback;
+// The values only the game reads of an entry (Map.cpp, ItemDatabase.cpp). A wrong one is named here,
+// with the rest of its entry: the checks, the studio and the game's log all show what the catalog
+// finds. The game then reads it with its default and says nothing.
+void CheckGameValues(const std::string& key, const json& entry, const Fields<json>& f) {
+    if (key == "props") {
+        f.Text("animMode", "");
+        f.Whole("frameDelay");
+        f.Text("interaction", "");
+    } else if (key == "npcs") {
+        f.Text("flagOnInteract", "");
+        const Fields<json> movement = f.Object("movement");
+        for (const char* text : {"type", "facing"}) movement.Text(text, "");
+        movement.Number("moveInterval", 0);
+        movement.Whole("wanderRadius");
+        for (const Fields<json>& point : movement.Objects("patrolPoints"))
+            for (const char* cell : {"x", "y"}) {
+                if (point.Has(cell)) point.Whole(cell);
+                else point.Error(cell, "missing");
+            }
+    } else if (key == "items") {
+        if (!entry.contains("name") || entry["name"] == "") f.Error("name", "missing");   // the game leaves it out
+        for (const char* text : {"shopTexture", "category"}) f.Text(text, "");
+        for (const char* price : {"buyPrice", "sellPrice"}) f.Whole(price);
+        if (!entry.contains("found")) return;
+        const json& found = entry["found"];
+        if (!found.is_array()) f.Error("found", "must be a list of lines");
+        else if (!std::all_of(found.begin(), found.end(), [](const json& line) { return line.is_string(); }))
+            f.Error("found", "every line must be text");
     }
-    int Whole(const char* key, int fallback) const {
-        if (!m_Entry.contains(key)) return fallback;
-        if (m_Entry[key].is_number_integer()) return m_Entry[key].get<int>();
-        Error(key, "must be a whole number");
-        return fallback;
-    }
-    bool Bool(const char* key, bool fallback) const {
-        if (!m_Entry.contains(key)) return fallback;
-        if (m_Entry[key].is_boolean()) return m_Entry[key].get<bool>();
-        Error(key, "must be true or false");
-        return fallback;
-    }
-    std::string Text(const char* key, const std::string& fallback) const {
-        if (!m_Entry.contains(key)) return fallback;
-        if (m_Entry[key].is_string()) return m_Entry[key].get<std::string>();
-        Error(key, "must be text");
-        return fallback;
-    }
-    void Error(const char* key, const std::string& problem) const {
-        m_Errors.push_back(m_Where + ": " + key + ": " + problem);
-    }
-
-private:
-    const json& m_Entry;
-    std::string m_Where;
-    std::vector<std::string>& m_Errors;
-};
+}
 
 // props.json "textures": a name, a list of names or {"type": "sequence", "prefix", "count"} (as Map.cpp).
-std::vector<std::string> TextureList(const json& entry, const std::string& dir, const Fields& fields) {
+std::vector<std::string> TextureList(const json& entry, const std::string& dir, const Fields<json>& fields) {
     std::vector<std::string> paths;
     if (!entry.contains("textures")) return paths;
     const json& tex = entry["textures"];
@@ -177,18 +169,15 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
 
         for (size_t i = 0; i < list.size(); ++i) {
             const json& entry = list[i];
-            if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer()) {
-                errors.push_back(std::string(src.file) + ": entry " + std::to_string(i) + ": id: must be a whole number");
+            const std::string nth = std::string(src.file) + ": entry " + std::to_string(i);
+            if (!entry.is_object()) {
+                errors.push_back(nth + ": must be an object");
                 continue;
             }
-            if (const double id = entry["id"].get<double>();
-                id < std::numeric_limits<int>::min() || id > std::numeric_limits<int>::max()) {
-                errors.push_back(std::string(src.file) + ": entry " + std::to_string(i) + ": id: " + entry["id"].dump() +
-                                 " is too big");
-                continue;
-            }
+            const auto id = Fields(entry, nth, errors).Id();
+            if (!id) continue;
             CatalogEntry e;
-            e.id = entry["id"].get<int>();
+            e.id = *id;
             e.file = path;
             if (auto it = where.find(e.id); it != where.end()) {
                 e.line = it->second.line;
@@ -196,6 +185,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
             }
             const Fields f(entry, std::string(src.file) + ": " + src.noun + " " + std::to_string(e.id), errors);
             const std::string key = src.key;
+            CheckGameValues(key, entry, f);
 
             if (key == "tiles") {
                 e.kind = EntryKind::TILE;
@@ -242,6 +232,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 e.label = e.opening;
                 e.talks = !e.label.empty();
                 if (!e.talks) e.label = tex;
+                e.acts = !entry.value("then", json()).empty() || entry.value("dialogue", json()).is_string();
                 e.name = f.Text("name", "");
                 if (!e.name.empty()) e.label = e.name;   // a person's name, if they have one
                 if (entry.contains("movement") && entry["movement"].is_object()) {
@@ -258,6 +249,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 if (entry.contains("visibleIf")) e.visibleIf = entry["visibleIf"];
                 e.facing = f.Text("facing", "Down");
                 e.sightDirection = f.Text("sightDirection", "Down");
+                if (e.sightDirection.empty()) e.sightDirection = "Down";   // as the game takes it
                 e.sightRange = f.Whole("sightRange", 0);
                 add(std::move(e), catalog.m_PropsLayer);
             } else {

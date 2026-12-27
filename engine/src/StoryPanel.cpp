@@ -1,5 +1,6 @@
 #include "StoryPanel.hpp"
 
+#include "Fields.hpp"
 #include "FriendlyErrors.hpp"
 #include "ItemDatabase.hpp"
 #include "ProcessLauncher.hpp"
@@ -1227,6 +1228,13 @@ ordered_json ListOrEmpty(const ordered_json& j, const char* key) {
     return j.is_object() && j.contains(key) ? j[key] : ordered_json::array();
 }
 
+// A conversation's start as a list of entries ("start": "node" is one).
+ordered_json StartList(const ordered_json& tree) {
+    const ordered_json start = ListOrEmpty(tree, "start");
+    if (start.is_string()) return ordered_json::array({ordered_json{{"node", start}}});
+    return start.is_array() ? start : ordered_json::array();
+}
+
 }  // namespace
 
 bool StoryPanel::OpenDialogue(const std::string& tree, const std::string& node) {
@@ -1499,12 +1507,9 @@ void StoryPanel::DrawDialogueDetails(EditorContext& context, float width, float 
         if (m_Editing) DrawStartForm();
         else {
             ImGui::SeparatorText("It starts at");
-            const ordered_json& written = graph.written;
-            const ordered_json start = written.contains("start") && written["start"].is_string()
-                                           ? ordered_json::array({ordered_json{{"node", written["start"]}}})
-                                           : ListOrEmpty(written, "start");
+            const ordered_json start = StartList(graph.written);
             for (size_t i = 0; i < start.size(); ++i) {
-                const std::string to = start[i].value("node", "");
+                const std::string to = Fields(start[i]).Text("node", "");
                 const std::string when = start[i].contains("if") ? RuleForm::Describe(start[i]["if"], RuleForm::Mode::CONDITIONS) : "";
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::Selectable(((when.empty() ? std::string(i + 1 < start.size() ? "always: " : "else: ") : "if " + when + ": ") + to).c_str()))
@@ -1592,9 +1597,7 @@ void StoryPanel::DrawNodeText(const DialogueGraph::Node& node) {
 
 void StoryPanel::DrawStartForm() {
     const DialogueGraph& g = m_TreeGraph;
-    const ordered_json& w = g.written;
-    const ordered_json start = w.contains("start") && w["start"].is_string() ? ordered_json::array({ordered_json{{"node", w["start"]}}})
-                                                                              : ListOrEmpty(w, "start");
+    const ordered_json start = StartList(g.written);
     const Rules& rules = m_Game->Get();
     const KindCatalog catalog = Catalog();
     const float room = ImGui::GetContentRegionAvail().x;
@@ -1603,7 +1606,7 @@ void StoryPanel::DrawStartForm() {
     for (size_t i = 0; i < start.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         std::string to;
-        if (PickNode("##start", g, start[i].value("node", ""), nullptr, room - 30, to))
+        if (PickNode("##start", g, Fields(start[i]).Text("node", ""), nullptr, room - 30, to))
             QueueTree(DialogueEditor::SetStart(m_DialogueText, m_Tree, i, to));
         ImGui::SameLine();
         ImGui::BeginDisabled(start.size() < 2);

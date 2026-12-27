@@ -114,6 +114,52 @@ TEST(FriendlyErrorsTest, EveryZoneErrorHasAPlainVersion) {
               "The zone \"far\" is on a map called \"Somewhere_else\", but there is no such map");
 }
 
+TEST(FriendlyErrorsTest, EverythingWalledOffHasAPlainVersion) {
+    Fixture f;
+    f.Map("R", "0,0,0,0,0,0\n0,0,0,0,0,0\n", "-1,999,103,104,300,7\n990,999,-1,-1,-1,-1\n");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "x"}]},
+                                     {"id": 104, "texture": "Chief", "name": "Porter", "dialogue": [{"lines": ["Hm."]}]}]})");
+    f.Data("zones.json", R"({"zones": [{"id": "fuse_box", "map": "R", "x": 2, "y": 1, "w": 2}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "fit_fuse", "on": "ZoneEntered", "zone": "fuse_box", "then": []},
+        {"id": "desk", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
+        {"id": "lamp", "on": "PropExamined", "map": "R", "x": 5, "y": 0, "then": []},
+        {"id": "floor", "on": "PropExamined", "map": "R", "x": 5, "y": 1, "then": []},
+        {"id": "hello", "on": "NpcTalkedTo", "npc": 104, "then": []},
+        {"id": "far", "on": "PropExamined", "map": "R", "x": 9, "y": 0, "then": []}]})");
+    f.Build("R");
+    MapChecks::MapSet maps(f.catalog);
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 104 ? std::string("Porter") : std::string(); };
+    words.thing = [](const std::string&, int id) { return id == 7 ? std::string("filing cabinet") : std::string(); };
+    std::vector<std::string> plain;
+    for (const auto& e : MapChecks::ReachErrors(maps)) {
+        EXPECT_TRUE(IsPlain(e.text, FriendlyErrors::Plain(e.text, words)));
+        plain.push_back(FriendlyErrors::Plain(e.text, words));
+        // As --check writes them, with the file and line first.
+        EXPECT_EQ(FriendlyErrors::Plain("R_props.csv:1: " + e.text, words), plain.back());
+    }
+    const std::string away = " can't be reached: the player can't get there from where they come in";
+    EXPECT_EQ(plain, (std::vector<std::string>{
+                         "The trigger \"far\" waits at 9,0, which is past the edge of R",
+                         "The person at 2,0 on R" + away, "Porter at 3,0 on R" + away + ". The trigger \"hello\" waits for it",
+                         "The item at 4,0 on R" + away,
+                         "The filing cabinet at 5,0 on R" + away + ". The triggers \"desk\" and \"lamp\" wait for it",
+                         "The cell at 5,1 on R" + away + ". The trigger \"floor\" waits for it",
+                         "The zone \"fuse_box\" on R" + away + ". The trigger \"fit_fuse\" waits for it"}));
+}
+
+TEST(FriendlyErrorsTest, ADoorBehindAWallHasAPlainVersion) {
+    const std::string walled = "connections.txt:4: S 3 0 -> My Room 1 0: the player can't walk to S 3 0 from where they enter";
+    EXPECT_EQ(FriendlyErrors::Plain(walled + ", and nothing else leads to My Room 1 0"),
+              "The way from S to My Room at 3,0 can't be reached: the player can't walk there from where they come in, and "
+              "nothing else leads where it goes");
+    EXPECT_EQ(FriendlyErrors::Plain(walled + ", but My Room can be reached another way"),
+              "The way from S to My Room at 3,0 can't be reached: the player can't walk there from where they come in. My Room "
+              "can be reached another way");
+}
+
 TEST(FriendlyErrorsTest, EveryRealMapWarningHasAPlainVersion) {
     std::vector<std::string> errors;
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
@@ -166,4 +212,24 @@ TEST(FriendlyErrorsTest, TriggersArePlacesToo) {
               "The trigger \"first_clue\": what it does, step 2, \"add clue\": there is no clue called \"x\"");
     EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"t\": if[0]: unknown condition \"flg\""),
               "The trigger \"t\": when it may happen, condition 1: \"flg\" isn't a condition the game knows");
+}
+
+TEST(FriendlyErrorsTest, SomebodyWatchingAWallIsSaidInWords) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 133 ? std::string("Lookout") : std::string(); };
+    const std::string message = "NPC 133 \"Lookout\": looks Left at a wall, so they never see the player";
+    const std::string plain = "Lookout is looking left, straight into a wall, so they never see the player. Turn them towards open floor";
+    EXPECT_EQ(FriendlyErrors::Plain(message, words), plain);
+    EXPECT_EQ(FriendlyErrors::Plain("maze_props.csv:6: " + message, words), plain);
+}
+
+TEST(FriendlyErrorsTest, SomebodyWatchingAPersonOrOffTheMapIsSaidInWords) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 133 ? std::string("Lookout") : id == 111 ? std::string("Porter") : std::string(); };
+    const std::string start = "NPC 133 \"Lookout\": looks Left ", never = ", so they never see the player";
+    EXPECT_EQ(FriendlyErrors::Plain(start + "at NPC 111 \"Porter\"" + never, words),
+              "Lookout is looking left, straight at Porter, who always stands there, so they never see the player. "
+              "Turn them towards open floor");
+    EXPECT_EQ(FriendlyErrors::Plain(start + "off the map" + never, words),
+              "Lookout is looking left, off the edge of the map, so they never see the player. Turn them towards open floor");
 }

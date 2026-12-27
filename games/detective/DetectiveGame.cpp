@@ -3,6 +3,7 @@
 #include "AccusationScreen.hpp"
 #include "Casebook.hpp"
 #include "CaseFile.hpp"
+#include "Fields.hpp"
 #include "NotebookScreen.hpp"
 #include "StoryIndex.hpp"
 
@@ -17,7 +18,7 @@ void DetectiveGame::SetUp(GameContext& game, Rules& rules, DialogueLibrary& dial
     RegisterCasebookRules(rules, casebook);
     auto& caseFile = game.AddModule(std::make_unique<CaseFile>());
     RegisterCaseRules(rules, caseFile);
-    if (const auto file = LoadDataFile("case.json", errors); !file.is_null()) {
+    if (const auto file = LoadDataFile("case.json", errors); !file.is_discarded()) {
         caseFile.Define(ParseCase(file, rules, casebook, errors));
         m_Suspects = file.is_object() ? file.value("suspects", nlohmann::json()) : nlohmann::json();
     }
@@ -44,7 +45,7 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
     const auto unsolvable = [&](const std::string& why) { problems.push_back("case.json: the case can't be solved: " + why); };
     if (!reach.Got("screen", "accusation")) unsolvable("nothing opens the screen \"accusation\"");
     for (const auto& suspect : m_Suspects)
-        if (suspect.is_object() && suspect.value("id", "") == c.culprit && suspect.contains("if") && !reach.Possible(suspect["if"], rules))
+        if (suspect.is_object() && Fields(suspect).Text("id", "") == c.culprit && suspect.contains("if") && !reach.Possible(suspect["if"], rules))
             unsolvable("the culprit \"" + c.culprit + "\" can never be accused");
     for (const auto& clue : c.proof)
         if (!reach.Got("clue", clue)) unsolvable("the player can never get the proof \"" + clue + "\"");
@@ -52,17 +53,23 @@ std::vector<std::string> DetectiveGame::CheckStory(const Rules& rules, const Sto
 }
 
 // case.json: who can be accused (each suspect's "if") and the proof.
-void DetectiveGame::AddStoryUses(const Rules&, StoryIndex& index, const std::string& root) const {
+void DetectiveGame::AddStoryUses(const Rules& rules, StoryIndex& index, const std::string& root) const {
     // case.json as it is in `root` now (an editor's folder may have changed since the game read it).
     std::ifstream in(std::filesystem::u8path(root + "/data/case.json"), std::ios::binary);
     const nlohmann::json caseFile = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
     if (!caseFile.is_object()) return;
     const StoryRef file{"data", "case.json", ""};
     const nlohmann::json suspects = caseFile.value("suspects", nlohmann::json::array());
-    for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i)
-        if (suspects[i].is_object() && suspects[i].contains("if"))
-            index.Walk(suspects[i]["if"], file.Child("suspects").Child(i).Child("if"),
-                       "case.json suspect \"" + suspects[i].value("id", "?") + "\" if");
+    for (size_t i = 0; suspects.is_array() && i < suspects.size(); ++i) {
+        const StoryRef suspect = file.Child("suspects").Child(i);
+        const std::string id = Fields(suspects[i]).Text("id", "");
+        if (id.empty()) index.AddBroken("case.json", "suspects[" + std::to_string(i) + "]", {}, suspects[i]);
+        if (id.empty() || !suspects[i].contains("if")) continue;
+        std::vector<std::string> errors;
+        rules.ParseConditions(suspects[i]["if"], "", errors);
+        if (!errors.empty()) index.AddBroken("case.json", "suspect \"" + id + "\"", suspect, suspects[i]);
+        index.Walk(suspects[i]["if"], suspect.Child("if"), "case.json suspect \"" + id + "\" if");
+    }
     const nlohmann::json proof = caseFile.value("proof", nlohmann::json::array());
     for (size_t i = 0; proof.is_array() && i < proof.size(); ++i)
         if (proof[i].is_string())

@@ -10,13 +10,13 @@ nlohmann::json LoadDataFile(const std::string& name, std::vector<std::string>& e
     std::ifstream file(std::filesystem::u8path(ResourcePath("/data/" + name)));
     if (!file.is_open()) {
         errors.push_back(name + ": missing");
-        return nullptr;
+        return nlohmann::json::value_t::discarded;
     }
     try {
         return nlohmann::json::parse(file);
     } catch (const nlohmann::json::exception& e) {
         errors.push_back(name + ": not valid JSON: " + e.what());
-        return nullptr;
+        return nlohmann::json::value_t::discarded;
     }
 }
 
@@ -30,7 +30,9 @@ nlohmann::json LoadOwnDataFile(const std::string& name, std::vector<std::string>
         return nullptr;
     }
     try {
-        return nlohmann::json::parse(file);
+        const nlohmann::json content = nlohmann::json::parse(file);
+        if (content.is_null()) errors.push_back(name + ": expected an object, got null");
+        return content;
     } catch (const nlohmann::json::exception& e) {
         errors.push_back(name + ": not valid JSON: " + e.what());
         return nullptr;
@@ -57,6 +59,6 @@ void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, Dial
     for (const auto& s : definition.Screens()) screens.push_back(s.name);
     RegisterScreenRules(rules, screen, screens);
     definition.SetUp(game, rules, dialogues, errors);
-    if (!dialogueFile.is_null()) dialogues.Define(dialogueFile, rules, errors);
+    if (!dialogueFile.is_discarded()) dialogues.Define(dialogueFile, rules, errors);
     story.Define(storyFile, rules, errors);   // after the game's kinds: a situation's "when" may use them
 }

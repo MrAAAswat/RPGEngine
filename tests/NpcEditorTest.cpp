@@ -91,3 +91,30 @@ TEST(NpcEditorTest, MovementKeepsWhatItDoesntChange) {
     EXPECT_EQ(NpcEditor::FromMovement(none, nullptr), ordered_json::parse(R"({"type": "WANDER"})"));
     EXPECT_EQ(NpcEditor::MovementTypes().size(), 4u);
 }
+
+TEST(NpcEditorTest, AConversationCantReplaceTypedLines) {
+    const char* why = "Take the lines away first: a conversation would replace them.";
+    const auto blocked = [](const char* dialogue) { return NpcEditor::ConversationBlocked(ordered_json::parse(dialogue)); };
+    EXPECT_EQ(blocked(R"([{"lines": ["Mind the floor."]}])"), why);
+    // Any entry, whatever its conditions, and a line written as one text.
+    EXPECT_EQ(blocked(R"([{"if": [{"flag": "x"}], "lines": []}, {"lines": ["Sit."]}])"), why);
+    EXPECT_EQ(blocked(R"([{"lines": "Sit."}])"), why);
+    // Nothing typed: nothing to lose.
+    EXPECT_EQ(NpcEditor::ConversationBlocked(ordered_json()), "");
+    EXPECT_EQ(blocked("[]"), "");
+    EXPECT_EQ(blocked(R"([{"lines": []}, {"lines": [""]}, {"if": []}])"), "");
+}
+
+// The checks name a value of the wrong type; what the editor says about the person goes on without it.
+TEST(NpcEditorTest, ValuesOfTheWrongTypeAreReadAsMissing) {
+    const auto all = [](const std::string&) { return true; };
+    const json entry = json::parse(R"({"id": 101, "name": 5, "texture": 7, "facing": 1, "visible": "no", "movement": {"type": 3},
+                                       "sightRange": "x", "sightDirection": 2, "flagOnInteract": 4, "dialogue": [7]})");
+    EXPECT_EQ(NpcEditor::Warnings(entry, all).size(), 1u);   // the flag nobody sets
+    using Lines = std::vector<std::pair<std::string, std::string>>;
+    EXPECT_EQ(NpcEditor::Summary(entry), (Lines{{"name", ""}, {"looks like", "?, facing Down"}, {"moves", "stands still"}}));
+    json watching = json::parse(R"({"id": 101, "texture": "TA0", "sightRange": 3, "sightDirection": 2, "flagOnInteract": 4})");
+    EXPECT_EQ(NpcEditor::Summary(watching).back().second, "3 cells Down, then walks up and sets ");
+    watching["sightDirection"] = "";   // the game takes it for Down
+    EXPECT_EQ(NpcEditor::Summary(watching).back().second, "3 cells Down, then walks up and sets ");
+}

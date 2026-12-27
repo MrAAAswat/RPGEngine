@@ -44,7 +44,6 @@ void App::ProcessDialogueState() {
 void App::EndDialogue(const std::string& tree) {
     m_Dialogue->Stop();
     m_DialogueScreen->Hide();
-    m_Map->SetPaused(false);
 
     // No NPC, or its level was unloaded while the box was open: nothing of its own to run.
     const std::shared_ptr<NPC> npc = m_ActiveNPC.lock();
@@ -112,41 +111,44 @@ void App::ProcessEvents() {
     // Effects can cause more events; a few rounds settle chains, more is a loop.
     for (int round = 0; round < 8; ++round) {
         if (m_CurrentState != State::UPDATE) return;
+        // Asked every round: a trigger of the last one may have warped the player into a zone.
+        if (!m_Character->IsMoving())
+            for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
         m_Story->Update(*m_Game, m_Rules);   // what the last round changed may reach a situation
-        const auto events = m_Game->TakeEvents();
-        if (events.empty()) return;
+        size_t events = m_Game->Events().size();
+        if (events == 0) return;
         EffectResult result;
-        for (const auto& event : events) m_Triggers->Handle(event, *m_Game, m_Rules, result);
+        // One thing at a time: after a trigger that opens something, the others wait until it closes.
+        const auto opened = [this] { return m_CurrentState != State::UPDATE || !m_NextDialogue.empty(); };
+        for (; events > 0 && !opened(); --events) m_Triggers->HandleNext(*m_Game, m_Rules, result, opened);
         ShowResult(result);
     }
     if (!m_Game->HasEvents()) return;
     // Name what is still pending so the looping triggers can be found.
     std::string pending;
-    for (const auto& event : m_Game->TakeEvents()) {
+    for (const auto& event : m_Game->Events()) {   // they stay there and run next frame
         pending += pending.empty() ? "" : ", ";
         pending += event.type;
         for (const auto& [field, value] : event.fields) pending += " " + field + "=" + value;
-        m_Game->Emit(event);   // put it back: it runs next frame
     }
     LOG_WARN("Triggers kept causing events for 8 rounds (a trigger loop?); waiting for the next frame: {}", pending);
+}
+
+std::map<std::string, int> App::BagCounts() const {
+    std::map<std::string, int> counts;
+    for (const auto& [name, data] : m_Character->GetInventory()) counts[name] = data.quantity;
+    return counts;
 }
 
 void App::OpenShop(const std::vector<ShopItem>& items) {
     m_CurrentShopData.items = items;
     m_CurrentShopData.shopName = "Shop";
-    auto getProps = [](const std::string& name) -> const ItemProperties& {
-        return ItemDatabase::GetProperties(name);
-    };
-    m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-    m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
+    m_ShopMenu->Open(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney(), ItemDatabase::GetProperties);
     m_CurrentState = State::SHOP;
 }
 
 void App::Warp(const std::string& mapFile, int x, int y) {
     m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + mapFile);
     m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
-    m_Character->SetGridPosition(x, y);
-    m_Map->WarpTo(x, y);
-    m_Character->StopMoving();
-    m_Character->ClearDoorFlag();
+    ArriveAt(x, y);
 }

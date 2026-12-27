@@ -8,6 +8,7 @@
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include <SDL_image.h>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 
@@ -60,7 +61,13 @@ json App::Snapshot() const {
     state["y"] = m_Character->GetGridY();
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
+    // How far the map is drawn from where it stands with the player's cell in the middle, in
+    // whole pixels: [0, 0] unless a step is under way.
+    const glm::vec2 off = m_Map->GetCamera().Offset() - Camera::OffsetOnCell(m_Character->GetGridX(), m_Character->GetGridY());
+    state["offset"] = {std::lround(off.x), std::lround(off.y)};
     state["approaching"] = m_Map->IsNPCApproachActive();   // an NPC who saw the player walks up
+    state["music"] = nullptr;   // the file that plays; null: a map without music
+    if (!m_CurrentBGMPath.empty()) state["music"] = fs::u8path(m_CurrentBGMPath).filename().u8string();
     state["dialogue"] = nullptr;
     state["screen"] = nullptr;
     if (m_CurrentState == State::SCREEN) {
@@ -149,6 +156,7 @@ std::string App::Do(const json& effects) {
 std::string App::Talk(int npc) {
     if (m_CurrentState != State::UPDATE)
         return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (m_Character->IsLocked()) return "somebody is walking up to the player";   // as Z does nothing then
     const auto who = m_Map->FindNPC(npc);
     if (!who)
         return "NPC " + std::to_string(npc) + " isn't on " + fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string() + " now";
@@ -160,6 +168,7 @@ std::string App::Talk(int npc) {
 std::string App::Interact(int x, int y) {
     if (m_CurrentState != State::UPDATE)
         return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (m_Character->IsLocked()) return "somebody is walking up to the player";
     if (!m_Map->GetNPCAt(x, y) && m_Map->GetPropType(x, y) <= 0)
         return "nothing at " + std::to_string(x) + "," + std::to_string(y) + " on " +
                fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
@@ -178,10 +187,14 @@ std::vector<std::string> App::CheckMap(const std::string& name) {
     const auto warps = ContentTools::ReadWarps(nullptr);
     const std::string before = fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
     const int x = m_Character->GetGridX(), y = m_Character->GetGridY();
+    auto show = [this](const std::string& map, int cx, int cy) {   // not Warp: looking at a map doesn't start its music
+        m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + map);
+        PlacePlayer(cx, cy);
+    };
     for (const auto& map : names) {
         if ((name != "all" && map != name) || map.rfind("GENERATED_", 0) == 0) continue;
         const Scene scene = MapPreview::Build(map, catalog, images, warps);
-        Warp(map, scene.w / 2, scene.h / 2);
+        show(map, scene.w / 2, scene.h / 2);
         m_Map->SetPlayerGridPosition(-1, -1);   // out of the way
         // Positions as placed; depths after a frame, when they follow the height on the screen.
         auto placed = m_Map->Placed();
@@ -194,7 +207,7 @@ std::vector<std::string> App::CheckMap(const std::string& name) {
         if (problems.size() > 5) problems.resize(5);
         found.insert(found.end(), problems.begin(), problems.end());
     }
-    Warp(before, x, y);
+    show(before, x, y);
     m_Game->TakeEvents();   // looking at maps isn't entering them
     return found;
 }

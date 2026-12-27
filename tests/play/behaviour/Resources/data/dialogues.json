@@ -1,0 +1,11 @@
+{ "dialogues": [
+  { "id": "long", "start": "a",
+    "nodes": { "a": { "lines": ["Line one.", "Line two.", "Line three."], "then": [{ "set_flag": "long_done" }] } } },
+  { "id": "somebody", "start": "nobody",
+    "nodes": {
+      "nobody": { "lines": ["There is nobody here."], "then": [{ "set_flag": "in_the_way" }], "goto": "here" },
+      "here": { "lines": ["Now there is."], "then": [{ "clear_flag": "in_the_way" }], "goto": "gone" },
+      "gone": { "lines": ["And gone again."] } } },
+  { "id": "lamp_talk", "start": "a", "nodes": { "a": { "lines": ["About the lamp."], "then": [{ "set_flag": "lamp_done" }] } } },
+  { "id": "rope_talk", "start": "a", "nodes": { "a": { "lines": ["About the rope."], "then": [{ "set_flag": "rope_done" }] } } }
+] }

@@ -41,6 +41,21 @@ void Playtest::EndFrame(PlaytestHost& host) {
     m_Held = m_Next;
 }
 
+void Playtest::Logged(const std::string& text) {
+    if (m_HandedOver || text.rfind("[play] ", 0) == 0) return;
+    std::string line = text;
+    std::replace(line.begin(), line.end(), '\n', ' ');   // a report line stays one line
+    std::replace(line.begin(), line.end(), '\r', ' ');
+    const std::string message = "the game logged an error: " + line;
+    const auto [it, first] = m_Logged.try_emplace(line, LoggedError{m_Report.size(), 1});
+    if (first) {
+        ++m_Failures;
+        m_Report.push_back(message);
+    } else {
+        m_Report[it->second.line] = message + " (" + std::to_string(++it->second.times) + " times)";
+    }
+}
+
 bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
     const std::set<Util::Keycode> keys(cmd.keys.begin(), cmd.keys.end());
     const int tick = m_Ticks++;

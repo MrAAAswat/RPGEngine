@@ -49,6 +49,7 @@ TEST_F(MapViewerModelTest, DependenciesOfAFixtureMap) {
     std::vector<std::string> expected = {
         r + "/data/display.json",     r + "/data/items.json",    r + "/data/npcs.json",
         r + "/data/props.json",       r + "/data/tiles.json",    r + "/data/bgm_mapping.json", r + "/data/triggers.json", r + "/data/zones.json", r + "/maps/E_ground.csv",
+        r + "/data/dialogues.json",   // its warps are ways onto a map
         r + "/maps/E_props.csv",      r + "/maps/connections.txt", r + "/npcs/Chief_Down.png",
         // The Chief's other facings, looked for (an NPC shows another sprite when one appears).
         r + "/npcs/Chief_Left.png",   r + "/npcs/Chief_Right.png", r + "/npcs/Chief_Up.png",
@@ -487,6 +488,73 @@ TEST_F(MapViewerModelTest, NoEditingOfABrokenLayer) {
     EXPECT_FALSE(m.Do({{{2, 1, 7}}, "a"}));
 }
 
+TEST_F(MapViewerModelTest, WhatIsWalledOffCanBeRepairedInTheEditor) {
+    f.Map("R", "0,0,0,0\n0,0,0,0\n", "-1,-1,999,-1\n990,-1,999,-1\n");
+    f.Connections("X 0 0 -> R 0 0\nR 0 0 -> X 1 1\n");
+    f.Data("zones.json", R"({"zones": [{"id": "corner", "map": "R", "x": 3, "y": 0}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "look", "on": "ZoneEntered", "zone": "corner", "then": []}]})");
+    MapViewerModel m = Model("R");
+    auto walledOff = [&] { return !m.Problems().empty() && m.Problems()[0].error && Texts(m).find("\"corner\"") != std::string::npos; };
+    ASSERT_TRUE(walledOff()) << Texts(m);
+    // The map is shown as it is, and editing stays on.
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    EXPECT_EQ(m.statusLine, "opened R");
+    EXPECT_NE(m.HoverText(3, 0).find("error: zone \"corner\""), std::string::npos) << m.HoverText(3, 0);
+    ASSERT_TRUE(m.Do({{{2, 0, -1}}, "took a wall away"}));
+    EXPECT_EQ(m.CurrentScene().props[0][2], -1);
+    EXPECT_FALSE(walledOff());
+    // The wall is back, and a conversation leads behind it instead.
+    ASSERT_TRUE(m.Undo());
+    EXPECT_TRUE(walledOff());
+    EXPECT_EQ(m.CurrentScene().props[0][2], 999);
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "guide", "nodes": {"start": {"then": [{"warp": "R 3 0"}]}}}]})");
+    EXPECT_TRUE(m.Poll());
+    EXPECT_FALSE(walledOff());
+}
+
+// A wall before a door is an error on the map, and can be taken away there.
+TEST_F(MapViewerModelTest, AWallBeforeADoorCanBeRepairedInTheEditor) {
+    const StartPosition start = MakeGame()->Start();   // the walk begins there: a wall right of it, then the door
+    std::string ground, props;
+    for (int y = 0; y <= start.y; ++y) {
+        for (int x = 0; x < start.x; ++x) { ground += "0,"; props += "-1,"; }
+        ground += "0,0,0,0\n";
+        props += y == start.y ? "-1,999,-1,990\n" : "-1,999,-1,-1\n";
+    }
+    f.Map(start.map, ground, props);
+    f.Connections(start.map + " " + std::to_string(start.x + 2) + " " + std::to_string(start.y) + " -> X 1 1\n");
+    MapViewerModel m = Model(start.map);
+    ASSERT_NE(Texts(m).find("nothing else leads to X 1 1"), std::string::npos) << Texts(m);
+    EXPECT_TRUE(m.Problems()[0].error);
+    EXPECT_NE(m.HoverText(start.x + 2, start.y).find("the player can't walk to"), std::string::npos);
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    ASSERT_TRUE(m.Do({{{start.x + 1, start.y, -1}}, "took a wall away"}));
+    EXPECT_EQ(Texts(m).find("the player can't walk to"), std::string::npos) << Texts(m);
+}
+
+TEST_F(MapViewerModelTest, AnotherMapsChangeCanSettleWhatIsWalledOff) {
+    // The card lies on both maps, which no warp joins: walled off here, and on S until its wall goes.
+    f.Map("R", "0,0,0\n", "990,999,300\n");
+    f.Map("S", "0,0,0\n", "990,999,300\n");
+    f.Connections("X 0 0 -> R 0 0\nX 0 0 -> S 0 0\n");
+    MapViewerModel m = Model("R");
+    auto card = [&] {
+        for (const auto& d : m.Problems())
+            if (d.text.rfind("item 300", 0) == 0) return d.error ? "error" : "warning";
+        return "";
+    };
+    EXPECT_STREQ(card(), "error");
+    f.Map("S", "0,0,0\n", "990,-1,300\n");
+    fs::last_write_time(fs::u8path(f.Root() + "/maps/S_props.csv"), fs::file_time_type::clock::now() + std::chrono::hours(1));
+    EXPECT_TRUE(m.Poll());
+    EXPECT_STREQ(card(), "warning");
+    f.Map("S", "0,0,0\n", "990,999,300\n");   // and back, from the warning
+    fs::last_write_time(fs::u8path(f.Root() + "/maps/S_props.csv"), fs::file_time_type::clock::now() + std::chrono::hours(2));
+    EXPECT_TRUE(m.Poll());
+    EXPECT_STREQ(card(), "error");
+}
+
 TEST_F(MapViewerModelTest, AnOutsideChangeBeforeTheEditWins) {
     MapViewerModel m = Model();
     m.Do({{{2, 1, 7}}, "a"});
@@ -860,6 +928,13 @@ TEST_F(MapViewerModelTest, NpcFieldChangeIsOneUndoStep) {
     EXPECT_EQ(Bytes(npcs), before);
     ASSERT_TRUE(m.Redo());
     EXPECT_EQ(m.NpcEntry(103)["then"], then);
+}
+
+TEST_F(MapViewerModelTest, AnIdThatIsNoNumberHidesNoOtherNpc) {
+    f.Data("npcs.json", R"({"npcs": [{"id": "x", "texture": "Chief"}, {"id": 103, "texture": "Chief", "sightRange": "x"}]})");
+    MapViewerModel m = Model();
+    EXPECT_EQ(m.NpcEntry(103)["sightRange"], "x");
+    EXPECT_TRUE(m.NpcEntry(5).is_null());
 }
 
 TEST_F(MapViewerModelTest, StoryMomentRedrawsTheMap) {

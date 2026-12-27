@@ -1,11 +1,16 @@
 // The content tools (--check, --schema, --story-report, --map-text) on the
 // game's real content, without a window.
+#include "CommandLine.hpp"
 #include "ContentTools.hpp"
 #include "MapFixture.hpp"
+#include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -17,7 +22,29 @@ protected:
 };
 
 TEST_F(ContentToolsTest, TheGamesContentHasNoProblems) {
-    for (const auto& problem : ContentTools::CheckAll()) ADD_FAILURE() << problem;
+    for (const auto& problem : ContentTools::CheckAll()) ADD_FAILURE() << problem.Text();
+}
+
+// A finding is its check's words taken apart, and put together again they are the same.
+TEST(FindingTest, NamesTheFileAndTheLineItsWordsBeginWith) {
+    using ContentTools::Finding;
+    const auto expect = [](const std::string& text, const std::string& file, int line, const std::string& message) {
+        const Finding f = ContentTools::MakeFinding(Finding::Severity::WARNING, text);
+        EXPECT_EQ(f.severity, Finding::Severity::WARNING);
+        EXPECT_EQ(f.file, file) << text;
+        EXPECT_EQ(f.line, line) << text;
+        EXPECT_EQ(f.message, message) << text;
+        EXPECT_EQ(f.Text(), text);
+    };
+    expect("npcs.json: NPC 103: then[0]: give_item: unknown item \"Lamb\"", "npcs.json", 0,
+           "NPC 103: then[0]: give_item: unknown item \"Lamb\"");
+    expect("connections.txt:3: there is no map \"X\"", "connections.txt", 3, "there is no map \"X\"");
+    expect("maps/T_props.csv: item 300 on T (map:T#/1/2): flag \"a\"", "maps/T_props.csv", 0, "item 300 on T (map:T#/1/2): flag \"a\"");
+    expect("My Room_props.csv:3: a wall", "My Room_props.csv", 3, "a wall");   // a map's name may have a space
+    expect("no way to read npcs.json: x", "", 0, "no way to read npcs.json: x");
+    expect("the culprit \"boss\" can't be accused", "", 0, "the culprit \"boss\" can't be accused");
+    expect("map T: see T_props.csv:3: a wall", "", 0, "map T: see T_props.csv:3: a wall");   // not what it begins with
+    expect("zones.json:0: x", "", 0, "zones.json:0: x");                                      // no such line: left as it is
 }
 
 TEST_F(ContentToolsTest, WarningsAreReportedButDontFail) {
@@ -31,6 +58,324 @@ TEST_F(ContentToolsTest, WarningsAreReportedButDontFail) {
     EXPECT_EQ(ContentTools::CheckImages(catalog, f.images),
               std::vector<std::string>{"npcs.json: NPC 105: no sprite for texture \"Foo\" (the game draws Grant)"});
     EXPECT_TRUE(ContentTools::CheckAll().empty());
+}
+
+// ---- --check as a person sees it ----
+
+namespace {
+
+// A stream that says when what was written to it is shown.
+class Shown : public std::stringbuf {
+public:
+    std::function<void()> onFlush;
+
+protected:
+    int sync() override {
+        if (onFlush) onFlush();
+        return 0;
+    }
+};
+
+// ContentTools::CheckCommand on a copy of the game's files.
+class CheckCommandTest : public GameDataTest {
+protected:
+    void SetUp() override {
+        GameDataTest::SetUp();
+        const std::string real = ResourcePaths::Root();
+        dir = fs::temp_directory_path() / ("rpgengine_check_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(dir);
+        for (const char* folder : {"data", "maps"}) fs::copy(fs::u8path(real) / folder, dir / folder, fs::copy_options::recursive);
+        std::ofstream(dir / "assets-from.txt") << real << "\n";   // the pictures
+        m_Real = ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    }
+    void TearDown() override {
+        ResourcePaths::Detail::UseRoot(m_Real);
+        ItemDatabase::Load(ResourcePath("/data/items.json"));   // the copy's was loaded
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+
+    void Append(const std::string& file, const char* list, const std::string& entry) {
+        json data;
+        std::ifstream(dir / "data" / file) >> data;
+        data[list].push_back(json::parse(entry));
+        std::ofstream(dir / "data" / file) << data.dump(1);
+    }
+    // A trigger whose effect doesn't exist: a problem one of the first checks finds.
+    void AddAProblem() { Append("triggers.json", "triggers", R"({"id": "bad", "on": "MapEntered", "then": [{"no_such_effect": "x"}]})"); }
+
+    // NPC 160, whom a test adds, stands on PlayerHouse.
+    void Place160() {
+        const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
+        std::stringstream text;
+        text << std::ifstream(props, std::ios::binary).rdbuf();
+        std::string map = text.str();
+        size_t at = 0;
+        for (int row = 0; row < 3; ++row) at = map.find('\n', at) + 1;
+        at = map.find(',', at) + 1;
+        map.replace(at, map.find(',', at) - at, "160");
+        std::ofstream(props, std::ios::binary) << map;
+    }
+    // Nobody pays for the game's own things: a test says what can be sold.
+    void NoSellPrices() {
+        json data;
+        std::ifstream(dir / "data" / "items.json") >> data;
+        for (auto& item : data["items"]) item.erase("sellPrice");
+        std::ofstream(dir / "data" / "items.json") << data.dump(1);
+    }
+
+    int Check(size_t maxMoves, bool full = false) {
+        ParsedArgs args;
+        args.tool = "--check";
+        if (full) args.flags["--full"] = "";
+        std::ostream out(&shown);
+        return ContentTools::CheckCommand(args, out, maxMoves);
+    }
+    std::string LastLine() const {
+        std::istringstream in(shown.str());
+        std::string line, last;
+        while (std::getline(in, line)) last = line;
+        return last;
+    }
+
+    fs::path dir;
+    Shown shown;
+
+private:
+    std::string m_Real;
+};
+
+}  // namespace
+
+// Whoever waits sees the first finding at once: here they repair, on seeing
+// it, a file that a later check reads, and that one finds nothing any more.
+TEST_F(CheckCommandTest, AFindingIsShownBeforeTheNextCheckRuns) {
+    AddAProblem();
+    const fs::path warps = dir / "maps" / "connections.txt", good = dir / "connections.good";
+    fs::copy_file(warps, good);
+    std::ofstream(warps, std::ios::app) << "\nnonsense\n";
+    shown.onFlush = [&] {
+        if (shown.str().find("no_such_effect") != std::string::npos) fs::copy_file(good, warps, fs::copy_options::overwrite_existing);
+    };
+    EXPECT_EQ(Check(StorySearch::CHECK_MOVES), 1);
+    EXPECT_NE(shown.str().find("no_such_effect"), std::string::npos) << shown.str();
+    EXPECT_EQ(shown.str().find("connections.txt"), std::string::npos) << shown.str();
+}
+
+TEST_F(CheckCommandTest, TheStoryIsntPlayedWhileThereAreProblems) {
+    AddAProblem();
+    EXPECT_EQ(Check(1), 1);
+    EXPECT_NE(shown.str().find("the story wasn't played"), std::string::npos) << shown.str();
+    EXPECT_EQ(shown.str().find("the story search stopped"), std::string::npos) << shown.str();
+    EXPECT_EQ(LastLine().rfind("1 problem(s)", 0), 0u) << LastLine();
+}
+
+// Several checks read each file, but what is wrong with the whole of it is said once,
+// before what follows from it.
+TEST_F(CheckCommandTest, AFileThatCantBeReadIsSaidOnceAndFirst) {
+    const auto problems = [&](const std::string& file) {
+        std::vector<std::string> all = ContentTools::Texts(ContentTools::CheckAll()), about;
+        EXPECT_FALSE(all.empty()) << file;
+        if (!all.empty()) {
+            EXPECT_NE(all[0].find(file + ": "), std::string::npos) << file << ": " << all[0];
+        }
+        for (const auto& p : all)
+            if (p.find("not valid JSON") != std::string::npos || p.find("json.exception") != std::string::npos ||
+                p.find("can't open") != std::string::npos || p.find(".json: missing") != std::string::npos)
+                about.push_back(p);
+        EXPECT_EQ(about.size(), 1u) << file << ": " << testing::PrintToString(about);
+    };
+    for (const char* file : {"npcs.json", "items.json", "tiles.json", "clues.json", "dialogues.json", "triggers.json", "zones.json", "display.json"}) {
+        const fs::path path = dir / "data" / file, good = dir / "good.json";
+        fs::copy_file(path, good, fs::copy_options::overwrite_existing);
+        std::ofstream(path) << "{ \"a\": [1, 2 \"b\"] }";
+        problems(file);
+        fs::copy_file(good, path, fs::copy_options::overwrite_existing);
+    }
+    fs::remove(dir / "assets-from.txt");   // which would give the real game's file
+    ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    fs::remove(dir / "data" / "npcs.json");
+    problems("npcs.json");
+}
+
+TEST_F(CheckCommandTest, WhatTheStoryLacksComesAfterItsCause) {
+    std::ofstream(dir / "maps" / "connections.txt") << "nonsense\n";   // nothing leads anywhere
+    const std::vector<std::string> all = ContentTools::Texts(ContentTools::CheckAll());
+    const auto first = [&](const std::string& text) {
+        return std::find_if(all.begin(), all.end(), [&](const std::string& p) { return p.find(text) != std::string::npos; }) - all.begin();
+    };
+    ASSERT_LT(first("can never"), static_cast<long>(all.size()));
+    EXPECT_LT(first("connections.txt:1: expected"), first("can never"));
+}
+
+// Without connections.txt no door leads anywhere. A game of one map without doors needs none.
+TEST_F(CheckCommandTest, MissingConnectionsAreAProblem) {
+    std::vector<std::string> errors;
+    const auto missing = [&] {
+        const auto all = ContentTools::CheckWarps(MapCatalog::Load(dir.generic_u8string(), errors));
+        return std::count(all.begin(), all.end(), "connections.txt: missing, so no door leads anywhere") > 0;
+    };
+    EXPECT_FALSE(missing());
+    fs::remove(dir / "maps" / "connections.txt");
+    EXPECT_TRUE(missing());
+    EXPECT_EQ(Check(1), 1);
+    fs::remove_all(dir / "maps");
+    fs::create_directories(dir / "maps");
+    std::ofstream(dir / "maps" / "Only_ground.csv") << "0,0\n";
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,-1\n";
+    EXPECT_FALSE(missing());
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,990\n";
+    EXPECT_TRUE(missing());
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,-1\n";
+    std::ofstream(dir / "maps" / "Other_ground.csv") << "0,0\n";
+    std::ofstream(dir / "maps" / "Other_props.csv") << "-1,-1\n";
+    EXPECT_TRUE(missing());
+}
+
+// Somebody hands out a coin every time: the story has no end. The last line
+// says that not everything was checked, what the search was busy with, and
+// who hands it out; the exit code is neither "fine" nor "problems".
+TEST_F(CheckCommandTest, AStoppedSearchIsntOk) {
+    Append("items.json", "items", R"({"id": 260, "name": "Coin", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "dialogue": [{"lines": ["A coin."]}], "then": [{"give_item": "Coin"}]})");
+    const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
+    std::vector<std::string> rows;
+    {
+        std::ifstream in(props);
+        for (std::string row; std::getline(in, row);) rows.push_back(row);
+    }
+    ASSERT_GT(rows.size(), 3u);
+    const size_t from = rows[3].find(',') + 1;
+    rows[3].replace(from, rows[3].find(',', from) - from, "160");
+    {
+        std::ofstream out(props);
+        for (const auto& row : rows) out << row << '\n';
+    }
+
+    EXPECT_EQ(Check(300), 3) << shown.str();
+    for (const char* part : {"no problems", "not everything was checked", "300 moves", "the item \"Coin\"", "talk to NPC 160 on PlayerHouse", "--full"})
+        EXPECT_NE(LastLine().find(part), std::string::npos) << part << ": " << LastLine();
+    EXPECT_EQ(LastLine().find("OK"), std::string::npos) << LastLine();
+}
+
+// CheckAll's findings are data: what --check prints, apart.
+TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
+    using ContentTools::Finding;
+    AddAProblem();
+    std::vector<Finding> found;
+    std::ofstream(dir / "maps" / "connections.txt") << "nonsense\n";
+    const std::vector<Finding> problems = ContentTools::CheckAll([&](const Finding& f) { found.push_back(f); });
+    const auto find = [&](const std::string& file) {
+        return std::find_if(found.begin(), found.end(), [&](const Finding& f) { return f.file == file; });
+    };
+    ASSERT_NE(find("triggers.json"), found.end());
+    EXPECT_EQ(find("triggers.json")->severity, Finding::Severity::PROBLEM);
+    EXPECT_EQ(find("triggers.json")->message, "trigger \"bad\": then[0]: unknown effect \"no_such_effect\"");
+    ASSERT_NE(find("connections.txt"), found.end());
+    EXPECT_EQ(find("connections.txt")->line, 1);
+    ASSERT_NE(find("props.json"), found.end());   // three too tall for the culling margin
+    EXPECT_EQ(find("props.json")->severity, Finding::Severity::WARNING);
+    // Returned: the problems, in the same order.
+    found.erase(std::remove_if(found.begin(), found.end(), [](const Finding& f) { return f.severity == Finding::Severity::WARNING; }), found.end());
+    EXPECT_EQ(ContentTools::Texts(problems), ContentTools::Texts(found));
+}
+
+// The search buys nothing. Where a rule asks for what a shop sells or takes it,
+// the last line says so, with who sells it; other goods change nothing.
+TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
+    NoSellPrices();
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Lamp"}, {"itemName": "Oil"}]}]})");
+    Place160();
+
+    const fs::path triggers = dir / "data" / "triggers.json", as = dir / "triggers_before.json";
+    fs::copy_file(triggers, as);
+    struct Case {
+        const char* trigger;
+        int code;
+    };
+    // A trigger that waits for ItemObtained asks for the thing too: buying emits it.
+    for (const Case& c : {Case{R"({"id": "none", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"say": "Hm."}]})", 0},
+                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 3},
+                          Case{R"({"id": "asks", "on": "MapEntered", "map": "NTUT", "once": true, "if": [{"has_item": "Lamp"}], "then": [{"say": "Hm."}]})", 3},
+                          Case{R"({"id": "takes", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"take_item": "Lamp"}]})", 3}}) {
+        SCOPED_TRACE(c.trigger);
+        fs::copy_file(as, triggers, fs::copy_options::overwrite_existing);
+        Append("triggers.json", "triggers", c.trigger);
+        shown.str("");
+        EXPECT_EQ(Check(StorySearch::CHECK_MOVES), c.code) << shown.str();
+        if (c.code == 0) {
+            EXPECT_EQ(LastLine().rfind("OK: no problems", 0), 0u) << LastLine();
+            continue;
+        }
+        EXPECT_NE(LastLine().find("INCOMPLETE: no problems"), std::string::npos) << LastLine();
+        EXPECT_NE(LastLine().find("what shops sell wasn't bought: the item \"Lamp\" (NPC 160 (Student1) on PlayerHouse then)"), std::string::npos)
+            << LastLine();
+        EXPECT_EQ(LastLine().find("Oil"), std::string::npos) << LastLine();
+    }
+}
+
+// The search sells nothing either. Where the player can sell a thing that a rule
+// asks for or takes, the last line says so; what a shop has to sell doesn't matter.
+TEST_F(CheckCommandTest, OnlyAThingARuleAsksForThatCanBeSoldIsntOk) {
+    NoSellPrices();
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1"})");
+    Place160();
+    const std::string shop = R"(, {"shop": [{"itemName": "Lamp"}]})", soldOut = R"(, {"shop": [{"itemName": "Lamp", "quantity": 0}]})";
+    const std::string asks = R"("if": [{"has_item": "Key"}], "then": [{"say": "Hm."}])", takes = R"("then": [{"take_item": "Key"}])",
+                      neither = R"("then": [{"say": "Hm."}])";
+    struct Case {
+        std::string shop, trigger;
+        int sellPrice, code;
+    };
+    const fs::path data = dir / "data", before = dir / "before";
+    fs::copy(data, before);
+    for (const Case& c : {Case{shop, asks, 800, 3}, Case{soldOut, asks, 800, 3}, Case{shop, takes, 800, 3}, Case{shop, neither, 800, 0},
+                          Case{shop, asks, 0, 0}, Case{"", asks, 800, 0}}) {
+        SCOPED_TRACE(c.shop + c.trigger + std::to_string(c.sellPrice));
+        for (const auto& file : fs::directory_iterator(before)) fs::copy_file(file, data / file.path().filename(), fs::copy_options::overwrite_existing);
+        Append("items.json", "items", R"({"id": 261, "name": "Key", "texture": "Axe_Item.png", "category": "GENERAL", "sellPrice": )" + std::to_string(c.sellPrice) + "}");
+        json npcs;
+        std::ifstream(data / "npcs.json") >> npcs;
+        npcs["npcs"].back()["then"] = json::parse(R"([{"if": [{"not_flag": "key"}], "then": [{"set_flag": "key"}, {"give_item": "Key"}]})" + c.shop + "]");
+        std::ofstream(data / "npcs.json") << npcs.dump(1);
+        Append("triggers.json", "triggers", R"({"id": "key", "on": "MapEntered", "map": "NTUT", "once": true, )" + c.trigger + "}");
+        shown.str("");
+        EXPECT_EQ(Check(StorySearch::CHECK_MOVES), c.code) << shown.str();
+        EXPECT_EQ(LastLine().find("not everything was checked: what the player can sell wasn't sold: \"Key\"") != std::string::npos, c.code == 3)
+            << LastLine();
+    }
+}
+
+// A shop doesn't offer what has no buyPrice: a warning says so, wherever the shop is opened.
+TEST_F(CheckCommandTest, AShopThatListsAThingWithoutAPriceIsAWarning) {
+    Append("items.json", "items", R"({"id": 262, "name": "Letter", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("items.json", "items", R"({"id": 263, "name": "Stamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 0, "sellPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Axe_Item"}]}]})");
+    Append("triggers.json", "triggers", R"({"id": "stall", "on": "MapEntered", "map": "NTUT", "then": [{"say": "Hm."},
+        {"if": [{"has_item": "Axe_Item"}], "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Stamp"}, {"itemName": "Letter"}]}]}]})");
+    Append("dialogues.json", "dialogues", R"({"id": "wares", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "then": [{"shop": [{"itemName": "Stamp"}]}]}}})");
+    std::vector<std::string> warnings;
+    const auto problems = ContentTools::CheckAll([&](const ContentTools::Finding& f) {
+        if (f.Text().find("buyPrice") == std::string::npos) return;
+        EXPECT_EQ(f.severity, ContentTools::Finding::Severity::WARNING) << f.Text();
+        warnings.push_back(f.Text());
+    });
+    EXPECT_EQ(ContentTools::Texts(problems), std::vector<std::string>{});
+    EXPECT_EQ(warnings, (std::vector<std::string>{
+                            "npcs.json: NPC 160: then[0]: shop: \"Letter\" has no buyPrice above 0, so the shop doesn't offer it",
+                            "triggers.json: trigger \"stall\": then[1].then[0]: shop: \"Letter\", \"Stamp\" have no buyPrice above 0, so the shop doesn't offer them",
+                            "dialogues.json: dialogue \"wares\": node \"a\": then[0]: shop: \"Stamp\" has no buyPrice above 0, so the shop doesn't offer it"}));
+}
+
+TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
+    EXPECT_EQ(Check(5), 3);
+    shown.str("");
+    EXPECT_EQ(Check(5, true), 0) << shown.str();
+    EXPECT_EQ(LastLine().rfind("OK: no problems", 0), 0u) << LastLine();
 }
 
 TEST_F(ContentToolsTest, CheckImagesNamesTheField) {

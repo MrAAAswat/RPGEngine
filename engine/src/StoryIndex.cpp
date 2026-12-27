@@ -1,8 +1,13 @@
 #include "StoryIndex.hpp"
 
 #include "ContentTools.hpp"
+#include "Dialogue.hpp"
+#include "Fields.hpp"
 #include "GameDefinition.hpp"
 #include "MapGrid.hpp"
+#include "NpcRules.hpp"
+#include "Story.hpp"
+#include "Triggers.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -23,18 +28,6 @@ const json& ListIn(const json& file, const char* key) {
     return file.is_object() && file.contains(key) && file[key].is_array() ? file[key] : none;
 }
 
-// The names an argument mentions: "x", ["x", "y"] or {"item": "x", ...}.
-std::vector<std::string> NamesIn(const json& arg) {
-    std::vector<std::string> names;
-    if (arg.is_string()) names.push_back(arg.get<std::string>());
-    else if (arg.is_array()) {
-        for (const auto& a : arg)
-            if (a.is_string()) names.push_back(a.get<std::string>());
-    } else if (arg.is_object() && arg.contains("item") && arg["item"].is_string())
-        names.push_back(arg["item"].get<std::string>());
-    return names;
-}
-
 std::string AsText(const json& v) { return v.is_string() ? v.get<std::string>() : v.dump(); }
 
 std::string Joined(const std::vector<std::string>& v) {
@@ -43,6 +36,21 @@ std::string Joined(const std::vector<std::string>& v) {
     return s;
 }
 
+// Whether `name` stands as a text in `j`, outside the places `known`.
+bool Holds(const json& j, const StoryRef& at, const std::string& name, const std::set<std::string>& known) {
+    if (known.count(at.pointer)) return false;
+    if (j.is_string()) return j.get<std::string>() == name;
+    if (j.is_array())
+        for (size_t i = 0; i < j.size(); ++i)
+            if (Holds(j[i], at.Child(i), name, known)) return true;
+    if (j.is_object())
+        for (const auto& [key, value] : j.items())
+            if (Holds(value, at.Child(key), name, known)) return true;
+    return false;
+}
+
+std::string Nth(const char* list, size_t i) { return std::string(list) + "[" + std::to_string(i) + "]"; }
+
 }  // namespace
 
 StoryIndex::StoryIndex(const Rules& rules, std::string presentTopic) : m_Rules(rules), m_PresentTopic(std::move(presentTopic)) {}
@@ -50,6 +58,28 @@ StoryIndex::StoryIndex(const Rules& rules, std::string presentTopic) : m_Rules(r
 void StoryIndex::Add(const std::string& topic, const std::string& name, Use use, const StoryRef& where, const std::string& label,
                      bool live) {
     m_Things[{topic, name}].push_back({use, where, label, live});
+}
+
+void StoryIndex::AddBroken(const std::string& file, const std::string& what, const StoryRef& where, const json& entry) {
+    m_Broken.push_back({file + ": " + what, where, entry});
+}
+
+std::string StoryIndex::BrokenNaming(const std::string& topic, const std::string& name) const {
+    for (const auto& b : m_Broken) {
+        std::set<std::string> known{b.where.pointer + "/id"};
+        if (!b.where.kind.empty())
+            for (const auto& use : Of(topic, name))
+                if (use.where.kind == b.where.kind && use.where.id == b.where.id && !use.where.pointer.empty())
+                    known.insert(use.where.pointer);
+        if (Holds(b.entry, b.where, name, known)) return b.label;
+    }
+    return "";
+}
+
+std::vector<std::string> StoryIndex::BrokenEntries() const {
+    std::vector<std::string> labels;
+    for (const auto& b : m_Broken) labels.push_back(b.label);
+    return labels;
 }
 
 void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& label, bool live) {
@@ -64,9 +94,12 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
             const Use use = info->use == KindInfo::Use::READS ? Use::READS
                             : info->use == KindInfo::Use::SETS ? Use::SETS
                                                                : Use::CLEARS;
-            for (const auto& name : NamesIn(value)) Add(info->topic, name, use, here, label, live);
+            const bool shop = key == "shop";
+            const std::set<std::string> sold = shop ? CanBeBought(ReadShopItems(value)) : std::set<std::string>{};
+            for (const auto& name : info->spec.NamesIn(value, info->topic))
+                if (!shop || sold.count(name)) Add(info->topic, name, use, here, label, live);
         }
-        if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label});
+        if (key == "start_dialogue" && value.is_string()) m_Starts.push_back({value.get<std::string>(), here, label, live});
         if (key == "present" && value.is_object() && !m_PresentTopic.empty())
             for (const auto& [thing, node] : value.items())
                 if (thing != "default") Add(m_PresentTopic, thing, Use::READS, here.Child(thing), label, live);
@@ -75,27 +108,37 @@ void StoryIndex::Walk(const json& j, const StoryRef& at, const std::string& labe
 }
 
 void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std::string>>& placed) {
-    for (const auto& npc : ListIn(file, "npcs")) {
-        if (!npc.is_object()) continue;
-        const int id = npc.value("id", 0);
-        const StoryRef ref{"npc", std::to_string(id), ""};
-        const std::string name = npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
-        std::string label = "NPC " + std::to_string(id) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
-        const auto where = placed.find(id);
+    const json& npcs = ListIn(file, "npcs");
+    std::set<int> ids;
+    for (size_t i = 0; i < npcs.size(); ++i) {
+        const json& npc = npcs[i];
+        const Fields f(npc);   // the loaders have named what is wrong
+        const auto id = f.Id();
+        if (!id) {
+            AddBroken("npcs.json", Nth("npcs", i), {}, npc);
+            continue;
+        }
+        const StoryRef ref{"npc", std::to_string(*id), ""};
+        const bool twice = !ids.insert(*id).second;
+        if (twice || !CheckNpcs(json{{"npcs", json::array({npc})}}, m_Rules).empty())
+            AddBroken("npcs.json", "NPC " + ref.id, twice ? StoryRef{} : ref, npc);
+        const std::string name = f.Text("name", "");
+        std::string label = "NPC " + std::to_string(*id) + (name.empty() ? "" : " " + name) + " (" + f.Text("texture", "?") + ")";
+        const auto where = placed.find(*id);
         const bool live = where != placed.end();
         label += live ? " on " + Joined(where->second) : " [not on any map]";
         for (const char* field : {"visibleIf", "looks", "then"})
             if (npc.contains(field)) Walk(npc[field], ref.Child(field), label + " " + field, live);
         if (npc.contains("dialogue")) {
             if (npc["dialogue"].is_string())
-                m_Starts.push_back({npc["dialogue"].get<std::string>(), ref.Child("dialogue"), label});
+                m_Starts.push_back({npc["dialogue"].get<std::string>(), ref.Child("dialogue"), label, live});
             else
                 Walk(npc["dialogue"], ref.Child("dialogue"), label + " dialogue", live);
         }
         // The game sets flagOnInteract only after an NPC that can see walks up to the player.
-        const std::string walkUp = npc.value("flagOnInteract", "");
+        const std::string walkUp = f.Text("flagOnInteract", "");
         if (walkUp.empty()) continue;
-        if (npc.value("sightRange", 0) > 0)
+        if (f.Whole("sightRange", 0) > 0)
             Add("flag", walkUp, Use::SETS, ref.Child("flagOnInteract"), label + " flagOnInteract", live);
         else
             m_Idle.push_back({ref.Child("flagOnInteract"), label,
@@ -105,12 +148,20 @@ void StoryIndex::ReadNpcs(const json& file, const std::map<int, std::vector<std:
 
 void StoryIndex::ReadTriggers(const json& file) {
     const auto topics = m_Rules.Topics();
-    for (const auto& trigger : ListIn(file, "triggers")) {
-        if (!trigger.is_object()) continue;
+    const json& triggers = ListIn(file, "triggers");
+    const std::vector<size_t> kept = ::Triggers::Kept(file, m_Rules);
+    for (size_t i = 0; i < triggers.size(); ++i) {
+        const json& trigger = triggers[i];
+        const Fields f(trigger);
+        if (!std::binary_search(kept.begin(), kept.end(), i)) {
+            const std::string id = f.Text("id", "");
+            AddBroken("triggers.json", id.empty() ? Nth("triggers", i) : "trigger \"" + id + "\"", {}, trigger);
+            continue;
+        }
         Trigger t;
-        t.id = trigger.value("id", "?");
-        t.on = trigger.value("on", "");
-        t.once = trigger.value("once", false);
+        t.id = f.Text("id", "");
+        t.on = f.Text("on", "");
+        t.once = f.Bool("once", false);
         t.where = {"trigger", t.id, ""};
         const std::string label = "trigger \"" + t.id + "\"";
         if (const auto* fields = m_Rules.EventFields(t.on))
@@ -128,17 +179,29 @@ void StoryIndex::ReadTriggers(const json& file) {
 }
 
 void StoryIndex::ReadSituations(const json& file) {
-    for (const auto& s : ListIn(file, "situations")) {
-        if (!s.is_object() || !s.contains("id") || !s["id"].is_string()) continue;
-        const std::string id = s["id"].get<std::string>();
+    std::vector<std::string> errors;
+    Story().Define(file, m_Rules, errors);
+    const json& situations = ListIn(file, "situations");
+    std::set<std::string> ids;
+    for (size_t i = 0; i < situations.size(); ++i) {
+        const json& s = situations[i];
+        const std::string id = Fields(s).Text("id", "");
+        if (id.empty()) {
+            AddBroken("story.json", Nth("situations", i), {}, s);
+            continue;
+        }
         const StoryRef ref{"situation", id, ""};
         const std::string label = "situation \"" + id + "\"";
+        const bool twice = !ids.insert(id).second;
+        if (twice || std::any_of(errors.begin(), errors.end(),
+                                 [&](const std::string& e) { return e.rfind("story.json: " + label + ":", 0) == 0; }))
+            AddBroken("story.json", label, twice ? StoryRef{} : ref, s);
         Add("situation", id, Use::SETS, ref, "story.json");   // reached when its "when" holds
         const json after = s.value("after", json());
-        const std::vector<std::string> before = NamesIn(after);
-        for (size_t i = 0; i < before.size(); ++i) {
-            const StoryRef at = after.is_array() ? ref.Child("after").Child(i) : ref.Child("after");
-            Add("situation", before[i], Use::READS, at, label + " after");
+        const std::vector<std::string> before = ArgSpec::Names("situation").NamesIn(after, "situation");
+        for (size_t a = 0; a < before.size(); ++a) {
+            const StoryRef at = after.is_array() ? ref.Child("after").Child(a) : ref.Child("after");
+            Add("situation", before[a], Use::READS, at, label + " after");
         }
         if (s.contains("when")) Walk(s["when"], ref.Child("when"), label + " when");
     }
@@ -149,7 +212,7 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
     std::map<int, std::string> itemIds;
     const json items = ReadFile(root + "/data/items.json"), dialogues = ReadFile(root + "/data/dialogues.json");
     for (const auto& item : ListIn(items, "items"))
-        if (item.is_object()) itemIds[item.value("id", 0)] = item.value("name", "?");
+        if (const auto id = Fields(item).Id()) itemIds[*id] = Fields(item).Text("name", "?");
     std::map<int, std::vector<std::string>> placed;
     for (const auto& map : ContentTools::MapNames(root)) {
         const MapLayer props = MapGrid::LoadCsv(root + "/maps/" + map + "_props.csv");
@@ -163,10 +226,27 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
             }
     }
     ReadNpcs(ReadFile(root + "/data/npcs.json"), placed);
-    for (const auto& dialogue : ListIn(dialogues, "dialogues")) {
-        if (!dialogue.is_object()) continue;
-        const std::string id = dialogue.value("id", "?");
-        Walk(dialogue, {"dialogue", id, ""}, "dialogue \"" + id + "\"");
+    const json& trees = ListIn(dialogues, "dialogues");
+    DialogueLibrary alone;   // reads one tree at a time, to say whether it is broken
+    if (!m_PresentTopic.empty()) {
+        Presentables any;   // (whether the things shown exist is for the content checks)
+        any.list = [](const GameContext&) { return std::vector<std::pair<std::string, std::string>>(); };
+        alone.SetPresentables(std::move(any));
+    }
+    std::set<std::string> ids;
+    for (size_t i = 0; i < trees.size(); ++i) {
+        const json& dialogue = trees[i];
+        const std::string id = Fields(dialogue).Text("id", ""), label = "dialogue \"" + id + "\"";
+        if (id.empty()) {
+            AddBroken("dialogues.json", Nth("dialogues", i), {}, dialogue);
+            continue;
+        }
+        const StoryRef ref{"dialogue", id, ""};
+        const bool twice = !ids.insert(id).second;
+        std::vector<std::string> errors;
+        if (!twice) alone.Define(json{{"dialogues", json::array({dialogue})}}, m_Rules, errors);
+        if (twice || !errors.empty()) AddBroken("dialogues.json", label, twice ? StoryRef{} : ref, dialogue);
+        Walk(dialogue, ref, label);
     }
     ReadTriggers(ReadFile(root + "/data/triggers.json"));
     ReadSituations(ReadFile(root + "/data/story.json"));

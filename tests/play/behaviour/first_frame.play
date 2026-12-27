@@ -1,0 +1,18 @@
+# A map loaded in the middle of a step (somebody without words takes the player there) is right in
+# its first frame: only the props near the screen are drawn, each at its own depth. The low plant
+# (zIndex 0.05) lies under the player's row, so its depth is above both kinds of floor (0 and 0.1);
+# at its zIndex it would come between them, and the floor would take a draw call more.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+flag to_the_yard
+warp Guard 5 3
+wait_until map Yard max 200
+expect render.props 6       # of 9: the other three are far off the screen
+expect render.mapDrawCalls 2
+dump first_frame
+wait 1
+expect render.props 6
+expect render.mapDrawCalls 2
+dump next_frame             # the same picture

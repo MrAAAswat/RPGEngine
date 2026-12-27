@@ -165,6 +165,7 @@ public:
     Scene Run(const std::vector<ContentTools::Warp>& warps, MapChecks::MapSet& maps) {
         MapLayers layers = ReadLayers(m_Scene.map, m_Catalog);
         maps.Put(m_Scene.map, layers);   // the checks of this map's warps read it from there
+        m_Layers = &maps.Get(m_Scene.map);   // and what a person sees past
         m_Ground = std::move(layers.ground);
         m_Props = std::move(layers.props);
         m_Scene.diagnostics = std::move(layers.problems);
@@ -317,8 +318,10 @@ private:
         }
         if (!e.visibleIf.is_null()) m_Scene.markers.push_back({Marker::NPC_COND, x, y, ""});
         if (m_Holds && !e.visibleIf.is_null() && !m_Holds(e.visibleIf)) return;   // not there at this moment
-        if (e.sightRange > 0)
-            m_Scene.markers.push_back({Marker::SIGHT, x, y, e.sightDirection + " " + std::to_string(e.sightRange)});
+        if (e.sightRange > 0) {
+            const size_t seen = MapChecks::SightOf(*m_Layers, x, y, e, m_Catalog).size();
+            m_Scene.markers.push_back({Marker::SIGHT, x, y, e.sightDirection + " " + std::to_string(seen)});
+        }
         std::string base = e.images.empty() ? "" : e.images[0];
         if (m_Holds)   // as Map::Look: the first look whose "if" holds
             for (size_t i = 0; i < e.lookIf.size() && i + 1 < e.images.size(); ++i)
@@ -371,6 +374,14 @@ private:
             if (std::any_of(m_Scene.zones.begin(), m_Scene.zones.end(),
                             [&](const Zone& z) { return d.text.rfind("zone \"" + z.id + "\"", 0) == 0; }))
                 m_Scene.diagnostics.push_back(std::move(d));
+        auto unreached = MapChecks::Unreached(m_Scene.map, warps, maps);
+        if (!unreached.empty()) {   // another map may have, or get, a place where it can be reached
+            m_Scene.neighbours.insert(maps.Names().begin(), maps.Names().end());
+            for (const auto& w : warps)
+                if (!MapChecks::IsGenerated(w.to)) m_Scene.neighbours.insert(w.to);
+            m_Scene.neighbours.erase(m_Scene.map);
+        }
+        for (auto& d : unreached) m_Scene.diagnostics.push_back(std::move(d));
         for (auto& warning : MapChecks::Warnings(m_Scene.map, warps, maps)) m_Scene.diagnostics.push_back(std::move(warning));
     }
 
@@ -379,6 +390,7 @@ private:
     const StoryHolds& m_Holds;
     Scene m_Scene;
     LayerFile m_Ground, m_Props;
+    const MapLayers* m_Layers = nullptr;   // the MapSet's copy of both
     std::set<std::string> m_ReportedImages;
     std::map<std::string, std::pair<int, int>> m_Sizes;
     std::unordered_map<std::string, const LoadedImage*> m_Loaded;   // valid while nothing else loads that path
@@ -454,6 +466,14 @@ MapLayers ReadLayers(const std::string& map, const MapCatalog& catalog) {
     unknown(out.ground, true);
     unknown(out.props, false);
     return out;
+}
+
+std::vector<Sight::Cell> SightCells(const Marker& m) {
+    std::istringstream text(m.text);   // "<direction> <cells seen>"
+    std::string direction;
+    int seen = 0;
+    text >> direction >> seen;
+    return Sight::Cells(m.x, m.y, direction, seen, [](int, int) { return true; });
 }
 
 std::string ImageOf(const CatalogEntry& e, ImageSource& images) {

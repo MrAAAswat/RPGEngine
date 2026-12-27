@@ -161,6 +161,7 @@ std::vector<RuleForm::Row> RuleForm::Rows() const {
 
 std::vector<std::string> RuleForm::Errors() const {
     std::vector<std::string> errors;
+    if (m_Value.is_null()) return errors;   // nothing written yet
     if (m_Mode == Mode::CONDITIONS) m_Rules.ParseConditions(nlohmann::json(m_Value), m_Where, errors);
     else m_Rules.ParseEffects(nlohmann::json(m_Value), m_Where, errors);
     return errors;

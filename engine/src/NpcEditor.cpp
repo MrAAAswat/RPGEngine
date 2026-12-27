@@ -1,5 +1,6 @@
 #include "NpcEditor.hpp"
 
+#include "Fields.hpp"
 #include "RuleForm.hpp"
 
 #include <algorithm>
@@ -108,15 +109,13 @@ std::vector<std::string> Warnings(const json& entry, const std::function<bool(co
     }
     const auto sight = entry.value("sightRange", json(0));
     if (entry.contains("flagOnInteract") && !(sight.is_number() && sight.get<double>() > 0))
-        warnings.push_back("flagOnInteract \"" + entry.value("flagOnInteract", std::string()) +
+        warnings.push_back("flagOnInteract \"" + Fields(entry).Text("flagOnInteract", "") +
                            "\" is never set: only an NPC with sightRange sets it, when it walks up");
-    const std::string texture = entry.value("texture", std::string());
-    const json movement = entry.value("movement", json::object());
-    const std::string type = movement.is_object() ? movement.value("type", std::string("STILL")) : "STILL";
+    const std::string texture = Fields(entry).Text("texture", ""), type = Fields(entry).Object("movement").Text("type", "STILL");
     if (!texture.empty() && exists("npcs/" + texture + "_Down.png")) {
         std::vector<std::string> wanted;
         if (type == "WANDER" || type == "PATROL") wanted = {"Up", "Left", "Right"};
-        else if (const std::string facing = entry.value("facing", std::string("Down")); facing != "Down") wanted = {facing};
+        else if (const std::string facing = Fields(entry).Text("facing", "Down"); facing != "Down") wanted = {facing};
         std::string missing;
         for (const auto& d : wanted)
             if (!exists("npcs/" + texture + "_" + d + ".png")) missing += (missing.empty() ? "" : ", ") + d;
@@ -130,16 +129,17 @@ std::vector<std::string> Warnings(const json& entry, const std::function<bool(co
 std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
     std::vector<std::pair<std::string, std::string>> lines;
     if (!entry.is_object()) return lines;
-    lines.emplace_back("name", entry.contains("name") ? entry.value("name", std::string()) : "(none)");
-    lines.emplace_back("looks like", entry.value("texture", std::string("?")) + ", facing " + entry.value("facing", std::string("Down")));
-    const json movement = entry.value("movement", json::object());
-    const std::string type = movement.is_object() ? movement.value("type", std::string("STILL")) : "STILL";
+    const Fields f(entry);   // the checks name a value of the wrong type
+    lines.emplace_back("name", entry.contains("name") ? f.Text("name", "") : "(none)");
+    lines.emplace_back("looks like", f.Text("texture", "?") + ", facing " + f.Text("facing", "Down"));
+    const std::string type = f.Object("movement").Text("type", "STILL");
     lines.emplace_back("moves", type == "WANDER" ? "wanders" : type == "PATROL" ? "patrols" : "stands still");
-    if (entry.value("sightRange", 0) > 0)
-        lines.emplace_back("sees", std::to_string(entry.value("sightRange", 0)) + " cells " + entry.value("sightDirection", std::string("Down")) +
-                                       ", then walks up" + (entry.contains("flagOnInteract") ? " and sets " + entry.value("flagOnInteract", std::string()) : ""));
+    const std::string looking = f.Text("sightDirection", "");
+    if (f.Whole("sightRange", 0) > 0)
+        lines.emplace_back("sees", std::to_string(f.Whole("sightRange", 0)) + " cells " + (looking.empty() ? "Down" : looking) +
+                                       ", then walks up" + (entry.contains("flagOnInteract") ? " and sets " + f.Text("flagOnInteract", "") : ""));
     if (entry.contains("visibleIf")) lines.emplace_back("appears when", Short(RuleForm::Describe(ordered_json(entry["visibleIf"]), RuleForm::Mode::CONDITIONS)));
-    if (entry.value("visible", true) == false) lines.emplace_back("appears", "never (visible: false)");
+    if (!f.Bool("visible", true)) lines.emplace_back("appears", "never (visible: false)");
     if (entry.contains("looks") && entry["looks"].is_array())
         lines.emplace_back("other looks", std::to_string(entry["looks"].size()) + ", each with a condition");
     const json& dialogue = entry.contains("dialogue") ? entry["dialogue"] : json();
@@ -152,6 +152,16 @@ std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
         }
     if (entry.contains("then")) lines.emplace_back("after talking", Short(RuleForm::Describe(ordered_json(entry["then"]), RuleForm::Mode::EFFECTS)));
     return lines;
+}
+
+std::string ConversationBlocked(const ordered_json& dialogue) {
+    if (dialogue.is_array())
+        for (const auto& entry : dialogue) {
+            if (!entry.is_object() || !entry.contains("lines")) continue;
+            for (const auto& line : ArgValue::List(entry["lines"]))
+                if (!line.empty()) return "Take the lines away first: a conversation would replace them.";
+        }
+    return "";
 }
 
 const std::vector<std::string>& MovementTypes() {

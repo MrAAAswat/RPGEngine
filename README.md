@@ -71,6 +71,8 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 39 | A developer overlay over the running game (F1 in a Debug build, or `--overlay`): frame times, what was drawn, the flags, items and modules, and the last events; drawn after the play script's checks, so never in a dump |
 | 40 | The overlay's Story pane: the situations reached, what the next ones still need in words, and a button that puts the game in any situation, as the story search plays there |
 | 41 | Lights and particles: a map can be dark with lamps that light it (and flicker), smoke or dust drifting, all from the data files; the map editor shows the light as the game does; the gang's cellar is the first lit map |
+| 42 | Tools that tell the truth: `--check` names every wrong value instead of stopping, finds what can't be walked to, and says so when it didn't check everything; a play script fails when the game logs an error; the editor keeps typed lines and refuses a rename that a broken entry would miss |
+| 43 | The game behaves: the world waits while a menu or a conversation is open; people don't see through walls, and always reach you or speak up; a warp changes the music; a shop can always be closed, and buying something counts as getting it |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -143,7 +145,7 @@ The same tools on the command line:
 ./build/RPGEngine --story-view --edit      # the story alone, ready to change
 ./build/RPGEngine --map-image ExamOffice   # mapview/ExamOffice.png (or: all)
 ./build/RPGEngine --map-palette            # mapview/palette.png: every id at its real size, and the free ids
-./build/RPGEngine --check                  # checks all maps, dialogue, items and triggers
+./build/RPGEngine --check                  # checks all maps, dialogue, items and triggers (exit code 1: problems, 3: not everything checked)
 ```
 
 [`docs/CONTENT.md`](docs/CONTENT.md) has the recipes: a new room, doors between maps, invisible walls, things to examine, NPCs and clues.

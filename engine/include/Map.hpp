@@ -146,6 +146,8 @@ public:
         m_PlayerGridX = x;
         m_PlayerGridY = y;
     }
+    // Paused, nobody moves, decides or sees and no prop animates; who is there, how they look
+    // and everybody's depth still follow the game. App sets it each step from its state.
     void SetPaused(bool paused) { m_Paused = paused; }
     bool IsPaused()       const { return m_Paused; }
     static MovementType StringToMovement(const std::string& s);
@@ -204,6 +206,7 @@ private:
     int  m_PlayerGridX = -1;
     int  m_PlayerGridY = -1;
     bool m_Paused      = false;
+    bool m_SomebodySpoke = false;   // in this step (TriggerInteraction)
     std::weak_ptr<NPC> m_ApproachNPC;   // empty once its level is unloaded
     // --- THE REGISTRY ---
     MapCatalog m_Catalog;   // looks, placement, what blocks
@@ -218,6 +221,8 @@ private:
     void AddToDrawOrder(std::shared_ptr<MapObject> obj);
     void SpawnTilesAndProps();
     void StartParticles();
+    void PlaceForDrawing();
+    void MoveEverybody();
     std::shared_ptr<SpriteAnimation> Water();
 
     // --- WATER ANIMATION (independent of tile visibility) ---

@@ -23,6 +23,8 @@
 //                           to them and pressing Z does (wherever the player stands)
 //   interact X Y            what pressing Z facing cell X,Y does: talk to who stands
 //                           there, pick up what lies there, or examine the prop
+//                           (talk and interact stop the run while somebody walks up
+//                           to the player, when Z does nothing: settle first)
 //   answer TEXT             in the dialogue (pressing Z through its lines, waiting
 //                           while one is about to open): move to the choice TEXT
 //                           and pick it; TEXT may be a JSON string ("Yes.")
@@ -35,6 +37,8 @@
 //                           stays open (the last command; "Play from here" ends so)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
+// offset ([x, y] in pixels: how far the map is drawn from its place for the player's cell),
+// approaching (somebody walks up to the player), music (the file's name; null: none),
 // dialogue, choices, choice (the one under the cursor), screen.name and what that screen adds, money, flags.NAME, items.NAME,
 // settings.volume, settings.fullscreen, settings.vsync, settings.scale, settings.width, settings.height); a missing value is null. VALUE is
 // JSON if it parses as JSON (true, 3, "two words", null), else a string.

@@ -174,6 +174,13 @@ void Player::UpdateSprite() {
         m_CurrentAnimation->SetCurrentFrame(0);
     }
 }
+
+void Player::Stand() {
+    StopMoving();
+    m_IsRunning = false;
+    UpdateSprite();
+}
+
 void Player::SnapToGrid() {
     float worldX = GameConfig::CAMERA_START_X + (m_GridX * GameConfig::EFFECTIVE_TILE_SIZE);
     float worldY = GameConfig::CAMERA_START_Y - (m_GridY * GameConfig::EFFECTIVE_TILE_SIZE) + m_VisualOffsetY;

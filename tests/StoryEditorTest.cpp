@@ -305,3 +305,100 @@ TEST_F(StoryEditorTest, ANewFlagComesWithItsFirstUseInOneStep) {
     for (int i = 0; i < 3; ++i) ASSERT_EQ(journal.Undo(status), SafeFile::Result::DONE) << status;
     EXPECT_EQ(AllData(), before);
 }
+
+// Entries the game leaves out (an id or a type that isn't text) don't stop the others from being edited.
+TEST_F(StoryEditorTest, EntriesWithValuesOfTheWrongTypeAreLeftAlone) {
+    std::ofstream(fs::u8path(Data("story.json")), std::ios::binary)
+        << R"({"quests": [{"id": 5}, {"id": "q", "title": "Q"}],
+               "situations": [{"id": 6, "quest": "q"}, {"id": "a", "quest": 7, "title": "A"}, {"id": "b", "title": "B"}],
+               "flags": {"seen": {"situation": 8}}})";
+    std::ofstream(fs::u8path(Data("triggers.json")), std::ios::binary)
+        << R"({"triggers": [{"id": "x", "on": 7}, {"id": "y", "on": "SituationReached", "situation": 8},
+                            {"id": "z", "on": "SituationReached", "situation": "a"}]})";
+    EXPECT_EQ(StoryEditor::SetSituation(Root(), "a", "quest", "q").error, "");
+    EXPECT_EQ(StoryEditor::RemoveSituation(Root(), Index(), "b").error, "");
+    const auto triggers = StoryEditor::ReachedTriggers(Root(), "a");
+    ASSERT_EQ(triggers.size(), 1u);
+    EXPECT_EQ(triggers[0]["id"], "z");
+    EXPECT_EQ(StoryEditor::NewFlag(Root(), Index(), "met", "", "a", StoryEditor::FirstUse::WAITED_FOR).error, "");
+}
+
+// An entry the game leaves out isn't in the index: a change of a name it holds would miss it, so
+// the change waits until it is mended. One that doesn't hold the name stops nobody.
+TEST_F(StoryEditorTest, ABrokenEntryThatNamesItStopsTheChange) {
+    EXPECT_EQ(Index().BrokenEntries(), std::vector<std::string>{});   // the game as it is
+    // Puts `entry` last in the file's list, with NAME in it replaced by `name`.
+    const auto with = [&](const std::string& file, const std::string& list, std::string entry, const std::string& name) {
+        for (size_t at; (at = entry.find("NAME")) != std::string::npos;) entry.replace(at, 4, name);
+        const std::string whole = Bytes(Data(file));
+        json content = json::parse(whole);
+        content[list].push_back(json::parse(entry));
+        std::ofstream(fs::u8path(Data(file)), std::ios::binary) << content.dump(1);
+        return whole;
+    };
+    struct Case { std::string file, list, entry, who; };
+    const std::vector<Case> cases = {
+        {"triggers.json", "triggers", R"({"id": "t", "on": "MapEntered", "map": "NTUT", "then": [{"set_flagg": "NAME"}]})", "trigger \"t\""},
+        {"triggers.json", "triggers", R"({"id": "t", "on": "MapEntered", "colour": 1, "then": [{"set_flag": "NAME"}]})", "trigger \"t\""},
+        {"triggers.json", "triggers", R"({"id": "t", "on": "FlagChanged", "flag": "NAME"})", "trigger \"t\""},
+        {"triggers.json", "triggers", R"({"id": "first_clue", "on": "MapEntered", "then": [{"set_flag": "NAME"}]})", "trigger \"first_clue\""},
+        {"triggers.json", "triggers", R"({"on": "MapEntered", "then": [{"set_flag": "NAME"}]})", "triggers["},
+        {"npcs.json", "npcs", R"({"id": "x", "texture": "Chief", "then": [{"set_flag": "NAME"}]})", "npcs["},
+        {"npcs.json", "npcs", R"({"id": 101, "texture": "Chief", "then": [{"set_flag": "NAME"}]})", "NPC 101"},
+        {"npcs.json", "npcs", R"({"id": 1999, "texture": "Chief", "then": [{"set_flagg": "NAME"}]})", "NPC 1999"},
+        {"dialogues.json", "dialogues", R"({"start": "a", "nodes": {"a": {"lines": ["x"], "then": [{"set_flag": "NAME"}]}}})", "dialogues["},
+        {"dialogues.json", "dialogues", R"({"id": "d", "start": "a", "nodes": {"a": {"lines": ["x"], "then": [{"set_flagg": "NAME"}]}}})", "dialogue \"d\""},
+        {"story.json", "situations", R"({"title": "x", "when": [{"flag": "NAME"}]})", "situations["},
+        {"story.json", "situations", R"({"id": "s", "title": "x", "when": [{"flagg": "NAME"}]})", "situation \"s\""},
+        {"case.json", "suspects", R"({"name": "x", "if": [{"flag": "NAME"}]})", "suspects["},
+        {"case.json", "suspects", R"({"id": "s", "name": "x", "if": [{"flagg": "NAME"}]})", "suspect \"s\""},
+    };
+    for (const auto& c : cases) {
+        const std::string why = c.file + ": " + c.who, what = c.file + " " + c.entry;
+        const auto refused = [&](const StoryEditor::Edit& e) {
+            EXPECT_TRUE(e.files.empty()) << what;
+            EXPECT_EQ(e.error.rfind(why, 0), 0u) << what << ": " << e.error;
+            EXPECT_NE(e.error.find(" is broken and still names \""), std::string::npos) << what << ": " << e.error;
+            EXPECT_NE(e.error.find("; mend it first"), std::string::npos) << what << ": " << e.error;
+        };
+        std::string whole = with(c.file, c.list, c.entry, "questioned_professor");
+        refused(StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "heard_the_alibi"));
+        EXPECT_EQ(StoryEditor::RemoveSituation(Root(), Index(), "seal_explained").error, "") << what;   // it doesn't name that
+        std::ofstream(fs::u8path(Data(c.file)), std::ios::binary) << whole;
+
+        whole = with(c.file, c.list, c.entry, "seal_explained");
+        refused(StoryEditor::RemoveSituation(Root(), Index(), "seal_explained"));
+        EXPECT_EQ(StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "heard_the_alibi").error, "") << what;
+        std::ofstream(fs::u8path(Data(c.file)), std::ios::binary) << whole;
+
+        // A flag only it names: neither gone nor free.
+        whole = with(c.file, c.list, c.entry, "only_there");
+        refused(StoryEditor::RenameFlag(Root(), Index(), "only_there", "elsewhere"));
+        EXPECT_NE(StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "only_there").error, "") << what;
+        EXPECT_NE(StoryEditor::NewFlag(Root(), Index(), "only_there", "", "", StoryEditor::FirstUse::NONE).error, "") << what;
+        std::ofstream(fs::u8path(Data(c.file)), std::ios::binary) << whole;
+    }
+}
+
+// Broken in one place, but the index knows where it names the flag: that is changed with the rest.
+TEST_F(StoryEditorTest, ABrokenPlaceElsewhereInAnEntryStopsNobody) {
+    json npcs = json::parse(Bytes(Data("npcs.json")));
+    npcs["npcs"].push_back(json::parse(R"({"id": 1999, "texture": "Chief", "then": [{"set_flag": "only_there"}, {"sayy": "x"}]})"));
+    std::ofstream(fs::u8path(Data("npcs.json")), std::ios::binary) << npcs.dump(1);
+    EXPECT_EQ(Index().BrokenEntries(), std::vector<std::string>{"npcs.json: NPC 1999"});
+    const auto edit = StoryEditor::RenameFlag(Root(), Index(), "only_there", "elsewhere");
+    ASSERT_TRUE(edit.Ok()) << edit.error;
+    ASSERT_EQ(Write(edit), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(Count(Bytes(Data("npcs.json")), "only_there"), 0u);
+}
+
+// The first use of a new flag goes to a trigger the game keeps.
+TEST_F(StoryEditorTest, ANewFlagIsNotSetByABrokenTrigger) {
+    json file = json::parse(Bytes(Data("triggers.json")));
+    file["triggers"].push_back(json::parse(R"({"id": "t", "on": "SituationReached", "situation": "gang_tip", "once": 1, "then": []})"));
+    std::ofstream(fs::u8path(Data("triggers.json")), std::ios::binary) << file.dump(1);
+    const auto edit = StoryEditor::NewFlag(Root(), Index(), "tip_noted", "", "gang_tip", StoryEditor::FirstUse::SET_WHEN_REACHED);
+    ASSERT_TRUE(edit.Ok()) << edit.error;
+    ASSERT_EQ(Write(edit), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(Index().Of("flag", "tip_noted").size(), 1u);
+}

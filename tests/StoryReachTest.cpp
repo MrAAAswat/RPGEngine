@@ -7,6 +7,8 @@
 #include "StoryReach.hpp"
 #include "TestHelpers.hpp"
 
+#include <algorithm>
+
 using json = nlohmann::json;
 using Lines = std::vector<std::string>;
 
@@ -64,6 +66,20 @@ TEST_F(StoryReachTest, WhatNothingLeadsToIsOutOfReach) {
     EXPECT_TRUE(r.Possible({{{"not_flag", "met"}}}, rules));
 }
 
+// The flag of being seen comes only from somebody who can see the player from where they stand.
+TEST_F(StoryReachTest, SomebodyWhoSeesNobodyNeverSetsTheirFlag) {
+    const auto spotted = [&](const std::string& props, const std::string& more = "") {
+        f.Map("T", "0,0,0,0\n", props + "\n");
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "sightRange": 3, "sightDirection": "Right", "flagOnInteract": "spotted")" + more + "}]}");
+        return Find().Got("flag", "spotted");
+    };
+    EXPECT_TRUE(spotted("103,-1,-1,-1"));
+    EXPECT_FALSE(spotted("103,999,-1,-1"));   // a wall in front of them
+    EXPECT_FALSE(spotted("-1,-1,-1,103"));    // the map ends there
+    EXPECT_TRUE(spotted("103,999,103,-1"));   // the same person at another place
+    EXPECT_TRUE(spotted("103,999,-1,-1", R"(, "movement": {"type": "WANDER"})"));   // looks elsewhere later
+}
+
 TEST_F(StoryReachTest, PickingAChoiceHasEffectsToo) {
     f.Data("dialogues.json", R"({"dialogues": [{"id": "d", "start": "a", "nodes": {"a": {"lines": "Well?", "choices": [
         {"text": "Yes.", "then": [{"set_flag": "agreed"}]}, {"text": "No.", "if": {"flag": "never"}, "then": [{"set_flag": "refused"}]}]}}}]})");
@@ -75,9 +91,52 @@ TEST_F(StoryReachTest, PickingAChoiceHasEffectsToo) {
 
 TEST_F(StoryReachTest, AWarpEffectOpensAMap) {
     f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "met", "then": [{"warp": "Far 1 0"}]}]})");
+    const std::string real = ResourcePaths::Detail::UseRoot(f.Root());   // where the game looks for the map
     const StoryReach r = Find();
+    ResourcePaths::Detail::UseRoot(real);
     EXPECT_TRUE(r.maps.count("Far"));
     EXPECT_TRUE(r.Got("flag", "never"));   // 105 is there, so the second choice can appear
+}
+
+// Each node is walked once a pass, not once for every way to it: a conversation
+// where every topic offers all the others, or with thirty choices in a row whose
+// two ways meet again, has more ways than can be walked.
+TEST_F(StoryReachTest, AConversationWithManyWaysThroughItEnds) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d"}]})");
+    json topics = json::object(), choices = json::object();
+    for (int i = 0; i < 12; ++i) {
+        json& node = topics["n" + std::to_string(i)] = {{"lines", "?"}, {"then", {{{"set_flag", "topic" + std::to_string(i)}}}}};
+        for (int j = 0; j < 12; ++j) node["choices"].push_back({{"text", "?"}, {"goto", "n" + std::to_string(j)}});
+    }
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", topics}}}}}.dump());
+    EXPECT_TRUE(Find().Got("flag", "topic11"));
+
+    for (int i = 0; i < 30; ++i) {
+        const std::string n = std::to_string(i), next = "n" + std::to_string(i + 1);
+        choices["n" + n] = {{"lines", "?"}, {"choices", {{{"text", "1"}, {"goto", "l" + n}}, {{"text", "2"}, {"goto", "r" + n}}}}};
+        choices["l" + n] = choices["r" + n] = {{"lines", "!"}, {"goto", next}};
+    }
+    choices["n30"] = {{"lines", "!"}, {"then", {{{"set_flag", "through"}}}}};
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", choices}}}}}.dump());
+    EXPECT_TRUE(Find().Got("flag", "through"));
+}
+
+// A conversation that only an effect starts is walked in every pass too: here
+// its second choice appears only after what comes later in the first.
+TEST_F(StoryReachTest, AStartedConversationIsWalkedAgain) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"start_dialogue": "d"}, {"set_flag": "later"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "d", "start": "a", "nodes": {
+        "a": {"lines": "?", "choices": [{"text": "1", "if": [{"flag": "later"}], "then": [{"set_flag": "found"}]}, {"text": "2"}]}}}]})");
+    EXPECT_TRUE(Find().Got("flag", "found"));
+}
+
+// What a kind gives is where its ArgSpec says it is, whatever the key.
+TEST_F(StoryReachTest, AThingIsGivenUnderTheKindsOwnKey) {
+    rules.AddEffect("hand_out", [](GameContext&, const json&, EffectResult&) {}, nullptr);
+    rules.Describe("hand_out", {"hands a clue out", "{\"name\": \"clue_id\", \"by\": N}", "clue", KindInfo::Use::SETS,
+                                ArgSpec::Object({ArgSpec::Name("clue").Key("name"), ArgSpec::Integer(1).Key("by")})});
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"hand_out": {"name": "receipt", "by": 1}}]}]})");
+    EXPECT_TRUE(Find().Got("clue", "receipt"));
 }
 
 // The real case: every clue can be found, and the culprit accused and proved.
@@ -100,17 +159,19 @@ TEST_F(StoryReachTest, TheCaseCanBeSolved) {
 // story.json: a situation is reached once its "after" are and its "when" can
 // hold; triggers on SituationReached and the condition "situation" follow it.
 TEST_F(StoryReachTest, SituationsAreReachedWhenTheirAfterAndWhenCanBe) {
-    f.Data("story.json", R"({"situations": [
+    const char* text = R"({"situations": [
         {"id": "asked", "after": ["met"], "when": [{"flag": "asked"}]},
         {"id": "met", "when": {"flag": "met"}},
         {"id": "far", "when": [{"flag": "far"}]},
         {"id": "after_far", "after": "far"},
-        {"id": "start"}]})");
+        {"id": "start"}]})";
+    f.Data("story.json", text);
     f.Data("triggers.json", R"({"triggers": [
         {"id": "1", "on": "SituationReached", "situation": "asked", "then": [{"add_clue": "letter"}]},
         {"id": "2", "on": "SituationReached", "situation": "after_far", "then": [{"add_clue": "nowhere"}]},
         {"id": "3", "on": "MapEntered", "if": [{"situation": "start"}], "then": [{"add_clue": "nothing"}]}]})");
     Story story;
+    story.ReadIds(json::parse(text));
     RegisterStoryRules(rules, story);
     const StoryReach r = Find();
     EXPECT_TRUE(r.Got("situation", "met"));
@@ -150,27 +211,128 @@ TEST_F(StoryReachTest, OutlineChecksNameWhatCantBeReached) {
     EXPECT_EQ(found.problems, (Lines{
                                   "story.json: situation \"far\" (main quest): can never be reached: its \"when\" can never hold",
                                   "story.json: situation \"end\" (main quest): can never be reached: \"far\", before it, can't be",
+                                  "story.json: situation \"lost\": can never be reached: its \"when\" can never hold",
+                                  "story.json: situation \"found\": can never be reached: \"lost\", before it, can't be",
                                   "story.json: quest \"main\": none of its ends (end) can be reached",
+                                  "story.json: quest \"side\": none of its ends (found) can be reached",
+                                  "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags; "
+                                  "is it a typo of \"asked\"? (If not, list it there.)",
                               }));
-    EXPECT_EQ(found.warnings,
-              (Lines{
-                  "story.json: situation \"lost\": can never be reached: its \"when\" can never hold",
-                  "story.json: situation \"found\": can never be reached: \"lost\", before it, can't be",
-                  "story.json: quest \"side\": none of its ends (found) can be reached",
-                  "story.json: flags: \"unused\" is never set or read",
-                  "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags; "
-                  "is it a typo of \"asked\"? (If not, list it there.)",
-              }));
+    EXPECT_EQ(found.warnings, (Lines{"story.json: flags: \"unused\" is never set or read"}));   // nothing is broken by that
 
     // With strictFlags every flag the content uses must be listed.
     json strict = file;
     strict["strictFlags"] = true;
     story.Define(strict, rules, errors);
     found = ContentTools::CheckStoryOutline(story, Find(), index, f.Root());
-    EXPECT_EQ(found.problems.size(), 6u);   // the three above, and "aksed", "far" and "never" aren't listed
-    EXPECT_EQ(found.problems[3],
+    ASSERT_EQ(found.problems.size(), 9u);   // the six of the two quests, and "aksed", "far" and "never" aren't listed
+    EXPECT_EQ(found.problems[6],
               "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags (strictFlags); "
               "did you mean \"asked\"?");
+}
+
+// An "after" that names no situation is an error of its own (Story::Define says it
+// and leaves it out): the situation isn't out of reach as well.
+TEST_F(StoryReachTest, AnAfterThatNamesNoSituationIsLeftOut) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "met"}]}]})");
+    f.Data("story.json", R"({"quests": [{"id": "side"}], "situations": [
+        {"id": "met", "quest": "side", "after": "mte", "when": [{"flag": "met"}]},
+        {"id": "end", "quest": "side", "after": ["met", "mte"], "ends": true}]})");
+    EXPECT_TRUE(Find().Got("situation", "met"));
+    EXPECT_TRUE(Find().Got("situation", "end"));
+}
+
+// The same for one that waits for itself, or closes a circle: that one is left out, the others stay.
+TEST_F(StoryReachTest, AnAfterThatClosesACircleIsLeftOut) {
+    const char* text = R"({"situations": [
+        {"id": "a", "after": "c"}, {"id": "b", "after": "a"}, {"id": "c", "after": "b"},
+        {"id": "self", "after": "self"},
+        {"id": "far", "when": [{"flag": "far"}]}, {"id": "later", "after": ["c", "far"]}]})";
+    f.Data("story.json", text);
+    Story story;
+    RegisterStoryRules(rules, story);
+    Lines errors;
+    story.ReadIds(json::parse(text));
+    story.Define(json::parse(text), rules, errors);
+    EXPECT_EQ(errors.size(), 2u);   // one mistake each
+    const StoryReach r = Find();
+    for (const char* id : {"a", "b", "c", "self"}) EXPECT_TRUE(r.Got("situation", id)) << id;
+    EXPECT_FALSE(r.Got("situation", "later"));   // "far" still counts
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_EQ(ContentTools::CheckStoryOutline(story, r, index, f.Root()).problems.size(), 2u);   // "far" and "later"
+}
+
+// What somebody sells can be had, whatever it costs: a quest that needs it can be finished.
+TEST_F(StoryReachTest, WhatAShopSellsCanBeHad) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": 1}, {"itemName": "StudentCard"}]}]}]})");
+    f.Data("story.json", R"({"situations": [{"id": "armed", "when": [{"has_item": "Axe_Item"}, {"has_item": "StudentCard"}]}]})");
+    EXPECT_TRUE(Find().Got("item", "Axe_Item"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    EXPECT_TRUE(Find().Got("situation", "armed"));
+    // The story report doesn't say that nothing gives it.
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    const auto uses = index.Of("item", "Axe_Item");
+    EXPECT_TRUE(std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.use == StoryIndex::Use::SETS && e.live; }));
+}
+
+// Buying emits ItemObtained, as finding and being given do.
+TEST_F(StoryReachTest, BuyingFiresItemObtained) {
+    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");   // nothing lies there to be picked up
+    for (const char* item : {R"("item": "Axe_Item", )", ""}) {   // that item, or any
+        f.Data("triggers.json", std::string(R"({"triggers": [{"id": "1", "on": "ItemObtained", )") + item + R"("then": [{"set_flag": "lit"}]}]})");
+        for (const bool left : {true, false}) {   // or none left to buy
+            f.Data("npcs.json", std::string(R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": )") +
+                                    (left ? "1" : "0") + "}]}]}]}");
+            EXPECT_EQ(Find().Got("flag", "lit"), left) << item;
+        }
+    }
+}
+
+// The shop screen sells nothing of which there are 0, and goes by an item's first entry.
+TEST_F(StoryReachTest, WhatIsOutOfStockCantBeHad) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [
+        {"itemName": "Axe_Item", "quantity": 0}, {"itemName": "Axe_Item", "quantity": 2}, {"itemName": "StudentCard", "quantity": -1}]}]}]})");
+    EXPECT_FALSE(Find().Got("item", "Axe_Item"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_TRUE(index.Of("item", "Axe_Item").empty());
+    EXPECT_FALSE(index.Of("item", "StudentCard").empty());
+}
+
+// Nor what has no buyPrice.
+TEST_F(StoryReachTest, WhatHasNoPriceCantBeBought) {
+    f.Data("priceless.json", R"({"items": [{"name": "Letter"}]})");
+    ItemDatabase::Load(f.Root() + "/data/priceless.json");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "StudentCard"}]}]}]})");
+    EXPECT_FALSE(Find().Got("item", "Letter"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_TRUE(index.Of("item", "Letter").empty());
+}
+
+// A trigger may name a person as text, as an event does; and the generated cave has its guards.
+TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": 103, "then": [{"set_flag": "talked"}]}]})");
+    EXPECT_TRUE(Find().Got("flag", "talked"));
+    // An id written as text: the game leaves the trigger out.
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": "103", "then": [{"set_flag": "talked"}]}]})");
+    EXPECT_FALSE(Find().Got("flag", "talked"));
+    f.Data("npcs.json", R"({"npcs": [{"id": 101, "texture": "Chief", "then": [{"set_flag": "guard"}]}]})");
+    EXPECT_FALSE(Find().Got("flag", "guard"));
+    f.Connections("T 2 0 -> GENERATED_CAVE 4 2\n");
+    EXPECT_TRUE(Find().Got("flag", "guard"));
+}
+
+// The generated cave has no files: looking for what lies there would log an error.
+TEST_F(StoryReachTest, TheCaveLogsNoErrors) {
+    f.Connections("T 2 0 -> GENERATED_CAVE 0 0\n");
+    const LoggedErrors errors;
+    EXPECT_TRUE(Find().maps.count("GENERATED_CAVE"));
+    EXPECT_EQ(errors.Text(), "");
 }
 
 // The real story: every situation of The Finals can be reached, and the outline has nothing to say.
@@ -183,4 +345,42 @@ TEST_F(StoryReachTest, EveryMainSituationOfTheFinalsIsReachable) {
     const auto found = ContentTools::CheckStoryOutline(story, reach, set.Story(), ResourcePaths::Root());
     EXPECT_EQ(found.problems, Lines{});
     EXPECT_EQ(found.warnings, Lines{});
+}
+
+// A trigger or a zone the game leaves out can't be how the player gets something, and isn't a use of anything.
+TEST_F(StoryReachTest, WhatTheLoadersLeaveOutLeadsNowhere) {
+    const json triggers = json::parse(R"({"triggers": [
+        {"id": "1", "on": "ZoneEntered", "zone": "corner", "once": true, "if": [{"flag": "asked"}], "then": [{"add_clue": "letter"}]}]})");
+    const json zones = json::parse(R"({"zones": [{"id": "corner", "map": "X", "x": 0, "y": 0}]})");
+    const auto got = [&](const json& t, const json& z) {
+        f.Data("triggers.json", t.dump());
+        f.Data("zones.json", z.dump());
+        return Find().Got("clue", "letter");
+    };
+    const auto uses = [&] {
+        StoryIndex index(rules, "clue");
+        index.Read(f.Root(), nullptr);
+        return index.Triggers().size() + index.Of("clue", "letter").size();
+    };
+    ASSERT_TRUE(got(triggers, zones));
+    const size_t whole = uses();
+    const json wrongInTrigger = json::parse(R"({"id": 7, "on": 7, "once": "yes", "zone": [1], "map": 7, "colour": "red",
+                                                "if": null, "then": null})");
+    for (const auto& [field, value] : wrongInTrigger.items()) {
+        json broken = triggers;
+        broken["triggers"][0][field] = value;
+        EXPECT_FALSE(got(broken, zones)) << field;
+        EXPECT_EQ(uses(), whole - 2) << field;   // the trigger, and the clue it gives
+    }
+    const json wrongInZone = json::parse(R"({"id": 7, "map": 7, "x": "x", "y": null, "w": 0, "h": "x"})");
+    for (const auto& [field, value] : wrongInZone.items()) {
+        json broken = zones;
+        broken["zones"][0][field] = value;
+        EXPECT_FALSE(got(triggers, broken)) << field;
+    }
+    json twice = triggers;   // the second is left out, the first stays
+    twice["triggers"].push_back(triggers["triggers"][0]);
+    twice["triggers"][1]["then"] = json::parse(R"([{"add_clue": "other"}])");
+    EXPECT_TRUE(got(twice, zones));
+    EXPECT_FALSE(Find().Got("clue", "other"));
 }

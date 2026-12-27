@@ -144,6 +144,35 @@ ArgSpec ArgSpec::Optional() const {
     return s;
 }
 
+namespace {
+
+// `named`: `arg` is where the names are: the whole argument, or a field of the topic's.
+void AddNamesIn(const ArgSpec& spec, const json& arg, const std::string& topic, bool named, std::vector<std::string>& names) {
+    const auto add = [&](const json& name) {
+        if (name.is_string()) names.push_back(name.get<std::string>());
+    };
+    if (spec.type == ArgSpec::Type::OBJECT) {
+        for (const auto& field : spec.fields)
+            if (arg.is_object() && arg.contains(field.key))
+                AddNamesIn(field, arg[field.key], topic, field.names == topic || field.key == topic, names);
+    } else if (spec.type == ArgSpec::Type::LIST) {
+        if (arg.is_array() && !spec.fields.empty())
+            for (const auto& element : arg) AddNamesIn(spec.fields[0], element, topic, named, names);
+    } else if (named && arg.is_array()) {
+        for (const auto& name : arg) add(name);
+    } else if (named) {
+        add(arg.is_object() && arg.contains("item") ? arg["item"] : arg);
+    }
+}
+
+}  // namespace
+
+std::vector<std::string> ArgSpec::NamesIn(const json& arg, const std::string& topic) const {
+    std::vector<std::string> names;
+    AddNamesIn(*this, arg, topic, true, names);
+    return names;
+}
+
 std::vector<std::string> Rules::Topics() const {
     std::set<std::string> topics;
     for (const auto& [kind, info] : m_Info)
@@ -198,7 +227,6 @@ std::vector<std::string> Rules::EventTypes() const {
 Conditions Rules::ParseConditions(const json& j, const std::string& where,
                                   std::vector<std::string>& errors) const {
     Conditions out;
-    if (j.is_null()) return out;
     if (j.is_array()) {
         for (size_t i = 0; i < j.size(); ++i)
             if (auto c = ParseCondition(j[i], where + "[" + std::to_string(i) + "]", errors))
@@ -249,7 +277,6 @@ std::optional<Condition> Rules::ParseCondition(const json& j, const std::string&
 
 Effects Rules::ParseEffects(const json& j, const std::string& where, std::vector<std::string>& errors) const {
     Effects out;
-    if (j.is_null()) return out;
     if (j.is_array()) {
         for (size_t i = 0; i < j.size(); ++i)
             if (auto e = ParseEffect(j[i], where + "[" + std::to_string(i) + "]", errors))
@@ -466,9 +493,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.AddEffect(
         "shop",
         [&screen](GameContext&, const json& a, EffectResult&) {
-            std::vector<ShopItem> items;
-            for (const auto& entry : a) items.push_back({entry["itemName"].get<std::string>(), entry.value("quantity", -1)});
-            screen.OpenShop(items);
+            screen.OpenShop(ReadShopItems(a));
         },
         [](const json& a) -> std::string {
             if (!a.is_array() || a.empty()) return "expected a list of {\"itemName\": NAME, \"quantity\": N}";
@@ -495,7 +520,7 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS, ArgSpec::Item()});
     rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE, ArgSpec::Lines()});
     rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE, ArgSpec::MapCell()});
-    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "", Use::NONE,
+    rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "item", Use::SETS,   // what it sells can be had
                             ArgSpec::List(ArgSpec::Object({ArgSpec::Name("item").Key("itemName"), ArgSpec::Integer(-1).Key("quantity").Optional()}))});
     rules.AddNames("item", [] { return ItemDatabase::Names(); });
 

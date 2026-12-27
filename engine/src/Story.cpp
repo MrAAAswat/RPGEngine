@@ -63,6 +63,35 @@ const StoryQuest* Story::FindQuest(const std::string& id) const {
     return nullptr;
 }
 
+std::vector<std::pair<std::string, std::string>> DropCircles(std::vector<StorySituation>& situations) {
+    std::vector<std::pair<std::string, std::string>> dropped;
+    std::map<std::string, int> seen;   // 1: on the path being followed, 2: done
+    std::vector<std::string> path;
+    std::function<void(StorySituation&)> follow = [&](StorySituation& s) {
+        seen[s.id] = 1;
+        path.push_back(s.id);
+        for (size_t k = 0; k < s.after.size();) {
+            const std::string before = s.after[k];
+            if (seen[before] == 1) {
+                std::string circle;
+                for (auto it = std::find(path.begin(), path.end(), before); it != path.end(); ++it) circle += *it + " after ";
+                dropped.emplace_back(s.id, circle + before);
+                s.after.erase(s.after.begin() + static_cast<std::ptrdiff_t>(k));
+                continue;
+            }
+            if (seen[before] == 0)
+                for (auto& other : situations)
+                    if (other.id == before) follow(other);
+            ++k;
+        }
+        path.pop_back();
+        seen[s.id] = 2;
+    };
+    for (auto& s : situations)
+        if (seen[s.id] == 0) follow(s);
+    return dropped;
+}
+
 void Story::Define(const json& file, const Rules& rules, std::vector<std::string>& errors, const std::string& fileName) {
     m_Quests.clear();
     m_Situations.clear();
@@ -168,33 +197,8 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
         }
     }
 
-    // An `after` that closes a circle: none of the situations in it could ever
-    // be reached. Found from each situation in file order; that `after` is dropped.
-    std::map<std::string, int> seen;   // 1: on the path being followed, 2: done
-    std::vector<std::string> path;
-    std::function<void(StorySituation&)> follow = [&](StorySituation& s) {
-        seen[s.id] = 1;
-        path.push_back(s.id);
-        for (size_t k = 0; k < s.after.size();) {
-            const std::string before = s.after[k];
-            if (seen[before] == 1) {
-                std::string circle;
-                for (auto it = std::find(path.begin(), path.end(), before); it != path.end(); ++it) circle += *it + " after ";
-                errors.push_back(fileName + ": situation \"" + s.id + "\": after: a circle, " + circle + before +
-                                 ": none of them could ever be reached");
-                s.after.erase(s.after.begin() + static_cast<std::ptrdiff_t>(k));
-                continue;
-            }
-            if (seen[before] == 0)
-                for (auto& other : m_Situations)
-                    if (other.id == before) follow(other);
-            ++k;
-        }
-        path.pop_back();
-        seen[s.id] = 2;
-    };
-    for (auto& s : m_Situations)
-        if (seen[s.id] == 0) follow(s);
+    for (const auto& [id, circle] : DropCircles(m_Situations))
+        errors.push_back(fileName + ": situation \"" + id + "\": after: a circle, " + circle + ": none of them could ever be reached");
 
     if (file.contains("flags") && !file["flags"].is_object())
         errors.push_back(fileName + ": flags: expected an object: a flag's name -> {\"about\", \"situation\"}");

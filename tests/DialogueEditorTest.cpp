@@ -264,3 +264,22 @@ TEST(DialogueEditorTest, StartEntries) {
     ASSERT_TRUE(r.Ok()) << r.error;
     EXPECT_EQ(r.text, R"({ "dialogues": [ { "id": "t", "start": "b", "nodes": { "a": { "lines": ["A."] }, "b": { "lines": ["B."] } } } ] })");
 }
+
+// An arrow under a misspelled field isn't one the game or the canvas knows, but it still names the node.
+TEST(DialogueEditorTest, AMisspelledArrowStopsRenamingAndTakingAway) {
+    const auto tree = [](const std::string& more) {
+        return R"({"dialogues": [{"id": "d", "start": "a", "nodes": {"a": {"lines": ["b"], "choices": [{"text": "b"}]}, "b": {"lines": ["x"]}, "c": {)" +
+               more + "}}}]}";
+    };
+    EXPECT_EQ(DialogueEditor::RenameNode(tree(""), "d", "b", "z").error, "");
+    EXPECT_EQ(DialogueEditor::RemoveNode(tree(""), "d", "b").error, "");
+    for (const std::string more : {R"("gotoo": "b")", R"("presentt": {"default": "b"})", R"("choices": [{"text": "x", "gotoo": "b"}])"}) {
+        const std::string why = "node \"c\" of \"d\" is broken and still names \"b\"; mend it first";
+        EXPECT_EQ(DialogueEditor::RenameNode(tree(more), "d", "b", "z").error, why) << more;
+        EXPECT_EQ(DialogueEditor::RemoveNode(tree(more), "d", "b").error, why) << more;
+        EXPECT_EQ(DialogueEditor::RenameNode(tree(more), "d", "a", "z").error, "") << more;
+    }
+    EXPECT_EQ(DialogueEditor::RemoveNode(tree(R"("gotoo": "c")"), "d", "c").error, "");   // it goes with the node
+    const std::string start = R"({"dialogues": [{"id": "d", "start": [{"node": "a"}, {"nod": "b"}], "nodes": {"a": {}, "b": {}}}]})";
+    EXPECT_EQ(DialogueEditor::RenameNode(start, "d", "b", "z").error, "the start of \"d\" is broken and still names \"b\"; mend it first");
+}

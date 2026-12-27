@@ -4,6 +4,8 @@
 #include "ColorGrade.hpp"
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
+#include "Fields.hpp"
+#include "GameConfig.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -20,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -69,18 +72,19 @@ std::vector<Warp> ReadWarps(std::vector<std::string>* errors) { return ReadWarps
 
 namespace {
 
-// A data file as JSON; a problem goes to `errors` and gives null.
+// A data file as JSON; a problem goes to `errors` and gives a discarded value (not null, which the
+// file itself may hold).
 json LoadJson(const std::string& relative, std::vector<std::string>* errors) {
     std::ifstream file(fs::u8path(ResourcePath("/" + relative)));
     if (!file.is_open()) {
         if (errors) errors->push_back(relative + ": missing");
-        return nullptr;
+        return json::value_t::discarded;
     }
     try {
         return json::parse(file);
     } catch (const json::exception& e) {
         if (errors) errors->push_back(relative + ": not valid JSON: " + e.what());
-        return nullptr;
+        return json::value_t::discarded;
     }
 }
 
@@ -94,8 +98,9 @@ MapLayer Layer(const std::string& map, const char* which) {
 }
 
 std::string NpcLabel(const json& npc) {
-    const std::string name = npc.is_object() && npc.contains("name") && npc["name"].is_string() ? npc["name"].get<std::string>() : "";
-    return "NPC " + std::to_string(npc.value("id", 0)) + (name.empty() ? "" : " " + name) + " (" + npc.value("texture", "?") + ")";
+    const Fields f(npc);
+    const std::string name = f.Text("name", "");
+    return "NPC " + std::to_string(f.Id().value_or(0)) + (name.empty() ? "" : " " + name) + " (" + f.Text("texture", "?") + ")";
 }
 
 }  // namespace
@@ -129,18 +134,18 @@ StoryIndex GameRuleSet::Story() const {
 std::vector<std::string> CheckNpcs(const Rules& rules) {
     std::vector<std::string> errors;
     const json npcs = LoadJson("data/npcs.json", &errors);
-    if (npcs.is_null()) return errors;
+    if (npcs.is_discarded()) return errors;
     return ::CheckNpcs(npcs, rules);
 }
 
 std::vector<std::string> CheckTriggers(const Rules& rules) {
     std::vector<std::string> errors;
     const json file = LoadJson("data/triggers.json", &errors);
-    if (file.is_null()) return errors;
+    if (file.is_discarded()) return errors;
     Triggers triggers;
     triggers.Define(file, rules, errors);
     Zones zones;
-    if (const json z = LoadJson("data/zones.json", &errors); !z.is_null()) zones.Define(z, errors);
+    if (const json z = LoadJson("data/zones.json", &errors); !z.is_discarded()) zones.Define(z, errors);
     std::vector<std::string> ids;
     for (const auto& zone : zones.All()) ids.push_back(zone.id);
     for (const auto& t : triggers.All())
@@ -174,13 +179,41 @@ std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers,
     return errors;
 }
 
+std::vector<std::string> CheckShops(const GameRuleSet& game) {
+    // The game's rules, but a `shop` minds only this: the files' own checks then say where it is.
+    Rules rules = game.Get();
+    std::set<std::string> said;
+    rules.AddEffect("shop", nullptr, [&said](const json& arg) -> std::string {
+        std::set<std::string> priceless;
+        std::string names;
+        for (const auto& item : ReadShopItems(arg))
+            if (ItemDatabase::Has(item.itemName) && ItemDatabase::GetProperties(item.itemName).buyPrice <= 0 &&
+                priceless.insert(item.itemName).second)
+                names += (names.empty() ? "\"" : ", \"") + item.itemName + "\"";
+        if (priceless.empty()) return "";
+        const bool one = priceless.size() == 1;
+        return *said.insert(names + (one ? " has" : " have") + " no buyPrice above 0, so the shop doesn't offer " + (one ? "it" : "them")).first;
+    });
+    std::vector<std::string> found = CheckNpcs(rules);
+    const std::vector<std::string> triggers = CheckTriggers(rules);
+    found.insert(found.end(), triggers.begin(), triggers.end());
+    DialogueLibrary dialogues = game.Dialogues();
+    if (const json file = LoadJson("data/dialogues.json", nullptr); !file.is_discarded()) dialogues.Define(file, rules, found);
+    // What else they find is told by the checks themselves.
+    found.erase(std::remove_if(found.begin(), found.end(), [&said](const std::string& text) {
+        const size_t at = text.find(": shop: ");
+        return at == std::string::npos || !said.count(text.substr(at + 8));
+    }), found.end());
+    return found;
+}
+
 std::vector<std::string> CheckItems() {
     std::vector<std::string> errors;
-    const json items = LoadJson("data/items.json", &errors);
-    for (const auto& item : List(items, "items")) {
-        const std::string category = item.value("category", "GENERAL");
+    for (const auto& item : List(LoadJson("data/items.json", &errors), "items")) {
+        const Fields f(item);   // the catalog names the values of the wrong type
+        const std::string name = f.Text("name", ""), category = f.Text("category", "GENERAL");
         if (category != "GENERAL" && category != "KEY_ITEMS")
-            errors.push_back("items.json: item \"" + item.value("name", "?") + "\": category \"" + category +
+            errors.push_back("items.json: item \"" + (name.empty() ? "?" : name) + "\": category \"" + category +
                              "\" (GENERAL or KEY_ITEMS)");
     }
     return errors;
@@ -193,11 +226,11 @@ std::vector<std::string> CheckIds() {
         {"data/props.json", "props"}, {"data/npcs.json", "npcs"}, {"data/items.json", "items"}};
     for (const auto& [file, key] : files) {
         for (const auto& entry : List(LoadJson(file, &errors), key)) {
-            if (!entry.contains("id") || !entry["id"].is_number_integer()) continue;
-            const int id = entry["id"].get<int>();
-            const auto [it, added] = seen.emplace(id, key);
+            const auto id = Fields(entry).Id();
+            if (!id) continue;
+            const auto [it, added] = seen.emplace(*id, key);
             if (!added)
-                errors.push_back(std::string(file) + ": id " + std::to_string(id) + " is also used in " +
+                errors.push_back(std::string(file) + ": id " + std::to_string(*id) + " is also used in " +
                                  it->second + " (props, NPCs and items share one id space)");
         }
     }
@@ -209,6 +242,10 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     for (const auto& map : MapNames(catalog.root))
         for (const auto& d : MapPreview::ReadLayers(map, catalog).problems)
             errors.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
+    MapChecks::MapSet maps(catalog);
+    std::error_code ec;
+    if (const json& music = maps.Data("bgm_mapping.json"); music.is_discarded()) errors.push_back("bgm_mapping.json: not valid JSON");
+    else if (fs::exists(fs::u8path(catalog.root + "/data/bgm_mapping.json"), ec)) MapChecks::ReadMusic(music, errors);
     return errors;
 }
 
@@ -227,6 +264,17 @@ std::vector<std::string> CheckWarps(const MapCatalog& catalog) {
     std::vector<std::string> errors;
     const auto warps = ReadWarps(catalog.root, &errors);
     MapChecks::MapSet maps(catalog);
+    std::error_code ec;
+    if (!fs::exists(fs::u8path(catalog.root + "/maps/connections.txt"), ec)) {
+        // A game of one map may leave it out, unless there is a door on it.
+        const auto hasDoor = [&](const std::string& map) {
+            for (const auto& row : maps.Get(map).props.cells)
+                if (std::find(row.begin(), row.end(), GameConfig::PROP_INVISIBLE_DOOR) != row.end()) return true;
+            return false;
+        };
+        if (maps.Names().size() > 1 || std::any_of(maps.Names().begin(), maps.Names().end(), hasDoor))
+            errors.push_back("connections.txt: missing, so no door leads anywhere");
+    }
     for (const auto& w : warps)
         for (const auto& e : MapChecks::WarpErrors(w, maps))
             errors.push_back("connections.txt:" + std::to_string(w.line) + ": " + e.text);
@@ -257,9 +305,8 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (reach.Got("situation", s.id)) continue;
         const StoryQuest* quest = story.FindQuest(s.quest);
         const bool main = quest && quest->main;
-        (main ? out.problems : out.warnings)
-            .push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
-                       WhyUnreachable(s, reach));
+        out.problems.push_back("story.json: situation \"" + s.id + "\"" + (main ? " (main quest)" : "") + ": can never be reached: " +
+                               WhyUnreachable(s, reach));
     }
     for (const auto& q : story.Quests()) {
         std::vector<std::string> ends;
@@ -272,8 +319,7 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (ends.empty() || one) continue;
         std::string list;
         for (const auto& e : ends) list += (list.empty() ? "" : ", ") + e;
-        (q.main ? out.problems : out.warnings)
-            .push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
+        out.problems.push_back("story.json: quest \"" + q.id + "\": none of its ends (" + list + ") can be reached");
     }
 
     for (const auto& [old, name] : story.Renamed())   // a rename left half done
@@ -298,33 +344,121 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
         if (story.StrictFlags())
             out.problems.push_back(where + " (strictFlags)" + (typo.empty() ? "" : "; did you mean \"" + typo + "\"?"));
         else if (!typo.empty())
-            out.warnings.push_back(where + "; is it a typo of \"" + typo + "\"? (If not, list it there.)");
+            out.problems.push_back(where + "; is it a typo of \"" + typo + "\"? (If not, list it there.)");
     }
     return out;
 }
 
-std::vector<std::string> CheckAll(std::vector<std::string>* warnings) {
+std::string Finding::Text() const {
+    if (file.empty()) return message;
+    return file + (line != 0 ? ":" + std::to_string(line) : "") + ": " + message;
+}
+
+Finding MakeFinding(Finding::Severity severity, const std::string& text) {
+    // A map's name may have a space in it ("My Room_props.csv"); no other file's has.
+    static const std::regex PLACE("([^:]+_(?:props|ground)\\.csv|[^: ]+\\.(?:json|csv|txt))(?::([1-9][0-9]{0,8}))?: ");
+    std::smatch place;
+    if (!std::regex_search(text, place, PLACE, std::regex_constants::match_continuous)) return {severity, "", 0, text};
+    return {severity, place[1], place[2].matched ? std::stoi(place[2]) : 0, place.suffix()};
+}
+
+std::vector<std::string> Texts(const std::vector<Finding>& findings) {
+    std::vector<std::string> texts;
+    for (const auto& f : findings) texts.push_back(f.Text());
+    return texts;
+}
+
+namespace {
+
+// Several checks read each data file. What is wrong with the whole of one is said once,
+// and not that a list is missing from a file that can't be read.
+class WholeFiles {
+public:
+    bool AlreadySaid(const Finding& f) {
+        const std::string file = f.file.substr(f.file.find_last_of('/') + 1);   // npos + 1 = 0
+        const auto starts = [&](const char* text) { return f.message.rfind(text, 0) == 0; };
+        if (starts("missing the top-level")) return m_Unreadable.count(file) > 0 || !m_Said.insert(f.message + file).second;
+        const bool unreadable = f.message == "missing" || starts("not valid JSON") || starts("[json.exception") || starts("can't open");
+        return unreadable && !m_Unreadable.insert(file).second;
+    }
+
+private:
+    std::set<std::string> m_Unreadable, m_Said;
+};
+
+}  // namespace
+
+// What other checks go by comes first: the files themselves, then the rules in them and the
+// maps, and at the end the story, which any of those can keep from being told.
+std::vector<Finding> CheckAll(const Found& found) {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     const StoryReach reach = rules.Reach();
     const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
-    if (warnings) {
-        warnings->insert(warnings->end(), outline.warnings.begin(), outline.warnings.end());
-        const StoryCheck search = SearchStory();
-        warnings->insert(warnings->end(), search.warnings.begin(), search.warnings.end());
-    }
-    std::vector<std::string> all;
-    for (auto part : {CheckNpcs(rules.Get()), CheckTriggers(rules.Get()), rules.Errors(),
-                      rules.Definition().CheckStory(rules.Get(), reach), outline.problems, CheckItems(), CheckIds(),
-                      CheckDisplay()})
-        all.insert(all.end(), part.begin(), part.end());
-    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), all);
+    std::vector<Finding> all;
+    WholeFiles files;
+    const auto add = [&](const std::vector<std::string>& part) {   // as soon as a check is done
+        for (const auto& p : part) {
+            Finding f = MakeFinding(Finding::Severity::PROBLEM, p);
+            if (files.AlreadySaid(f)) continue;
+            all.push_back(std::move(f));
+            if (found) found(all.back());
+        }
+    };
+    const auto warn = [&](const std::vector<std::string>& part) {
+        for (const auto& w : part) found(MakeFinding(Finding::Severity::WARNING, w));
+    };
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
+    add(errors);
+    add(CheckItems());
+    add(CheckIds());
+    add(rules.Errors());
+    add(CheckNpcs(rules.Get()));
+    add(CheckTriggers(rules.Get()));
+    add(CheckDisplay());
     FallbackImages images(ResourcePaths::Root());   // as the game finds them: also from assets-from.txt's folder
-    for (auto part : {CheckMaps(catalog), CheckWarps(catalog), CheckImages(catalog, images)})
-        all.insert(all.end(), part.begin(), part.end());
+    add(CheckMaps(catalog));
+    add(CheckWarps(catalog));
+    add(CheckImages(catalog, images));
     MapChecks::MapSet maps(catalog);
-    for (const auto& d : MapChecks::ZoneErrors(maps)) all.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
+    std::vector<std::string> zones;
+    for (const auto& d : MapChecks::ZoneErrors(maps)) zones.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
+    add(zones);
+    std::vector<std::string> walled;
+    for (const auto& d : MapChecks::ReachErrors(maps))
+        walled.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
+    add(walled);
+    add(rules.Definition().CheckStory(rules.Get(), reach));
+    add(outline.problems);
+    if (found) warn(outline.warnings);
+    if (found) warn(CheckShops(rules));
+    if (found) warn(CheckWarnings(catalog, images));
     return all;
+}
+
+int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves) {
+    size_t problems = 0, warnings = 0;
+    const auto print = [&](const Finding& f) {
+        const bool problem = f.severity == Finding::Severity::PROBLEM;
+        ++(problem ? problems : warnings);
+        out << (problem ? "" : "warning: ") << f.Text() << std::endl;   // seen at once
+    };
+    CheckAll(print);
+    std::string unchecked;
+    if (problems == 0) {
+        const StoryCheck search = SearchStory(StorySearch::CAP, args.flags.count("--full") ? 0 : maxMoves);
+        for (const auto& w : search.warnings) print(MakeFinding(Finding::Severity::WARNING, w));
+        for (const auto& u : search.unchecked) unchecked += (unchecked.empty() ? "" : "; ") + u;
+    } else {
+        out << "the story wasn't played to look for what one order of play loses for good: there are problems to fix first\n";
+    }
+    out << (problems != 0 ? std::to_string(problems) + " problem(s)" : unchecked.empty() ? "OK: no problems" : "INCOMPLETE: no problems");
+    if (warnings != 0) out << " (" << warnings << (warnings == 1 ? " warning)" : " warnings)");
+    out << " in " << ResourcePaths::Root();
+    if (!unchecked.empty()) out << ", but not everything was checked: " << unchecked;
+    out << std::endl;
+    return problems != 0 ? 1 : unchecked.empty() ? 0 : 3;
 }
 
 StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const StoryIndex& index, int cap) {
@@ -334,22 +468,44 @@ StorySearch::Setup SearchSetup(GameRuleSet& rules, SearchScreen& screen, const S
     return {ResourcePaths::Root(), rules.Definition().Start().map, rules.Get(), rules.Dialogues(), rules.Context(), screen, index, menu, cap};
 }
 
-StoryCheck SearchStory(int cap) {
+StoryCheck SearchStory(int cap, size_t maxMoves) {
     SearchScreen screen;
     GameRuleSet rules(&screen);
     const StoryIndex index = rules.Story();
-    const StorySearch::Setup setup = SearchSetup(rules, screen, index, cap);
+    StorySearch::Setup setup = SearchSetup(rules, screen, index, cap);
+    setup.maxMoves = maxMoves;
     StoryCheck check;
     check.result = StorySearch::Run(setup);
-    for (const auto& lockout : check.result.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));
-    if (check.result.capped)
-        check.warnings.push_back("story search: stopped after " + std::to_string(check.result.states) +
-                                 " states; orders of play past those weren't tried" +
-                                 (check.result.reduced ? "" : " (every order was tried, since " + check.result.whyEveryOrder + ")"));
-    if (check.result.cut)
-        check.warnings.push_back("story search: " + std::to_string(check.result.cut) +
-                                 " way(s) not followed: a conversation 12 choices deep, 8 conversations in a row, "
-                                 "or triggers that keep causing each other");
+    const StorySearch::Result& r = check.result;
+    for (const auto& lockout : r.lockouts) check.warnings.push_back(StorySearch::Describe(lockout, index, ResourcePaths::Root()));
+    if (r.capped || r.spent) {
+        std::string stopped = "the story search stopped after " +
+                              (r.capped ? std::to_string(r.states) + " states" : std::to_string(r.moves) + " moves (\"--check --full\" plays on)");
+        if (!r.busyWith.empty()) stopped += ", busy with " + r.busyWith;
+        if (!r.reduced) stopped += "; every order was tried, since " + r.whyEveryOrder;
+        check.unchecked.push_back(stopped);
+    }
+    if (r.cut) {
+        std::string ways;
+        for (const auto& way : r.notFollowed) ways += (ways.empty() ? "" : ", ") + way;
+        check.unchecked.push_back("the story search left " + std::to_string(r.cut) + " way(s) unfollowed: " + ways);
+    }
+    if (!r.unbought.empty()) {
+        std::string goods;
+        for (const auto& item : r.unbought) {
+            std::string sellers;
+            for (const auto& e : index.Of("item", item))
+                if (e.live && e.where.pointer.size() >= 5 && e.where.pointer.compare(e.where.pointer.size() - 5, 5, "/shop") == 0)
+                    sellers += (sellers.empty() ? "" : ", ") + e.label;
+            goods += (goods.empty() ? "" : "; ") + ("the item \"" + item + "\"") + (sellers.empty() ? "" : " (" + sellers + ")");
+        }
+        check.unchecked.push_back("what shops sell wasn't bought: " + goods);
+    }
+    if (!r.unsold.empty()) {
+        std::string things;
+        for (const auto& item : r.unsold) things += (things.empty() ? "\"" : ", \"") + item + "\"";
+        check.unchecked.push_back("what the player can sell wasn't sold: " + things);
+    }
     return check;
 }
 
@@ -745,13 +901,15 @@ std::string MapText(const std::string& mapName, std::string& error) {
     const MapLayer ground = Layer(mapName, "ground"), props = Layer(mapName, "props");
     std::map<int, bool> tileWalkable, propWalkable;
     for (const auto& t : List(LoadJson("data/tiles.json", nullptr), "tiles"))
-        tileWalkable[t.value("id", -999)] = t.value("walkable", true);
+        if (const auto id = Fields(t).Id()) tileWalkable[*id] = Fields(t).Bool("walkable", true);
     for (const auto& p : List(LoadJson("data/props.json", nullptr), "props"))
-        propWalkable[p.value("id", -999)] = p.value("walkable", true);
+        if (const auto id = Fields(p).Id()) propWalkable[*id] = Fields(p).Bool("walkable", true);
     std::map<int, json> npcs;
-    for (const auto& n : List(LoadJson("data/npcs.json", nullptr), "npcs")) npcs[n.value("id", 0)] = n;
+    for (const auto& n : List(LoadJson("data/npcs.json", nullptr), "npcs"))
+        if (const auto id = Fields(n).Id()) npcs[*id] = n;
     std::map<int, std::string> items;
-    for (const auto& i : List(LoadJson("data/items.json", nullptr), "items")) items[i.value("id", 0)] = i.value("name", "?");
+    for (const auto& i : List(LoadJson("data/items.json", nullptr), "items"))
+        if (const auto id = Fields(i).Id()) items[*id] = Fields(i).Text("name", "?");
     std::map<std::pair<int, int>, std::string> warps;
     for (const auto& w : ReadWarps(nullptr))
         if (w.from == mapName)

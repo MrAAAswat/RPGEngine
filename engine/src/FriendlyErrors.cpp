@@ -216,10 +216,25 @@ std::string MapProblem(const std::string& message, const Words& words) {
     static const std::regex DOOR(R"re(door \(990\) at (\S+) \(x (\d+), y (\d+)\).*: no warp starts next to it, so it does nothing)re");
     static const std::regex MUSIC(R"re(no music for (\S+): walking in from (\S+) changes the music to DEFAULT)re");
     static const std::regex TOO_BIG(R"re(prop (\d+) \(.*\): .* world units from its centre to its edge, .*; it pops in at the screen edge)re");
-    static const std::regex AWAY(R"re((NPC|item) (\d+) .* at (\S+) \(x (\d+), y (\d+)\).*: the player can't get to it from where they enter)re");
+    static const std::string CUT_OFF = R"re(.*: the player can't get to it from where they enter(?:; the (triggers? .*))?)re";
+    static const std::regex AWAY(R"re((?:(NPC|item|prop) (\d+)(?: .*)?|the cell) at (\S+) \(x (-?\d+), y (-?\d+)\))re" + CUT_OFF);
+    static const std::regex WAITS_OUTSIDE(R"re(trigger "([^"]*)": (-?\d+) (-?\d+) is outside (\S+), which is .*)re");
+    static const std::regex ZONE_AWAY(R"re(zone "([^"]*)" at (\S+) \(x )re" + CUT_OFF);
+    static const std::regex WARP_AWAY(R"re((.+) (-?\d+) (-?\d+) -> (.+) -?\d+ -?\d+: the player can't walk to .* from where they enter, (and|but) .*)re");
     static const std::regex NO_WAY_BACK(R"re(.*there is no way back: no warps lead from (\S+) to (\S+))re");
+    static const std::regex BLIND(
+        R"re(NPC (\d+) ".*": looks (\w+) (at a wall|off the map|at NPC (\d+) ".*"), so they never see the player)re");
     std::smatch m;
     auto at = [](const std::string& x, const std::string& y) { return " at " + x + "," + y; };
+    if (std::regex_match(message, m, BLIND)) {
+        std::string way = m[2].str();
+        for (char& c : way) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const std::string at = m[4].matched ? "straight at " + Thing("NPC", m[4], words) + ", who always stands there"
+                               : m[3] == "off the map" ? "off the edge of the map"
+                                                       : "straight into a wall";
+        return Capitalised(Thing("NPC", m[1], words)) + " is looking " + way + ", " + at +
+               ", so they never see the player. Turn them towards open floor";
+    }
     if (std::regex_match(message, m, DEPTH_CAMERA))
         return Capitalised(Thing(m[1], m[2], words)) + at(m[3], m[4]) + " and " + Thing(m[5], m[6], words) + at(m[7], m[8]) +
                " overlap: which one is drawn on top changes as the camera moves. Move one of them a little apart";
@@ -233,9 +248,19 @@ std::string MapProblem(const std::string& message, const Words& words) {
         return m[1].str() + " has no music of its own: walking in from " + m[2].str() + ", the default music plays";
     if (std::regex_match(message, m, TOO_BIG))
         return Capitalised(Thing("prop", m[1], words)) + " is so big that it can pop into view at the edge of the screen";
+    auto cutOff = [](const std::string& map, const std::ssub_match& triggers) {
+        return " on " + map + " can't be reached: the player can't get there from where they come in" +
+               (triggers.matched ? ". The " + triggers.str() : "");
+    };
     if (std::regex_match(message, m, AWAY))
-        return Capitalised(Thing(m[1], m[2], words)) + at(m[4], m[5]) + " on " + m[3].str() +
-               " can't be reached: the player can't get there from where they come in";
+        return (m[1].matched ? Capitalised(Thing(m[1], m[2], words)) : "The cell") + at(m[4], m[5]) + cutOff(m[3], m[6]);
+    if (std::regex_match(message, m, WAITS_OUTSIDE))
+        return "The trigger \"" + m[1].str() + "\" waits" + at(m[2], m[3]) + ", which is past the edge of " + m[4].str();
+    if (std::regex_match(message, m, ZONE_AWAY)) return "The zone \"" + m[1].str() + "\"" + cutOff(m[2], m[3]);
+    if (std::regex_match(message, m, WARP_AWAY))
+        return "The way from " + m[1].str() + " to " + m[4].str() + at(m[2], m[3]) +
+               " can't be reached: the player can't walk there from where they come in" +
+               (m[5].str() == "and" ? ", and nothing else leads where it goes" : ". " + m[4].str() + " can be reached another way");
     if (std::regex_match(message, m, NO_WAY_BACK))
         return "There is no way back from " + m[1].str() + " to " + m[2].str() + ": no warp in " + m[1].str() + " leads back";
     return "";

@@ -1,0 +1,21 @@
+# A conversation in sight of somebody who walks up is kept to its end; then they come.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do [{"warp": "Clear 6 3"}, {"start_dialogue": "long"}]
+wait 5
+expect dialogue "Line one."
+wait 600
+expect dialogue "Line one."
+press Z
+expect dialogue "Line two."
+press Z
+expect dialogue "Line three."
+press Z
+wait 2
+expect state OVERWORLD
+expect flags.long_done true
+expect flags.long_ended true
+wait_until state DIALOGUE max 200
+expect dialogue "Hey you!"

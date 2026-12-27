@@ -4,8 +4,11 @@
 #include "Character.hpp"
 #include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
+#include "Util/Logger.hpp"
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -41,6 +44,24 @@ public:
     }
     void StartDialogue(const std::string& id) override { calls.push_back("StartDialogue " + id); }
     void OpenScreen(const std::string& name) override { calls.push_back("OpenScreen " + name); }
+};
+
+// The errors logged while it lives, a line each: what makes a play script fail.
+class LoggedErrors {
+public:
+    LoggedErrors() : m_Sink(std::make_shared<spdlog::sinks::ostream_sink_mt>(m_Out)) {
+        m_Sink->set_level(spdlog::level::err);
+        m_Sink->set_pattern("%v");
+        spdlog::default_logger()->sinks().push_back(m_Sink);
+    }
+    ~LoggedErrors() { spdlog::default_logger()->sinks().pop_back(); }
+    LoggedErrors(const LoggedErrors&) = delete;
+    LoggedErrors& operator=(const LoggedErrors&) = delete;
+    std::string Text() const { return m_Out.str(); }
+
+private:
+    std::ostringstream m_Out;
+    spdlog::sink_ptr m_Sink;
 };
 
 class GameDataTest : public ::testing::Test {

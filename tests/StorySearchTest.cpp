@@ -5,6 +5,7 @@
 #include "GameFlags.hpp"
 #include "MapFixture.hpp"
 #include "ResourcePaths.hpp"
+#include "Story.hpp"
 #include "StoryIndex.hpp"
 #include "StorySearch.hpp"
 #include "TestHelpers.hpp"
@@ -59,7 +60,7 @@ protected:
             {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
     }
 
-    StorySearch::Result Search(int cap = StorySearch::CAP, bool reduce = true) {
+    StorySearch::Result Search(int cap = StorySearch::CAP, bool reduce = true, size_t maxMoves = 0) {
         std::vector<std::string> errors;
         std::ifstream in(fs::u8path(f.Root() + "/data/dialogues.json"), std::ios::binary);
         if (in) {
@@ -69,8 +70,25 @@ protected:
         }
         index = std::make_unique<StoryIndex>(rules, "clue");
         index->Read(f.Root(), nullptr);
-        const StorySearch::Setup setup{f.Root(), "T", rules, dialogues, game, screen, *index, {}, cap, reduce};
+        const StorySearch::Setup setup{f.Root(), "T", rules, dialogues, game, screen, *index, {}, cap, reduce, false, maxMoves};
         return StorySearch::Run(setup);
+    }
+
+    // An effect of a game's own that takes a thing the player holds, with an
+    // argument of the shape `spec`; `key` is where it has the thing's name.
+    void AddHandIn(const std::string& kind, const std::string& key, ArgSpec spec) {
+        rules.AddEffect(
+            kind, [key](GameContext& g, const json& arg, EffectResult&) { g.TakeItem(arg.at(key).get<std::string>()); }, nullptr);
+        rules.Describe(kind, {"hands a thing in", "{\"" + key + "\": \"Thing\", \"by\": N}", "item", KindInfo::Use::CLEARS, std::move(spec)});
+    }
+
+    // One card, and two people who each give a clue for it: whoever gets it
+    // first, the other's clue is missed.
+    void TwoWantTheCard(const std::string& handIn) {
+        f.Data("items.json", R"({"items": [{"id": 300, "name": "StudentCard", "category": "KEY_ITEMS", "texture": "Card.png"}]})");
+        f.Map("T", "0,0,0,0\n", "103,300,105,-1\n");
+        const std::string start = R"("texture": "Chief", "then": [{"if": [{"has_item": "StudentCard"}], "then": [)" + handIn;
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, )" + start + R"(, {"add_clue": "a"}]}]}, {"id": 105, )" + start + R"(, {"add_clue": "b"}]}]}]})");
     }
 
     // Taking the steps that change nothing order-sensitive at once must find
@@ -240,7 +258,7 @@ TEST_F(StorySearchTest, ReductionKeepsAPersonsTrigger) {
     f.Data("npcs.json", R"({"npcs": [
         {"id": 103, "texture": "Chief", "visibleIf": [{"not_flag": "k"}], "dialogue": [{"lines": ["Hello."]}]},
         {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
-    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "DialogueEnded", "npc": "103", "once": true, "then": [{"add_clue": "d"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "DialogueEnded", "npc": 103, "once": true, "then": [{"add_clue": "d"}]}]})");
     EXPECT_EQ(SameBothWays(), (std::set<Key>{{"clue", "d"}}));
 }
 
@@ -291,6 +309,382 @@ TEST_F(StorySearchTest, ReductionKeepsWhatIsShown) {
     EXPECT_TRUE(AtEveryEnd(Search(), {"clue", "answer"}));
 }
 
+// ---- Which thing an argument names ----
+
+// A kind's ArgSpec says where its argument names the thing: the search must
+// find the same lockouts whatever the kind calls it there.
+TEST_F(StorySearchTest, TheThingIsFoundUnderTheKindsOwnKey) {
+    const auto shape = [](const char* key) { return ArgSpec::Object({ArgSpec::Name("item").Key(key), ArgSpec::Integer(1).Key("by")}); };
+    AddHandIn("hand_in", "item", shape("item"));
+    AddHandIn("hand_over_by_name", "name", shape("name"));
+    const std::set<Key> either{{"clue", "a"}, {"clue", "b"}};
+    TwoWantTheCard(R"({"hand_in": {"item": "StudentCard", "by": 1}})");
+    EXPECT_EQ(SameBothWays(), either);
+    TwoWantTheCard(R"({"hand_over_by_name": {"name": "StudentCard", "by": 1}})");
+    EXPECT_EQ(SameBothWays(), either);
+}
+
+// A kind that has a topic but doesn't say where the thing is can't be relied
+// on: every order is tried, and the result says why.
+TEST_F(StorySearchTest, AnEffectThatDoesntSayWhatItTakesMakesEveryOrderTried) {
+    AddHandIn("hand_in", "what", ArgSpec::Object({ArgSpec::Lines().Key("what"), ArgSpec::Integer(1).Key("by")}));
+    TwoWantTheCard(R"({"hand_in": {"what": "StudentCard", "by": 1}})");
+    const StorySearch::Result r = Search();
+    EXPECT_FALSE(r.reduced);
+    EXPECT_EQ(r.whyEveryOrder, "the effect \"hand_in\" doesn't say what it changes");
+    EXPECT_TRUE(Missed(r).count({"clue", "a"}));
+    EXPECT_TRUE(Missed(r).count({"clue", "b"}));
+}
+
+// ---- Where the search stops ----
+
+// A count of moves, not a time: it stops at the same place every time, and
+// what it then says of lockouts is no more than a whole search says.
+TEST_F(StorySearchTest, StopsAfterSoManyMovesAtTheSamePlace) {
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result whole = Search(StorySearch::CAP, reduce);
+        EXPECT_FALSE(whole.spent);
+        EXPECT_FALSE(Search(StorySearch::CAP, reduce, whole.moves).spent) << "as many as it needs";
+        ASSERT_GT(whole.moves, 2u);
+        for (size_t most = 1; most < whole.moves; ++most) {
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce, most), again = Search(StorySearch::CAP, reduce, most);
+            EXPECT_TRUE(r.spent) << most;
+            EXPECT_EQ(r.moves, most);
+            EXPECT_EQ(r.states, again.states) << most;
+            for (const Key& thing : Missed(r)) EXPECT_TRUE(Missed(whole).count(thing)) << most << " moves: " << thing.second;
+        }
+    }
+}
+
+// Something handed out every time makes a new state every time: only the limit
+// ends it, and the result says what it was. Whether the search takes it at once
+// (nothing asks for the axe), in every order (105 takes it), or tries every order.
+TEST_F(StorySearchTest, SaysWhatIsHandedOutWithoutEnd) {
+    f.Data("items.json", R"({"items": [{"id": 300, "name": "Axe_Item", "category": "GENERAL", "texture": "Card.png"}]})");
+    const std::string giver = R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+        {"id": 105, "texture": "Chief", "then": [)";
+    for (const std::string other : {R"({"set_flag": "k"})", R"({"if": [{"has_item": "Axe_Item"}], "then": [{"take_item": "Axe_Item"}, {"set_flag": "k"}]})"})
+        for (const bool reduce : {true, false}) {
+            f.Data("npcs.json", giver + other + "]}]}");
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce, 100);
+            EXPECT_TRUE(r.spent);
+            EXPECT_NE(r.busyWith.find("the item \"Axe_Item\""), std::string::npos) << other << ": " << r.busyWith;
+            EXPECT_NE(r.busyWith.find("talk to NPC 103 on T"), std::string::npos) << other << ": " << r.busyWith;
+        }
+}
+
+// One conversation can have more ways through it than all the rest of a story:
+// eight questions, each asked whenever the others haven't been. So each answer
+// picked counts as a move, and the search stops in the middle of the talk.
+TEST_F(StorySearchTest, AnswersPickedInAConversationAreMoves) {
+    std::string choices, nodes;
+    for (const char q : std::string("abcdefgh")) {
+        choices += std::string(R"({"text": "About )") + q + R"(?", "goto": ")" + q + "\"}, ";
+        nodes += std::string(", \"") + q + R"(": {"lines": ["Well."], "then": [{"set_flag": "asked_)" + q + R"("}], "goto": "ask"})";
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "t"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "t", "start": "ask", "nodes": {"ask": {"lines": ["?"], "choices": [)" + choices +
+                                 R"({"text": "Bye."}]})" + nodes + "}}]}");
+    const StorySearch::Result r = Search(StorySearch::CAP, true, 1000);
+    EXPECT_TRUE(r.spent);
+    EXPECT_EQ(r.moves, 1000u);
+    EXPECT_EQ(r.busyWith.rfind("one step (talk to NPC 103 on T: ", 0), 0u) << r.busyWith;
+    EXPECT_TRUE(r.lockouts.empty());
+}
+
+// Quests that don't depend on each other multiply: the ones it was in the
+// middle of are named, those that are the same whatever is done next aren't.
+TEST_F(StorySearchTest, SaysWhichQuestsItWasInTheMiddleOf) {
+    Story& story = game.AddModule(std::make_unique<Story>());
+    RegisterStoryRules(rules, story);
+    std::string npcs, map, quests = R"({"id": "calm"})", situations = R"({"id": "begun", "quest": "calm"})";
+    for (int k = 1; k <= 3; ++k) {   // each: a clue only while its flag isn't set, and somebody who sets it
+        const std::string n = std::to_string(k), flag = "\"k" + n + "\"";
+        map += "10" + n + ",11" + n + ",";
+        npcs += (k > 1 ? ", " : "") + (R"({"id": 10)" + n) + R"(, "texture": "Chief", "then": [{"if": [{"not_flag": )" + flag +
+                R"(}], "then": [{"add_clue": "c)" + n + R"("}]}]}, {"id": 11)" + n + R"(, "texture": "Chief", "then": [{"set_flag": )" + flag + "}]}";
+        quests += R"(, {"id": "q)" + n + "\"}";
+        situations += R"(, {"id": "s)" + n + R"(", "quest": "q)" + n + R"(", "when": [{"flag": )" + flag + "}]}";
+    }
+    f.Map("T", "0,0,0,0,0,0,0\n", map + "-1\n");
+    f.Data("npcs.json", R"({"npcs": [)" + npcs + "]}");
+    const json outline = json::parse(R"({"quests": [)" + quests + R"(], "situations": [)" + situations + "]}");
+    std::vector<std::string> errors;
+    story.ReadIds(outline);
+    story.Define(outline, rules, errors);
+    ASSERT_EQ(errors, std::vector<std::string>{});
+
+    const StorySearch::Result whole = Search();
+    EXPECT_EQ(whole.busyWith, "");   // it wasn't stopped
+    const StorySearch::Result r = Search(StorySearch::CAP, true, whole.moves / 2);
+    EXPECT_TRUE(r.spent);
+    EXPECT_EQ(r.busyWith, "the quests \"q1\", \"q2\" and \"q3\"");
+}
+
+// A way not followed is named by the move it is in, and by why.
+TEST_F(StorySearchTest, SaysWhichWaysWerentFollowed) {
+    std::string nodes;
+    for (int i = 0; i < 14; ++i)   // fourteen questions, one after another
+        nodes += (i ? ", \"n" : "\"n") + std::to_string(i) + R"(": {"lines": ["?"], "choices": [{"text": "Go on.", "goto": "n)" +
+                 std::to_string(i + 1) + "\"}]}";
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "long"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "long", "start": "n0", "nodes": {)" + nodes +
+                                 R"(, "n14": {"lines": ["!"], "then": [{"add_clue": "at_last"}]}}}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_GT(r.cut, 0u);
+    EXPECT_EQ(r.notFollowed, std::vector<std::string>{"a conversation 12 choices deep (talk to NPC 103 on T)"});
+}
+
+// Working out what the order can matter for ends too, however many ways there are
+// through a conversation: here each of twelve topics offers the others, unless the
+// way back was taken before.
+TEST_F(StorySearchTest, TopicsThatAllLeadToEachOtherEnd) {
+    json nodes;
+    for (int i = 0; i < 12; ++i) {
+        const std::string n = std::to_string(i);
+        nodes["n" + n]["lines"] = "?";
+        for (int j = 0; j < 12; ++j)
+            nodes["n" + n]["choices"].push_back({{"text", "?"}, {"goto", "n" + std::to_string(j)},
+                                                 {"if", {{"not_flag", "f" + std::to_string(j) + "_" + n}}},
+                                                 {"then", {{"set_flag", "f" + n + "_" + std::to_string(j)}}}});
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d"}]})");
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", nodes}}}}}.dump());
+    EXPECT_TRUE(Search(StorySearch::CAP, true, 300).spent);
+}
+
+// Twelve conversations that each start any of the others: too many ways to look at
+// for what the order can matter for, so every order is tried, and the result says so.
+TEST_F(StorySearchTest, ConversationsThatAllStartEachOtherEnd) {
+    json trees = json::array();
+    for (int i = 0; i < 12; ++i) {
+        json node = {{"lines", "?"}, {"choices", {{{"text", "Bye."}, {"then", {{"set_flag", "bye" + std::to_string(i)}}}}}}};
+        for (int j = 0; j < 12; ++j)
+            node["choices"].push_back({{"text", "?"}, {"then", {{"start_dialogue", "d" + std::to_string(j)}}}});
+        trees.push_back({{"id", "d" + std::to_string(i)}, {"start", "a"}, {"nodes", {{"a", node}}}});
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d0"}]})");
+    f.Data("dialogues.json", json{{"dialogues", trees}}.dump());
+    const StorySearch::Result r = Search(StorySearch::CAP, true, 300);
+    EXPECT_TRUE(r.spent);
+    EXPECT_FALSE(r.reduced);
+    EXPECT_NE(r.whyEveryOrder.find("conversations start each other"), std::string::npos) << r.whyEveryOrder;
+}
+
+// Each item given makes two more: the events of one talk double every round.
+// The talk isn't followed, whether the search has a limit or not, and the rest is.
+TEST_F(StorySearchTest, EventsThatMultiplyEndTheMove) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+                                     {"id": 105, "texture": "Chief", "then": [{"set_flag": "k"}]}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "more", "on": "ItemObtained", "then": [{"give_item": "Axe_Item"}, {"give_item": "Axe_Item"}]}]})");
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_GT(r.cut, 0u);
+        EXPECT_EQ(r.notFollowed, std::vector<std::string>{"triggers that keep causing each other (talk to NPC 103 on T)"});
+        EXPECT_TRUE(AtEveryEnd(r, {"flag", "k"}));
+        const StorySearch::Result limited = Search(StorySearch::CAP, reduce, 1000);   // the events count towards it
+        EXPECT_TRUE(limited.spent);
+        EXPECT_EQ(limited.moves, 1000u);
+        EXPECT_NE(limited.busyWith.find("talk to NPC 103 on T"), std::string::npos) << limited.busyWith;
+    }
+}
+
+// Two conversations asked for in one go come one after the other, as in the game, whether two
+// events ask for them or one; so does what is behind a shop.
+TEST_F(StorySearchTest, WhatWaitsBehindAConversationOrAShopStillComes) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"set_flag": "a"}, {"set_flag": "b"}, {"set_flag": "c"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [
+        {"id": "d1", "start": "n", "nodes": {"n": {"lines": ["1"], "then": [{"add_clue": "one"}]}}},
+        {"id": "d2", "start": "n", "nodes": {"n": {"lines": ["2"], "then": [{"add_clue": "two"}]}}},
+        {"id": "d3", "start": "n", "nodes": {"n": {"lines": ["3"], "then": [{"add_clue": "three"}]}}}]})");
+    f.Data("triggers.json", R"({"triggers": [
+        {"id": "1", "on": "FlagChanged", "flag": "a", "once": true, "then": [{"start_dialogue": "d1"}]},
+        {"id": "2", "on": "FlagChanged", "flag": "a", "once": true, "then": [{"start_dialogue": "d2"}]},
+        {"id": "3", "on": "FlagChanged", "flag": "b", "once": true, "then": [{"shop": [{"itemName": "StudentCard"}]}]},
+        {"id": "4", "on": "FlagChanged", "flag": "c", "once": true, "then": [{"start_dialogue": "d3"}]}]})");
+    for (const bool reduce : {true, false}) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_EQ(r.cut, 0u);
+        for (const char* clue : {"one", "two", "three"}) EXPECT_TRUE(AtEveryEnd(r, {"clue", clue})) << clue;
+    }
+}
+
+// Being seen is a step only on a map where they see somebody: here on X, not on T, where they look at a wall.
+TEST_F(StorySearchTest, IsSeenOnlyWhereSomebodySees) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "sightRange": 2, "sightDirection": "Right", "flagOnInteract": "spotted"}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "spotted", "then": [{"add_clue": "seen"}]}]})");
+    f.Map("T", "0,0,0,0\n", "103,999,-1,990\n");
+    for (const bool reduce : {true, false}) {
+        EXPECT_FALSE(AtSomeEnd(Search(StorySearch::CAP, reduce), {"clue", "seen"}));
+        f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n103,-1,-1\n");
+        EXPECT_TRUE(AtEveryEnd(Search(StorySearch::CAP, reduce), {"clue", "seen"}));
+        f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n-1,-1,-1\n");
+    }
+}
+
+// ---- What it can't be sure of ----
+
+// 103 gives the flag x at the end of a talk too long to follow; 104 gives it
+// (and a) unless b is set; 105 sets b. After 105, 103 may still give it.
+TEST_F(StorySearchTest, ALockoutBesideAWayNotFollowedIsNotStatedAsAFact) {
+    std::string nodes;
+    for (int i = 0; i < 14; ++i)
+        nodes += (i ? ", \"n" : "\"n") + std::to_string(i) + R"(": {"lines": ["?"], "choices": [{"text": "Go on.", "goto": "n)" +
+                 std::to_string(i + 1) + "\"}]}";
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "long", "start": "n0", "nodes": {)" + nodes +
+                                 R"(, "n14": {"lines": ["!"], "then": [{"set_flag": "x"}]}}}]})");
+    f.Map("T", "0,0,0,0\n", "103,104,105,-1\n");
+    const auto people = [&](const std::string& there) {
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", )" + there + R"("dialogue": "long"},
+            {"id": 104, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"set_flag": ["a", "x"]}]}]},
+            {"id": 105, "texture": "Chief", "then": [{"set_flag": "b"}]}]})");
+    };
+    const auto said = [&](bool reduce) {
+        const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+        EXPECT_GT(r.cut, 0u);
+        for (const auto& lockout : r.lockouts)
+            if (lockout.thing == Key("flag", "x")) return StorySearch::Describe(lockout, *index, f.Root());
+        return std::string("nothing of x");
+    };
+    for (const bool reduce : {true, false}) {
+        people("");
+        std::string text = said(reduce);
+        EXPECT_NE(text.find("\"x\" may be missed for good"), std::string::npos) << text;
+        EXPECT_NE(text.find("; not every way from there was followed"), std::string::npos) << text;
+        EXPECT_EQ(text.find("can never"), std::string::npos) << text;
+
+        people(R"("visibleIf": [{"not_flag": "b"}], )");   // gone after 105: nothing that wasn't followed can give it
+        text = said(reduce);
+        EXPECT_NE(text.find("\"x\" can be missed for good: a player who does this can never get it any more: "), std::string::npos) << text;
+        EXPECT_EQ(text.find("not every way"), std::string::npos) << text;
+    }
+}
+
+// The same where the steps taken at once have no end.
+TEST_F(StorySearchTest, ALockoutBesideStepsWithoutEndIsNotStatedAsAFact) {
+    f.Map("T", "0,0,0,0\n", "103,104,105,-1\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"give_item": "Axe_Item"}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "b"}]}]})");
+    const StorySearch::Result r = Search();
+    EXPECT_GT(r.cut, 0u);
+    ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+    const std::string text = StorySearch::Describe(r.lockouts[0], *index, f.Root());
+    EXPECT_NE(text.find("may be missed for good"), std::string::npos) << text;
+}
+
+// The search buys nothing: what can hang on a thing somebody sells isn't
+// stated as a fact, what can't is.
+TEST_F(StorySearchTest, ALockoutThatBuyingCouldUndoIsNotStatedAsAFact) {
+    for (const bool sells : {false, true})
+        for (const bool reduce : {true, false}) {
+            TwoWantTheCard(R"({"take_item": "StudentCard"})");
+            f.Map("T", "0,0,0,0\n", "103,300,105,106\n");
+            std::ifstream in(fs::u8path(f.Root() + "/data/npcs.json"));
+            json npcs = json::parse(in);
+            in.close();
+            npcs["npcs"].push_back({{"id", 106}, {"texture", "Chief"}, {"then", {{{"shop", {{{"itemName", sells ? "StudentCard" : "Axe_Item"}}}}}}}});
+            f.Data("npcs.json", npcs.dump());
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+            ASSERT_TRUE(Missed(r).count({"clue", "a"}));
+            for (const auto& lockout : r.lockouts) {
+                const std::string text = StorySearch::Describe(lockout, *index, f.Root());
+                EXPECT_EQ(text.find("may be missed for good") != std::string::npos, sells) << text;
+                EXPECT_EQ(text.find("; what shops sell wasn't bought") != std::string::npos, sells) << text;
+            }
+        }
+}
+
+// Only a lockout that a bought thing could undo, itself or through other
+// things, is unsure: the clue "early" goes when flag b is set.
+TEST_F(StorySearchTest, OnlyALockoutThatHangsOnABoughtThingIsUnsure) {
+    f.Map("T", "0,0,0,0,0,0\n", "103,104,105,106,107,-1\n");
+    const std::string always = R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": QUANTITY}]}]},)";
+    struct Case {
+        const char* npcs;       // 106 and 107
+        const char* triggers;
+        const char* quantity;
+        bool unsure;
+    };
+    const char* greets = R"({"id": 106, "texture": "Chief", "dialogue": [{"if": [{"has_item": "Axe_Item"}], "lines": ["An axe!"]}]})";
+    const char* clears = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"clear_flag": "b"}]}]})";
+    const char* chain = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]},
+                           {"id": 107, "texture": "Chief", "visibleIf": [{"flag": "c"}], "then": [{"add_clue": "early"}]})";
+    const char* flag = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]})";
+    const char* nobody = R"({"id": 106, "texture": "Chief"})";
+    const char* away = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"warp": "NTUT 1 0"}]}]})";
+    for (const Case& c : {Case{greets, "", "1", false}, Case{clears, "", "1", true}, Case{clears, "", "0", false}, Case{chain, "", "1", true},
+                          Case{flag, "", "1", false}, Case{away, "", "1", true},
+                          Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "c", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "d", "then": [{"add_clue": "early"}]})", "1", false},
+                          Case{flag, R"({"id": "t", "on": "NpcTalkedTo", "npc": 106, "if": [{"flag": "never"}], "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "item": "Axe_Item", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "then": [{"add_clue": "early"}]})", "0", false}})
+        for (const bool reduce : {true, false}) {
+            SCOPED_TRACE(std::string(c.npcs) + c.triggers + c.quantity + (reduce ? " reduced" : " plain"));
+            std::string npcs = always + c.npcs + "]}";
+            npcs.replace(npcs.find("QUANTITY"), 8, c.quantity);
+            f.Data("npcs.json", npcs);
+            f.Data("triggers.json", std::string(R"({"triggers": [)") + c.triggers + "]}");
+            screen.sold.clear();
+            const StorySearch::Result r = Search(StorySearch::CAP, reduce);
+            EXPECT_EQ(r.unbought.empty(), std::string(c.quantity) == "0");
+            const auto lost = std::find_if(r.lockouts.begin(), r.lockouts.end(), [](const auto& l) { return l.thing == Key{"clue", "early"}; });
+            ASSERT_NE(lost, r.lockouts.end());
+            EXPECT_EQ(lost->unsure, c.unsure ? "what shops sell wasn't bought" : "");
+        }
+}
+
+// A "present" with a "default" takes whatever is shown, so also what was only bought.
+TEST_F(StorySearchTest, WhatADefaultTakesMayHaveBeenBought) {
+    Presentables things;
+    things.topic = "item";
+    things.list = [](const GameContext& g) {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const auto& [name, item] : g.Player().GetInventory())
+            if (item.quantity > 0) out.emplace_back(name, name);
+        return out;
+    };
+    dialogues.SetPresentables(things);
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]},
+        {"id": 106, "texture": "Chief", "dialogue": "shown"}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "shown", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "present": {"StudentCard": "u", "default": "t"}},
+        "u": {"lines": ["No."]},
+        "t": {"lines": ["!"], "then": [{"add_clue": "early"}]}}}]})");
+    for (const bool there : {true, false}) {   // whoever takes it stands on a map or not
+        f.Map("T", "0,0,0,0\n", there ? "103,104,105,106\n" : "103,104,105,-1\n");
+        const StorySearch::Result r = Search();
+        EXPECT_EQ(r.unbought, there ? std::set<std::string>{"Axe_Item"} : std::set<std::string>{});
+        ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+        EXPECT_EQ(r.lockouts[0].unsure, there ? "what shops sell wasn't bought" : "");
+    }
+}
+
+// What an NPC does after a talk waits for its end, and only a bought thing may end it.
+TEST_F(StorySearchTest, ATalkThatABoughtThingEndsMakesItUnsure) {
+    f.Map("T", "0,0,0,0\n", "103,104,105,106\n");
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "b"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 104, "texture": "Chief", "then": [{"set_flag": "b"}]},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]},
+        {"id": 106, "texture": "Chief", "dialogue": "hub", "then": [{"add_clue": "early"}]}]})");
+    f.Data("dialogues.json", R"({"dialogues": [{"id": "hub", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "choices": [{"text": "Here.", "if": [{"has_item": "Axe_Item"}], "goto": "out"}, {"text": "Again.", "goto": "a"}]},
+        "out": {"lines": ["!"]}}}]})");
+    const StorySearch::Result r = Search();
+    ASSERT_EQ(Missed(r), std::set<Key>({{"clue", "early"}}));
+    EXPECT_NE(r.lockouts[0].unsure.find("what shops sell wasn't bought"), std::string::npos) << r.lockouts[0].unsure;
+}
+
 // ---- The Finals ----
 
 namespace {
@@ -323,11 +717,19 @@ TEST(StorySearchFinals, FinalsLockoutsAreTheKnownOnes) {
 
 TEST(StorySearchFinals, ReportsSearchTime) {
     const ContentTools::StoryCheck& check = Finals();
-    std::cout << "story search: " << check.result.states << " states, " << check.result.tries << " moves tried, "
+    std::cout << "story search: " << check.result.states << " states, " << check.result.moves << " moves, "
               << check.result.ends.size() << " end(s), " << check.result.sensitive << " order-sensitive things, "
               << check.result.seconds << " s\n";
     EXPECT_TRUE(check.result.reduced);
     EXPECT_LT(check.result.seconds, 10.0);
+}
+
+// --check stops at CHECK_MOVES (StorySearch.hpp), four times what this story needed when
+// that was measured (3,265 moves; the limit takes 10 to 15 s in a Debug build). If it is
+// no longer twice as much, the story has grown: measure again and raise it.
+TEST(StorySearchFinals, NeedsLessThanHalfOfWhatCheckPlays) {
+    EXPECT_FALSE(Finals().result.spent);
+    EXPECT_LT(Finals().result.moves * 2, StorySearch::CHECK_MOVES);
 }
 
 // Phase 12's bug, put back on a copy of the game: a player who gets the card

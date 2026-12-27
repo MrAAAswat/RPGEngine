@@ -26,6 +26,22 @@ include(GoogleTest)
 # PRE_TEST: list the tests when ctest runs, not at build time.
 gtest_discover_tests(RPGEngineTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 
+# A content tool's stdout holds its output only (--story-script X > f.play runs).
+if(TARGET RPGEngine)
+    add_test(NAME Tools.OutputIsOnlyOutput
+        COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:RPGEngine> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/tool_output
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/ToolOutput.cmake)
+endif()
+
+# --check of a folder that isn't there, in each program (they share one main).
+foreach(game RPGEngine RPGEngineSample LostProperty)
+    if(TARGET ${game})
+        add_test(NAME Tools.NoSuchFolder.${game}
+            COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:${game}> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no_such_folder
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/NoSuchFolder.cmake)
+    endif()
+endforeach()
+
 # The engine with another game: its content passes the same checks.
 if(TARGET RPGEngineSample)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
@@ -43,4 +59,8 @@ if(TARGET LostProperty)
     endif()
     gtest_discover_tests(LostPropertyTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
     add_test(NAME LostProperty.ContentIsValid COMMAND LostProperty --check)
+    # Its story search can't try every order (take_back doesn't say what it changes),
+    # so --check ends with exit code 3, not 0: ctest goes by the last line instead.
+    set_tests_properties(LostProperty.ContentIsValid PROPERTIES
+        PASS_REGULAR_EXPRESSION "INCOMPLETE: no problems.*not everything was checked.*take_back")
 endif()

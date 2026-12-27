@@ -2,6 +2,7 @@
 #include <cmath>
 #include <limits>
 #include "ResourcePaths.hpp"
+#include "Fields.hpp"
 #include "Map.hpp"
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
@@ -20,10 +21,9 @@
 
 using json = nlohmann::json;
 
-const std::string RES        = ResourcePaths::Root();
-const std::string TILE_DIR   = RES + "/tiles/";
-const std::string MAP_DIR    = RES + "/maps/";
-const std::string DATA_DIR   = RES + "/data/";
+// Not constants: see App.cpp.
+static std::string TileDir() { return ResourcePaths::Root() + "/tiles/"; }
+static std::string DataDir() { return ResourcePaths::Root() + "/data/"; }
 
 
 // ─────────────────────────── string‑to‑enum helpers ───────────────────────────
@@ -52,12 +52,13 @@ ItemCategory Map::StringToCategory(const std::string& s) {
 }
 
 // ──────────────────────────── JSON LOADERS ─────────────────────────────────────
+// They read each value with its default if it has the wrong type: LoadCatalog has logged it by then.
 
 // What each id looks like, where it is drawn and whether it blocks comes from
 // MapCatalog, which the map preview uses too; this adds what only the game needs.
 void Map::LoadCatalog() {
     std::vector<std::string> errors;
-    m_Catalog = MapCatalog::Load(RES, errors);
+    m_Catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
     for (const auto& error : errors) LOG_ERROR("{}", error);
     for (const auto& e : m_Catalog.Entries())
         if (e.kind == EntryKind::TILE && !e.images.empty())
@@ -72,7 +73,7 @@ void Map::LoadPropsFromJSON(const std::string& path) {
     }
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         LOG_ERROR("PropRegistry: JSON parse error in '{}': {}", path, e.what());
         return;
     }
@@ -84,15 +85,16 @@ void Map::LoadPropsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["props"]) {
-        if (!entry.contains("id")) { LOG_WARN("PropRegistry: entry missing id"); continue; }
-        const int id = entry["id"];
+        const Fields f(entry);
+        const auto id = f.Id();
+        if (!id) continue;
 
         PropProperties props;
-        props.animMode       = ParseAnimMode(entry.value("animMode", "STATIC"));
-        props.animFrameDelay = entry.value("frameDelay", 100);
-        props.interaction    = entry.value("interaction", "");
+        props.animMode       = ParseAnimMode(f.Text("animMode", "STATIC"));
+        props.animFrameDelay = f.Whole("frameDelay", 100);
+        props.interaction    = f.Text("interaction", "");
 
-        m_PropRegistry[id] = std::move(props);
+        m_PropRegistry[*id] = std::move(props);
         ++loaded;
     }
     LOG_INFO("PropRegistry: loaded {} props from '{}'", loaded, path);
@@ -106,7 +108,7 @@ void Map::LoadItemsFromJSON(const std::string& path) {
     }
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         LOG_ERROR("ItemRegistry: JSON parse error in '{}': {}", path, e.what());
         return;
     }
@@ -118,15 +120,17 @@ void Map::LoadItemsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["items"]) {
-        if (!entry.contains("id")) { LOG_WARN("ItemRegistry: entry missing id"); continue; }
-        const int id = entry["id"];
+        const Fields f(entry);
+        const auto id = f.Id();
+        const std::string name = f.Text("name", "");
+        if (!id || name.empty()) continue;   // without a name: not in the ItemDatabase either
 
-        m_ItemRegistry[id] = {
-            RES + "/items/" + entry.value("shopTexture", ""),
-            entry["name"].get<std::string>(),
-            StringToCategory(entry.value("category", "GENERAL")),
-            entry.value("buyPrice", 0),         
-            entry.value("sellPrice", 0)        
+        m_ItemRegistry[*id] = {
+            ResourcePaths::Root() + "/items/" + f.Text("shopTexture", ""),
+            name,
+            StringToCategory(f.Text("category", "GENERAL")),
+            f.Whole("buyPrice", 0),
+            f.Whole("sellPrice", 0)
         };
         ++loaded;
     }
@@ -137,7 +141,7 @@ void Map::LoadItemsFromJSON(const std::string& path) {
 std::vector<std::string> Map::SetGame(const Rules& rules, GameContext& game) {
     m_Rules = &rules;
     m_Game = &game;
-    return LoadNPCsFromJSON(DATA_DIR + "npcs.json");
+    return LoadNPCsFromJSON(DataDir() + "npcs.json");
 }
 
 bool Map::Holds(const Conditions& conditions) const {
@@ -154,8 +158,8 @@ std::string Map::Name() const {
     const size_t slash = m_CurrentLevelPath.find_last_of("/\\");
     return slash == std::string::npos ? m_CurrentLevelPath : m_CurrentLevelPath.substr(slash + 1);
 }
-void Map::InitPropRegistry()   { LoadPropsFromJSON(DATA_DIR + "props.json"); }
-void Map::InitItemRegistry()   { LoadItemsFromJSON(DATA_DIR + "items.json"); }
+void Map::InitPropRegistry()   { LoadPropsFromJSON(DataDir() + "props.json"); }
+void Map::InitItemRegistry()   { LoadItemsFromJSON(DataDir() + "items.json"); }
 
 Map::Map() { 
     LoadCatalog();   // NPCs: SetGame
@@ -175,7 +179,7 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 
     json root;
     try { file >> root; }
-    catch (const json::parse_error& e) {
+    catch (const json::exception& e) {
         errors.push_back(std::string("npcs.json: ") + e.what());
         LOG_ERROR("{}", errors.back());
         return errors;
@@ -191,41 +195,30 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 
     int loaded = 0;
     for (const auto& entry : root["npcs"]) {
-        if (!entry.contains("id")) {
-            LOG_WARN("NPCRegistry: entry missing \"id\", skipping");
-            continue;
-        }
-        const int id = entry["id"].get<int>();
+        const Fields f(entry);
+        const auto id = f.Id();
+        if (!id) continue;
         NPCProperties props;
 
-        props.flagOnInteract = entry.value("flagOnInteract","");
+        props.flagOnInteract = f.Text("flagOnInteract", "");
         props.rules = std::make_shared<const NpcRules>(
-            ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(id), errors));
-        props.visible      = entry.value("visible",       true);
+            ParseNpcRules(entry, rules, "npcs.json: NPC " + std::to_string(*id), errors));
+        props.visible      = f.Bool("visible", true);
         // ── Sight (NPC spots the player and walks up) ──────────────────────────────
-        props.sightRange     = entry.value("sightRange", 0);
-        props.sightDirection = entry.value("sightDirection", "Down");
-        props.initialFacing = entry.value("facing", "Down");
+        props.sightRange     = f.Whole("sightRange", 0);
+        props.sightDirection = f.Text("sightDirection", "Down");
+        props.initialFacing = f.Text("facing", "Down");
         // ── Movement ────────────────────────────────────────────────────────
-        if (entry.contains("movement") && entry["movement"].is_object()) {
-            const auto& mov = entry["movement"];
-            props.movementType = StringToMovement(mov.value("type",         "STILL"));
-            props.moveInterval = mov.value("moveInterval", 2.0f);
-            props.wanderRadius = mov.value("wanderRadius", 3);
-
-            if (mov.contains("patrolPoints") && mov["patrolPoints"].is_array()) {
-                for (const auto& pt : mov["patrolPoints"]) {
-                    if (!pt.contains("x") || !pt.contains("y")) {
-                        LOG_WARN("NPCRegistry: NPC id={} patrol point missing x or y, "
-                                 "skipping point", id);
-                        continue;
-                    }
-                    props.patrolPoints.push_back({ pt["x"].get<int>(), pt["y"].get<int>() });
-                }
-            }
+        const Fields mov = f.Object("movement");
+        props.movementType = StringToMovement(mov.Text("type", "STILL"));
+        props.moveInterval = mov.Number("moveInterval", 2.0f);
+        props.wanderRadius = mov.Whole("wanderRadius", 3);
+        for (const auto& pt : mov.Objects("patrolPoints")) {
+            const auto x = pt.Whole("x"), y = pt.Whole("y");
+            if (x && y) props.patrolPoints.push_back({ *x, *y });
         }
 
-        m_NPCRegistry[id] = std::move(props);
+        m_NPCRegistry[*id] = std::move(props);
         ++loaded;
     }
     for (const auto& error : errors) LOG_ERROR("{}", error);
@@ -236,7 +229,7 @@ std::vector<std::string> Map::LoadNPCsFromJSON(const std::string& path) {
 void Map::LoadConnections(const std::string& filepath) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "ERROR: Could not open connections file at " << filepath << "!\n";
+        LOG_ERROR("Could not open connections file at {}!", filepath);
         return;
     }
     const std::string BASE = ResourcePaths::Root() + "/maps/";
@@ -263,7 +256,7 @@ static glm::vec2 DrawnAt(const CatalogEntry& e, int x, int y) {
 std::shared_ptr<SpriteAnimation> Map::Water() {
     if (!m_FollowerWater) {
         std::vector<std::string> paths;
-        for (int i = 1; i <= 7; ++i) paths.push_back(TILE_DIR + "/Water" + std::to_string(i) + ".png");
+        for (int i = 1; i <= 7; ++i) paths.push_back(TileDir() + "/Water" + std::to_string(i) + ".png");
         m_FollowerWater = std::make_shared<SpriteAnimation>(paths, 500, true);
     }
     m_MapHasWater = true;
@@ -417,6 +410,31 @@ void Map::LoadLevel(const std::string& mapName) {
     EmitMapEntered();
 }
 
+// What is drawn of the map as it is now, and in front of what: paused or not, before anybody
+// moves, and again when somebody who spoke may have loaded another map.
+void Map::PlaceForDrawing() {
+    // ── Culling: only what is near the screen is drawn (ViewCull) ────
+    const ViewCull::ViewRect view = ViewCull::Window();
+    const glm::vec2 centreOnly{0.0f, 0.0f};
+    m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
+
+    // Props by their centre
+    for (auto& prop : m_Props) {
+        const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
+        prop->SetVisible(inView);
+        if (inView) prop->UpdateDepth();
+    }
+
+    // Vehicle culling
+    for (auto& vehicle : m_Vehicles)
+        vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
+
+    // Who is there, how they look and everybody's depth
+    if (m_Player) m_Player->UpdateDepth();
+    for (auto& npc : m_NPCs) npc->Refresh(*this);
+    for (auto& vehicle : m_Vehicles) vehicle->UpdateDepth();
+}
+
 void Map::Update() {
     // ── Water animation – completely independent of tile visibility, on the game's frame
     // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
@@ -425,37 +443,40 @@ void Map::Update() {
     m_EffectMs += GameInput::DeltaMs();
     m_Particles.Step(GameInput::DeltaMs());
 
-    // ── Culling: only what is near the screen is drawn (ViewCull) ────
-    const ViewCull::ViewRect view = ViewCull::Window();
-    const glm::vec2 centreOnly{0.0f, 0.0f};
-    m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
+    PlaceForDrawing();
+    if (!m_Paused)
+        for (auto& prop : m_Props)
+            if (prop->IsVisible()) prop->Update();
 
-    // Props by their centre; their animation pauses during dialogue
-    for (auto& prop : m_Props) {
-        const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
-        prop->SetVisible(inView);
-        if (inView && !m_Paused) prop->Update();
-    }
-
-    // Vehicle culling
-    for (auto& vehicle : m_Vehicles)
-        vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
-
-    // NPCs freeze entirely during dialogue — no movement decisions,
-    // no animation advancement, no Z-sort updates.
-    if (!m_Paused) {
-        for (auto& npc : m_NPCs) npc->Update(shared_from_this());
-        for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
-    }
+    // Under a menu or a conversation nobody moves, decides or sees.
+    if (!m_Paused) MoveEverybody();
 
     // People and things on the ground by their size, where they are now. Off the screen an
     // NPC still walks and looks; only its drawing stops.
+    const ViewCull::ViewRect view = ViewCull::Window();
     auto sizeOf = [](const Util::GameObject& o) { return o.HasDrawable() ? o.GetScaledSize() : glm::vec2{0.0f, 0.0f}; };
     for (auto& npc : m_NPCs)
         npc->SetInView(ViewCull::InView(view, npc->m_Transform.translation, sizeOf(*npc), ViewCull::MARGIN_PEOPLE));
     for (auto& item : m_Items)
         item->SetVisible(!item->IsCollected() &&
                          ViewCull::InView(view, item->m_Transform.translation, sizeOf(*item), ViewCull::MARGIN_PEOPLE));
+}
+
+// One step of everybody. Somebody who reaches the player speaks at once, and what they say or do
+// may open a conversation or load another map (which destroys everybody here): nobody after them
+// moves in this step.
+void Map::MoveEverybody() {
+    m_SomebodySpoke = false;
+    const auto people = m_NPCs;   // a copy: they live to the end of the step
+    for (const auto& npc : people) {
+        npc->Update(shared_from_this());
+        if (m_SomebodySpoke) break;
+    }
+    if (m_SomebodySpoke) {
+        PlaceForDrawing();   // the flags or the map may be others now
+        return;
+    }
+    for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
 }
 
 // Everything on the map keeps its place on the screen, moved by each step as the camera is: an
@@ -641,6 +662,7 @@ std::vector<LitPoint> Map::LightsOnScreen() const {
 void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
+    EndNPCApproach();   // whoever walked up goes with the map; the player is free
     m_Camera.Reset();
     m_DrawOrder.clear();   // MapRenderer draws the map from it; PTSD's renderer never holds the map
     m_Ground = MapGroundMesh{};
@@ -687,6 +709,7 @@ void Map::EndNPCApproach() {
 }
 
 void Map::TriggerInteraction(const std::shared_ptr<NPC>& npc) {
+    m_SomebodySpoke = true;
     if (m_InteractionCallback) {
         m_InteractionCallback(npc);
     } else {

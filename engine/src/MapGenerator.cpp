@@ -1,6 +1,7 @@
 ﻿#include "MapGenerator.hpp"
 #include <queue>
 #include "ResourcePaths.hpp"
+#include "Util/Logger.hpp"
 #include <unordered_set>
 #include <random>
 #include <iostream>
@@ -468,15 +469,14 @@ StampCollection MapGenerator::LoadStamps(const std::string& filepath) {
     std::ifstream file(filepath);
 
     if (!file.is_open()) {
-        std::cerr << "MapGenerator: could not open stamps file: " << filepath << "\n";
+        LOG_ERROR("MapGenerator: could not open stamps file: {}", filepath);
         return collection;
     }
 
     json j;
     try { file >> j; }
     catch (const json::parse_error& e) {
-        std::cerr << "MapGenerator: JSON parse error in " << filepath
-                  << " вЂ” " << e.what() << "\n";
+        LOG_ERROR("MapGenerator: JSON parse error in {}: {}", filepath, e.what());
         return collection;
     }
 

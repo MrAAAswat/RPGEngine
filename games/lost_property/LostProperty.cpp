@@ -34,10 +34,13 @@ void LostProperty::Define(const json& file, std::vector<std::string>& errors) {
         if (!thing.item.empty() && !ItemDatabase::Has(thing.item)) errors.push_back(where + ": not in items.json");
         thing.look = Text(t, "look", where, errors);
         thing.about = Text(t, "about", where, errors);
+        const size_t before = errors.size();
         if (t.is_object() && t.contains("kept") && t["kept"].is_array())
-            for (const auto& line : t["kept"])
+            for (const auto& line : t["kept"]) {
                 if (line.is_string()) thing.kept.push_back(line.get<std::string>());
-        if (thing.kept.empty()) errors.push_back(where + ": \"kept\" needs at least one line");
+                else errors.push_back(where + ": \"kept\": every line must be text");
+            }
+        if (thing.kept.empty() && errors.size() == before) errors.push_back(where + ": \"kept\" needs at least one line");
         m_Things.push_back(std::move(thing));
     }
     for (const auto& p : List(file, "people", errors)) {
