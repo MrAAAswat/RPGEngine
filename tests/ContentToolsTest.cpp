@@ -150,6 +150,68 @@ TEST_F(CheckCommandTest, TheStoryIsntPlayedWhileThereAreProblems) {
     EXPECT_EQ(LastLine().rfind("1 problem(s)", 0), 0u) << LastLine();
 }
 
+// Several checks read each file, but what is wrong with the whole of it is said once,
+// before what follows from it.
+TEST_F(CheckCommandTest, AFileThatCantBeReadIsSaidOnceAndFirst) {
+    const auto problems = [&](const std::string& file) {
+        std::vector<std::string> all = ContentTools::Texts(ContentTools::CheckAll()), about;
+        EXPECT_FALSE(all.empty()) << file;
+        if (!all.empty()) {
+            EXPECT_NE(all[0].find(file + ": "), std::string::npos) << file << ": " << all[0];
+        }
+        for (const auto& p : all)
+            if (p.find("not valid JSON") != std::string::npos || p.find("json.exception") != std::string::npos ||
+                p.find("can't open") != std::string::npos || p.find(".json: missing") != std::string::npos)
+                about.push_back(p);
+        EXPECT_EQ(about.size(), 1u) << file << ": " << testing::PrintToString(about);
+    };
+    for (const char* file : {"npcs.json", "items.json", "tiles.json", "clues.json", "dialogues.json", "triggers.json", "zones.json", "display.json"}) {
+        const fs::path path = dir / "data" / file, good = dir / "good.json";
+        fs::copy_file(path, good, fs::copy_options::overwrite_existing);
+        std::ofstream(path) << "{ \"a\": [1, 2 \"b\"] }";
+        problems(file);
+        fs::copy_file(good, path, fs::copy_options::overwrite_existing);
+    }
+    fs::remove(dir / "assets-from.txt");   // which would give the real game's file
+    ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    fs::remove(dir / "data" / "npcs.json");
+    problems("npcs.json");
+}
+
+TEST_F(CheckCommandTest, WhatTheStoryLacksComesAfterItsCause) {
+    std::ofstream(dir / "maps" / "connections.txt") << "nonsense\n";   // nothing leads anywhere
+    const std::vector<std::string> all = ContentTools::Texts(ContentTools::CheckAll());
+    const auto first = [&](const std::string& text) {
+        return std::find_if(all.begin(), all.end(), [&](const std::string& p) { return p.find(text) != std::string::npos; }) - all.begin();
+    };
+    ASSERT_LT(first("can never"), static_cast<long>(all.size()));
+    EXPECT_LT(first("connections.txt:1: expected"), first("can never"));
+}
+
+// Without connections.txt no door leads anywhere. A game of one map without doors needs none.
+TEST_F(CheckCommandTest, MissingConnectionsAreAProblem) {
+    std::vector<std::string> errors;
+    const auto missing = [&] {
+        const auto all = ContentTools::CheckWarps(MapCatalog::Load(dir.generic_u8string(), errors));
+        return std::count(all.begin(), all.end(), "connections.txt: missing, so no door leads anywhere") > 0;
+    };
+    EXPECT_FALSE(missing());
+    fs::remove(dir / "maps" / "connections.txt");
+    EXPECT_TRUE(missing());
+    EXPECT_EQ(Check(1), 1);
+    fs::remove_all(dir / "maps");
+    fs::create_directories(dir / "maps");
+    std::ofstream(dir / "maps" / "Only_ground.csv") << "0,0\n";
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,-1\n";
+    EXPECT_FALSE(missing());
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,990\n";
+    EXPECT_TRUE(missing());
+    std::ofstream(dir / "maps" / "Only_props.csv") << "-1,-1\n";
+    std::ofstream(dir / "maps" / "Other_ground.csv") << "0,0\n";
+    std::ofstream(dir / "maps" / "Other_props.csv") << "-1,-1\n";
+    EXPECT_TRUE(missing());
+}
+
 // Somebody hands out a coin every time: the story has no end. The last line
 // says that not everything was checked, what the search was busy with, and
 // who hands it out; the exit code is neither "fine" nor "problems".

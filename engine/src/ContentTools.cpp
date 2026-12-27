@@ -5,6 +5,7 @@
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
 #include "Fields.hpp"
+#include "GameConfig.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -235,6 +236,17 @@ std::vector<std::string> CheckWarps(const MapCatalog& catalog) {
     std::vector<std::string> errors;
     const auto warps = ReadWarps(catalog.root, &errors);
     MapChecks::MapSet maps(catalog);
+    std::error_code ec;
+    if (!fs::exists(fs::u8path(catalog.root + "/maps/connections.txt"), ec)) {
+        // A game of one map may leave it out, unless there is a door on it.
+        const auto hasDoor = [&](const std::string& map) {
+            for (const auto& row : maps.Get(map).props.cells)
+                if (std::find(row.begin(), row.end(), GameConfig::PROP_INVISIBLE_DOOR) != row.end()) return true;
+            return false;
+        };
+        if (maps.Names().size() > 1 || std::any_of(maps.Names().begin(), maps.Names().end(), hasDoor))
+            errors.push_back("connections.txt: missing, so no door leads anywhere");
+    }
     for (const auto& w : warps)
         for (const auto& e : MapChecks::WarpErrors(w, maps))
             errors.push_back("connections.txt:" + std::to_string(w.line) + ": " + e.text);
@@ -328,33 +340,55 @@ std::vector<std::string> Texts(const std::vector<Finding>& findings) {
     return texts;
 }
 
+namespace {
+
+// Several checks read each data file. What is wrong with the whole of one is said once,
+// and not that a list is missing from a file that can't be read.
+class WholeFiles {
+public:
+    bool AlreadySaid(const Finding& f) {
+        const std::string file = f.file.substr(f.file.find_last_of('/') + 1);   // npos + 1 = 0
+        const auto starts = [&](const char* text) { return f.message.rfind(text, 0) == 0; };
+        if (starts("missing the top-level")) return m_Unreadable.count(file) > 0 || !m_Said.insert(f.message + file).second;
+        const bool unreadable = f.message == "missing" || starts("not valid JSON") || starts("[json.exception") || starts("can't open");
+        return unreadable && !m_Unreadable.insert(file).second;
+    }
+
+private:
+    std::set<std::string> m_Unreadable, m_Said;
+};
+
+}  // namespace
+
+// What other checks go by comes first: the files themselves, then the rules in them and the
+// maps, and at the end the story, which any of those can keep from being told.
 std::vector<Finding> CheckAll(const Found& found) {
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     GameRuleSet rules;
     const StoryReach reach = rules.Reach();
     const StoryFindings outline = CheckStoryOutline(rules.Outline(), reach, rules.Story(), ResourcePaths::Root());
     std::vector<Finding> all;
+    WholeFiles files;
     const auto add = [&](const std::vector<std::string>& part) {   // as soon as a check is done
         for (const auto& p : part) {
-            all.push_back(MakeFinding(Finding::Severity::PROBLEM, p));
+            Finding f = MakeFinding(Finding::Severity::PROBLEM, p);
+            if (files.AlreadySaid(f)) continue;
+            all.push_back(std::move(f));
             if (found) found(all.back());
         }
     };
     const auto warn = [&](const std::vector<std::string>& part) {
         for (const auto& w : part) found(MakeFinding(Finding::Severity::WARNING, w));
     };
-    add(CheckNpcs(rules.Get()));
-    add(CheckTriggers(rules.Get()));
-    add(rules.Errors());
-    add(rules.Definition().CheckStory(rules.Get(), reach));
-    add(outline.problems);
-    if (found) warn(outline.warnings);
-    add(CheckItems());
-    add(CheckIds());
-    add(CheckDisplay());
     std::vector<std::string> errors;
     const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), errors);
     add(errors);
+    add(CheckItems());
+    add(CheckIds());
+    add(rules.Errors());
+    add(CheckNpcs(rules.Get()));
+    add(CheckTriggers(rules.Get()));
+    add(CheckDisplay());
     FallbackImages images(ResourcePaths::Root());   // as the game finds them: also from assets-from.txt's folder
     add(CheckMaps(catalog));
     add(CheckWarps(catalog));
@@ -367,6 +401,9 @@ std::vector<Finding> CheckAll(const Found& found) {
     for (const auto& d : MapChecks::ReachErrors(maps))
         walled.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
     add(walled);
+    add(rules.Definition().CheckStory(rules.Get(), reach));
+    add(outline.problems);
+    if (found) warn(outline.warnings);
     if (found) warn(CheckWarnings(catalog, images));
     return all;
 }
