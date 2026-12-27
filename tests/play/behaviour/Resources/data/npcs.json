@@ -8,5 +8,5 @@
     "movement": { "type": "STILL" }, "looks": [{ "if": [{ "flag": "in_the_way" }], "texture": "Brock" }], "dialogue": [{ "lines": ["Nice weather."] }] },
   { "id": 104, "name": "The silent guard", "texture": "Security1", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Right",
     "movement": { "type": "STILL" }, "sightRange": 5, "sightDirection": "Right", "flagOnInteract": "guard_came",
-    "then": [{ "warp": "Kitchen 2 3" }] }
+    "then": [{ "if": [{ "flag": "to_the_yard" }], "then": [{ "warp": "Yard 5 4" }], "else": [{ "warp": "Kitchen 2 3" }] }] }
 ] }

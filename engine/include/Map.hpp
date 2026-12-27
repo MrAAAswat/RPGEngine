@@ -221,6 +221,7 @@ private:
     void AddToDrawOrder(std::shared_ptr<MapObject> obj);
     void SpawnTilesAndProps();
     void StartParticles();
+    void PlaceForDrawing();
     void MoveEverybody();
     std::shared_ptr<SpriteAnimation> Water();
 

@@ -410,14 +410,9 @@ void Map::LoadLevel(const std::string& mapName) {
     EmitMapEntered();
 }
 
-void Map::Update() {
-    // ── Water animation – completely independent of tile visibility, on the game's frame
-    // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
-    if (m_FollowerWater && m_MapHasWater) m_FollowerWater->Advance(GameInput::DeltaMs());
-    // ── Lights flicker and particles move on the game's frame time, as the water does ──
-    m_EffectMs += GameInput::DeltaMs();
-    m_Particles.Step(GameInput::DeltaMs());
-
+// What is drawn of the map as it is now, and in front of what: paused or not, before anybody
+// moves, and again when somebody who spoke may have loaded another map.
+void Map::PlaceForDrawing() {
     // ── Culling: only what is near the screen is drawn (ViewCull) ────
     const ViewCull::ViewRect view = ViewCull::Window();
     const glm::vec2 centreOnly{0.0f, 0.0f};
@@ -427,25 +422,38 @@ void Map::Update() {
     for (auto& prop : m_Props) {
         const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
         prop->SetVisible(inView);
-        if (!inView) continue;
-        prop->UpdateDepth();
-        if (!m_Paused) prop->Update();
+        if (inView) prop->UpdateDepth();
     }
 
     // Vehicle culling
     for (auto& vehicle : m_Vehicles)
         vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
 
-    // Who is there, how they look and everybody's depth, paused or not
+    // Who is there, how they look and everybody's depth
     if (m_Player) m_Player->UpdateDepth();
     for (auto& npc : m_NPCs) npc->Refresh(*this);
     for (auto& vehicle : m_Vehicles) vehicle->UpdateDepth();
+}
+
+void Map::Update() {
+    // ── Water animation – completely independent of tile visibility, on the game's frame
+    // time (it was a fixed 16.666 ms a frame, too fast above 60 frames a second) ──
+    if (m_FollowerWater && m_MapHasWater) m_FollowerWater->Advance(GameInput::DeltaMs());
+    // ── Lights flicker and particles move on the game's frame time, as the water does ──
+    m_EffectMs += GameInput::DeltaMs();
+    m_Particles.Step(GameInput::DeltaMs());
+
+    PlaceForDrawing();
+    if (!m_Paused)
+        for (auto& prop : m_Props)
+            if (prop->IsVisible()) prop->Update();
 
     // Under a menu or a conversation nobody moves, decides or sees.
     if (!m_Paused) MoveEverybody();
 
     // People and things on the ground by their size, where they are now. Off the screen an
     // NPC still walks and looks; only its drawing stops.
+    const ViewCull::ViewRect view = ViewCull::Window();
     auto sizeOf = [](const Util::GameObject& o) { return o.HasDrawable() ? o.GetScaledSize() : glm::vec2{0.0f, 0.0f}; };
     for (auto& npc : m_NPCs)
         npc->SetInView(ViewCull::InView(view, npc->m_Transform.translation, sizeOf(*npc), ViewCull::MARGIN_PEOPLE));
@@ -465,7 +473,7 @@ void Map::MoveEverybody() {
         if (m_SomebodySpoke) break;
     }
     if (m_SomebodySpoke) {
-        for (auto& npc : m_NPCs) npc->Refresh(*this);   // the flags or the map may be others now
+        PlaceForDrawing();   // the flags or the map may be others now
         return;
     }
     for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
