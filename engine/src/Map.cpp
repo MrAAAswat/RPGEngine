@@ -654,6 +654,7 @@ std::vector<LitPoint> Map::LightsOnScreen() const {
 void Map::AddToDrawOrder(std::shared_ptr<MapObject> obj) { m_DrawOrder.push_back(std::move(obj)); }
 
 void Map::ClearMap() {
+    EndNPCApproach();   // whoever walked up goes with the map; the player is free
     m_Camera.Reset();
     m_DrawOrder.clear();   // MapRenderer draws the map from it; PTSD's renderer never holds the map
     m_Ground = MapGroundMesh{};

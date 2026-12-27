@@ -1,0 +1,14 @@
+# A warp during a walk-up ends it: the player can walk on the other map.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Clear 6 3
+wait 30
+expect approaching true
+warp Kitchen 2 2
+wait 2
+expect map Kitchen
+expect approaching false
+hold Down 10
+expect y 3
