@@ -177,6 +177,9 @@ private:
     void ShowResult(const EffectResult& result);
     // `tree`: the id of the dialogue that ended, "" for plain lines.
     void EndDialogue(const std::string& tree);
+    // In the overworld, at the start of a step: the zones just entered and the events
+    // since the last call. True if a trigger opened something.
+    bool HandleWaitingEvents();
     void ProcessOverworldUpdateState();
     void ProcessShopState();
     std::map<std::string, int> BagCounts() const;   // how many of each item the player has

@@ -50,6 +50,10 @@ bool App::Step() {
         return false;
     }
 
+    // What the last step left waiting comes before the keys below: a save holds what its triggers do.
+    const bool overworld = m_CurrentState == State::UPDATE;
+    const bool opened = overworld && HandleWaitingEvents();
+
     HandleGlobalShortcuts();
 
     // Handle QuickSave trigger
@@ -57,14 +61,16 @@ bool App::Step() {
         if (!PerformQuickSave()) ShowDialogue({"The game could not be saved."});
     }
 
-    // Main State Machine routing
-    switch (m_CurrentState) {
+    // Main State Machine routing (what a trigger just opened starts with the next step)
+    if (!opened) switch (m_CurrentState) {
         case State::START:            break;
         case State::DIALOGUE:         ProcessDialogueState();       break;
         case State::START_MENU:       ProcessStartMenuState();      break;
         case State::TITLE:            ProcessTitleState();          break;
         case State::INVENTORY_MENU:   ProcessInventoryMenuState();  break;
-        case State::UPDATE:           ProcessOverworldUpdateState(); break;
+        case State::UPDATE:           // back from a menu this step: its events haven't been handled yet
+            if (overworld || !HandleWaitingEvents()) ProcessOverworldUpdateState();
+            break;
         case State::SHOP:             ProcessShopState();           break;
         case State::SETTINGS:
             if (m_SettingsMenu->Update()) ReturnToStartMenu();
@@ -306,11 +312,14 @@ void App::ProcessStartMenuState() {
     }
 }
 
-void App::ProcessOverworldUpdateState() {
+bool App::HandleWaitingEvents() {
     if (!m_Character->IsMoving())
         for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
     ProcessEvents();
-    if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
+    return m_CurrentState != State::UPDATE;
+}
+
+void App::ProcessOverworldUpdateState() {
 
     // A. INTERACTION
     if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving()) {

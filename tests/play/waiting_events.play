@@ -1,0 +1,17 @@
+# What the last step left waiting (a zone walked into, a thing bought) is handled
+# before I and F: the menu doesn't open, nor the game save, in between.
+wait_until state TITLE max 60
+wait 5
+press Z                     # no saves: the cursor is on New game
+wait_until state OVERWORLD max 300
+warp Class12F 3 4
+wait 5
+hold Left 2                 # into the zone back_of_the_class
+wait_until moving false max 60
+press I                     # on the very step its trigger runs
+expect state DIALOGUE
+expect dialogue "Red drops on the floor. Ink, not blood. They stop at the far desk."
+press Z
+expect state OVERWORLD
+press I
+expect state START_MENU
