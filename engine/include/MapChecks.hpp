@@ -93,6 +93,23 @@ std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
 // opens: a wall, or a person who always stands there. Empty without "sightRange".
 std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y, const CatalogEntry& npc, const MapCatalog& catalog);
 
+// Who could ever see the player, for the checks that play the story from the data files. Reads the
+// maps when first asked.
+class Watchers {
+public:
+    explicit Watchers(std::string root) : m_Root(std::move(root)) {}
+    // Whether the NPC `id` sees a cell from a place they have on `map`: always if they walk about, and
+    // if they face a cell the player can arrive on. Also true where it can't be judged (a map without
+    // files or with errors).
+    bool See(int id, const std::string& map);
+
+private:
+    std::string m_Root;
+    std::unique_ptr<MapCatalog> m_Catalog;
+    std::vector<ContentTools::Warp> m_Warps;
+    std::unique_ptr<MapSet> m_Maps;
+};
+
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {
     bool error = true;

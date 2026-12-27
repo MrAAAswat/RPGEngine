@@ -772,19 +772,24 @@ std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y,
 
 namespace {
 
-// People with "sightRange" who see no cell at all. Not those who walk about: they look elsewhere later.
-// Nor those who face a cell the player can arrive on, such as a door: the game sees them there.
+// Whether somebody with "sightRange" standing at x,y could ever see the player. Those who walk about
+// look elsewhere later; and the game sees a player who arrives on the cell in front of them, such as a door.
+bool CouldSee(const CatalogEntry& e, int x, int y, const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
+    if (e.moves || !SightOf(maps.Get(map), x, y, e, maps.Catalog()).empty()) return true;
+    const Sight::Cell front = Sight::Cells(x, y, e.sightDirection, 1, [](int, int) { return true; }).front();
+    const auto& ways = maps.WalkOf(map, warps).From();
+    return std::any_of(ways.begin(), ways.end(), [&](const auto& c) { return c.x == front.x && c.y == front.y; });
+}
+
+// People with "sightRange" who can't.
 void AddBlindWatchers(std::vector<Diagnostic>& found, const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     const MapPreview::MapLayers& layers = maps.Get(map);
     if (!layers.sound) return;   // its own errors come first
     for (int y = 0; y < static_cast<int>(layers.props.cells.size()); ++y)
         for (int x = 0; x < static_cast<int>(layers.props.cells[y].size()); ++x) {
             const CatalogEntry* e = maps.Catalog().Find(PropAt(layers, x, y), false);
-            if (!e || e->kind != EntryKind::NPC || e->moves || e->sightRange <= 0) continue;
-            if (!SightOf(layers, x, y, *e, maps.Catalog()).empty()) continue;
+            if (!e || e->kind != EntryKind::NPC || e->sightRange <= 0 || CouldSee(*e, x, y, map, warps, maps)) continue;
             const Sight::Cell front = Sight::Cells(x, y, e->sightDirection, 1, [](int, int) { return true; }).front();
-            const auto& ways = maps.WalkOf(map, warps).From();
-            if (std::any_of(ways.begin(), ways.end(), [&](const auto& c) { return c.x == front.x && c.y == front.y; })) continue;
             std::string what = "at a wall";
             const CatalogEntry* other = maps.Catalog().Find(PropAt(layers, front.x, front.y), false);
             if (front.x < 0 || front.y < 0 || front.y >= static_cast<int>(layers.ground.cells.size()) ||
@@ -799,6 +804,25 @@ void AddBlindWatchers(std::vector<Diagnostic>& found, const std::string& map, co
 }
 
 }  // namespace
+
+bool Watchers::See(int id, const std::string& map) {
+    if (!m_Maps) {
+        std::vector<std::string> errors;   // the other checks report them
+        m_Catalog = std::make_unique<MapCatalog>(MapCatalog::Load(m_Root, errors));
+        m_Warps = ContentTools::ReadWarps(m_Root, nullptr);
+        m_Maps = std::make_unique<MapSet>(*m_Catalog);
+    }
+    const CatalogEntry* e = m_Catalog->Find(id, false);
+    if (!e || e->kind != EntryKind::NPC) return true;
+    if (e->sightRange <= 0) return false;
+    if (IsGenerated(map) || !m_Maps->Exists(map)) return true;
+    const MapPreview::MapLayers& layers = m_Maps->Get(map);
+    if (!layers.sound) return true;
+    for (int y = 0; y < static_cast<int>(layers.props.cells.size()); ++y)
+        for (int x = 0; x < static_cast<int>(layers.props.cells[y].size()); ++x)
+            if (PropAt(layers, x, y) == id && CouldSee(*e, x, y, map, m_Warps, *m_Maps)) return true;
+    return false;
+}
 
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     if (!maps.Exists(map) || IsGenerated(map)) return {};

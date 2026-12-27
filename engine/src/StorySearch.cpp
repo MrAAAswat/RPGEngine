@@ -4,6 +4,7 @@
 #include "ContentTools.hpp"
 #include "Fields.hpp"
 #include "ItemDatabase.hpp"
+#include "MapChecks.hpp"
 #include "MapGrid.hpp"
 #include "NpcRules.hpp"
 #include "Story.hpp"
@@ -94,6 +95,7 @@ struct Cell {
 // What a map offers: who stands on it, what lies there, what a trigger waits for.
 struct MapInfo {
     std::vector<Cell> npcs, items, examine;
+    std::set<int> watchers;   // of npcs, those with a sightFlag who can see the player here
     std::vector<std::string> zones;
     bool enter = false;   // a MapEntered trigger can match it
 };
@@ -627,7 +629,7 @@ class Explorer {
 public:
     // `played`: the moves of a search before this one, which count towards Setup::maxMoves.
     Explorer(const StorySearch::Setup& setup, bool reduce, std::string whyNot = "", size_t played = 0)
-        : m_S(setup), m_Rules(setup.rules), m_Game(setup.game), m_Screen(setup.screen), m_Moves(played), m_Limit(setup.maxMoves),
+        : m_S(setup), m_Rules(setup.rules), m_Game(setup.game), m_Screen(setup.screen), m_Watchers(setup.root), m_Moves(played), m_Limit(setup.maxMoves),
           m_Reduce(reduce), m_WhyNot(std::move(whyNot)) {
         ReadFiles();
         Watch();
@@ -712,6 +714,7 @@ private:
     std::vector<std::pair<std::string, std::string>> m_Zones;   // id, map
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, MapInfo> m_MapInfo;
+    MapChecks::Watchers m_Watchers;
 
     std::vector<Key> m_Watched;
     std::map<Key, size_t> m_WatchAt;
@@ -824,7 +827,10 @@ const MapInfo& Explorer::Info(const std::string& map) {
         for (size_t x = 0; x < grid[y].size(); ++x) {
             const Cell c{static_cast<int>(x), static_cast<int>(y), grid[y][x]};
             if (c.id <= 0) continue;
-            if (m_NpcAt.count(c.id)) info.npcs.push_back(c);
+            if (const auto npc = m_NpcAt.find(c.id); npc != m_NpcAt.end()) {
+                info.npcs.push_back(c);
+                if (!m_Npcs[npc->second].sightFlag.empty() && !info.watchers.count(c.id) && m_Watchers.See(c.id, map)) info.watchers.insert(c.id);
+            }
             else if (m_Items.count(c.id)) info.items.push_back(c);
             else if (anyTrigger({"PropExamined", {{"map", map}, {"prop", std::to_string(c.id)}, {"x", std::to_string(c.x)}, {"y", std::to_string(c.y)}}}))
                 info.examine.push_back(c);
@@ -1163,18 +1169,19 @@ bool Explorer::Available(const Move& move) {
 std::vector<Move> Explorer::Moves() {
     using K = Move::Kind;
     std::vector<Move> moves;
-    std::set<int> met;   // one person, wherever they stand
+    std::set<int> met, seen;   // one person, wherever they stand (or see the player)
     for (const auto& map : m_Reached) {
         const MapInfo& info = Info(map);
         if (info.enter) moves.push_back({K::ENTER, nullptr, map});
         if (!Inside(map)) continue;   // nothing there is done before walking in: a trigger waits for that
         for (const auto& zone : info.zones) moves.push_back({K::ZONE, nullptr, map, zone});
         for (const Cell& c : info.npcs) {
-            if (!met.insert(c.id).second) continue;
+            const bool talks = met.insert(c.id).second, sees = info.watchers.count(c.id) && seen.insert(c.id).second;
+            if (!talks && !sees) continue;
             const Npc& npc = m_Npcs[m_NpcAt.at(c.id)];
             if (!m_Rules.Holds(npc.rules.visibleIf, m_Game)) continue;
-            if (npc.acts) moves.push_back({K::TALK, &npc, map});
-            if (!npc.sightFlag.empty() && !m_Game.Flag(npc.sightFlag)) moves.push_back({K::SEEN, &npc, map});
+            if (talks && npc.acts) moves.push_back({K::TALK, &npc, map});
+            if (sees && !m_Game.Flag(npc.sightFlag)) moves.push_back({K::SEEN, &npc, map});
         }
         for (const Cell& c : info.items)
             if (!m_Picked.count(CellName(map, c.x, c.y))) moves.push_back({K::PICK, nullptr, map, "", m_Items.at(c.id).first, c.x, c.y, c.id});

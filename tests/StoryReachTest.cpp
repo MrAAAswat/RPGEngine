@@ -66,6 +66,20 @@ TEST_F(StoryReachTest, WhatNothingLeadsToIsOutOfReach) {
     EXPECT_TRUE(r.Possible({{{"not_flag", "met"}}}, rules));
 }
 
+// The flag of being seen comes only from somebody who can see the player from where they stand.
+TEST_F(StoryReachTest, SomebodyWhoSeesNobodyNeverSetsTheirFlag) {
+    const auto spotted = [&](const std::string& props, const std::string& more = "") {
+        f.Map("T", "0,0,0,0\n", props + "\n");
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "sightRange": 3, "sightDirection": "Right", "flagOnInteract": "spotted")" + more + "}]}");
+        return Find().Got("flag", "spotted");
+    };
+    EXPECT_TRUE(spotted("103,-1,-1,-1"));
+    EXPECT_FALSE(spotted("103,999,-1,-1"));   // a wall in front of them
+    EXPECT_FALSE(spotted("-1,-1,-1,103"));    // the map ends there
+    EXPECT_TRUE(spotted("103,999,103,-1"));   // the same person at another place
+    EXPECT_TRUE(spotted("103,999,-1,-1", R"(, "movement": {"type": "WANDER"})"));   // looks elsewhere later
+}
+
 TEST_F(StoryReachTest, PickingAChoiceHasEffectsToo) {
     f.Data("dialogues.json", R"({"dialogues": [{"id": "d", "start": "a", "nodes": {"a": {"lines": "Well?", "choices": [
         {"text": "Yes.", "then": [{"set_flag": "agreed"}]}, {"text": "No.", "if": {"flag": "never"}, "then": [{"set_flag": "refused"}]}]}}}]})");

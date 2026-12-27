@@ -4,6 +4,7 @@
 #include "Fields.hpp"
 #include "GameConfig.hpp"
 #include "GeneratedMaps.hpp"
+#include "MapChecks.hpp"
 #include "MapGrid.hpp"
 #include "Triggers.hpp"
 #include "Zones.hpp"
@@ -33,7 +34,7 @@ std::string Text(const json& j) { return j.is_string() ? j.get<std::string>() : 
 class Search {
 public:
     Search(const std::string& root, const Rules& rules, const std::string& presentTopic)
-        : m_Root(root), m_PresentTopic(presentTopic), m_Rules(rules), m_Topics(rules.Topics()) {
+        : m_Root(root), m_PresentTopic(presentTopic), m_Rules(rules), m_Topics(rules.Topics()), m_Watchers(root) {
         m_Npcs = ReadList(root, "npcs.json", "npcs");
         m_Dialogues = ReadList(root, "dialogues.json", "dialogues");
         const json triggers = ReadFile(root, "triggers.json");
@@ -107,7 +108,9 @@ private:
             const auto id = f.Id();
             if (!id || !ids.count(*id) || !Holds(npc, "visibleIf")) continue;
             r.npcs.insert(*id);
-            if (const std::string flag = f.Text("flagOnInteract", ""); !flag.empty() && f.Whole("sightRange", 0) > 0) r.got.insert({"flag", flag});
+            if (const std::string flag = f.Text("flagOnInteract", ""); !flag.empty() && f.Whole("sightRange", 0) > 0 && !r.Got("flag", flag) &&
+                m_Watchers.See(*id, map))
+                r.got.insert({"flag", flag});
             if (npc.contains("dialogue") && npc["dialogue"].is_string()) Talk(npc["dialogue"].get<std::string>());
             Apply(npc.value("then", json()));
         }
@@ -188,6 +191,7 @@ private:
     const Rules& m_Rules;
     const std::vector<std::string> m_Topics;
     json m_Npcs, m_Dialogues, m_Items, m_Situations;
+    MapChecks::Watchers m_Watchers;
     std::vector<json> m_Triggers;   // those the game keeps, as its zones
     Zones m_Zones;
     std::map<std::string, std::vector<std::string>> m_After;   // situation -> those reached before it

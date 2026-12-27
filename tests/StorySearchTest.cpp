@@ -509,6 +509,19 @@ TEST_F(StorySearchTest, WhatWaitsBehindAConversationOrAShopStillComes) {
     }
 }
 
+// Being seen is a step only on a map where they see somebody: here on X, not on T, where they look at a wall.
+TEST_F(StorySearchTest, IsSeenOnlyWhereSomebodySees) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "sightRange": 2, "sightDirection": "Right", "flagOnInteract": "spotted"}]})");
+    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "FlagChanged", "flag": "spotted", "then": [{"add_clue": "seen"}]}]})");
+    f.Map("T", "0,0,0,0\n", "103,999,-1,990\n");
+    for (const bool reduce : {true, false}) {
+        EXPECT_FALSE(AtSomeEnd(Search(StorySearch::CAP, reduce), {"clue", "seen"}));
+        f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n103,-1,-1\n");
+        EXPECT_TRUE(AtEveryEnd(Search(StorySearch::CAP, reduce), {"clue", "seen"}));
+        f.Map("X", "0,0,0\n0,0,0\n", "-1,990,-1\n-1,-1,-1\n");
+    }
+}
+
 // ---- What it can't be sure of ----
 
 // 103 gives the flag x at the end of a talk too long to follow; 104 gives it
