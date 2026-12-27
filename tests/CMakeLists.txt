@@ -33,6 +33,15 @@ if(TARGET RPGEngine)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/ToolOutput.cmake)
 endif()
 
+# --check of a folder that isn't there, in each program (they share one main).
+foreach(game RPGEngine RPGEngineSample LostProperty)
+    if(TARGET ${game})
+        add_test(NAME Tools.NoSuchFolder.${game}
+            COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:${game}> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no_such_folder
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/NoSuchFolder.cmake)
+    endif()
+endforeach()
+
 # The engine with another game: its content passes the same checks.
 if(TARGET RPGEngineSample)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)

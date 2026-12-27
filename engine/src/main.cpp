@@ -58,7 +58,8 @@ void Usage() {
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem as it finds them (exit 1 if any),\n"
                  "                  then warnings, then what one order of play can miss for good (exit 3: no problems,\n"
-                 "                  but not everything was checked; --full: play the story as far as it takes)\n"
+                 "                  but not everything was checked; exit 2: no such folder; --full: play the story as far\n"
+                 "                  as it takes)\n"
                  "  --schema        write JSON Schemas for npcs.json and triggers.json (editor autocomplete)\n"
                  "  --story-report  where every flag, item (and clue, ...) is set and read, as Markdown\n"
                  "  --story-script  a play script from a new game to a situation of story.json, checking what the\n"
@@ -192,7 +193,15 @@ int RunContentTool(int argc, char** argv) {
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
     if (map.tool == "--check") {
-        if (!map.positional.empty() && !map.positional[0].empty()) SetEnv("RPGENGINE_RESOURCE_DIR", map.positional[0]);   // before anything reads the root
+        if (!map.positional.empty()) {   // before anything reads the root
+            const std::string& dir = map.positional[0];
+            std::error_code ec;
+            if (!fs::is_directory(fs::u8path(dir), ec)) {   // the root would be the program's own folder
+                std::cerr << "there is no folder " << (dir.empty() ? "\"\"" : dir) << '\n';
+                return 2;
+            }
+            SetEnv("RPGENGINE_RESOURCE_DIR", dir);
+        }
         return ContentTools::CheckCommand(map, std::cout);
     }
     if (map.tool == "--compare-dumps") return ContentTools::CompareDumpsCommand(map, std::cout);
