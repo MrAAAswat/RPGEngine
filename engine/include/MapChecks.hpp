@@ -5,6 +5,7 @@
 #include "ContentTools.hpp"
 #include "GameDefinition.hpp"
 #include "MapPreview.hpp"
+#include "Sight.hpp"
 
 #include <filesystem>
 #include <map>
@@ -80,6 +81,10 @@ std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 // waits at a cell outside it.
 std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
+
+// The cells somebody at x,y looks over (Sight::Cells), up to the first that never
+// opens: a wall, or a person who always stands there. Empty without "sightRange".
+std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y, const CatalogEntry& npc, const MapCatalog& catalog);
 
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {

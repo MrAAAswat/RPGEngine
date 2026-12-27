@@ -644,6 +644,11 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
     return text;
 }
 
+std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y, const CatalogEntry& npc, const MapCatalog& catalog) {
+    return Sight::Cells(x, y, npc.sightDirection, npc.sightRange,
+                        [&](int cx, int cy) { return CanBeFree(map, cx, cy, catalog); });
+}
+
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     if (!maps.Exists(map) || IsGenerated(map)) return {};
     return MapWarnings(map, warps, maps).Run();

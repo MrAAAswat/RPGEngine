@@ -9,6 +9,7 @@
 #include "MapCatalog.hpp"
 #include "MapGrid.hpp"
 #include "PngIO.hpp"
+#include "Sight.hpp"
 #include "Zones.hpp"
 
 #include <glm/vec2.hpp>
@@ -43,7 +44,7 @@ struct Marker {
         NPC_MOVES,        // an NPC that wanders or patrols
         NPC_COND,         // an NPC shown only when its visibleIf holds
         NPC_HIDDEN,       // an NPC with "visible": false (not drawn)
-        SIGHT,            // an NPC's line of sight; text = "<direction> <range>"
+        SIGHT,            // an NPC's line of sight; text = "<direction> <cells seen>"
         UNKNOWN_ID,       // text = the id
         SOLID             // the game's static IsWalkable says no
     } kind;
@@ -143,6 +144,8 @@ std::string TallPropWarning(const CatalogEntry& e, const WorldRect& rect);
 
 // The cells the visible pixels of `e` cover when its id is in cell (0, 0); itself if it has no image.
 std::vector<glm::ivec2> CoveredCells(const CatalogEntry& e, ImageSource& images);
+// The cells a SIGHT marker sees, nearest first.
+std::vector<Sight::Cell> SightCells(const Marker& m);
 // The image the game draws for `e` (an NPC's for the way it faces); "" if it draws none.
 std::string ImageOf(const CatalogEntry& e, ImageSource& images);
 // The sprites of the props layer that are in cell (x, y) or whose art covers it, front first (indexes into s.sprites).

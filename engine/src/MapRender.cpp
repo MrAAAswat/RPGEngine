@@ -218,15 +218,6 @@ std::string EntryImage(const CatalogEntry& e, ImageSource& images) { return MapP
 
 // ---- The map ----
 
-glm::ivec2 CellStep(const std::string& direction) {
-    switch (direction.empty() ? 'D' : direction[0]) {
-        case 'U': return {0, -1};
-        case 'L': return {-1, 0};
-        case 'R': return {1, 0};
-        default: return {0, 1};
-    }
-}
-
 void DrawGrid(Rgba& img, const Scene& s, const Canvas& c, int scale) {
     const float pitch = Pitch(scale);
     const int w = Round(s.w * pitch), h = Round(s.h * pitch);
@@ -256,15 +247,8 @@ void DrawMarkers(Rgba& img, const Scene& s, const Canvas& c, const RenderOptions
         if ((m.kind == Marker::NPC_STANDS || m.kind == Marker::NPC_SOMETIMES) && o.walls)
             Raster::Fill(img, r.x, r.y, r.w, r.h, NPC_TINT);
         if (m.kind == Marker::SIGHT) {
-            std::istringstream text(m.text);   // "<direction> <range>"
-            std::string direction;
-            int range = 0;
-            text >> direction >> range;
-            const glm::ivec2 step = CellStep(direction);
-            for (int i = 1; i <= range; ++i) {
-                const int x = m.x + step.x * i, y = m.y + step.y * i;
-                if (x < 0 || y < 0 || x >= s.w || y >= s.h) break;
-                const PixelRect seen = cell(x, y);
+            for (const Sight::Cell& c : MapPreview::SightCells(m)) {
+                const PixelRect seen = cell(c.x, c.y);
                 Raster::Fill(img, seen.x, seen.y, seen.w, seen.h, SIGHT);
             }
         }
@@ -379,7 +363,7 @@ bool operator==(const PixelRect& a, const PixelRect& b) { return a.x == b.x && a
 
 // The pixels anything drawn for marker `m` can touch: its cell, the tags that
 // start in it (and may run past its right side), and a sight line.
-PixelRect MarkerBounds(const Marker& m, const Scene& s, const Canvas& c, int scale) {
+PixelRect MarkerBounds(const Marker& m, const Canvas& c, int scale) {
     auto cell = [&](int x, int y) {
         const PixelRect r = CellRect(x, y, scale);
         return PixelRect{c.ox + r.x, c.oy + r.y, r.w, r.h};
@@ -387,18 +371,8 @@ PixelRect MarkerBounds(const Marker& m, const Scene& s, const Canvas& c, int sca
     const PixelRect r = cell(m.x, m.y);
     Bounds b;
     b.Add({r.x - scale, r.y - scale, r.w + TextWidth(m.text, scale) + 8 * scale, r.h + 2 * scale});
-    if (m.kind == Marker::SIGHT) {
-        std::istringstream text(m.text);
-        std::string direction;
-        int range = 0;
-        text >> direction >> range;
-        const glm::ivec2 step = CellStep(direction);
-        for (int i = 1; i <= range; ++i) {
-            const int x = m.x + step.x * i, y = m.y + step.y * i;
-            if (x < 0 || y < 0 || x >= s.w || y >= s.h) break;
-            b.Add(cell(x, y));
-        }
-    }
+    if (m.kind == Marker::SIGHT)
+        for (const Sight::Cell& seen : MapPreview::SightCells(m)) b.Add(cell(seen.x, seen.y));
     return b.Rect();
 }
 
@@ -719,7 +693,7 @@ std::optional<PixelRect> ChangedPart(const Scene& before, const Scene& after, co
             [](const Marker& a, const Marker& b) {
                 return a.kind == b.kind && a.x == b.x && a.y == b.y && a.bad == b.bad && a.text == b.text;
             },
-            [&](const Marker& m) { return MarkerBounds(m, m.kind == Marker::SIGHT ? after : before, canvas, scale); },
+            [&](const Marker& m) { return MarkerBounds(m, canvas, scale); },
             changed);
         if (o.warps) {
             Compare(

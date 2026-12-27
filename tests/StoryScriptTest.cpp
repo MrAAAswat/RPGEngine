@@ -2,6 +2,7 @@
 // the game passes them is checked by running them (CI's story step, and
 // docs/CONTENT.md); here, what is written.
 #include "ContentTools.hpp"
+#include "MapFixture.hpp"
 #include "ResourcePaths.hpp"
 #include "Story.hpp"
 #include "StoryScript.hpp"
@@ -126,4 +127,28 @@ TEST(StoryScriptTest, APlayScriptEndsWithThePlayer) {
     EXPECT_TRUE(Has(lines, "answer \"Yes \\u0023 sir\""));   // a '#' would start a comment
     EXPECT_TRUE(Has(lines, "answer \"Say \\\"no\\\"\""));
     EXPECT_EQ(StoryScript::FileName("seal_explained"), "seal_explained.play");
+}
+
+TEST(StoryScriptTest, TheScriptStandsWhereAPersonReallySees) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 110, "texture": "Chief", "sightRange": 4, "sightDirection": "Right"}]})");
+    f.Connections("X 0 0 -> S 3 0\n");   // a door lands behind the wall
+    f.Map("S", "0,0,0,0,0\n", "110,999,-1,-1,-1\n");
+    f.WritePngs();
+    StorySearch::Action action;
+    action.map = "S";
+    action.npc = 110;
+    const auto script = [&](StorySearch::Action::Kind kind, std::string& error) {
+        action.kind = kind;
+        StorySearch::Way way;
+        way.actions = {action};
+        return StoryScript::Write(f.Root(), "Test", "x", "", way, StoryScript::Ending::PLAY, error);
+    };
+    // Behind the wall nobody is watched: the landing itself will do to stand on.
+    std::string error;
+    EXPECT_TRUE(Has(Lines(script(StorySearch::Action::Kind::WARP, error)), "warp S 3 0"));
+    EXPECT_EQ(error, "");
+    // And there is nowhere to be seen from.
+    EXPECT_EQ(script(StorySearch::Action::Kind::SEEN, error), "");
+    EXPECT_EQ(error, "no cell on S that NPC 110 sees");
 }
