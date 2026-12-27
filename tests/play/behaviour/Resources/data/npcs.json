@@ -1,0 +1,12 @@
+{ "npcs": [
+  { "id": 101, "name": "The walker", "texture": "ShopKeeper", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Right",
+    "movement": { "type": "STILL" }, "sightRange": 5, "sightDirection": "Right", "flagOnInteract": "walker_spoke",
+    "visibleIf": [{ "not_flag": "walker_gone" }], "dialogue": [{ "lines": ["Hey you!"] }], "then": [{ "set_flag": "walker_done" }] },
+  { "id": 102, "name": "In the way", "texture": "Nurse", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down",
+    "movement": { "type": "STILL" }, "visibleIf": [{ "flag": "in_the_way" }], "dialogue": [{ "lines": ["Excuse me."] }] },
+  { "id": 103, "name": "The neighbour", "texture": "Bill", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Up",
+    "movement": { "type": "STILL" }, "looks": [{ "if": [{ "flag": "in_the_way" }], "texture": "Brock" }], "dialogue": [{ "lines": ["Nice weather."] }] },
+  { "id": 104, "name": "The silent guard", "texture": "Security1", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Right",
+    "movement": { "type": "STILL" }, "sightRange": 5, "sightDirection": "Right", "flagOnInteract": "guard_came",
+    "then": [{ "warp": "Kitchen 2 3" }] }
+] }

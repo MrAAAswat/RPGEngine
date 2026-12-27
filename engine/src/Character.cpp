@@ -54,6 +54,12 @@ bool Character::TryMove(int dx, int dy, std::shared_ptr<Map> map) {
     }
 }
 
+void Character::UpdateDepth() {
+    if (!m_UseDynamicZ) return;
+    const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
+    SetZIndex(DepthOrder::CharacterZ(m_BaseZIndex, m_Transform.translation.y, m_Transform.translation.x, m_GridY, spriteHeight));
+}
+
 glm::vec2 Character::Update(std::shared_ptr<Map> map) { 
     (void)map;
     glm::vec2 movement = {0.0f, 0.0f};
@@ -62,12 +68,6 @@ glm::vec2 Character::Update(std::shared_ptr<Map> map) {
     // (Assuming GetDeltaTimeMs() returns milliseconds. If your engine just has 
     // GetDeltaTime() that already returns seconds, you don't need the / 1000.0f)
     float dt = GameInput::DeltaMs() / 1000.0f; 
-
-    // 1. Depth follows the height on the screen
-    if (m_UseDynamicZ) {
-        const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
-        SetZIndex(DepthOrder::CharacterZ(m_BaseZIndex, m_Transform.translation.y, m_Transform.translation.x, m_GridY, spriteHeight));
-    }
 
     //map->UpdatePropOverlap(m_GridX, m_GridY, m_Transform.translation.y - (GameConfig::SCALED_TILE_SIZE * 0.5f));
 

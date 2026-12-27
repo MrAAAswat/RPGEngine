@@ -423,23 +423,26 @@ void Map::Update() {
     const glm::vec2 centreOnly{0.0f, 0.0f};
     m_Ground.Cull(view, ViewCull::MARGIN_TILES);   // tiles by their centre, a column and a row at a time
 
-    // Props by their centre; their animation pauses during dialogue
+    // Props by their centre
     for (auto& prop : m_Props) {
         const bool inView = ViewCull::InView(view, prop->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS);
         prop->SetVisible(inView);
-        if (inView && !m_Paused) prop->Update();
+        if (!inView) continue;
+        prop->UpdateDepth();
+        if (!m_Paused) prop->Update();
     }
 
     // Vehicle culling
     for (auto& vehicle : m_Vehicles)
         vehicle->SetVisible(ViewCull::InView(view, vehicle->m_Transform.translation, centreOnly, ViewCull::MARGIN_PROPS));
 
-    // NPCs freeze entirely during dialogue — no movement decisions,
-    // no animation advancement, no Z-sort updates.
-    if (!m_Paused) {
-        for (auto& npc : m_NPCs) npc->Update(shared_from_this());
-        for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
-    }
+    // Who is there, how they look and everybody's depth, paused or not
+    if (m_Player) m_Player->UpdateDepth();
+    for (auto& npc : m_NPCs) npc->Refresh(*this);
+    for (auto& vehicle : m_Vehicles) vehicle->UpdateDepth();
+
+    // Under a menu or a conversation nobody moves, decides or sees.
+    if (!m_Paused) MoveEverybody();
 
     // People and things on the ground by their size, where they are now. Off the screen an
     // NPC still walks and looks; only its drawing stops.
@@ -449,6 +452,23 @@ void Map::Update() {
     for (auto& item : m_Items)
         item->SetVisible(!item->IsCollected() &&
                          ViewCull::InView(view, item->m_Transform.translation, sizeOf(*item), ViewCull::MARGIN_PEOPLE));
+}
+
+// One step of everybody. Somebody who reaches the player speaks at once, and what they say or do
+// may open a conversation or load another map (which destroys everybody here): nobody after them
+// moves in this step.
+void Map::MoveEverybody() {
+    m_SomebodySpoke = false;
+    const auto people = m_NPCs;   // a copy: they live to the end of the step
+    for (const auto& npc : people) {
+        npc->Update(shared_from_this());
+        if (m_SomebodySpoke) break;
+    }
+    if (m_SomebodySpoke) {
+        for (auto& npc : m_NPCs) npc->Refresh(*this);   // the flags or the map may be others now
+        return;
+    }
+    for (auto& vehicle : m_Vehicles) vehicle->Update(shared_from_this());
 }
 
 // Everything on the map keeps its place on the screen, moved by each step as the camera is: an
@@ -680,6 +700,7 @@ void Map::EndNPCApproach() {
 }
 
 void Map::TriggerInteraction(const std::shared_ptr<NPC>& npc) {
+    m_SomebodySpoke = true;
     if (m_InteractionCallback) {
         m_InteractionCallback(npc);
     } else {

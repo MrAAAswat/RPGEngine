@@ -1,0 +1,18 @@
+# A flag set inside a conversation shows and hides people while the box is open.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do [{"warp": "Meeting 6 4"}, {"start_dialogue": "somebody"}]
+wait 5
+expect dialogue "There is nobody here."
+expect render.npcs 1        # the neighbour
+press Z
+expect dialogue "Now there is."
+expect render.npcs 2
+dump somebody               # the neighbour looks different too (npcs.json "looks")
+press Z
+expect dialogue "And gone again."
+expect render.npcs 1
+press Z
+expect state OVERWORLD

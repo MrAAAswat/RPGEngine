@@ -74,6 +74,7 @@ bool App::Step() {
     }
 
     if (m_CurrentState != State::TITLE) {
+        m_Map->SetPaused(m_CurrentState != State::UPDATE);   // the world stands still under menus and conversations
         m_Map->Update();
     }
     return true;
@@ -550,7 +551,8 @@ void App::ProcessTitleState() {
     m_CurrentState = State::UPDATE;
 }
 
-void App::PlayBGM(const std::string& path, bool loop) {
+void App::PlayBGM(const std::string& asked, bool loop) {
+    const std::string path = ResourcePaths::Fallback(asked);   // also from assets-from.txt's folder, as images
     if (m_CurrentBGMPath == path) return;
     if (path.empty()) {   // a map without music
         m_CurrentBGMPath.clear();

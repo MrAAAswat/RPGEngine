@@ -28,7 +28,11 @@ class NPC : public Character, public std::enable_shared_from_this<NPC> {
 public:
     NPC(float x, float y, const std::string& spritePath, bool visible = true);
 
+    // One step: walking, deciding, seeing the player. Not while the map is paused.
     glm::vec2 Update(std::shared_ptr<Map> map) override;
+    // Whether it is there, its look, whether it is drawn and its depth: every step, paused
+    // or not, so a flag set in a conversation shows while the box is open.
+    void Refresh(const Map& map);
 
     // npcs.json id (also the NPC's events' "npc" field).
     void SetId(int id) { m_Id = id; }
@@ -72,7 +76,7 @@ public:
     // Helper to convert string to Direction
     static Character::Direction StringToDirection(const std::string& s);
 
-    // Shown and talkable: its visibleIf holds (updated every frame by Update).
+    // Shown and talkable: its visibleIf holds (updated every step by Refresh).
     bool IsActive() const { return m_Active; }
     void RefreshActive(const Map& map);
     void RefreshLook(const Map& map);   // npcs.json "looks"

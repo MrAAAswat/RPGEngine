@@ -67,19 +67,21 @@ void NPC::RefreshLook(const Map& map) {
     UpdateSprite();
 }
 
+void NPC::Refresh(const Map& map) {
+    RefreshActive(map);
+    RefreshLook(map);
+    ApplyVisibility();
+    UpdateDepth();
+}
+
 // ============================================================
 //  Update
 // ============================================================
 glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
-    RefreshActive(*map);
-    RefreshLook(*map);
-
     // 1. Locked NPCs do nothing
     if (m_Locked) return glm::vec2(0.0f, 0.0f);
 
-    // 2. Shown only while it is there and near the screen; while it isn't there (visibleIf or
-    // config), STOP all logic
-    ApplyVisibility();
+    // 2. While it isn't there (visibleIf or config), STOP all logic
     if (!IsActive() || !m_IsVisibleFromConfig) return glm::vec2(0.0f, 0.0f);
 
     // If chasing but mid‑step, finish the current tile first

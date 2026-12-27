@@ -44,7 +44,6 @@ void App::ProcessDialogueState() {
 void App::EndDialogue(const std::string& tree) {
     m_Dialogue->Stop();
     m_DialogueScreen->Hide();
-    m_Map->SetPaused(false);
 
     // No NPC, or its level was unloaded while the box was open: nothing of its own to run.
     const std::shared_ptr<NPC> npc = m_ActiveNPC.lock();

@@ -60,15 +60,14 @@ void Prop::SetAnimMode(PropAnimMode mode, int frameDelay) {
     m_AnimFrameDelay = frameDelay;
 }
 
-// RESTORED LOGIC: Your original dynamic Z-sorting math!
-void Prop::Update() {
-    // --- 1. DYNAMIC Z-SORTING ---
-    if (m_UseDynamicZ) {
-        const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
-        SetZIndex(DepthOrder::PropZ(m_BaseZIndex, m_Transform.translation.y, m_GridX, m_GridY, spriteHeight));
-    }
+void Prop::UpdateDepth() {
+    if (!m_UseDynamicZ) return;
+    const float spriteHeight = m_Drawable ? m_Drawable->GetSize().y * GameConfig::SCALE : 0.0f;
+    SetZIndex(DepthOrder::PropZ(m_BaseZIndex, m_Transform.translation.y, m_GridX, m_GridY, spriteHeight));
+}
 
-    // --- 2. PLAYER-TRIGGERED ANIMATION (existing tall grass logic) ---
+void Prop::Update() {
+    // --- 1. PLAYER-TRIGGERED ANIMATION (existing tall grass logic) ---
     if (m_AnimMode == PropAnimMode::STATIC && m_CurrentState != m_TargetState) {
         m_FrameDelayCounter++;
         if (m_FrameDelayCounter >= 8) {
@@ -79,7 +78,7 @@ void Prop::Update() {
         return;
     }
 
-    // --- 3. AUTO ANIMATION ---
+    // --- 2. AUTO ANIMATION ---
     if (m_AnimMode == PropAnimMode::LOOP && m_Images.size() > 1) {
         m_AnimCounter++;
         if (m_AnimCounter >= m_AnimFrameDelay) {
