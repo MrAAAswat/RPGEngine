@@ -649,9 +649,30 @@ std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y,
                         [&](int cx, int cy) { return CanBeFree(map, cx, cy, catalog); });
 }
 
+namespace {
+
+// People with "sightRange" who see no cell at all. Not those who walk about: they look elsewhere later.
+void AddBlindWatchers(std::vector<Diagnostic>& found, const std::string& map, MapSet& maps) {
+    const MapPreview::MapLayers& layers = maps.Get(map);
+    if (!layers.sound) return;   // its own errors come first
+    for (int y = 0; y < static_cast<int>(layers.props.cells.size()); ++y)
+        for (int x = 0; x < static_cast<int>(layers.props.cells[y].size()); ++x) {
+            const CatalogEntry* e = maps.Catalog().Find(PropAt(layers, x, y), false);
+            if (!e || e->kind != EntryKind::NPC || e->moves || e->sightRange <= 0) continue;
+            if (!SightOf(layers, x, y, *e, maps.Catalog()).empty()) continue;
+            found.push_back(MapPreview::CellDiagnostic(
+                layers.props, x, y, false,
+                Name(*e) + ": looks " + e->sightDirection + " at a wall, so they never see the player"));
+        }
+}
+
+}  // namespace
+
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     if (!maps.Exists(map) || IsGenerated(map)) return {};
-    return MapWarnings(map, warps, maps).Run();
+    std::vector<Diagnostic> found = MapWarnings(map, warps, maps).Run();
+    AddBlindWatchers(found, map, maps);
+    return found;
 }
 
 }  // namespace MapChecks

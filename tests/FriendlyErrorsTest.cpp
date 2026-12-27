@@ -203,3 +203,12 @@ TEST(FriendlyErrorsTest, TriggersArePlacesToo) {
     EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"t\": if[0]: unknown condition \"flg\""),
               "The trigger \"t\": when it may happen, condition 1: \"flg\" isn't a condition the game knows");
 }
+
+TEST(FriendlyErrorsTest, SomebodyWatchingAWallIsSaidInWords) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 133 ? std::string("Lookout") : std::string(); };
+    const std::string message = "NPC 133 \"Lookout\": looks Left at a wall, so they never see the player";
+    const std::string plain = "Lookout is looking left, straight into a wall, so they never see the player. Turn them towards open floor";
+    EXPECT_EQ(FriendlyErrors::Plain(message, words), plain);
+    EXPECT_EQ(FriendlyErrors::Plain("maze_props.csv:6: " + message, words), plain);
+}

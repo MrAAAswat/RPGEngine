@@ -9,9 +9,9 @@
 // zones.json's (MapChecks::ZoneErrors) and the name checks' `no THING "id" in FILE`. A place
 // or problem it doesn't know is kept as written. The map's own problems and warnings are said
 // in words too: what the player can't get to and which triggers wait for it, two things whose
-// draw order changes with the camera, a door that leads nowhere, a map without music, a prop
-// too big for the margin drawn off-screen, no way back. The studio's simple mode shows these;
-// --check keeps the exact words.
+// draw order changes with the camera, a door that leads nowhere, somebody who watches a wall,
+// a map without music, a prop too big for the margin drawn off-screen, no way back. The
+// studio's simple mode shows these; --check keeps the exact words.
 #include <functional>
 #include <string>
 

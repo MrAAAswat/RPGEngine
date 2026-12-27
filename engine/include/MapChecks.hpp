@@ -101,8 +101,9 @@ std::vector<WarpFinding> WarpErrors(const ContentTools::Warp& warp, MapSet& maps
 Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, const std::string& map, MapSet& maps);
 
 // Mistakes that break nothing but are probably not meant, seen from `map`: a
-// door no warp uses, two warps from one cell, a warp with no way back, and music
-// that changes to DEFAULT on the way in. Never errors.
+// door no warp uses, two warps from one cell, a warp with no way back, music
+// that changes to DEFAULT on the way in, and somebody who watches but looks
+// straight at a wall. Never errors.
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
 // What refers to cells of `map` by their numbers, outside its own CSVs: "2 warps
