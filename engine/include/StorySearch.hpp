@@ -14,7 +14,7 @@
 // them (Story::Update, Triggers::Handle, a dialogue an effect starts), so
 // every rule runs its own code. Walls inside a map are ignored (a map a warp
 // joins is reachable), a screen is opened but not played (an accusation ends
-// the game: it is no move), and nothing is bought in shops.
+// the game: it is no move), and nothing is bought or sold in shops.
 //
 // A map that a MapEntered trigger waits for is entered before anything is done
 // on it, as walking in does. Two states are one when the rules can't tell them
@@ -52,7 +52,7 @@
 class SearchScreen : public ActionScreen {
 public:
     void OpenShop(const std::vector<ShopItem>& items) override {
-        shop = true;
+        shop = anyShop = true;
         sold.merge(CanBeBought(items));
     }
     void Warp(const std::string& map, int, int) override { warps.push_back(map); }
@@ -67,7 +67,7 @@ public:
 
     std::vector<std::string> warps, screens;
     std::string dialogue;
-    bool shop = false;
+    bool shop = false, anyShop = false;   // opened by the last thing done; by anything so far (Clear keeps it)
     std::set<std::string> sold;   // what could be bought in every shop opened so far (Clear keeps it)
 };
 
@@ -139,6 +139,7 @@ struct StorySearch {
         size_t cut = 0;        // ways not followed: 12 choices deep in a conversation, 8 conversations in a row, a trigger loop
         std::vector<std::string> notFollowed;   // those: why, and in which move first; each why once
         std::set<std::string> unbought;   // items a shop it opened sells and a rule asks for or takes: it buys nothing
+        std::set<std::string> unsold;     // if it opened a shop: items that can be sold there and a rule asks for or takes
         double seconds = 0;
         bool reduced = false;  // steps whose order can't matter were taken at once
         std::string whyEveryOrder;   // if not: why ("the effect "take_back" doesn't say what it changes")

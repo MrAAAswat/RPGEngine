@@ -464,6 +464,11 @@ StoryCheck SearchStory(int cap, size_t maxMoves) {
         }
         check.unchecked.push_back("what shops sell wasn't bought: " + goods);
     }
+    if (!r.unsold.empty()) {
+        std::string things;
+        for (const auto& item : r.unsold) things += (things.empty() ? "\"" : ", \"") + item + "\"";
+        check.unchecked.push_back("what the player can sell wasn't sold: " + things);
+    }
     return check;
 }
 
