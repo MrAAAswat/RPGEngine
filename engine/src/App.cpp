@@ -181,8 +181,7 @@ void App::InitGameLoad(int slot) {
         GameConfig::LootedItems    = loadedState.lootedItems;
         m_Character->SetMoney(loadedState.money);
         m_Map->LoadLevel(loadedState.mapPath);
-        m_Character->SetGridPosition(loadedState.gridX, loadedState.gridY);
-        m_Map->WarpTo(loadedState.gridX, loadedState.gridY);
+        ArriveAt(loadedState.gridX, loadedState.gridY);
         m_Character->SetDirection(
             static_cast<Character::Direction>(loadedState.direction));
         m_Character->SetInventory(loadedState.inventory);
@@ -196,12 +195,10 @@ void App::InitGameLoad(int slot) {
         GameConfig::LootedItems.clear();
         const StartPosition start = m_Definition->Start();
         m_Map->LoadLevel(MapDir() + start.map);
-        m_Character->SetGridPosition(start.x, start.y);
-        m_Map->WarpTo(start.x, start.y);
+        ArriveAt(start.x, start.y);
         m_Game->ResetModules();
         m_ActiveSaveSlot = slot; // could be -1 until the player first saves
     }
-    PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 
 void App::InitUI() {
@@ -406,17 +403,24 @@ void App::HandleOverworldWarping() {
         m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
-        m_Character->SetGridPosition(generated.spawnX, generated.spawnY);
-        m_Map->WarpTo(generated.spawnX, generated.spawnY);
+        ArriveAt(generated.spawnX, generated.spawnY);
     } 
     else {
         m_Map->LoadLevel(dest.levelPath); 
-        m_Character->SetGridPosition(dest.spawnX, dest.spawnY);
-        m_Map->WarpTo(dest.spawnX, dest.spawnY);
+        ArriveAt(dest.spawnX, dest.spawnY);
         LOG_INFO("Warped to prop ID: {}", m_Map->GetPropType(dest.spawnX, dest.spawnY));
     }
+}
+
+void App::PlacePlayer(int x, int y) {
+    m_Character->SetGridPosition(x, y);
+    m_Map->WarpTo(x, y);
     m_Character->StopMoving();
-    m_Character->ClearDoorFlag(); 
+    m_Character->ClearDoorFlag();
+}
+
+void App::ArriveAt(int x, int y) {
+    PlacePlayer(x, y);
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
 }
 

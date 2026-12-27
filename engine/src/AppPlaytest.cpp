@@ -61,6 +61,8 @@ json App::Snapshot() const {
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
     state["approaching"] = m_Map->IsNPCApproachActive();   // an NPC who saw the player walks up
+    state["music"] = nullptr;   // the file that plays; null: a map without music
+    if (!m_CurrentBGMPath.empty()) state["music"] = fs::u8path(m_CurrentBGMPath).filename().u8string();
     state["dialogue"] = nullptr;
     state["screen"] = nullptr;
     if (m_CurrentState == State::SCREEN) {
@@ -178,10 +180,14 @@ std::vector<std::string> App::CheckMap(const std::string& name) {
     const auto warps = ContentTools::ReadWarps(nullptr);
     const std::string before = fs::u8path(m_Map->GetCurrentLevelPath()).filename().u8string();
     const int x = m_Character->GetGridX(), y = m_Character->GetGridY();
+    auto show = [this](const std::string& map, int cx, int cy) {   // not Warp: looking at a map doesn't start its music
+        m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + map);
+        PlacePlayer(cx, cy);
+    };
     for (const auto& map : names) {
         if ((name != "all" && map != name) || map.rfind("GENERATED_", 0) == 0) continue;
         const Scene scene = MapPreview::Build(map, catalog, images, warps);
-        Warp(map, scene.w / 2, scene.h / 2);
+        show(map, scene.w / 2, scene.h / 2);
         m_Map->SetPlayerGridPosition(-1, -1);   // out of the way
         // Positions as placed; depths after a frame, when they follow the height on the screen.
         auto placed = m_Map->Placed();
@@ -194,7 +200,7 @@ std::vector<std::string> App::CheckMap(const std::string& name) {
         if (problems.size() > 5) problems.resize(5);
         found.insert(found.end(), problems.begin(), problems.end());
     }
-    Warp(before, x, y);
+    show(before, x, y);
     m_Game->TakeEvents();   // looking at maps isn't entering them
     return found;
 }

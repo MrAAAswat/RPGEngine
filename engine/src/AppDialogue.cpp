@@ -144,8 +144,5 @@ void App::OpenShop(const std::vector<ShopItem>& items) {
 void App::Warp(const std::string& mapFile, int x, int y) {
     m_Map->LoadLevel(ResourcePaths::Root() + "/maps/" + mapFile);
     m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
-    m_Character->SetGridPosition(x, y);
-    m_Map->WarpTo(x, y);
-    m_Character->StopMoving();
-    m_Character->ClearDoorFlag();
+    ArriveAt(x, y);
 }
