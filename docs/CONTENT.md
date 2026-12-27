@@ -105,6 +105,8 @@ The conversation is in `Resources/data/dialogues.json`:
 - A node says its `lines`, runs `then`, and offers the `choices` whose `if` holds. Without choices it
   goes to `goto`; without `goto` the dialogue ends. The NPC's own `then` runs after that.
 - `{"start_dialogue": "porter"}` opens a dialogue from any effect, for example a trigger.
+  If several triggers each open something (a dialogue, a shop, a screen) at once, they come one after
+  another, in the order of `triggers.json`; within one trigger's `then`, only the last `start_dialogue` counts.
 - When it ends, the event `DialogueEnded` has the field `dialogue` (and `npc`, if it was one).
 
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
