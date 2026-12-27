@@ -435,6 +435,42 @@ TEST_F(StorySearchTest, SaysWhichWaysWerentFollowed) {
     EXPECT_EQ(r.notFollowed, std::vector<std::string>{"a conversation 12 choices deep (talk to NPC 103 on T)"});
 }
 
+// Working out what the order can matter for ends too, however many ways there are
+// through a conversation: here each of twelve topics offers the others, unless the
+// way back was taken before.
+TEST_F(StorySearchTest, TopicsThatAllLeadToEachOtherEnd) {
+    json nodes;
+    for (int i = 0; i < 12; ++i) {
+        const std::string n = std::to_string(i);
+        nodes["n" + n]["lines"] = "?";
+        for (int j = 0; j < 12; ++j)
+            nodes["n" + n]["choices"].push_back({{"text", "?"}, {"goto", "n" + std::to_string(j)},
+                                                 {"if", {{"not_flag", "f" + std::to_string(j) + "_" + n}}},
+                                                 {"then", {{"set_flag", "f" + n + "_" + std::to_string(j)}}}});
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d"}]})");
+    f.Data("dialogues.json", json{{"dialogues", {{{"id", "d"}, {"start", "n0"}, {"nodes", nodes}}}}}.dump());
+    EXPECT_TRUE(Search(StorySearch::CAP, true, 300).spent);
+}
+
+// Twelve conversations that each start any of the others: too many ways to look at
+// for what the order can matter for, so every order is tried, and the result says so.
+TEST_F(StorySearchTest, ConversationsThatAllStartEachOtherEnd) {
+    json trees = json::array();
+    for (int i = 0; i < 12; ++i) {
+        json node = {{"lines", "?"}, {"choices", {{{"text", "Bye."}, {"then", {{"set_flag", "bye" + std::to_string(i)}}}}}}};
+        for (int j = 0; j < 12; ++j)
+            node["choices"].push_back({{"text", "?"}, {"then", {{"start_dialogue", "d" + std::to_string(j)}}}});
+        trees.push_back({{"id", "d" + std::to_string(i)}, {"start", "a"}, {"nodes", {{"a", node}}}});
+    }
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "d0"}]})");
+    f.Data("dialogues.json", json{{"dialogues", trees}}.dump());
+    const StorySearch::Result r = Search(StorySearch::CAP, true, 300);
+    EXPECT_TRUE(r.spent);
+    EXPECT_FALSE(r.reduced);
+    EXPECT_NE(r.whyEveryOrder.find("conversations start each other"), std::string::npos) << r.whyEveryOrder;
+}
+
 // Each item given makes two more: the events of one talk double every round.
 // The talk isn't followed, whether the search has a limit or not, and the rest is.
 TEST_F(StorySearchTest, EventsThatMultiplyEndTheMove) {

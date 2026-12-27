@@ -64,7 +64,7 @@ bool ReadFile(const std::string& path, const std::string& name, const char* key,
     try {
         root = json::parse(text);
     } catch (const json::exception& e) {   // also numbers too big to read
-        errors.push_back(name + ": " + e.what());
+        errors.push_back(name + ": not valid JSON: " + e.what());
         return false;
     }
     if (!root.is_object() || !root.contains(key) || !root[key].is_array()) {

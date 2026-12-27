@@ -34,6 +34,8 @@ constexpr size_t FREE_EVENTS = 256;    // events after one thing; each one more 
 constexpr size_t MAX_EVENTS = 2000;    // and no more than these: they can double every round
 constexpr int MAX_STEPS = 5000;        // steps taken at once from one state
 constexpr size_t MAX_WAYS = 32;        // ways to one node of a dialogue kept apart
+constexpr size_t MAX_FOUND = 256;      // and found, those left out again for one that asks less among them
+constexpr size_t MAX_TREES = 2000;     // ways that dialogues start each other, looked at for what the order can matter for
 constexpr size_t AGAIN = 5;            // a step done so often on the way to one state is done without end
 
 json ReadFile(const std::string& root, const std::string& file) {
@@ -233,28 +235,23 @@ public:
         if (!rules.tree.empty()) Tree(rules.tree, open, false);
         const bool alone = rules.tree.empty() && sightFlag.empty() && !m_Keyed.count(std::to_string(id)) && !m_AnyKeyed;
         Effs(rules.then, open, false, alone);
-        if (!sightFlag.empty()) m_Given.push_back({{"flag", sightFlag}, open});
+        if (!sightFlag.empty()) Give({"flag", sightFlag}, open);
     }
     void Trigger(const ::Trigger& t) {
-        std::vector<Reads> ways{Reads{}};   // what it takes for the event to happen, by each way it can
+        Reads g;   // what it takes for the event to happen, in all the ways it can
         if (AboutTalking(t)) {
-            ways.clear();
             const auto npc = t.match.find("npc"), dialogue = t.match.find("dialogue");
             if (npc != t.match.end()) {
                 const auto it = m_NpcOpen.find(npc->second);
                 if (it == m_NpcOpen.end()) return;   // nobody stands anywhere to be talked to
-                ways.push_back(it->second);
+                g.Merge(it->second);
+            } else if (dialogue != t.match.end()) {
+                if (const auto it = m_Starts.find(dialogue->second); it != m_Starts.end()) g.Merge(it->second);
             } else {
-                if (dialogue != t.match.end()) {
-                    if (const auto it = m_Starts.find(dialogue->second); it != m_Starts.end()) ways = it->second;
-                } else {
-                    for (const auto& [who, open] : m_NpcOpen) ways.push_back(open);
-                    for (const auto& [tree, starts] : m_Starts) ways.insert(ways.end(), starts.begin(), starts.end());
-                }
-                if (ways.empty()) ways.push_back({});
+                for (const auto& [who, open] : m_NpcOpen) g.Merge(open);
+                for (const auto& [tree, start] : m_Starts) g.Merge(start);
             }
         }
-        Reads g;
         std::vector<Key> about;
         for (const auto& [field, value] : t.match)
             if (m_Topics.count(field)) {
@@ -262,34 +259,30 @@ public:
                 g.Add({field, value}, false, false);
             }
         Conds(t.when, false, How::ONCE, true, g);
-        const size_t given = m_Given.size(), started = m_Started;
-        for (const auto& way : ways) {
-            Reads w = g;
-            w.Merge(way);
-            Effs(t.then, w, true);
-        }
-        const bool acts = m_Given.size() > given || m_Started > started;
+        const size_t done = m_Done;
+        Effs(t.then, g, true);
+        const bool acts = m_Done > done;
         if (acts && (!t.when.empty() || Decides(t.then))) m_About.insert(about.begin(), about.end());
     }
     void Situation(const StorySituation& s) {
         Reads g;
         Conds(s.when, false, How::PLAIN, true, g);
         for (const auto& a : s.after) g.Add({"situation", a}, false, true);
-        m_Given.push_back({{"situation", s.id}, g});
+        Give({"situation", s.id}, g);
     }
-    void Item(const std::string& name) { m_Given.push_back({{"item", name}, {}}); }
+    void Item(const std::string& name) { Give({"item", name}, {}); }
 
     // The order-sensitive things; `namesOf` lists a topic's names (for "any thing shown").
     std::set<Key> Sensitive(const std::function<std::set<std::string>(const std::string&)>& namesOf) const {
         // The things read in an order-sensitive way, and whether all such reads
         // only guard giving the thing itself (then they don't count).
         std::map<Key, bool> onlyItself;
-        for (const auto& g : m_Given)
-            for (const auto* reads : {&g.guard.deciding, &g.guard.opening})
+        for (const auto& [thing, guard] : m_Given)
+            for (const auto* reads : {&guard.deciding, &guard.opening})
                 for (const auto& [k, sensitive] : *reads)
                     if (sensitive) {
                         const auto [it, fresh] = onlyItself.emplace(k, true);
-                        if (g.thing != k) it->second = false;
+                        if (thing != k) it->second = false;
                     }
         const auto counts = [&](const Key& k) {
             const auto it = onlyItself.find(k);
@@ -297,21 +290,21 @@ public:
         };
         std::set<Key> n(m_Removable.begin(), m_Removable.end());
         n.insert(m_About.begin(), m_About.end());
-        for (const auto& g : m_Given) {
+        for (const auto& [thing, guard] : m_Given) {
             bool tainted = false;
-            for (const auto* reads : {&g.guard.deciding, &g.guard.opening})
+            for (const auto* reads : {&guard.deciding, &guard.opening})
                 for (const auto& [k, sensitive] : *reads) {
                     if (sensitive && counts(k)) n.insert(k);
                     if ((sensitive && counts(k)) || m_Removable.count(k)) tainted = true;
                 }
-            if (tainted) n.insert(g.thing);
+            if (tainted) n.insert(thing);
         }
         const auto has = [&](const Key& k) { return n.count(k) || n.count({k.first, "*"}); };
         for (bool grew = true; grew;) {
             grew = false;
-            for (const auto& g : m_Given)
-                if (has(g.thing))
-                    for (const auto& [k, sensitive] : g.guard.deciding)
+            for (const auto& [thing, guard] : m_Given)
+                if (has(thing))
+                    for (const auto& [k, sensitive] : guard.deciding)
                         if (n.insert(k).second) grew = true;
         }
         std::set<Key> out;
@@ -325,15 +318,18 @@ public:
     const std::string& Off() const { return m_Off; }   // why steps can't be taken at once ("" = they can)
     const std::vector<Condition>& Unnamed() const { return m_Unnamed; }   // conditions that name no thing
     bool Warps() const {   // whether an effect takes the player to another map
-        return std::any_of(m_Given.begin(), m_Given.end(), [](const Given& g) { return g.thing.first == "map"; });
+        return std::any_of(m_Given.begin(), m_Given.end(), [](const auto& g) { return g.first.first == "map"; });
     }
 
 private:
     enum class How { PLAIN, SWITCH, ONCE };   // PLAIN: sensitive only under a "not"
-    struct Given {
-        Key thing;
-        Reads guard;
-    };
+
+    // A thing something gives (or takes), and what it reads for that. Sensitive goes by all
+    // the places that give it together, so one entry each is enough, however many there are.
+    void Give(const Key& thing, const Reads& guard) {
+        ++m_Done;
+        m_Given[thing].Merge(guard);
+    }
 
     void Conds(const Conditions& cs, bool negated, How how, bool decides, Reads& out) {
         for (const auto& c : cs) {
@@ -388,13 +384,13 @@ private:
                 continue;
             }
             if (e.kind == "start_dialogue") {
-                ++m_Started;
+                ++m_Done;
                 if (e.arg.is_string()) Tree(e.arg.get<std::string>(), guard, once);
                 continue;
             }
             if (e.kind == "warp") {
                 if (const auto target = e.arg.is_string() ? ParseWarp(e.arg.get<std::string>()) : std::nullopt)
-                    m_Given.push_back({{"map", target->mapFile}, guard});
+                    Give({"map", target->mapFile}, guard);
                 continue;
             }
             if (e.kind == "say" || e.kind == "shop") continue;   // the search buys nothing
@@ -406,20 +402,43 @@ private:
                 continue;
             }
             for (const auto& name : names) {
-                m_Given.push_back({{info->topic, name}, guard});
+                Give({info->topic, name}, guard);
                 if (info->use == KindInfo::Use::CLEARS) m_Removable.insert({info->topic, name});
             }
         }
     }
 
-    // A dialogue tree: what decides each node is reached is the way in (unless
-    // every way in leads there) and the choices and things shown on the way.
+    // A dialogue tree, and those it starts. Dialogues that start each other can be
+    // gone through in more ways than can be looked at: then every order is tried.
     void Tree(const std::string& id, const Reads& guard, bool once) {
         const DialogueTree* t = m_Dialogues.Find(id);
         if (!t) return;
-        m_Starts[id].push_back(guard);
+        m_Starts[id].Merge(guard);
         if (std::find(m_Walking.begin(), m_Walking.end(), id) != m_Walking.end()) return;
+        if (++m_Trees > MAX_TREES) {
+            if (m_Off.empty()) m_Off = "conversations start each other in too many ways to tell where the order matters";
+            return;
+        }
+        const auto [known, fresh] = m_NodeReads.try_emplace({id, once});
+        if (fresh) known->second = NodeReads(*t, once);
         m_Walking.push_back(id);
+        for (const auto& [node, reads] : known->second) {
+            Reads g = guard;
+            g.Merge(reads);
+            Effs(node->then, g, once);
+            for (const auto& c : node->choices) {
+                Reads cg = g;
+                Conds(c.when, false, once ? How::ONCE : How::PLAIN, once, cg);
+                Effs(c.then, cg, once);
+            }
+        }
+        m_Walking.pop_back();
+    }
+
+    // What decides that each node of a tree is reached: the way in (unless every
+    // way in leads there) and the choices and things shown on the way.
+    std::map<const DialogueNode*, Reads> NodeReads(const DialogueTree& tree, bool once) {
+        const DialogueTree* t = &tree;
         const std::string& shown = m_Dialogues.Presentable().topic;
         // A choice offered or a thing shown only opens its own way (unless the
         // dialogue runs once, for a trigger: then when it is offered matters).
@@ -460,15 +479,27 @@ private:
         }
         // What decides that each node is reached: the ways there that ask the
         // least (a way that asks all another asks, and more, is left out).
+        // A node with too many has one way instead, that asks everything they ask and
+        // every later one: it only grows, so this ends.
         std::map<std::string, std::vector<Reads>> ways;
+        std::map<std::string, size_t> found;
         std::deque<std::string> todo;
         const auto reachVia = [&](const std::string& node, Reads r) {
             auto& known = ways[node];
+            if (found[node] > MAX_FOUND) {
+                Reads all = known[0];
+                all.Merge(r);
+                if (known[0].Covers(all)) return;
+                known[0] = std::move(all);
+                todo.push_back(node);
+                return;
+            }
             if (std::any_of(known.begin(), known.end(), [&](const Reads& k) { return r.Covers(k); })) return;
             known.erase(std::remove_if(known.begin(), known.end(), [&](const Reads& k) { return k.Covers(r); }), known.end());
-            if (known.size() >= MAX_WAYS) {   // too many to keep apart: one way that asks everything they ask
+            if (++found[node] > MAX_FOUND || known.size() >= MAX_WAYS) {
                 for (const auto& k : known) r.Merge(k);
                 known.clear();
+                found[node] = MAX_FOUND + 1;
             }
             known.push_back(r);
             todo.push_back(node);
@@ -489,6 +520,7 @@ private:
                 }
             });
         }
+        std::map<const DialogueNode*, Reads> out;
         for (const auto& [name, alternatives] : ways) {
             const auto it = t->nodes.find(name);
             if (it == t->nodes.end()) continue;
@@ -497,35 +529,28 @@ private:
             size_t from = reach.size() - 1;
             const bool last = reach[from].count(name) > 0;
             while (from > 0 && (reach[from - 1].count(name) > 0) == last) --from;
-            Reads picked = guard;
-            for (size_t j = 0; j < from; ++j) picked.Merge(picks[j]);
-            for (const auto& way : alternatives) {
-                Reads g = picked;
-                g.Merge(way);
-                Effs(it->second.then, g, once);
-                for (const auto& c : it->second.choices) {
-                    Reads cg = g;
-                    Conds(c.when, false, once ? How::ONCE : How::PLAIN, once, cg);
-                    Effs(c.then, cg, once);
-                }
-            }
+            Reads& reads = out[&it->second];
+            for (size_t j = 0; j < from; ++j) reads.Merge(picks[j]);
+            for (const auto& way : alternatives) reads.Merge(way);
         }
-        m_Walking.pop_back();
+        return out;
     }
 
     const Rules& m_Rules;
     const DialogueLibrary& m_Dialogues;
     std::set<std::string> m_Topics;
-    std::vector<Given> m_Given;
+    std::map<Key, Reads> m_Given;
     std::set<Key> m_Removable, m_About;
     std::vector<Condition> m_Unnamed;
     std::vector<std::string> m_Walking;
-    size_t m_Started = 0;
+    std::map<std::pair<std::string, bool>, std::map<const DialogueNode*, Reads>> m_NodeReads;   // of the trees gone through
+    size_t m_Done = 0;    // things given and dialogues started so far
+    size_t m_Trees = 0;   // trees gone through, each as often as something leads to it
     std::string m_Off;
     std::set<std::string> m_Keyed;                         // NPCs a trigger listens to
     bool m_AnyKeyed = false;                               // a trigger listens to everyone
     std::map<std::string, Reads> m_NpcOpen;                // NPC id -> what lets them be talked to
-    std::map<std::string, std::vector<Reads>> m_Starts;    // dialogue -> what it takes to start it, each way
+    std::map<std::string, Reads> m_Starts;                 // dialogue -> what it takes to start it, in all the ways
 };
 
 // One step of play: what the player does, what it depended on and what it changed.

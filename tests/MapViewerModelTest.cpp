@@ -513,6 +513,26 @@ TEST_F(MapViewerModelTest, WhatIsWalledOffCanBeRepairedInTheEditor) {
     EXPECT_FALSE(walledOff());
 }
 
+// A wall before a door is an error on the map, and can be taken away there.
+TEST_F(MapViewerModelTest, AWallBeforeADoorCanBeRepairedInTheEditor) {
+    const StartPosition start = MakeGame()->Start();   // the walk begins there: a wall right of it, then the door
+    std::string ground, props;
+    for (int y = 0; y <= start.y; ++y) {
+        for (int x = 0; x < start.x; ++x) { ground += "0,"; props += "-1,"; }
+        ground += "0,0,0,0\n";
+        props += y == start.y ? "-1,999,-1,990\n" : "-1,999,-1,-1\n";
+    }
+    f.Map(start.map, ground, props);
+    f.Connections(start.map + " " + std::to_string(start.x + 2) + " " + std::to_string(start.y) + " -> X 1 1\n");
+    MapViewerModel m = Model(start.map);
+    ASSERT_NE(Texts(m).find("nothing else leads to X 1 1"), std::string::npos) << Texts(m);
+    EXPECT_TRUE(m.Problems()[0].error);
+    EXPECT_NE(m.HoverText(start.x + 2, start.y).find("the player can't walk to"), std::string::npos);
+    EXPECT_EQ(m.WhyNotEditable(), "");
+    ASSERT_TRUE(m.Do({{{start.x + 1, start.y, -1}}, "took a wall away"}));
+    EXPECT_EQ(Texts(m).find("the player can't walk to"), std::string::npos) << Texts(m);
+}
+
 TEST_F(MapViewerModelTest, AnotherMapsChangeCanSettleWhatIsWalledOff) {
     // The card lies on both maps, which no warp joins: walled off here, and on S until its wall goes.
     f.Map("R", "0,0,0\n", "990,999,300\n");

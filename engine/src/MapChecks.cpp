@@ -121,6 +121,7 @@ void MapSet::Refresh() {
     for (auto it = m_Maps.begin(); it != m_Maps.end();)
         if (changed(LayerPath(*m_Catalog, it->first, "_ground.csv")) || changed(LayerPath(*m_Catalog, it->first, "_props.csv"))) {
             m_Walks.erase(it->first);
+            m_Parts.erase(it->first);
             it = m_Maps.erase(it);
         } else {
             ++it;
@@ -150,6 +151,7 @@ void MapSet::Put(const std::string& map, MapPreview::MapLayers layers) {
         m_Times[path] = TimeOf(path);
     }
     m_Walks.erase(map);
+    m_Parts.erase(map);
     m_Maps[map] = std::move(layers);
 }
 
@@ -265,7 +267,125 @@ const Walk& MapSet::WalkOf(const std::string& map, const std::vector<Warp>& warp
     return *walk;
 }
 
+const std::vector<int>& MapSet::PartsOf(const std::string& map) {
+    const auto [it, fresh] = m_Parts.try_emplace(map);
+    std::vector<int>& part = it->second;
+    if (!fresh) return part;
+    const MapPreview::MapLayers& layers = Get(map);
+    const int w = static_cast<int>(layers.ground.cells[0].size()), h = static_cast<int>(layers.ground.cells.size());
+    part.assign(static_cast<size_t>(w) * h, -1);
+    int count = 0;
+    std::vector<glm::ivec2> open;
+    const auto enter = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h || part[static_cast<size_t>(y) * w + x] != -1 || !CanBeFree(layers, x, y, *m_Catalog)) return false;
+        part[static_cast<size_t>(y) * w + x] = count;
+        open.push_back({x, y});
+        return true;
+    };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            if (!enter(x, y)) continue;
+            while (!open.empty()) {
+                const glm::ivec2 c = open.back();
+                open.pop_back();
+                for (const auto& [dx, dy] : NEIGHBOURS) enter(c.x + dx, c.y + dy);
+            }
+            ++count;
+        }
+    return part;
+}
+
 namespace {
+
+// Where the player can get to, going through the warps they can walk to.
+class Travel {
+public:
+    Travel(const std::vector<Warp>& warps, MapSet& maps) : m_Warps(warps), m_Maps(maps), m_Usable(warps.size(), 0) {
+        Land(maps.Start().map, maps.Start().x, maps.Start().y);
+        for (const auto& map : maps.Names())
+            for (const auto& c : maps.EffectLandings(map)) Land(map, c.x, c.y);
+        std::map<std::pair<std::string, std::pair<int, int>>, size_t> last;   // Map::LoadConnections keeps the last line for a cell
+        for (size_t i = 0; i < warps.size(); ++i) last[{warps[i].from, {warps[i].fx, warps[i].fy}}] = i;
+        for (bool grew = true; grew;) {
+            grew = false;
+            for (const auto& [from, i] : last) {
+                const Warp& w = warps[i];
+                if (m_Usable[i] || LandingUnused(w) || !Entered(w.from) || !CanStand(w)) continue;
+                m_Usable[i] = 1;
+                grew = true;
+                Land(w.to, w.tx, w.ty);
+            }
+        }
+    }
+
+    bool Entered(const std::string& map) const { return m_Entered.count(map) > 0; }
+    bool Usable(size_t warp) const { return m_Usable[warp] != 0; }
+    // Whether something else gets the player to where this warp, which they can't use, leads.
+    bool LeadsThereToo(const Warp& w) {
+        bool leads = m_Maps.Exists(w.to) && !m_Maps.EffectLandings(w.to).empty();
+        for (size_t i = 0; i < m_Warps.size(); ++i) leads = leads || (m_Usable[i] && m_Warps[i].to == w.to);
+        if (!leads || !m_Maps.Exists(w.to) || !m_Maps.Get(w.to).sound) return leads;
+        const std::set<int> parts = PartsAt(w.to, w.tx, w.ty);
+        const std::set<int>& reached = m_Reached[w.to];
+        return std::any_of(parts.begin(), parts.end(), [&](int part) { return reached.count(part) > 0; });
+    }
+    // The parts of a map the player can be in when they land on a cell: they can step off one they can't step on.
+    std::set<int> PartsAt(const std::string& map, int x, int y) {
+        std::set<int> parts{PartAt(map, x, y)};
+        if (*parts.begin() != -1) return parts;
+        for (const auto& [dx, dy] : NEIGHBOURS) parts.insert(PartAt(map, x + dx, y + dy));
+        parts.erase(-1);
+        return parts;
+    }
+
+private:
+    int PartAt(const std::string& map, int x, int y) {
+        const auto& ground = m_Maps.Get(map).ground.cells;
+        const int w = static_cast<int>(ground[0].size()), h = static_cast<int>(ground.size());
+        return x < 0 || y < 0 || x >= w || y >= h ? -1 : m_Maps.PartsOf(map)[static_cast<size_t>(y) * w + x];
+    }
+    void Land(const std::string& map, int x, int y) {
+        if (!m_Maps.Exists(map)) return;
+        m_Entered.insert(map);
+        if (m_Maps.Get(map).sound) m_Reached[map].merge(PartsAt(map, x, y));
+    }
+    // A map with a broken layer is taken to be open all over: its own errors come first.
+    bool CanStand(const Warp& w) {
+        return !m_Maps.Get(w.from).sound || m_Reached[w.from].count(PartAt(w.from, w.fx, w.fy)) > 0;
+    }
+
+    const std::vector<Warp>& m_Warps;
+    MapSet& m_Maps;
+    std::vector<char> m_Usable;
+    std::set<std::string> m_Entered;
+    std::map<std::string, std::set<int>> m_Reached;   // the parts of each map they can be in
+};
+
+void FindClosedWarps(const std::string& map, const std::vector<Warp>& warps, MapSet& maps, std::vector<Diagnostic>& found) {
+    if (!maps.Exists(maps.Start().map)) return;   // nowhere to walk from
+    Travel travel(warps, maps);
+    if (!travel.Entered(map)) return;
+    std::set<std::string> said;
+    for (size_t i = 0; i < warps.size(); ++i) {
+        const Warp& w = warps[i];
+        if (w.from != map || travel.Usable(i) || !WarpErrors(w, maps).empty()) continue;
+        const bool replaced = std::any_of(warps.begin() + static_cast<long>(i) + 1, warps.end(), [&](const Warp& o) {
+            return o.from == w.from && o.fx == w.fx && o.fy == w.fy;
+        });
+        if (replaced) continue;   // Warnings says so
+        std::string way = w.to;   // from the same part of this map to the same part of that one
+        for (const int part : travel.PartsAt(map, w.fx, w.fy)) way += " " + std::to_string(part);
+        if (maps.Exists(w.to) && maps.Get(w.to).sound)
+            for (const int part : travel.PartsAt(w.to, w.tx, w.ty)) way += "," + std::to_string(part);
+        if (!said.insert(way).second) continue;
+        const bool another = travel.LeadsThereToo(w);
+        found.push_back(AtWarp({!another, true, Name(w) + "the player can't walk to " + w.from + " " + Cell(w.fx, w.fy) +
+                                                     " from where they enter" +
+                                                     (another ? ", but " + w.to + " can be reached another way"
+                                                               : ", and nothing else leads to " + w.to + " " + Cell(w.tx, w.ty))},
+                               w, map, maps));
+    }
+}
 
 // A trigger's field as the game compares it (Triggers::Define): text, or a number as
 // text. "" if it is missing or neither; the triggers' own check reports that.
@@ -360,6 +480,7 @@ std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<Warp
     if (!maps.Exists(map) || IsGenerated(map)) return found;
     const MapPreview::MapLayers& layers = maps.Get(map);
     if (!layers.sound) return found;   // its own errors come first
+    FindClosedWarps(map, warps, maps, found);
     WaitedFor waited = WhatTriggersWaitFor(map, maps);
     for (auto it = waited.cells.begin(); it != waited.cells.end();) {
         const std::string why = WhyNowhere(map, it->first.second, it->first.first, maps);

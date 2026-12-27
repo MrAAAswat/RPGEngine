@@ -50,6 +50,7 @@ public:
         r.maps.insert(start);
         for (size_t before = 0; before != Size();) {
             before = Size();
+            m_Nodes.clear();
             for (const auto& w : m_Warps)
                 if (r.maps.count(w.from)) r.maps.insert(w.to);
             for (const auto& map : std::set<std::string>(r.maps)) Visit(map);
@@ -67,7 +68,7 @@ public:
     }
 
 private:
-    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Obtained.size() + m_ComesBack.size() + m_Nodes.size(); }
+    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Obtained.size() + m_ComesBack.size(); }
     bool Holds(const json& j, const char* key) const { return !j.contains(key) || r.Possible(j[key], m_Rules); }
 
     // The situations each waits for, less those Story::Define leaves out (and reports):
@@ -92,8 +93,9 @@ private:
         const auto it = m_Placed.find(map);
         if (it == m_Placed.end()) {
             std::set<int>& ids = m_Placed[map];
-            for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
             if (GeneratedMaps::IsGenerated(map)) ids.insert(GameConfig::NPC_TA1);   // no files: MapGenerator puts its guards there
+            else
+                for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
         }
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
@@ -128,8 +130,8 @@ private:
     void Node(const json& dialogue, const std::string& name) {
         const std::string id = Fields(dialogue).Text("id", "") + "/" + name;
         if (!dialogue["nodes"].contains(name) || !dialogue["nodes"][name].is_object()) return;
-        if (!m_Open.insert(id).second) return;   // already on the way
-        m_Nodes.insert(id);
+        // Once a pass, whatever the number of ways to it: what a later step makes possible, the next pass finds.
+        if (!m_Nodes.insert(id).second) return;
         const json& node = dialogue["nodes"][name];
         Apply(node.value("then", json()));
         for (const auto& c : node.value("choices", json::array()))
@@ -141,7 +143,6 @@ private:
         for (const auto& [thing, to] : present.items())
             if (thing == "default" || r.Got(m_PresentTopic, thing)) Node(dialogue, Text(to));
         Node(dialogue, Fields(node).Text("goto", ""));
-        m_Open.erase(id);
     }
 
     void Apply(const json& effects) {
@@ -166,7 +167,7 @@ private:
                     if (info->topic == "item" && kind != "take_item") (info->use == KindInfo::Use::SETS ? m_Obtained : m_ComesBack).insert(name);
                 }
             }
-            if (kind == "start_dialogue" && arg.is_string() && !r.dialogues.count(arg.get<std::string>())) Talk(arg.get<std::string>());
+            if (kind == "start_dialogue" && arg.is_string()) Talk(arg.get<std::string>());
             if (kind == "warp" && arg.is_string()) {
                 std::istringstream in(arg.get<std::string>());
                 if (std::string map; in >> map) r.maps.insert(map);
@@ -207,7 +208,7 @@ private:
     std::map<std::string, std::vector<std::string>> m_After;   // situation -> those reached before it
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
-    std::set<std::string> m_Nodes, m_Open;           // dialogue nodes seen, and being walked
+    std::set<std::string> m_Nodes;                   // dialogue nodes seen in this pass
     std::set<std::string> m_Obtained;                // items got with the event ItemObtained: found or given, not bought
     std::set<std::string> m_ComesBack;               // items a game's own effect takes and may give back ("": any), bought ones too
     StoryReach r;

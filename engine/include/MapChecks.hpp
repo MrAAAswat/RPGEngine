@@ -39,6 +39,9 @@ public:
     const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
     // The walk of `map`, whose layers must be sound; walked again only when they or its ways in change.
     const Walk& WalkOf(const std::string& map, const std::vector<ContentTools::Warp>& warps);
+    // For each cell of `map` (y * width + x), whose layers must be sound: which part of the map it is
+    // in, the same number for cells the player can walk between; -1 where they can never stand.
+    const std::vector<int>& PartsOf(const std::string& map);
     // bgm_mapping.json: map -> file, and "DEFAULT" for the maps it leaves out. Empty if it can't be read.
     const std::map<std::string, std::string>& Music();
 
@@ -53,6 +56,7 @@ private:
     std::vector<std::string> m_Names;
     std::map<std::string, MapPreview::MapLayers> m_Maps;
     std::map<std::string, std::shared_ptr<const Walk>> m_Walks;
+    std::map<std::string, std::vector<int>> m_Parts;
     std::map<std::string, nlohmann::json> m_Data;
     std::map<std::string, std::string> m_DataBytes;                   // each data file read, as it was then
     std::map<std::string, std::filesystem::file_time_type> m_Times;   // each map CSV read, as it was then
@@ -78,6 +82,9 @@ std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 // people who only talk, and a person or an item that can be reached at another place,
 // on this map or another. Nothing for a map nobody can enter, but for a trigger that
 // waits at a cell outside it.
+// Also a warp whose standing cell the player can't walk to, from a new game's start on: an
+// error if no other warp they can use, nor a warp effect, leads to its map (or to the part of
+// it that it lands in), else a warning. Only on a map they can enter, and once for doors side by side.
 std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
 

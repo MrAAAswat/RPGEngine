@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder; `--check --full` plays the story without a limit, which can take minutes. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -171,6 +171,8 @@ failed one with the condition `{ "case_outcome": "weak" }`.
 find, a culprit who can never be accused and a proof that can't be had. It is generous (it ignores the order
 of things and walls inside a map), so what it reports is really broken. Walls are judged one map at a time: an item, a
 person who does something, or a zone or cell a trigger waits for is a problem if the player can't walk to it.
+So is a door they can't walk to (see *A door between two maps*). A file that can't be read is said once and
+first; what follows from it, such as clues nobody can find, comes after.
 
 Order is what the next check is about: `--check` plays the story from a new game, on the game's own rules,
 in every order that can matter, and warns about anything one order of play misses for good. That can be a
@@ -399,6 +401,14 @@ Coordinates are `x y`, counted from 0. Write both lines: each is one direction. 
 
 In the picture a green box is a cell where a warp starts and a green ring is where one lands. A
 warp that can't work is red, and the message is at its line in `connections.txt`.
+
+`--check` follows the warps from where a new game begins, through every door the player can walk to. A door
+behind a wall (`the player can't walk to Hall 3 4 from where they enter`) is a problem if nothing else leads
+where it goes: no other door they can use and no `warp` effect. If something does, it is a warning. The door's
+own way back doesn't count, since nobody gets to the other side. It takes every `warp` effect to be
+possible, and names the first door in the way: once that is open, the next one may be named.
+
+A game without `connections.txt` has a problem too, unless it has one map and no door (`990`) on it.
 
 #### Something to examine
 

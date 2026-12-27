@@ -4,6 +4,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -31,21 +36,36 @@ std::string Normal(const fs::path& p) {
     return s;
 }
 
-// Keeps the test run's saves out of the real per-user folder: every test
-// binary run uses a throwaway RPGENGINE_USER_DIR, set before anything asks for it.
-class UserDirEnvironment : public ::testing::Environment {
+std::string ProcessId() {
+#ifdef _WIN32
+    return std::to_string(_getpid());
+#else
+    return std::to_string(getpid());
+#endif
+}
+
+// A temp folder of this process's own, removed at the end: ctest -j runs each
+// test in a process, and two that use a folder of the same name would take each
+// other's files away. fs::temp_directory_path() and testing::TempDir() give it
+// from here on. The per-user folder is in it, so the real one keeps its saves.
+class TempFolderEnvironment : public ::testing::Environment {
 public:
     void SetUp() override {
-        m_Dir = fs::temp_directory_path() / "rpgengine_tests_user";
-        fs::remove_all(m_Dir);
-        SetEnv("RPGENGINE_USER_DIR", m_Dir.string());
+        m_Dir = fs::temp_directory_path() / ("rpgengine_tests_" + ProcessId());
+        fs::remove_all(m_Dir);   // left by a process that was stopped
+        fs::create_directories(m_Dir);
+        for (const char* name : {"TMP", "TEMP", "TMPDIR", "TEST_TMPDIR"}) SetEnv(name, m_Dir.string());
+        SetEnv("RPGENGINE_USER_DIR", (m_Dir / "user").string());
     }
-    void TearDown() override { fs::remove_all(m_Dir); }
+    void TearDown() override {
+        std::error_code ec;
+        fs::remove_all(m_Dir, ec);
+    }
 
 private:
     fs::path m_Dir;
 };
-const auto* const g_UserDirEnv = ::testing::AddGlobalTestEnvironment(new UserDirEnvironment);
+const auto* const g_TempFolder = ::testing::AddGlobalTestEnvironment(new TempFolderEnvironment);
 
 class ResourcePathsTest : public ::testing::Test {
 protected:
@@ -113,6 +133,12 @@ TEST_F(ResourcePathsTest, MissingFilesComeFromAssetsFrom) {
     EXPECT_EQ(ResourcePaths::Detail::ReadAssetsFrom(root), "");   // not a folder
 }
 
+TEST_F(ResourcePathsTest, TheTestsTempFolderIsThisProcesssOwn) {
+    const std::string own = "rpgengine_tests_" + ProcessId();
+    EXPECT_NE(fs::temp_directory_path().generic_string().find(own), std::string::npos) << fs::temp_directory_path();
+    EXPECT_NE(testing::TempDir().find(own), std::string::npos) << testing::TempDir();
+}
+
 TEST_F(ResourcePathsTest, UserDirIsCreated) {
     const fs::path dir = m_Temp / "nested" / "user";
     const char* old = std::getenv("RPGENGINE_USER_DIR");
@@ -125,7 +151,7 @@ TEST_F(ResourcePathsTest, UserDirIsCreated) {
 
 TEST_F(ResourcePathsTest, SavesAndSettingsGoInTheUserDir) {
     const std::string user = ResourcePaths::UserDir();
-    EXPECT_EQ(user, Normal(fs::temp_directory_path() / "rpgengine_tests_user"));
+    EXPECT_EQ(user, Normal(fs::temp_directory_path() / "user"));
     EXPECT_EQ(SaveSystem::SlotPath(2), user + "/save_slot_2.json");
     EXPECT_EQ(ResourcePaths::UserFile("settings.json"), user + "/settings.json");
 }

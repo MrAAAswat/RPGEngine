@@ -1,4 +1,5 @@
 // Map layers: CSV reading and bounds, without a window.
+#include "MapGenerator.hpp"
 #include "MapGrid.hpp"
 #include "TestHelpers.hpp"
 
@@ -20,6 +21,25 @@ TEST(MapGridTest, ReadsCsvLikeTheMapFiles) {
     EXPECT_EQ(layer[1], (std::vector<int>{3, 0, 4}));    // not a number: 0
     EXPECT_TRUE(layer[2].empty());
     EXPECT_TRUE(MapGrid::LoadCsv(testing::TempDir() + "missing.csv").empty());
+}
+
+// A play script fails on an error in the log, so on a map it can't read.
+TEST(MapGridTest, WhatItCantReadIsLoggedAsAnError) {
+    const LoggedErrors errors;
+    MapGrid::LoadCsv(WriteTemp("good.csv", "1,2\n"));
+    EXPECT_EQ(errors.Text(), "");
+    MapGrid::LoadCsv(testing::TempDir() + "missing.csv");
+    EXPECT_NE(errors.Text().find("missing.csv"), std::string::npos) << errors.Text();
+    MapGrid::LoadCsv(WriteTemp("bad.csv", "1,2\n1,x\n"));
+    EXPECT_NE(errors.Text().find("bad CSV value 'x' at row 1"), std::string::npos) << errors.Text();
+}
+
+TEST(MapGridTest, ACaveWithoutItsStampsIsLoggedAsAnError) {
+    const std::string before = ResourcePaths::Detail::UseRoot(testing::TempDir() + "no_such_folder");
+    const LoggedErrors errors;
+    MapGenerator::GenerateCave(40, 40, 1);
+    ResourcePaths::Detail::UseRoot(before);
+    EXPECT_NE(errors.Text().find("city_stamps.json"), std::string::npos) << errors.Text();
 }
 
 TEST(MapGridTest, CellsOutsideAnyRowAreOutside) {
