@@ -191,7 +191,7 @@ std::vector<std::string> CheckShops(const GameRuleSet& game) {
                 names += (names.empty() ? "\"" : ", \"") + item.itemName + "\"";
         if (priceless.empty()) return "";
         const bool one = priceless.size() == 1;
-        return *said.insert(names + (one ? " has" : " have") + " no buyPrice, so the shop doesn't offer " + (one ? "it" : "them")).first;
+        return *said.insert(names + (one ? " has" : " have") + " no buyPrice above 0, so the shop doesn't offer " + (one ? "it" : "them")).first;
     });
     std::vector<std::string> found = CheckNpcs(rules);
     const std::vector<std::string> triggers = CheckTriggers(rules);

@@ -95,7 +95,7 @@ std::vector<std::string> CheckTriggers(const Rules& rules);
 // Event fields that name something the rules have a list of (Rules::AddNames)
 // but name nothing in it: "situation": "x" of a SituationReached trigger.
 std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules);
-// Shops that list a thing without a buyPrice, which can't be bought there: warnings.
+// Shops that list a thing without a buyPrice above 0, which can't be bought there: warnings.
 std::vector<std::string> CheckShops(const GameRuleSet& game);
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
