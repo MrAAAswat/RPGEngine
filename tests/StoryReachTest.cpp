@@ -256,6 +256,18 @@ TEST_F(StoryReachTest, WhatIsOutOfStockCantBeHad) {
     EXPECT_FALSE(index.Of("item", "StudentCard").empty());
 }
 
+// Nor what has no buyPrice.
+TEST_F(StoryReachTest, WhatHasNoPriceCantBeBought) {
+    f.Data("priceless.json", R"({"items": [{"name": "Letter"}]})");
+    ItemDatabase::Load(f.Root() + "/data/priceless.json");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "StudentCard"}]}]}]})");
+    EXPECT_FALSE(Find().Got("item", "Letter"));
+    EXPECT_TRUE(Find().Got("item", "StudentCard"));
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_TRUE(index.Of("item", "Letter").empty());
+}
+
 // A trigger may name a person as text, as an event does; and the generated cave has its guards.
 TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
     f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "NpcTalkedTo", "npc": 103, "then": [{"set_flag": "talked"}]}]})");

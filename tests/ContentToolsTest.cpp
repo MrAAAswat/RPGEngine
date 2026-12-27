@@ -241,6 +241,28 @@ TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
     }
 }
 
+// A shop doesn't offer what has no buyPrice: a warning says so, wherever the shop is opened.
+TEST_F(CheckCommandTest, AShopThatListsAThingWithoutAPriceIsAWarning) {
+    Append("items.json", "items", R"({"id": 262, "name": "Letter", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("items.json", "items", R"({"id": 263, "name": "Stamp", "texture": "Axe_Item.png", "category": "GENERAL", "sellPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Axe_Item"}]}]})");
+    Append("triggers.json", "triggers", R"({"id": "stall", "on": "MapEntered", "map": "NTUT", "then": [{"say": "Hm."},
+        {"if": [{"has_item": "Axe_Item"}], "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Stamp"}, {"itemName": "Letter"}]}]}]})");
+    Append("dialogues.json", "dialogues", R"({"id": "wares", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "then": [{"shop": [{"itemName": "Stamp"}]}]}}})");
+    std::vector<std::string> warnings;
+    const auto problems = ContentTools::CheckAll([&](const ContentTools::Finding& f) {
+        if (f.Text().find("buyPrice") == std::string::npos) return;
+        EXPECT_EQ(f.severity, ContentTools::Finding::Severity::WARNING) << f.Text();
+        warnings.push_back(f.Text());
+    });
+    EXPECT_EQ(ContentTools::Texts(problems), std::vector<std::string>{});
+    EXPECT_EQ(warnings, (std::vector<std::string>{
+                            "npcs.json: NPC 160: then[0]: shop: \"Letter\" has no buyPrice, so the shop doesn't offer it",
+                            "triggers.json: trigger \"stall\": then[1].then[0]: shop: \"Letter\", \"Stamp\" have no buyPrice, so the shop doesn't offer them",
+                            "dialogues.json: dialogue \"wares\": node \"a\": then[0]: shop: \"Stamp\" has no buyPrice, so the shop doesn't offer it"}));
+}
+
 TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
     EXPECT_EQ(Check(5), 3);
     shown.str("");
