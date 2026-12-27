@@ -531,3 +531,60 @@ TEST_F(MapChecksTest, CheckFailsWhenAGoalIsWalledOff) {
     EXPECT_EQ(walledOff[0].rfind("zones.json:", 0), 0u) << walledOff[0];
     EXPECT_EQ(open, Texts{});
 }
+
+TEST_F(MapChecksTest, SomebodyWhoWatchesAWallNeverSeesThePlayer) {
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 110, "texture": "Chief", "name": "Guard", "sightRange": 3, "sightDirection": "Right"},
+        {"id": 111, "texture": "Chief"},
+        {"id": 112, "texture": "Chief", "name": "Scout", "sightRange": 3, "sightDirection": "Right", "movement": {"type": "WANDER"}},
+        {"id": 113, "texture": "Chief", "name": "Lookout", "sightRange": 3, "sightDirection": "Left"}]})");
+    f.Connections("");
+    auto watching = [&](const std::string& props) {
+        f.Map("S", "0,0,0\n", props + "\n");
+        return Warnings("S");
+    };
+    const std::string blind = "S_props.csv:1: NPC 110 \"Guard\": looks Right at a wall, so they never see the player";
+    EXPECT_EQ(watching("110,999,-1"), Texts{blind});
+    EXPECT_EQ(watching("110,111,-1"),                  // somebody who always stands there
+              Texts{"S_props.csv:1: NPC 110 \"Guard\": looks Right at NPC 111 \"Chief\", so they never see the player"});
+    EXPECT_EQ(watching("-1,-1,110"),
+              Texts{"S_props.csv:1: NPC 110 \"Guard\": looks Right off the map, so they never see the player"});
+    EXPECT_EQ(watching("999,113,-1"),
+              Texts{"S_props.csv:1: NPC 113 \"Lookout\": looks Left at a wall, so they never see the player"});
+    EXPECT_EQ(watching("110,-1,999"), Texts{});        // one cell is enough
+    EXPECT_EQ(watching("110,300,-1"), Texts{});        // an item can be picked up
+    EXPECT_EQ(watching("112,999,-1"), Texts{});        // somebody who walks about looks elsewhere later
+    EXPECT_EQ(watching("111,999,-1"), Texts{});        // no sightRange
+}
+
+TEST_F(MapChecksTest, SomebodyWhoWatchesTheWayInSeesThePlayer) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 110, "texture": "Chief", "name": "Guard", "sightRange": 3, "sightDirection": "Right"}]})");
+    f.Map("S", "0,0,0\n", "110,990,-1\n");   // a door right in front
+    const std::string blind = "S_props.csv:1: NPC 110 \"Guard\": looks Right at a wall, so they never see the player";
+    const auto watching = [&] {
+        std::vector<std::string> found;
+        for (const auto& text : Warnings("S"))
+            if (text.find("never see") != std::string::npos) found.push_back(text);
+        return found;
+    };
+    f.Connections("");
+    EXPECT_EQ(watching(), Texts{blind});
+    f.Connections("X 0 0 -> S 1 0\n");   // the player arrives there
+    EXPECT_EQ(watching(), Texts{});
+    f.Connections("");
+    f.Data("triggers.json", R"({"triggers": [{"id": "t", "then": [{"warp": "S 1 0"}]}]})");
+    EXPECT_EQ(watching(), Texts{});
+    f.Data("triggers.json", R"({"triggers": []})");
+    std::vector<std::string> errors;
+    const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+    MapChecks::MapSet maps(catalog, StartPosition{"S", 1, 0});   // or a new game begins there
+    for (const auto& d : MapChecks::Warnings("S", {}, maps)) EXPECT_EQ(d.text.find("never see"), std::string::npos) << d.text;
+}
+
+TEST_F(MapChecksTest, AnEmptySightDirectionIsDownAsInTheGame) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 110, "texture": "Chief", "name": "Guard", "sightRange": 3, "sightDirection": ""}]})");
+    f.Connections("");
+    f.Map("S", "0\n0\n", "110\n999\n");
+    EXPECT_EQ(Warnings("S"),
+              Texts{"S_props.csv:1: NPC 110 \"Guard\": looks Down at a wall, so they never see the player"});
+}

@@ -5,6 +5,7 @@
 #include "ContentTools.hpp"
 #include "GameDefinition.hpp"
 #include "MapPreview.hpp"
+#include "Sight.hpp"
 
 #include <filesystem>
 #include <map>
@@ -88,6 +89,10 @@ std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
 
+// The cells somebody at x,y looks over (Sight::Cells), up to the first that never
+// opens: a wall, or a person who always stands there. Empty without "sightRange".
+std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y, const CatalogEntry& npc, const MapCatalog& catalog);
+
 // Something about one warp. Each mistake is one finding, however many rules it breaks.
 struct WarpFinding {
     bool error = true;
@@ -103,8 +108,9 @@ std::vector<WarpFinding> WarpErrors(const ContentTools::Warp& warp, MapSet& maps
 Diagnostic AtWarp(const WarpFinding& finding, const ContentTools::Warp& warp, const std::string& map, MapSet& maps);
 
 // Mistakes that break nothing but are probably not meant, seen from `map`: a
-// door no warp uses, two warps from one cell, a warp with no way back, and music
-// that changes to DEFAULT on the way in. Never errors.
+// door no warp uses, two warps from one cell, a warp with no way back, music
+// that changes to DEFAULT on the way in, and somebody who watches but looks
+// straight at a wall. Never errors.
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 
 // What refers to cells of `map` by their numbers, outside its own CSVs: "2 warps

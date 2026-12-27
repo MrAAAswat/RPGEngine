@@ -765,9 +765,46 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
     return text;
 }
 
+std::vector<Sight::Cell> SightOf(const MapPreview::MapLayers& map, int x, int y, const CatalogEntry& npc, const MapCatalog& catalog) {
+    return Sight::Cells(x, y, npc.sightDirection, npc.sightRange,
+                        [&](int cx, int cy) { return CanBeFree(map, cx, cy, catalog); });
+}
+
+namespace {
+
+// People with "sightRange" who see no cell at all. Not those who walk about: they look elsewhere later.
+// Nor those who face a cell the player can arrive on, such as a door: the game sees them there.
+void AddBlindWatchers(std::vector<Diagnostic>& found, const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
+    const MapPreview::MapLayers& layers = maps.Get(map);
+    if (!layers.sound) return;   // its own errors come first
+    for (int y = 0; y < static_cast<int>(layers.props.cells.size()); ++y)
+        for (int x = 0; x < static_cast<int>(layers.props.cells[y].size()); ++x) {
+            const CatalogEntry* e = maps.Catalog().Find(PropAt(layers, x, y), false);
+            if (!e || e->kind != EntryKind::NPC || e->moves || e->sightRange <= 0) continue;
+            if (!SightOf(layers, x, y, *e, maps.Catalog()).empty()) continue;
+            const Sight::Cell front = Sight::Cells(x, y, e->sightDirection, 1, [](int, int) { return true; }).front();
+            const auto& ways = maps.WalkOf(map, warps).From();
+            if (std::any_of(ways.begin(), ways.end(), [&](const auto& c) { return c.x == front.x && c.y == front.y; })) continue;
+            std::string what = "at a wall";
+            const CatalogEntry* other = maps.Catalog().Find(PropAt(layers, front.x, front.y), false);
+            if (front.x < 0 || front.y < 0 || front.y >= static_cast<int>(layers.ground.cells.size()) ||
+                front.x >= static_cast<int>(layers.ground.cells[0].size()))
+                what = "off the map";
+            else if (other && MapCatalog::AlwaysBlocks(*other))
+                what = "at " + Name(*other);
+            found.push_back(MapPreview::CellDiagnostic(
+                layers.props, x, y, false,
+                Name(*e) + ": looks " + e->sightDirection + " " + what + ", so they never see the player"));
+        }
+}
+
+}  // namespace
+
 std::vector<Diagnostic> Warnings(const std::string& map, const std::vector<Warp>& warps, MapSet& maps) {
     if (!maps.Exists(map) || IsGenerated(map)) return {};
-    return MapWarnings(map, warps, maps).Run();
+    std::vector<Diagnostic> found = MapWarnings(map, warps, maps).Run();
+    AddBlindWatchers(found, map, warps, maps);
+    return found;
 }
 
 }  // namespace MapChecks

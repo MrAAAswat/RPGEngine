@@ -61,13 +61,17 @@ public:
         return std::nullopt;
     }
 
-    // A free cell the NPC with this id sees, nearest them first.
+    // A free cell the NPC with this id sees, nearest them first. An item or a person
+    // on the way is in the way while it is there, so no cell behind one.
     std::optional<CellAt> SeenBy(int npc, const std::string& map) {
         const Scene& s = Of(map);
         for (const auto& m : s.markers) {
             if (m.kind != Marker::SIGHT || Id(s, m.x, m.y) != npc) continue;
-            for (const CellAt& c : Line(m))
-                if (Free(s, c.x, c.y, m.x, m.y)) return c;
+            for (const Sight::Cell& c : MapPreview::SightCells(m)) {
+                const CatalogEntry* there = m_Catalog.Find(Id(s, c.x, c.y), false);
+                if (there && (there->kind == EntryKind::ITEM || there->kind == EntryKind::NPC)) break;
+                if (Free(s, c.x, c.y, m.x, m.y)) return CellAt{c.x, c.y};
+            }
         }
         return std::nullopt;
     }
@@ -102,22 +106,6 @@ private:
         return s.props[y][x];
     }
 
-    // The cells an NPC's SIGHT marker ("Left 4") sees, nearest first.
-    static std::vector<CellAt> Line(const Marker& m) {
-        std::istringstream in(m.text);
-        std::string direction;
-        int range = 0;
-        in >> direction >> range;
-        int dx = 0, dy = 0;
-        if (direction == "Up") dy = -1;
-        else if (direction == "Down") dy = 1;
-        else if (direction == "Left") dx = -1;
-        else if (direction == "Right") dx = 1;
-        std::vector<CellAt> cells;
-        for (int d = 1; d <= range && (dx || dy); ++d) cells.push_back({m.x + dx * d, m.y + dy * d});
-        return cells;
-    }
-
     // Ground under it, nothing on it, no door, nobody who sees watching it (but
     // the one at seerX, seerY), and in no zone (but `zone`).
     static bool Free(const Scene& s, int x, int y, int seerX = -1, int seerY = -1, const Zone* zone = nullptr) {
@@ -128,7 +116,7 @@ private:
         for (const auto& m : s.markers) {
             if (m.kind == Marker::WARP_FROM && m.x == x && m.y == y) return false;
             if (m.kind != Marker::SIGHT || (m.x == seerX && m.y == seerY)) continue;
-            for (const CellAt& c : Line(m))
+            for (const Sight::Cell& c : MapPreview::SightCells(m))
                 if (c.x == x && c.y == y) return false;
         }
         for (const auto& z : s.zones)

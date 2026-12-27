@@ -213,3 +213,23 @@ TEST(FriendlyErrorsTest, TriggersArePlacesToo) {
     EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"t\": if[0]: unknown condition \"flg\""),
               "The trigger \"t\": when it may happen, condition 1: \"flg\" isn't a condition the game knows");
 }
+
+TEST(FriendlyErrorsTest, SomebodyWatchingAWallIsSaidInWords) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 133 ? std::string("Lookout") : std::string(); };
+    const std::string message = "NPC 133 \"Lookout\": looks Left at a wall, so they never see the player";
+    const std::string plain = "Lookout is looking left, straight into a wall, so they never see the player. Turn them towards open floor";
+    EXPECT_EQ(FriendlyErrors::Plain(message, words), plain);
+    EXPECT_EQ(FriendlyErrors::Plain("maze_props.csv:6: " + message, words), plain);
+}
+
+TEST(FriendlyErrorsTest, SomebodyWatchingAPersonOrOffTheMapIsSaidInWords) {
+    FriendlyErrors::Words words;
+    words.person = [](int id) { return id == 133 ? std::string("Lookout") : id == 111 ? std::string("Porter") : std::string(); };
+    const std::string start = "NPC 133 \"Lookout\": looks Left ", never = ", so they never see the player";
+    EXPECT_EQ(FriendlyErrors::Plain(start + "at NPC 111 \"Porter\"" + never, words),
+              "Lookout is looking left, straight at Porter, who always stands there, so they never see the player. "
+              "Turn them towards open floor");
+    EXPECT_EQ(FriendlyErrors::Plain(start + "off the map" + never, words),
+              "Lookout is looking left, off the edge of the map, so they never see the player. Turn them towards open floor");
+}
