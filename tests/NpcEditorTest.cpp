@@ -113,6 +113,8 @@ TEST(NpcEditorTest, ValuesOfTheWrongTypeAreReadAsMissing) {
     EXPECT_EQ(NpcEditor::Warnings(entry, all).size(), 1u);   // the flag nobody sets
     using Lines = std::vector<std::pair<std::string, std::string>>;
     EXPECT_EQ(NpcEditor::Summary(entry), (Lines{{"name", ""}, {"looks like", "?, facing Down"}, {"moves", "stands still"}}));
-    const json watching = json::parse(R"({"id": 101, "texture": "TA0", "sightRange": 3, "sightDirection": 2, "flagOnInteract": 4})");
+    json watching = json::parse(R"({"id": 101, "texture": "TA0", "sightRange": 3, "sightDirection": 2, "flagOnInteract": 4})");
+    EXPECT_EQ(NpcEditor::Summary(watching).back().second, "3 cells Down, then walks up and sets ");
+    watching["sightDirection"] = "";   // the game takes it for Down
     EXPECT_EQ(NpcEditor::Summary(watching).back().second, "3 cells Down, then walks up and sets ");
 }

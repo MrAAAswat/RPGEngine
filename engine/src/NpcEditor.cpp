@@ -134,8 +134,9 @@ std::vector<std::pair<std::string, std::string>> Summary(const json& entry) {
     lines.emplace_back("looks like", f.Text("texture", "?") + ", facing " + f.Text("facing", "Down"));
     const std::string type = f.Object("movement").Text("type", "STILL");
     lines.emplace_back("moves", type == "WANDER" ? "wanders" : type == "PATROL" ? "patrols" : "stands still");
+    const std::string looking = f.Text("sightDirection", "");
     if (f.Whole("sightRange", 0) > 0)
-        lines.emplace_back("sees", std::to_string(f.Whole("sightRange", 0)) + " cells " + f.Text("sightDirection", "Down") +
+        lines.emplace_back("sees", std::to_string(f.Whole("sightRange", 0)) + " cells " + (looking.empty() ? "Down" : looking) +
                                        ", then walks up" + (entry.contains("flagOnInteract") ? " and sets " + f.Text("flagOnInteract", "") : ""));
     if (entry.contains("visibleIf")) lines.emplace_back("appears when", Short(RuleForm::Describe(ordered_json(entry["visibleIf"]), RuleForm::Mode::CONDITIONS)));
     if (!f.Bool("visible", true)) lines.emplace_back("appears", "never (visible: false)");

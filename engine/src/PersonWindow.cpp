@@ -174,7 +174,8 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
     if (Number("cells they see (0: they don't watch)##sight", sight)) set("sightRange", sight > 0 ? ordered_json(sight) : ordered_json());
     if (sight > 0) {
         ImGui::SameLine();
-        std::string direction = Text(entry, "sightDirection", "Down");
+        std::string direction = Text(entry, "sightDirection");
+        if (direction.empty()) direction = "Down";   // as the game reads it
         if (Choose("looking##sightDirection", direction, {std::begin(DIRECTIONS), std::end(DIRECTIONS)}, 90))
             setOr("sightDirection", direction, "Down");
         ImGui::TextColored(DIM, "Seeing the player, they walk up and talk; then they don't any more.");
