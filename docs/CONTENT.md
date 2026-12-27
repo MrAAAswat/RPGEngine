@@ -195,7 +195,10 @@ When it couldn't try everything, `--check` ends with `INCOMPLETE: ...` and exit 
   hands out every time: give it once (a flag). `--check --full` plays on. A game with an effect that can't
   say what it changes has every order tried, up to 1,000 states, and the line names the effect.
 - **It didn't follow a way to its end**, such as a conversation more than 12 choices deep.
-- **A shop sells something a rule asks for.** The line names the item and who sells it.
+- **A shop sells something a rule asks for.** The line names the item and who sells it. A trigger on `ItemObtained`
+  asks for it too.
+- **The player can sell something a rule asks for**, in any shop, and might then never get it back. Leave out the
+  `sellPrice` of a thing the story needs.
 
 A warning that says something "**may** be missed for good" is one of these: a way that wasn't followed, or
 something bought, could still give it.
@@ -339,6 +342,20 @@ The event comes each time the player walks in from outside, not while they stand
 { "id": "first_visit_study", "on": "MapEntered", "map": "Study", "once": true,
   "then": [{ "say": "The study smells of cold pipe smoke." }] }
 ```
+
+### Somebody who stops the player on sight
+
+`"sightRange": 4, "sightDirection": "Left"` on an NPC (in the editor: **Edit this person...**, *cells they see*). When the
+player comes into view they walk up and speak; `"flagOnInteract": "some_flag"` makes it happen once. They don't see past walls,
+props, things on the floor or other people. If something blocks their way for two seconds, they speak from where they
+are. `--check` warns about somebody who looks straight at a wall and so never sees anyone.
+
+### A shop
+
+The effect `{"shop": [{"itemName": "Axe"}, {"itemName": "Lamp", "quantity": 1}]}`, for example in an NPC's `then`. In `items.json`
+each thing needs a `buyPrice` above 0, or the shop doesn't offer it and `--check` warns. TAB turns to the page where the
+player sells; it lists what has a `sellPrice`. `shopTexture` is the picture shown (none: an empty box). Buying a thing is an
+`ItemObtained` event like finding it; its triggers run when the shop closes.
 
 ### A door that needs an item
 
