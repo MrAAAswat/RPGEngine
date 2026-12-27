@@ -1,4 +1,5 @@
 #include "ShopData.hpp"
+#include "ItemDatabase.hpp"
 #include "ResourcePaths.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -14,12 +15,14 @@ std::vector<ShopItem> ReadShopItems(const nlohmann::json& list) {
     return items;
 }
 
-std::set<std::string> CanBeBought(const std::vector<ShopItem>& items) {
+std::set<std::string> CanBeBought(const std::vector<ShopItem>& items, const ItemLookup& props) {
     std::set<std::string> seen, sold;
     for (const auto& item : items)
-        if (seen.insert(item.itemName).second && item.quantity != 0) sold.insert(item.itemName);
+        if (seen.insert(item.itemName).second && item.quantity != 0 && props(item.itemName).buyPrice > 0) sold.insert(item.itemName);
     return sold;
 }
+
+std::set<std::string> CanBeBought(const std::vector<ShopItem>& items) { return CanBeBought(items, ItemDatabase::GetProperties); }
 
 ShopData LoadShop(const std::string& relativePath) {
     std::ifstream f(ResourcePaths::Root() + "/" + relativePath);

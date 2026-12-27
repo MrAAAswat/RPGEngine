@@ -179,6 +179,7 @@ private:
     void EndDialogue(const std::string& tree);
     void ProcessOverworldUpdateState();
     void ProcessShopState();
+    std::map<std::string, int> BagCounts() const;   // how many of each item the player has
 
     // Overworld sub-helpers
     void HandleOverworldInteraction(int checkX, int checkY);

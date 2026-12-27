@@ -481,15 +481,7 @@ void App::ProcessShopState() {
                 if (it != m_CurrentShopData.items.end() && stock > 0)
                     it->quantity--;
 
-                m_ShopMenu->SetBuyData(m_CurrentShopData.items, getProps);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
             } else {
                 LOG_INFO("Not enough money!");
             }
@@ -503,14 +495,7 @@ void App::ProcessShopState() {
             if (m_Character->GetItemCount(itemName) > 0) {
                 m_Character->RemoveItem(itemName, 1);
                 m_Character->AddMoney(props.sellPrice);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadSellItems(inv, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::SELL, m_Character->GetMoney());
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
             }
             break;
         }

@@ -201,8 +201,8 @@ TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
 // The search buys nothing. Where a rule asks for what a shop sells or takes it,
 // the last line says so, with who sells it; other goods change nothing.
 TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
-    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL"})");
-    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
     Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Lamp"}, {"itemName": "Oil"}]}]})");
     const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
     std::stringstream text;
