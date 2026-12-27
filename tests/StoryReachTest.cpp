@@ -231,40 +231,16 @@ TEST_F(StoryReachTest, WhatAShopSellsCanBeHad) {
     EXPECT_TRUE(std::any_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& e) { return e.use == StoryIndex::Use::SETS && e.live; }));
 }
 
-// Buying doesn't emit ItemObtained: a trigger waiting for it needs something else to give the item.
-TEST_F(StoryReachTest, BuyingFiresNoItemObtained) {
-    const std::string shop = R"({"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}]})";
-    f.Data("npcs.json", R"({"npcs": [)" + shop + "]}");
+// Buying emits ItemObtained, as finding and being given do.
+TEST_F(StoryReachTest, BuyingFiresItemObtained) {
     f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");   // nothing lies there to be picked up
     for (const char* item : {R"("item": "Axe_Item", )", ""}) {   // that item, or any
         f.Data("triggers.json", std::string(R"({"triggers": [{"id": "1", "on": "ItemObtained", )") + item + R"("then": [{"set_flag": "lit"}]}]})");
-        f.Data("npcs.json", R"({"npcs": [)" + shop + "]}");
-        EXPECT_TRUE(Find().Got("item", "Axe_Item"));
-        EXPECT_FALSE(Find().Got("flag", "lit")) << item;
-        // Sold and given: the giving fires it.
-        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}, {"give_item": "Axe_Item"}]}]})");
-        EXPECT_TRUE(Find().Got("flag", "lit")) << item;
-    }
-}
-
-// A game's own effect may take a thing and give it back later, which emits ItemObtained, even for a thing bought.
-TEST_F(StoryReachTest, ABoughtThingThatCanComeBackIsObtained) {
-    for (const char* kind : {"lend", "call_in"}) rules.AddEffect(kind, [](GameContext&, const nlohmann::json&, EffectResult&) {}, nullptr);
-    rules.Describe("lend", {"lends a thing", "\"Item\"", "item", KindInfo::Use::CLEARS, ArgSpec::Item()});
-    rules.Describe("call_in", {"calls in what was lent", "true", "", KindInfo::Use::NONE, ArgSpec::Bool()});
-    f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");
-    f.Data("triggers.json", R"({"triggers": [{"id": "1", "on": "ItemObtained", "item": "Axe_Item", "then": [{"set_flag": "lit"}]},
-                                             {"id": "2", "on": "ItemObtained", "then": [{"set_flag": "any"}]}]})");
-    struct Case {
-        const char* effect;
-        bool back;
-    };
-    for (const Case& c : {Case{R"({"take_item": "Axe_Item"})", false}, Case{R"({"lend": "StudentCard"})", false}, Case{R"({"say": "Hm."})", false},
-                          Case{R"({"lend": "Axe_Item"})", true}, Case{R"({"call_in": true})", true},
-                          Case{R"({"if": [{"flag": "never"}], "then": [{"call_in": true}]})", false}}) {
-        f.Data("npcs.json", std::string(R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item"}]}, )") + c.effect + "]}]}");
-        EXPECT_EQ(Find().Got("flag", "lit"), c.back) << c.effect;
-        EXPECT_EQ(Find().Got("flag", "any"), c.back) << c.effect;
+        for (const bool left : {true, false}) {   // or none left to buy
+            f.Data("npcs.json", std::string(R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": )") +
+                                    (left ? "1" : "0") + "}]}]}]}");
+            EXPECT_EQ(Find().Got("flag", "lit"), left) << item;
+        }
     }
 }
 

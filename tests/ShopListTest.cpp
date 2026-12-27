@@ -1,6 +1,8 @@
-// What a shop's page lists, and which row is picked.
+// What a shop's page lists, which row is picked, and what a sale does.
+#include "GameContext.hpp"
 #include "Map.hpp"   // ItemProperties
 #include "ShopList.hpp"
+#include "TestHelpers.hpp"
 
 #include <gtest/gtest.h>
 
@@ -103,4 +105,49 @@ TEST(ShopListTest, ASaleKeepsThePageAndTheRow) {
     EXPECT_EQ(list.Picked(), -1);
     list.Update({{"Lamp"}, {"Oil", 0}}, {{"Lamp", 1}});
     EXPECT_EQ(list.Picked(), 0);
+}
+
+// Buying gives a thing as everything else does: with ItemObtained, one for each.
+TEST(ShopSaleTest, BuyingGivesTheItemWithItsEvent) {
+    TestCharacter player;
+    player.SetMoney(250);
+    GameContext game(player);
+    std::vector<ShopItem> stock{{"Lamp", 2}, {"Letter"}, {"Oil", 0}, {"Rope"}};
+    EXPECT_TRUE(BuyItem(stock, "Lamp", Props("Lamp"), game));
+    EXPECT_TRUE(BuyItem(stock, "Lamp", Props("Lamp"), game));
+    EXPECT_EQ(stock[0].quantity, 0);
+    EXPECT_EQ(game.ItemCount("Lamp"), 2);
+    EXPECT_EQ(game.Money(), 50);
+    const auto events = game.TakeEvents();
+    ASSERT_EQ(events.size(), 2u);
+    for (const auto& event : events) {
+        EXPECT_EQ(event.type, "ItemObtained");
+        EXPECT_EQ(event.fields, (std::map<std::string, std::string>{{"item", "Lamp"}, {"count", "1"}}));
+    }
+    EXPECT_TRUE(BuyItem(stock, "Rope", Props("Rope"), game));
+    EXPECT_EQ(stock[3].quantity, -1);   // any number of them
+    game.TakeEvents();
+
+    // None left, no price, not enough money, not sold here: nothing changes.
+    for (const char* item : {"Lamp", "Letter", "Oil", "Rope"}) EXPECT_FALSE(BuyItem(stock, item, Props(item), game)) << item;
+    stock.clear();
+    player.SetMoney(1000);
+    EXPECT_FALSE(BuyItem(stock, "Rope", Props("Rope"), game));
+    EXPECT_EQ(game.Money(), 1000);
+    EXPECT_FALSE(game.HasEvents());
+}
+
+TEST(ShopSaleTest, SellingTakesTheItem) {
+    TestCharacter player;
+    player.SetMoney(0);
+    player.AddItem("Oil", ItemCategory::GENERAL, 1);
+    player.AddItem("Letter", ItemCategory::GENERAL, 1);
+    GameContext game(player);
+    EXPECT_TRUE(SellItem("Oil", Props("Oil"), game));
+    EXPECT_EQ(game.Money(), 10);
+    EXPECT_EQ(game.ItemCount("Oil"), 0);
+    EXPECT_FALSE(SellItem("Oil", Props("Oil"), game));         // none left
+    EXPECT_FALSE(SellItem("Letter", Props("Letter"), game));   // no price
+    EXPECT_EQ(game.ItemCount("Letter"), 1);
+    EXPECT_EQ(game.Money(), 10);
 }

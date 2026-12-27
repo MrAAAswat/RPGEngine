@@ -220,9 +220,9 @@ TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
         const char* trigger;
         int code;
     };
-    // Buying emits no ItemObtained: a trigger that waits for it doesn't ask for what is bought.
+    // A trigger that waits for ItemObtained asks for the thing too: buying emits it.
     for (const Case& c : {Case{R"({"id": "none", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"say": "Hm."}]})", 0},
-                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 0},
+                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 3},
                           Case{R"({"id": "asks", "on": "MapEntered", "map": "NTUT", "once": true, "if": [{"has_item": "Lamp"}], "then": [{"say": "Hm."}]})", 3},
                           Case{R"({"id": "takes", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"take_item": "Lamp"}]})", 3}}) {
         SCOPED_TRACE(c.trigger);

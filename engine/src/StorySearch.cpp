@@ -1708,17 +1708,21 @@ void Explorer::Analyse(StorySearch::Result& r) {
 
     // Whether something the shops sell is what a rule asks for or takes: then more
     // may be possible for who buys it than the search, which buys nothing, saw.
-    // Not a trigger that waits for ItemObtained: buying doesn't emit it.
-    // A "present" with a "default" takes any item, if items are what is shown.
+    // A trigger that waits for ItemObtained of any item asks for all of it, and
+    // a "present" with a "default" takes any item, if items are what is shown.
     const auto takesAny = [&](const StoryIndex::Start& start) {
         const DialogueTree* tree = start.live ? m_S.dialogues.Find(start.dialogue) : nullptr;
         return tree && std::any_of(tree->nodes.begin(), tree->nodes.end(), [](const auto& n) { return n.second.present.count("default") > 0; });
     };
-    if (m_S.dialogues.Presentable().topic == "item" && std::any_of(m_S.index.Starts().begin(), m_S.index.Starts().end(), takesAny))
+    const auto waitsForAny = [](const StoryIndex::Trigger& t) {
+        return t.on == "ItemObtained" && std::none_of(t.fields.begin(), t.fields.end(), [](const auto& f) { return f.first == "item"; });
+    };
+    if (std::any_of(m_S.index.Triggers().begin(), m_S.index.Triggers().end(), waitsForAny) ||
+        (m_S.dialogues.Presentable().topic == "item" && std::any_of(m_S.index.Starts().begin(), m_S.index.Starts().end(), takesAny)))
         r.unbought = m_Screen.sold;
     for (const auto& item : m_Screen.sold)
         for (const auto& e : m_S.index.Of("item", item))
-            if (e.live && e.use != StoryIndex::Use::SETS && !(e.where.kind == "trigger" && e.where.pointer == "/item")) r.unbought.insert(item);
+            if (e.live && e.use != StoryIndex::Use::SETS) r.unbought.insert(item);
 
     const std::optional<std::set<Key>> hang = r.unbought.empty() ? std::set<Key>{} : HangOn(r.unbought);
 

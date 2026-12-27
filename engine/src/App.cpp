@@ -455,48 +455,21 @@ void App::ReturnToStartMenu() {
 }
 
 void App::ProcessShopState() {
-    ShopMenu::Result result = m_ShopMenu->Update();
-
-    auto getProps = [](const std::string& name) -> const ItemProperties& {
-        return ItemDatabase::GetProperties(name);
-    };
+    const ShopMenu::Result result = m_ShopMenu->Update();
+    const std::string itemName = m_ShopMenu->GetSelectedItemName();
 
     switch (result) {
-        case ShopMenu::Result::BUY_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            auto it = std::find_if(m_CurrentShopData.items.begin(), m_CurrentShopData.items.end(),
-                [&](const ShopItem& si) { return si.itemName == itemName; });
-            int stock = (it != m_CurrentShopData.items.end()) ? it->quantity : -1;
-
-            if (stock == 0) {
-                LOG_INFO("Item out of stock!");
-                break;
-            }
-
-            if (m_Character->SpendMoney(props.buyPrice)) {
-                m_Character->AddItem(itemName, props.category, 1);
-
-                if (it != m_CurrentShopData.items.end() && stock > 0)
-                    it->quantity--;
-
+        case ShopMenu::Result::BUY_ITEM: {   // its ItemObtained waits until the shop closes (ProcessEvents)
+            if (BuyItem(m_CurrentShopData.items, itemName, ItemDatabase::GetProperties(itemName), *m_Game))
                 m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
-            } else {
-                LOG_INFO("Not enough money!");
-            }
+            else
+                LOG_INFO("Not enough money!");   // what is sold out or has no price isn't listed
             break;
         }
 
         case ShopMenu::Result::SELL_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            if (m_Character->GetItemCount(itemName) > 0) {
-                m_Character->RemoveItem(itemName, 1);
-                m_Character->AddMoney(props.sellPrice);
+            if (SellItem(itemName, ItemDatabase::GetProperties(itemName), *m_Game))
                 m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
-            }
             break;
         }
 

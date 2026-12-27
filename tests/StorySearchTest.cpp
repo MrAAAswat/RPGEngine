@@ -546,12 +546,16 @@ TEST_F(StorySearchTest, OnlyALockoutThatHangsOnABoughtThingIsUnsure) {
     const char* chain = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]},
                            {"id": 107, "texture": "Chief", "visibleIf": [{"flag": "c"}], "then": [{"add_clue": "early"}]})";
     const char* flag = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"set_flag": "c"}]}]})";
+    const char* nobody = R"({"id": 106, "texture": "Chief"})";
     const char* away = R"({"id": 106, "texture": "Chief", "then": [{"if": [{"has_item": "Axe_Item"}], "then": [{"warp": "NTUT 1 0"}]}]})";
     for (const Case& c : {Case{greets, "", "1", false}, Case{clears, "", "1", true}, Case{clears, "", "0", false}, Case{chain, "", "1", true},
                           Case{flag, "", "1", false}, Case{away, "", "1", true},
                           Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "c", "then": [{"add_clue": "early"}]})", "1", true},
                           Case{flag, R"({"id": "t", "on": "FlagChanged", "flag": "d", "then": [{"add_clue": "early"}]})", "1", false},
-                          Case{flag, R"({"id": "t", "on": "NpcTalkedTo", "npc": 106, "if": [{"flag": "never"}], "then": [{"add_clue": "early"}]})", "1", true}})
+                          Case{flag, R"({"id": "t", "on": "NpcTalkedTo", "npc": 106, "if": [{"flag": "never"}], "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "item": "Axe_Item", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "then": [{"add_clue": "early"}]})", "1", true},
+                          Case{nobody, R"({"id": "t", "on": "ItemObtained", "then": [{"add_clue": "early"}]})", "0", false}})
         for (const bool reduce : {true, false}) {
             SCOPED_TRACE(std::string(c.npcs) + c.triggers + c.quantity + (reduce ? " reduced" : " plain"));
             std::string npcs = always + c.npcs + "]}";
