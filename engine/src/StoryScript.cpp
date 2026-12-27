@@ -61,13 +61,17 @@ public:
         return std::nullopt;
     }
 
-    // A free cell the NPC with this id sees, nearest them first.
+    // A free cell the NPC with this id sees, nearest them first. An item or a person
+    // on the way is in the way while it is there, so no cell behind one.
     std::optional<CellAt> SeenBy(int npc, const std::string& map) {
         const Scene& s = Of(map);
         for (const auto& m : s.markers) {
             if (m.kind != Marker::SIGHT || Id(s, m.x, m.y) != npc) continue;
-            for (const Sight::Cell& c : MapPreview::SightCells(m))
+            for (const Sight::Cell& c : MapPreview::SightCells(m)) {
+                const CatalogEntry* there = m_Catalog.Find(Id(s, c.x, c.y), false);
+                if (there && (there->kind == EntryKind::ITEM || there->kind == EntryKind::NPC)) break;
                 if (Free(s, c.x, c.y, m.x, m.y)) return CellAt{c.x, c.y};
+            }
         }
         return std::nullopt;
     }

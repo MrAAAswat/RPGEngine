@@ -221,14 +221,18 @@ std::string MapProblem(const std::string& message, const Words& words) {
     static const std::regex WAITS_OUTSIDE(R"re(trigger "([^"]*)": (-?\d+) (-?\d+) is outside (\S+), which is .*)re");
     static const std::regex ZONE_AWAY(R"re(zone "([^"]*)" at (\S+) \(x )re" + CUT_OFF);
     static const std::regex NO_WAY_BACK(R"re(.*there is no way back: no warps lead from (\S+) to (\S+))re");
-    static const std::regex BLIND(R"re(NPC (\d+) ".*": looks (\w+) at a wall, so they never see the player)re");
+    static const std::regex BLIND(
+        R"re(NPC (\d+) ".*": looks (\w+) (at a wall|off the map|at NPC (\d+) ".*"), so they never see the player)re");
     std::smatch m;
     auto at = [](const std::string& x, const std::string& y) { return " at " + x + "," + y; };
     if (std::regex_match(message, m, BLIND)) {
         std::string way = m[2].str();
         for (char& c : way) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return Capitalised(Thing("NPC", m[1], words)) + " is looking " + way +
-               ", straight into a wall, so they never see the player. Turn them towards open floor";
+        const std::string at = m[4].matched ? "straight at " + Thing("NPC", m[4], words) + ", who always stands there"
+                               : m[3] == "off the map" ? "off the edge of the map"
+                                                       : "straight into a wall";
+        return Capitalised(Thing("NPC", m[1], words)) + " is looking " + way + ", " + at +
+               ", so they never see the player. Turn them towards open floor";
     }
     if (std::regex_match(message, m, DEPTH_CAMERA))
         return Capitalised(Thing(m[1], m[2], words)) + at(m[3], m[4]) + " and " + Thing(m[5], m[6], words) + at(m[7], m[8]) +

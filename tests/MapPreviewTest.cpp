@@ -427,6 +427,7 @@ TEST(MapPreviewTest, StatePicksTheLook) {
     EXPECT_EQ(imageOf103([](const nlohmann::json& c) { return c.dump().find("\"y\"") != std::string::npos; }), "Grant_Down.png");
     EXPECT_EQ(imageOf103([](const nlohmann::json&) { return false; }), "Chief_Down.png");
 }
+
 namespace {
 
 // The text of the SIGHT marker of whoever stands at x,y; "" if they have none.
@@ -511,4 +512,11 @@ TEST(MapPreviewTest, TheMazeWatcherDoesntSeeThroughItsWall) {
     for (const auto& m : s.markers)
         if (m.kind == Marker::SIGHT && MapGrid::CellAt(s.props, m.x, m.y, -1) == 133) sees.push_back(m.text.substr(m.text.find(' ') + 1));
     EXPECT_EQ(sees, std::vector<std::string>{"2"});
+}
+
+TEST(MapPreviewTest, AnEmptySightDirectionIsDownAsInTheGame) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [{"id": 110, "texture": "Chief", "sightRange": 3, "sightDirection": ""}]})");
+    f.Map("S", "0\n0\n0\n", "110\n-1\n999\n");
+    EXPECT_EQ(Sees(f.Build("S"), 0, 0), "Down 1");
 }

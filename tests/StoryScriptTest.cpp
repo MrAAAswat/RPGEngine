@@ -152,3 +152,31 @@ TEST(StoryScriptTest, TheScriptStandsWhereAPersonReallySees) {
     EXPECT_EQ(script(StorySearch::Action::Kind::SEEN, error), "");
     EXPECT_EQ(error, "no cell on S that NPC 110 sees");
 }
+
+TEST(StoryScriptTest, TheScriptDoesntStandBehindWhatIsInTheWayNow) {
+    Fixture f;
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "visibleIf": [{"flag": "x"}]},
+        {"id": 110, "texture": "Chief", "sightRange": 4, "sightDirection": "Right"}]})");
+    f.Connections("");
+    f.WritePngs();
+    StorySearch::Action action;
+    action.map = "S";
+    action.npc = 110;
+    action.kind = StorySearch::Action::Kind::SEEN;
+    StorySearch::Way way;
+    way.actions = {action};
+    const auto script = [&](const std::string& props, std::string& error) {
+        f.Map("S", "0,0,0,0,0\n", props + "\n");
+        error.clear();
+        return StoryScript::Write(f.Root(), "Test", "x", "", way, StoryScript::Ending::PLAY, error);
+    };
+    std::string error;
+    for (const char* props : {"110,300,-1,-1,-1", "110,103,-1,-1,-1"}) {   // an item, somebody who can be away
+        EXPECT_EQ(script(props, error), "") << props;
+        EXPECT_EQ(error, "no cell on S that NPC 110 sees") << props;
+    }
+    // In front of it is as good as ever.
+    EXPECT_TRUE(Has(Lines(script("110,-1,300,-1,-1", error)), "warp S 1 0"));
+    EXPECT_EQ(error, "");
+}

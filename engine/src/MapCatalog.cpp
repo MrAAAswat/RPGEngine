@@ -249,6 +249,7 @@ MapCatalog MapCatalog::Load(const std::string& resourceRoot, std::vector<std::st
                 if (entry.contains("visibleIf")) e.visibleIf = entry["visibleIf"];
                 e.facing = f.Text("facing", "Down");
                 e.sightDirection = f.Text("sightDirection", "Down");
+                if (e.sightDirection.empty()) e.sightDirection = "Down";   // as the game takes it
                 e.sightRange = f.Whole("sightRange", 0);
                 add(std::move(e), catalog.m_PropsLayer);
             } else {
