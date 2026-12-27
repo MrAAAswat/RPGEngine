@@ -1,6 +1,7 @@
 // What a shop's page lists, which row is picked, and what a sale does.
 #include "GameContext.hpp"
 #include "Map.hpp"   // ItemProperties
+#include "MapFixture.hpp"
 #include "ShopList.hpp"
 #include "TestHelpers.hpp"
 
@@ -105,6 +106,20 @@ TEST(ShopListTest, ASaleKeepsThePageAndTheRow) {
     EXPECT_EQ(list.Picked(), -1);
     list.Update({{"Lamp"}, {"Oil", 0}}, {{"Lamp", 1}});
     EXPECT_EQ(list.Picked(), 0);
+}
+
+// Without a shopTexture there is no picture to show, not one that can't be found.
+TEST(ShopListTest, AnItemWithoutAPictureHasNone) {
+    Fixture f;
+    f.Data("plain.json", R"({"items": [{"name": "Plain", "buyPrice": 5}, {"name": "Bare", "buyPrice": 5, "shopTexture": ""},
+                                       {"name": "Drawn", "buyPrice": 5, "shopTexture": "Drawn.png"}]})");
+    ItemDatabase::Load(f.Root() + "/data/plain.json");
+    ShopList list;
+    list.Open({{"Plain"}, {"Bare"}, {"Drawn"}}, {}, ItemDatabase::GetProperties);
+    ASSERT_EQ(list.Rows().size(), 3u);
+    EXPECT_EQ(list.Rows()[0].picture, "");
+    EXPECT_EQ(list.Rows()[1].picture, "");
+    EXPECT_NE(list.Rows()[2].picture.find("items/Drawn.png"), std::string::npos);
 }
 
 // Buying gives a thing as everything else does: with ItemObtained, one for each.
