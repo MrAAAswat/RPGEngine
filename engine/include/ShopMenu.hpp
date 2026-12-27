@@ -6,51 +6,29 @@
 #include <vector>
 #include <string>
 #include <map>
-#include <functional>
-#include "ShopData.hpp"          
-#include "ItemDatabase.hpp" 
-#include "Map.hpp" 
+#include "ShopList.hpp"
 
 class ShopMenu {
 public:
-    enum class Mode { BUY, SELL };
     enum class Result { NONE, BACK, BUY_ITEM, SELL_ITEM };
 
     explicit ShopMenu(std::shared_ptr<Util::Renderer> renderer);
     ~ShopMenu() = default;
 
-    // Load items for BUY mode
-    void LoadBuyItems(const std::vector<ShopItem>& shopItems,
-                      const std::function<const ItemProperties&(const std::string&)>& getProps);
-    // Load items for SELL mode
-    void LoadSellItems(const std::map<std::string, int>& playerInventory,
-                       const std::function<const ItemProperties&(const std::string&)>& getProps);
-
-    void Show(Mode mode, int playerMoney = 0);
+    // Shows the page to buy from. `bag`: how many of each item the player has.
+    void Open(const std::vector<ShopItem>& stock, const std::map<std::string, int>& bag, int money, const ShopList::Props& props);
+    // After a sale: the same page with what there is now.
+    void Refresh(const std::vector<ShopItem>& stock, const std::map<std::string, int>& bag, int money);
     void Hide();
     Result Update();                       // returns action
-    std::string GetSelectedItemName() const { return m_SelectedItemName; }
-    Mode GetMode() const { return m_Mode; }
-
-    // To support TAB toggle
-    void SetBuyData(const std::vector<ShopItem>& items,
-                    const std::function<const ItemProperties&(const std::string&)>& getProps);
-    void SetPlayerInventory(const std::map<std::string, int>& inventory);
-    void ToggleMode();
-    void SetPlayerMoney(int money);          // <-- ADD THIS
-    void UpdateMoneyDisplay();               // <-- ADD THIS
+    std::string GetSelectedItemName() const;   // "" if the page lists nothing
 
 private:
-    struct DisplayLine {
-        std::string text;
-        std::string itemName;
-        std::string shopTexturePath;
-    };
-
-    void RebuildDisplay();
+    void ShowList();      // the rows (or the line of an empty page), the cursor and the picture
     void UpdateCursorPosition();
     void UpdatePreviewImage();              // NEW
     void ClearItems();
+    void SetPlayerMoney(int money);
 
     std::shared_ptr<Util::Renderer> m_Renderer;
 
@@ -68,18 +46,7 @@ private:
     std::shared_ptr<Util::GameObject> m_LargePreviewIcon;   // NEW
 
     // --- Data ---
-    Mode m_Mode = Mode::BUY;
-    std::vector<DisplayLine> m_DisplayList;
-    int m_CursorIndex = 0;
-
-    std::string m_SelectedItemName;
-    Result m_LastResult = Result::NONE;
-
-    // For toggling
-    std::vector<ShopItem> m_BuyItems;
-    std::function<const ItemProperties&(const std::string&)> m_GetProps;
-    std::map<std::string, int> m_PlayerInventory;
-    int m_PlayerMoney = 0;
+    ShopList m_List;
 
     // Input cooldown
     int m_InputTimer = 0;

@@ -95,6 +95,8 @@ std::vector<std::string> CheckTriggers(const Rules& rules);
 // Event fields that name something the rules have a list of (Rules::AddNames)
 // but name nothing in it: "situation": "x" of a SituationReached trigger.
 std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers, const Rules& rules);
+// Shops that list a thing without a buyPrice above 0, which can't be bought there: warnings.
+std::vector<std::string> CheckShops(const GameRuleSet& game);
 std::vector<std::string> CheckItems();                        // items.json categories
 std::vector<std::string> CheckIds();      // ids unique across props, NPCs and items
 // Each map's layers: every cell a number, the same rectangle, known ids. And bgm_mapping.json.
@@ -133,7 +135,7 @@ std::vector<std::string> Texts(const std::vector<Finding>& findings);
 
 // All of the above (loads items.json first): everything --check runs but the
 // story search. Returns the problems. `found`, if given, is told of each finding
-// as soon as its check is done, the warnings too: the story's, and CheckWarnings' last.
+// as soon as its check is done, the warnings too: the story's, the shops', and CheckWarnings' last.
 using Found = std::function<void(const Finding& finding)>;
 std::vector<Finding> CheckAll(const Found& found = nullptr);
 

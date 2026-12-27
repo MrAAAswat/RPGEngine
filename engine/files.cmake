@@ -15,6 +15,7 @@ set(SRC_FILES
     GeneratedMaps.cpp
     ShopMenu.cpp
     ShopData.cpp
+    ShopList.cpp
     Sight.cpp
     ItemDatabase.cpp
     TitleScreen.cpp
@@ -135,6 +136,7 @@ set(INCLUDE_FILES
     GeneratedMaps.hpp
     ShopMenu.hpp
     ShopData.hpp
+    ShopList.hpp
     Sight.hpp
     ItemDatabase.hpp
     TitleScreen.hpp
@@ -266,6 +268,7 @@ set(TEST_FILES
     MapGroundMeshTest.cpp
     LightingTest.cpp
     SightTest.cpp
+    ShopListTest.cpp
     SpriteAnimationTest.cpp
     DepthOrderTest.cpp
     MapPreviewTest.cpp

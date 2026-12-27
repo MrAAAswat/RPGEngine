@@ -130,14 +130,16 @@ void App::ProcessEvents() {
     LOG_WARN("Triggers kept causing events for 8 rounds (a trigger loop?); waiting for the next frame: {}", pending);
 }
 
+std::map<std::string, int> App::BagCounts() const {
+    std::map<std::string, int> counts;
+    for (const auto& [name, data] : m_Character->GetInventory()) counts[name] = data.quantity;
+    return counts;
+}
+
 void App::OpenShop(const std::vector<ShopItem>& items) {
     m_CurrentShopData.items = items;
     m_CurrentShopData.shopName = "Shop";
-    auto getProps = [](const std::string& name) -> const ItemProperties& {
-        return ItemDatabase::GetProperties(name);
-    };
-    m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-    m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
+    m_ShopMenu->Open(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney(), ItemDatabase::GetProperties);
     m_CurrentState = State::SHOP;
 }
 

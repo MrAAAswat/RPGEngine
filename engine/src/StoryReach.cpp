@@ -68,7 +68,7 @@ public:
     }
 
 private:
-    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size() + m_Obtained.size() + m_ComesBack.size(); }
+    size_t Size() const { return r.maps.size() + r.dialogues.size() + r.npcs.size() + r.got.size(); }
     bool Holds(const json& j, const char* key) const { return !j.contains(key) || r.Possible(j[key], m_Rules); }
 
     // The situations each waits for, less those Story::Define leaves out (and reports):
@@ -100,9 +100,7 @@ private:
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
             if (const auto id = Fields(item).Id(); id && ids.count(*id)) {
-                const std::string name = Fields(item).Text("name", "");
-                r.got.insert({"item", name});
-                m_Obtained.insert(name);
+                r.got.insert({"item", Fields(item).Text("name", "")});
             }
         for (const auto& npc : m_Npcs) {
             const Fields f(npc);
@@ -155,17 +153,10 @@ private:
             return;
         }
         for (const auto& [kind, arg] : effects.items()) {
-            if (kind == "shop") {   // what is bought is had, but buying emits no ItemObtained
+            if (kind == "shop") {   // not everything it lists can be bought
                 for (const auto& name : CanBeBought(ReadShopItems(arg))) r.got.insert({"item", name});
-            } else if (kind != "say" && kind != "warp" && kind != "start_dialogue") {
-                const KindInfo* info = m_Rules.Info(kind);
-                const bool says = info && !info->topic.empty() && (info->use == KindInfo::Use::SETS || info->use == KindInfo::Use::CLEARS);
-                const auto names = says ? info->spec.NamesIn(arg, info->topic) : std::vector<std::string>{};
-                if (names.empty()) m_ComesBack.insert("");   // it doesn't say what it changes: maybe any item
-                for (const auto& name : names) {
-                    if (info->use == KindInfo::Use::SETS) r.got.insert({info->topic, name});
-                    if (info->topic == "item" && kind != "take_item") (info->use == KindInfo::Use::SETS ? m_Obtained : m_ComesBack).insert(name);
-                }
+            } else if (const KindInfo* info = m_Rules.Info(kind); info && !info->topic.empty() && info->use == KindInfo::Use::SETS) {
+                for (const auto& name : info->spec.NamesIn(arg, info->topic)) r.got.insert({info->topic, name});
             }
             if (kind == "start_dialogue" && arg.is_string()) Talk(arg.get<std::string>());
             if (kind == "warp" && arg.is_string()) {
@@ -175,17 +166,11 @@ private:
         }
     }
 
-    // Could the player get this item with the event ItemObtained?
-    bool Obtained(const std::string& item) const {
-        return m_Obtained.count(item) || (r.Got("item", item) && (m_ComesBack.count("") || m_ComesBack.count(item)));
-    }
-    bool ObtainsAny() const {
-        return std::any_of(r.got.begin(), r.got.end(), [&](const auto& thing) { return thing.first == "item" && Obtained(thing.second); });
-    }
-
     // Could the event it waits for happen? Fields it doesn't know are taken to match.
     bool Fires(const json& t) const {
-        if (Text(t.value("on", json())) == "ItemObtained" && !(t.contains("item") ? Obtained(Text(t["item"])) : ObtainsAny())) return false;
+        if (Text(t.value("on", json())) == "ItemObtained" &&   // whichever item it waits for, there must be one to get
+            std::none_of(r.got.begin(), r.got.end(), [](const auto& thing) { return thing.first == "item"; }))
+            return false;
         for (const auto& [field, value] : t.items()) {
             const std::string name = Text(value);
             if (field == "map" && !r.maps.count(name)) return false;
@@ -209,8 +194,6 @@ private:
     std::vector<ContentTools::Warp> m_Warps;
     std::map<std::string, std::set<int>> m_Placed;   // map -> ids on its props layer
     std::set<std::string> m_Nodes;                   // dialogue nodes seen in this pass
-    std::set<std::string> m_Obtained;                // items got with the event ItemObtained: found or given, not bought
-    std::set<std::string> m_ComesBack;               // items a game's own effect takes and may give back ("": any), bought ones too
     StoryReach r;
 };
 

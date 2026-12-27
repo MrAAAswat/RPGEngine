@@ -50,6 +50,10 @@ bool App::Step() {
         return false;
     }
 
+    // What the last step left waiting comes before the keys below: a save holds what its triggers do.
+    const bool overworld = m_CurrentState == State::UPDATE;
+    const bool opened = overworld && HandleWaitingEvents();
+
     HandleGlobalShortcuts();
 
     // Handle QuickSave trigger
@@ -57,14 +61,16 @@ bool App::Step() {
         if (!PerformQuickSave()) ShowDialogue({"The game could not be saved."});
     }
 
-    // Main State Machine routing
-    switch (m_CurrentState) {
+    // Main State Machine routing (what a trigger just opened starts with the next step)
+    if (!opened) switch (m_CurrentState) {
         case State::START:            break;
         case State::DIALOGUE:         ProcessDialogueState();       break;
         case State::START_MENU:       ProcessStartMenuState();      break;
         case State::TITLE:            ProcessTitleState();          break;
         case State::INVENTORY_MENU:   ProcessInventoryMenuState();  break;
-        case State::UPDATE:           ProcessOverworldUpdateState(); break;
+        case State::UPDATE:           // back from a menu this step: its events haven't been handled yet
+            if (overworld || !HandleWaitingEvents()) ProcessOverworldUpdateState();
+            break;
         case State::SHOP:             ProcessShopState();           break;
         case State::SETTINGS:
             if (m_SettingsMenu->Update()) ReturnToStartMenu();
@@ -304,11 +310,14 @@ void App::ProcessStartMenuState() {
     }
 }
 
-void App::ProcessOverworldUpdateState() {
+bool App::HandleWaitingEvents() {
     if (!m_Character->IsMoving())
         for (const auto& event : m_Zones.Enter(m_Map->Name(), m_Character->GetGridX(), m_Character->GetGridY())) m_Game->Emit(event);
     ProcessEvents();
-    if (m_CurrentState != State::UPDATE) return;   // a trigger opened something
+    return m_CurrentState != State::UPDATE;
+}
+
+void App::ProcessOverworldUpdateState() {
 
     // A. INTERACTION (not while somebody walks up: the player is locked)
     if (GameInput::IsKeyDown(Util::Keycode::Z) && !m_Character->IsMoving() && !m_Character->IsLocked()) {
@@ -460,63 +469,21 @@ void App::ReturnToStartMenu() {
 }
 
 void App::ProcessShopState() {
-    ShopMenu::Result result = m_ShopMenu->Update();
-
-    auto getProps = [](const std::string& name) -> const ItemProperties& {
-        return ItemDatabase::GetProperties(name);
-    };
+    const ShopMenu::Result result = m_ShopMenu->Update();
+    const std::string itemName = m_ShopMenu->GetSelectedItemName();
 
     switch (result) {
-        case ShopMenu::Result::BUY_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            auto it = std::find_if(m_CurrentShopData.items.begin(), m_CurrentShopData.items.end(),
-                [&](const ShopItem& si) { return si.itemName == itemName; });
-            int stock = (it != m_CurrentShopData.items.end()) ? it->quantity : -1;
-
-            if (stock == 0) {
-                LOG_INFO("Item out of stock!");
-                break;
-            }
-
-            if (m_Character->SpendMoney(props.buyPrice)) {
-                m_Character->AddItem(itemName, props.category, 1);
-
-                if (it != m_CurrentShopData.items.end() && stock > 0)
-                    it->quantity--;
-
-                m_ShopMenu->SetBuyData(m_CurrentShopData.items, getProps);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
-            } else {
-                LOG_INFO("Not enough money!");
-            }
+        case ShopMenu::Result::BUY_ITEM: {   // its ItemObtained waits until the shop closes (ProcessEvents)
+            if (BuyItem(m_CurrentShopData.items, itemName, ItemDatabase::GetProperties(itemName), *m_Game))
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
+            else
+                LOG_INFO("Not enough money!");   // what is sold out or has no price isn't listed
             break;
         }
 
         case ShopMenu::Result::SELL_ITEM: {
-            std::string itemName = m_ShopMenu->GetSelectedItemName();
-            const auto& props = getProps(itemName);
-
-            if (m_Character->GetItemCount(itemName) > 0) {
-                m_Character->RemoveItem(itemName, 1);
-                m_Character->AddMoney(props.sellPrice);
-
-                std::map<std::string, int> inv;
-                for (const auto& [name, data] : m_Character->GetInventory())
-                    inv[name] = data.quantity;
-                m_ShopMenu->SetPlayerInventory(inv);
-
-                m_ShopMenu->LoadSellItems(inv, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::SELL, m_Character->GetMoney());
-            }
+            if (SellItem(itemName, ItemDatabase::GetProperties(itemName), *m_Game))
+                m_ShopMenu->Refresh(m_CurrentShopData.items, BagCounts(), m_Character->GetMoney());
             break;
         }
 

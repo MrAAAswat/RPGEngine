@@ -179,6 +179,34 @@ std::vector<std::string> CheckTriggerNames(const std::vector<Trigger>& triggers,
     return errors;
 }
 
+std::vector<std::string> CheckShops(const GameRuleSet& game) {
+    // The game's rules, but a `shop` minds only this: the files' own checks then say where it is.
+    Rules rules = game.Get();
+    std::set<std::string> said;
+    rules.AddEffect("shop", nullptr, [&said](const json& arg) -> std::string {
+        std::set<std::string> priceless;
+        std::string names;
+        for (const auto& item : ReadShopItems(arg))
+            if (ItemDatabase::Has(item.itemName) && ItemDatabase::GetProperties(item.itemName).buyPrice <= 0 &&
+                priceless.insert(item.itemName).second)
+                names += (names.empty() ? "\"" : ", \"") + item.itemName + "\"";
+        if (priceless.empty()) return "";
+        const bool one = priceless.size() == 1;
+        return *said.insert(names + (one ? " has" : " have") + " no buyPrice above 0, so the shop doesn't offer " + (one ? "it" : "them")).first;
+    });
+    std::vector<std::string> found = CheckNpcs(rules);
+    const std::vector<std::string> triggers = CheckTriggers(rules);
+    found.insert(found.end(), triggers.begin(), triggers.end());
+    DialogueLibrary dialogues = game.Dialogues();
+    if (const json file = LoadJson("data/dialogues.json", nullptr); !file.is_discarded()) dialogues.Define(file, rules, found);
+    // What else they find is told by the checks themselves.
+    found.erase(std::remove_if(found.begin(), found.end(), [&said](const std::string& text) {
+        const size_t at = text.find(": shop: ");
+        return at == std::string::npos || !said.count(text.substr(at + 8));
+    }), found.end());
+    return found;
+}
+
 std::vector<std::string> CheckItems() {
     std::vector<std::string> errors;
     for (const auto& item : List(LoadJson("data/items.json", &errors), "items")) {
@@ -404,6 +432,7 @@ std::vector<Finding> CheckAll(const Found& found) {
     add(rules.Definition().CheckStory(rules.Get(), reach));
     add(outline.problems);
     if (found) warn(outline.warnings);
+    if (found) warn(CheckShops(rules));
     if (found) warn(CheckWarnings(catalog, images));
     return all;
 }
@@ -471,6 +500,11 @@ StoryCheck SearchStory(int cap, size_t maxMoves) {
             goods += (goods.empty() ? "" : "; ") + ("the item \"" + item + "\"") + (sellers.empty() ? "" : " (" + sellers + ")");
         }
         check.unchecked.push_back("what shops sell wasn't bought: " + goods);
+    }
+    if (!r.unsold.empty()) {
+        std::string things;
+        for (const auto& item : r.unsold) things += (things.empty() ? "\"" : ", \"") + item + "\"";
+        check.unchecked.push_back("what the player can sell wasn't sold: " + things);
     }
     return check;
 }

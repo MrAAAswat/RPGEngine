@@ -104,6 +104,26 @@ protected:
     // A trigger whose effect doesn't exist: a problem one of the first checks finds.
     void AddAProblem() { Append("triggers.json", "triggers", R"({"id": "bad", "on": "MapEntered", "then": [{"no_such_effect": "x"}]})"); }
 
+    // NPC 160, whom a test adds, stands on PlayerHouse.
+    void Place160() {
+        const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
+        std::stringstream text;
+        text << std::ifstream(props, std::ios::binary).rdbuf();
+        std::string map = text.str();
+        size_t at = 0;
+        for (int row = 0; row < 3; ++row) at = map.find('\n', at) + 1;
+        at = map.find(',', at) + 1;
+        map.replace(at, map.find(',', at) - at, "160");
+        std::ofstream(props, std::ios::binary) << map;
+    }
+    // Nobody pays for the game's own things: a test says what can be sold.
+    void NoSellPrices() {
+        json data;
+        std::ifstream(dir / "data" / "items.json") >> data;
+        for (auto& item : data["items"]) item.erase("sellPrice");
+        std::ofstream(dir / "data" / "items.json") << data.dump(1);
+    }
+
     int Check(size_t maxMoves, bool full = false) {
         ParsedArgs args;
         args.tool = "--check";
@@ -263,18 +283,11 @@ TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
 // The search buys nothing. Where a rule asks for what a shop sells or takes it,
 // the last line says so, with who sells it; other goods change nothing.
 TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
-    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL"})");
-    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    NoSellPrices();
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("items.json", "items", R"({"id": 261, "name": "Oil", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
     Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Lamp"}, {"itemName": "Oil"}]}]})");
-    const fs::path props = dir / "maps" / "PlayerHouse_props.csv";
-    std::stringstream text;
-    text << std::ifstream(props, std::ios::binary).rdbuf();
-    std::string map = text.str();
-    size_t at = 0;
-    for (int row = 0; row < 3; ++row) at = map.find('\n', at) + 1;
-    at = map.find(',', at) + 1;
-    map.replace(at, map.find(',', at) - at, "160");
-    std::ofstream(props, std::ios::binary) << map;
+    Place160();
 
     const fs::path triggers = dir / "data" / "triggers.json", as = dir / "triggers_before.json";
     fs::copy_file(triggers, as);
@@ -282,9 +295,9 @@ TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
         const char* trigger;
         int code;
     };
-    // Buying emits no ItemObtained: a trigger that waits for it doesn't ask for what is bought.
+    // A trigger that waits for ItemObtained asks for the thing too: buying emits it.
     for (const Case& c : {Case{R"({"id": "none", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"say": "Hm."}]})", 0},
-                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 0},
+                          Case{R"({"id": "got", "on": "ItemObtained", "item": "Lamp", "once": true, "then": [{"say": "Hm."}]})", 3},
                           Case{R"({"id": "asks", "on": "MapEntered", "map": "NTUT", "once": true, "if": [{"has_item": "Lamp"}], "then": [{"say": "Hm."}]})", 3},
                           Case{R"({"id": "takes", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"take_item": "Lamp"}]})", 3}}) {
         SCOPED_TRACE(c.trigger);
@@ -301,6 +314,61 @@ TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {
             << LastLine();
         EXPECT_EQ(LastLine().find("Oil"), std::string::npos) << LastLine();
     }
+}
+
+// The search sells nothing either. Where the player can sell a thing that a rule
+// asks for or takes, the last line says so; what a shop has to sell doesn't matter.
+TEST_F(CheckCommandTest, OnlyAThingARuleAsksForThatCanBeSoldIsntOk) {
+    NoSellPrices();
+    Append("items.json", "items", R"({"id": 260, "name": "Lamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1"})");
+    Place160();
+    const std::string shop = R"(, {"shop": [{"itemName": "Lamp"}]})", soldOut = R"(, {"shop": [{"itemName": "Lamp", "quantity": 0}]})";
+    const std::string asks = R"("if": [{"has_item": "Key"}], "then": [{"say": "Hm."}])", takes = R"("then": [{"take_item": "Key"}])",
+                      neither = R"("then": [{"say": "Hm."}])";
+    struct Case {
+        std::string shop, trigger;
+        int sellPrice, code;
+    };
+    const fs::path data = dir / "data", before = dir / "before";
+    fs::copy(data, before);
+    for (const Case& c : {Case{shop, asks, 800, 3}, Case{soldOut, asks, 800, 3}, Case{shop, takes, 800, 3}, Case{shop, neither, 800, 0},
+                          Case{shop, asks, 0, 0}, Case{"", asks, 800, 0}}) {
+        SCOPED_TRACE(c.shop + c.trigger + std::to_string(c.sellPrice));
+        for (const auto& file : fs::directory_iterator(before)) fs::copy_file(file, data / file.path().filename(), fs::copy_options::overwrite_existing);
+        Append("items.json", "items", R"({"id": 261, "name": "Key", "texture": "Axe_Item.png", "category": "GENERAL", "sellPrice": )" + std::to_string(c.sellPrice) + "}");
+        json npcs;
+        std::ifstream(data / "npcs.json") >> npcs;
+        npcs["npcs"].back()["then"] = json::parse(R"([{"if": [{"not_flag": "key"}], "then": [{"set_flag": "key"}, {"give_item": "Key"}]})" + c.shop + "]");
+        std::ofstream(data / "npcs.json") << npcs.dump(1);
+        Append("triggers.json", "triggers", R"({"id": "key", "on": "MapEntered", "map": "NTUT", "once": true, )" + c.trigger + "}");
+        shown.str("");
+        EXPECT_EQ(Check(StorySearch::CHECK_MOVES), c.code) << shown.str();
+        EXPECT_EQ(LastLine().find("not everything was checked: what the player can sell wasn't sold: \"Key\"") != std::string::npos, c.code == 3)
+            << LastLine();
+    }
+}
+
+// A shop doesn't offer what has no buyPrice: a warning says so, wherever the shop is opened.
+TEST_F(CheckCommandTest, AShopThatListsAThingWithoutAPriceIsAWarning) {
+    Append("items.json", "items", R"({"id": 262, "name": "Letter", "texture": "Axe_Item.png", "category": "GENERAL"})");
+    Append("items.json", "items", R"({"id": 263, "name": "Stamp", "texture": "Axe_Item.png", "category": "GENERAL", "buyPrice": 0, "sellPrice": 5})");
+    Append("npcs.json", "npcs", R"({"id": 160, "texture": "Student1", "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Axe_Item"}]}]})");
+    Append("triggers.json", "triggers", R"({"id": "stall", "on": "MapEntered", "map": "NTUT", "then": [{"say": "Hm."},
+        {"if": [{"has_item": "Axe_Item"}], "then": [{"shop": [{"itemName": "Letter"}, {"itemName": "Stamp"}, {"itemName": "Letter"}]}]}]})");
+    Append("dialogues.json", "dialogues", R"({"id": "wares", "start": "a", "nodes": {
+        "a": {"lines": ["?"], "then": [{"shop": [{"itemName": "Stamp"}]}]}}})");
+    std::vector<std::string> warnings;
+    const auto problems = ContentTools::CheckAll([&](const ContentTools::Finding& f) {
+        if (f.Text().find("buyPrice") == std::string::npos) return;
+        EXPECT_EQ(f.severity, ContentTools::Finding::Severity::WARNING) << f.Text();
+        warnings.push_back(f.Text());
+    });
+    EXPECT_EQ(ContentTools::Texts(problems), std::vector<std::string>{});
+    EXPECT_EQ(warnings, (std::vector<std::string>{
+                            "npcs.json: NPC 160: then[0]: shop: \"Letter\" has no buyPrice above 0, so the shop doesn't offer it",
+                            "triggers.json: trigger \"stall\": then[1].then[0]: shop: \"Letter\", \"Stamp\" have no buyPrice above 0, so the shop doesn't offer them",
+                            "dialogues.json: dialogue \"wares\": node \"a\": then[0]: shop: \"Stamp\" has no buyPrice above 0, so the shop doesn't offer it"}));
 }
 
 TEST_F(CheckCommandTest, FullPlaysPastTheLimit) {
