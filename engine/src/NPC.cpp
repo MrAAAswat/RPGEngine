@@ -377,9 +377,18 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
     int dx = m_PlayerTargetX - m_GridX;
     int dy = m_PlayerTargetY - m_GridY;
 
+    // The player finishes the step they are on before anybody speaks: ended in the middle of
+    // it, the map would stay between two cells.
+    const bool playerMoving = map->GetPlayer() && map->GetPlayer()->IsMoving();
+
     // NPC has arrived next to the player
     if (std::abs(dx) <= 1 && std::abs(dy) <= 1 && !(dx == 0 && dy == 0)) {
-        EndWalkUp(map);
+        if (playerMoving) {   // stand and wait
+            StopMoving();
+            UpdateSprite();
+        } else {
+            EndWalkUp(map);
+        }
         return m_Transform.translation;
     }
     // Move one step closer
@@ -393,7 +402,7 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
     // Something is in the way: wait a while, then speak from here, so that the player isn't
     // held for good.
     m_BlockedMs += GameInput::DeltaMs();
-    if (m_BlockedMs >= BLOCKED_MS) EndWalkUp(map);
+    if (m_BlockedMs >= BLOCKED_MS && !playerMoving) EndWalkUp(map);
     return m_Transform.translation;
 }
 

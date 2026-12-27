@@ -8,6 +8,7 @@
 #include "PngIO.hpp"
 #include "ResourcePaths.hpp"
 #include <SDL_image.h>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 
@@ -60,6 +61,10 @@ json App::Snapshot() const {
     state["y"] = m_Character->GetGridY();
     state["facing"] = DirectionName(m_Character->GetFacingDirection());
     state["moving"] = m_Character->IsMoving();
+    // How far the map is drawn from where it stands with the player's cell in the middle, in
+    // whole pixels: [0, 0] unless a step is under way.
+    const glm::vec2 off = m_Map->GetCamera().Offset() - Camera::OffsetOnCell(m_Character->GetGridX(), m_Character->GetGridY());
+    state["offset"] = {std::lround(off.x), std::lround(off.y)};
     state["approaching"] = m_Map->IsNPCApproachActive();   // an NPC who saw the player walks up
     state["music"] = nullptr;   // the file that plays; null: a map without music
     if (!m_CurrentBGMPath.empty()) state["music"] = fs::u8path(m_CurrentBGMPath).filename().u8string();

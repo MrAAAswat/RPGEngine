@@ -35,6 +35,7 @@
 //                           stays open (the last command; "Play from here" ends so)
 //
 // PATH is a dotted path in the state dump (state, map, x, y, facing, moving,
+// offset ([x, y] in pixels: how far the map is drawn from its place for the player's cell),
 // approaching (somebody walks up to the player), music (the file's name; null: none),
 // dialogue, choices, choice (the one under the cursor), screen.name and what that screen adds, money, flags.NAME, items.NAME,
 // settings.volume, settings.fullscreen, settings.vsync, settings.scale, settings.width, settings.height); a missing value is null. VALUE is

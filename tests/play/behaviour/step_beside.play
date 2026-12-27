@@ -1,0 +1,24 @@
+# Stepping into the cell next to somebody who sees you: they speak when the step is done, and the
+# map stands on whole cells (offset: how far it is drawn from its place for the player's cell).
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Clear 2 4
+wait 5
+expect offset [0, 0]
+hold Up 3
+expect y 3
+wait_until state DIALOGUE max 60
+expect dialogue "Hey you!"
+expect offset [0, 0]
+press Z
+wait 2
+expect state OVERWORLD
+expect offset [0, 0]
+dump stepped
+warp Clear 2 3              # the same cell: the same picture
+wait 5
+expect state OVERWORLD
+expect offset [0, 0]
+dump warped
