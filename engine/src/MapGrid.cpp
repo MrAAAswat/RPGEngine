@@ -1,9 +1,10 @@
 #include "MapGrid.hpp"
 
+#include "Util/Logger.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
-#include <iostream>
 #include <sstream>
 
 namespace MapGrid {
@@ -12,7 +13,7 @@ MapLayer LoadCsv(const std::string& path) {
     MapLayer data;
     std::ifstream file(path);
     if (!file.is_open()) {
-        std::cerr << "ERROR: Could not open map file at " << path << "!\n";
+        LOG_ERROR("Could not open map file at {}", path);
         return data;
     }
     std::string line;
@@ -28,8 +29,7 @@ MapLayer LoadCsv(const std::string& path) {
             try {
                 row.push_back(std::stoi(cell));
             } catch (const std::exception& e) {
-                std::cerr << path << ": bad CSV value '" << cell << "' at row " << data.size() << ": " << e.what()
-                          << "\n";
+                LOG_ERROR("{}: bad CSV value '{}' at row {}: {}", path, cell, data.size(), e.what());
                 row.push_back(0);
             }
         }

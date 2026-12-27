@@ -325,6 +325,14 @@ TEST_F(StoryReachTest, PeopleTheGameWouldFindAreFound) {
     EXPECT_TRUE(Find().Got("flag", "guard"));
 }
 
+// The generated cave has no files: looking for what lies there would log an error.
+TEST_F(StoryReachTest, TheCaveLogsNoErrors) {
+    f.Connections("T 2 0 -> GENERATED_CAVE 0 0\n");
+    const LoggedErrors errors;
+    EXPECT_TRUE(Find().maps.count("GENERATED_CAVE"));
+    EXPECT_EQ(errors.Text(), "");
+}
+
 // The real story: every situation of The Finals can be reached, and the outline has nothing to say.
 TEST_F(StoryReachTest, EveryMainSituationOfTheFinalsIsReachable) {
     ContentTools::GameRuleSet set;

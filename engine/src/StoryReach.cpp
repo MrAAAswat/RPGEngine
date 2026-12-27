@@ -93,8 +93,9 @@ private:
         const auto it = m_Placed.find(map);
         if (it == m_Placed.end()) {
             std::set<int>& ids = m_Placed[map];
-            for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
             if (GeneratedMaps::IsGenerated(map)) ids.insert(GameConfig::NPC_TA1);   // no files: MapGenerator puts its guards there
+            else
+                for (const auto& row : MapGrid::LoadCsv(m_Root + "/maps/" + map + "_props.csv")) ids.insert(row.begin(), row.end());
         }
         const std::set<int>& ids = m_Placed[map];
         for (const auto& item : m_Items)
