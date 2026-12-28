@@ -947,7 +947,8 @@ are replaced, and the licences are written down. The GitHub repository is privat
 history holds those files too, so a public release starts from a clean copy.
 
 **For the owner to decide before phase 44:** the Direction above says to build only what the detective case needs. Phases 42
-and 43 fit it; a front door for other people's games goes beyond it.
+and 43 fit it; a front door for other people's games goes beyond it. **Decided 2026-12-29:** widened. The owner chose a
+separate program, RPGEngine Studio (`docs/superpowers/specs/2026-12-29-phase44-front-door-design.md`).
 
 ## Open questions (all decided except the art)
 
