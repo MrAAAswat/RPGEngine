@@ -61,6 +61,20 @@ TEST_F(SaveSystemTest, RoundTrip) {
     EXPECT_TRUE(GameFlags::Get("got_starter"));
 }
 
+// A user whose Windows name has letters outside the system's code page (the manifest: rpgengine_utf8).
+TEST_F(SaveSystemTest, SavesInAFolderWithAnyLetters) {
+    const fs::path folder = fs::temp_directory_path() / fs::u8path("Caf\xC3\xA9 \xE4\xB8\xAD\xE6\x96\x87");
+    fs::create_directories(folder);
+    const std::string path = (folder / "save.json").u8string();
+    SaveSystem::GameState state, loaded;
+    state.money = 7;
+    ASSERT_TRUE(SaveSystem::SaveGame(state, path));
+    EXPECT_TRUE(fs::exists(folder / "save.json"));   // there, not in a folder with other letters
+    ASSERT_TRUE(SaveSystem::LoadGame(loaded, path));
+    EXPECT_EQ(loaded.money, 7);
+    fs::remove_all(folder);
+}
+
 TEST_F(SaveSystemTest, MissingFileReturnsFalse) {
     SaveSystem::GameState loaded;
     EXPECT_FALSE(SaveSystem::LoadGame(loaded, m_Path.string()));

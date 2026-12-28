@@ -6,6 +6,7 @@
 list(TRANSFORM TEST_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 add_executable(RPGEngineTests ${TEST_FILES})
 target_link_libraries(RPGEngineTests PRIVATE DetectiveGame RPGEngineCore GTest::gtest_main)
+rpgengine_utf8(RPGEngineTests)
 # AssetNamesTest reads engine/src/ and games/ to check asset paths written in code.
 target_compile_definitions(RPGEngineTests PRIVATE RPGENGINE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
@@ -45,6 +46,9 @@ endforeach()
 # The engine with another game: its content passes the same checks.
 if(TARGET RPGEngineSample)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
+    add_test(NAME Tools.UnicodeFolder
+        COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:RPGEngineSample> -DRESOURCES=$<TARGET_FILE_DIR:RPGEngineSample>/Resources
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/unicode -P ${CMAKE_CURRENT_SOURCE_DIR}/UnicodeFolder.cmake)
 endif()
 
 # Lost Property has rules of its own, so its own test program (each links one game).
@@ -52,6 +56,7 @@ endif()
 if(TARGET LostProperty)
     add_executable(LostPropertyTests LostPropertyTest.cpp)
     target_link_libraries(LostPropertyTests PRIVATE LostPropertyGame RPGEngineCore GTest::gtest_main)
+    rpgengine_utf8(LostPropertyTests)
     add_dependencies(LostPropertyTests LostPropertyResources)
     set_target_properties(LostPropertyTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:LostProperty>)
     if(MINGW)

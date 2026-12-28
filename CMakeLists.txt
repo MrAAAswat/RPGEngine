@@ -92,6 +92,22 @@ function(rpgengine_link_engine game)
     endif()
 endfunction()
 
+# On Windows a program's narrow strings (std::ifstream, getenv, SDL's and PTSD's file names) are in the
+# system's code page unless its manifest says UTF-8, as the engine's strings are. Without it a folder
+# named with letters outside that code page can't be read. Every program needs it. (Windows 10 1903 and up.)
+if(WIN32)
+    enable_language(RC)
+endif()
+function(rpgengine_utf8 target)
+    if(MSVC)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/engine/windows/utf8.manifest)
+    elseif(WIN32)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/engine/windows/utf8.rc)
+        set_source_files_properties(${CMAKE_SOURCE_DIR}/engine/windows/utf8.rc TARGET_DIRECTORY ${target}
+            PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/engine/windows/utf8.manifest)
+    endif()
+endfunction()
+
 # The program for a game: the engine's main.cpp and the game.
 function(rpgengine_add_executable name game)
     add_executable(${name} ${SRC_DIR}/main.cpp)
@@ -101,6 +117,7 @@ function(rpgengine_add_executable name game)
         target_compile_options(${name} PRIVATE -Wall -Wextra -pedantic)
     endif()
     target_link_libraries(${name} SDL2::SDL2main ${game} RPGEngineCore)
+    rpgengine_utf8(${name})
     if(MINGW)
         # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
         # runs on machines without MinGW, whatever DLLs are on PATH.
