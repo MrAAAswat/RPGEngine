@@ -133,6 +133,27 @@ TEST_F(ResourcePathsTest, MissingFilesComeFromAssetsFrom) {
     EXPECT_EQ(ResourcePaths::Detail::ReadAssetsFrom(root), "");   // not a folder
 }
 
+TEST_F(ResourcePathsTest, AGamesOwnFontsComeBeforeTheFinals) {
+    using ResourcePaths::Detail::FontIn;
+    const fs::path game = m_Temp / "game", main = m_Temp / "main";
+    fs::create_directories(game / "Fonts");
+    fs::create_directories(main / "Fonts");
+    auto touch = [](const fs::path& p) { std::ofstream(p) << "x"; };
+    touch(main / "Fonts" / "power clear.ttf");
+    touch(main / "Fonts" / "micross.ttf");
+    const std::string root = game.generic_u8string(), from = main.generic_u8string();
+    EXPECT_EQ(FontIn(from, "", "text"), from + "/Fonts/power clear.ttf");   // The Finals
+    EXPECT_EQ(FontIn(from, "", "menu"), from + "/Fonts/micross.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), from + "/Fonts/power clear.ttf");   // a game that takes its files from there
+    EXPECT_EQ(FontIn(root, from, "menu"), from + "/Fonts/micross.ttf");
+    touch(game / "Fonts" / "text.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), root + "/Fonts/text.ttf");
+    EXPECT_EQ(FontIn(root, from, "menu"), root + "/Fonts/text.ttf");   // one font is enough
+    touch(game / "Fonts" / "menu.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), root + "/Fonts/text.ttf");
+    EXPECT_EQ(FontIn(root, from, "menu"), root + "/Fonts/menu.ttf");
+}
+
 TEST_F(ResourcePathsTest, TheTestsTempFolderIsThisProcesssOwn) {
     const std::string own = "rpgengine_tests_" + ProcessId();
     EXPECT_NE(fs::temp_directory_path().generic_string().find(own), std::string::npos) << fs::temp_directory_path();

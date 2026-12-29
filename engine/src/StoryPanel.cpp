@@ -192,7 +192,7 @@ StoryPanel::Stamps StoryPanel::StampsOf(const std::string& root) {
 }
 
 void StoryPanel::LoadFont() {
-    const std::string path = ResourcePath("Fonts/micross.ttf");
+    const std::string path = ResourcePaths::Font("menu");
     std::error_code ec;
     if (!fs::exists(fs::u8path(path), ec)) return;   // ImGui's own font, then
     ImGuiIO& io = ImGui::GetIO();

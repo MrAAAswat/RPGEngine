@@ -20,7 +20,7 @@ InventoryMenu::InventoryMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Tab Header Title
     m_HeaderText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/power clear.ttf"), 34, "ITEMS", Util::Color(255, 255, 255)
+        ResourcePaths::Font("text"), 34, "ITEMS", Util::Color(255, 255, 255)
     );
     m_HeaderTextObj = std::make_shared<Util::GameObject>();
     m_HeaderTextObj->SetDrawable(m_HeaderText);
@@ -145,7 +145,7 @@ void InventoryMenu::RebuildDisplay() {
         m_LargePreviewIcon->SetVisible(false);
 
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 34, "  (Empty)", Util::Color(140, 140, 140)
+            ResourcePaths::Font("text"), 34, "  (Empty)", Util::Color(140, 140, 140)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
@@ -169,7 +169,7 @@ void InventoryMenu::RebuildDisplay() {
         std::string lineText = prefix + currentList[i].first + "   x" + std::to_string(currentList[i].second);
 
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 34, lineText, Util::Color(70, 70, 70)
+            ResourcePaths::Font("text"), 34, lineText, Util::Color(70, 70, 70)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
