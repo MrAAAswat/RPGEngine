@@ -292,13 +292,13 @@ std::string GameProblem(const std::string& message, const Words& words) {
         if (field == "title") return "The game has no title. Give it one with Game > Title and menu";
         if (field == "start") return "The game doesn't say well where a new game starts." + MEND;
         if (field == "saves")
-            return "The name of the folder for the game's saves (\"saves\" in game.json) is missing or can't be used: it needs small "
-                   "letters, digits and -";
+            return "The name of the folder for the game's saves is missing or can't be used. RPGEngine Studio's first page can mend it";
         return "Whether the start menu shows " + (field == "bag" ? std::string("a bag") : field) +
                " isn't said well. Choose it with Game > Title and menu";
     }
     if (message.rfind("game.json: ", 0) == 0)
-        return "The file with the game's title and start, game.json, can't be read. Nothing here changes it until it is mended by hand";
+        return "The game's title and start can't be read, and nothing here changes them until they can. RPGEngine Studio's first page "
+               "can mend them";
     return "";
 }
 
@@ -345,6 +345,16 @@ std::string Plain(const std::string& message, const Words& words) {
     if (const std::string parts = Place(owner, segments); !parts.empty()) place += (place.empty() ? "" : ": ") + parts;
     if (place.empty()) return Capitalised(problem);
     return Capitalised(place) + ": " + problem;
+}
+
+std::string PlainNames(const std::string& names, const Words& words) {
+    static const std::regex FILE(R"re( in (?:[a-z_]+\.(?:json|txt)|the data files))re"), NPC(R"re(NPC (\d+))re");
+    std::string rest = std::regex_replace(names, FILE, ""), out;
+    for (std::smatch m; std::regex_search(rest, m, NPC); rest = m.suffix().str()) {
+        const std::string name = words.person ? words.person(std::stoi(m[1].str())) : "";
+        out += m.prefix().str() + (name.empty() ? "person " + m[1].str() : name);
+    }
+    return out + rest;
 }
 
 }  // namespace FriendlyErrors

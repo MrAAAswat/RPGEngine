@@ -5,6 +5,7 @@
 #include "AssetRegistry.hpp"
 #include "EditJournal.hpp"
 #include "FallbackImages.hpp"
+#include "FriendlyErrors.hpp"
 #include "GameFile.hpp"
 #include "MapChecks.hpp"
 #include "MapDocument.hpp"
@@ -169,7 +170,7 @@ public:
     glm::vec2 PointAtPixel(float px, float py) const;
 
     // What names this map's cells by number, so that it can't grow to the left or the top; "" if nothing.
-    const std::string& NamedBy() const { return m_NamedBy; }
+    std::string NamedBy() const { return simple ? FriendlyErrors::PlainNames(m_NamedBy, PlainWords()) : m_NamedBy; }
     // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
     glm::ivec2 TakeShift() { return std::exchange(m_Shift, {0, 0}); }
 
@@ -211,6 +212,7 @@ private:
     void RedrawPart(const MapPreview::PixelRect& part);
     std::vector<Diagnostic> ReadGame();   // game.json into m_GameFile, and its problems
     bool WriteGame(const std::string& text, const std::string& done);
+    FriendlyErrors::Words PlainWords() const;   // people and things as the palette calls them
     // The files the catalog, the grade and the warps are read from.
     std::vector<std::string> DataInputs() const;
     std::string CellText(int x, int y) const;

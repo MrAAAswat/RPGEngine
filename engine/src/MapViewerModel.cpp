@@ -446,10 +446,12 @@ std::string MapViewerModel::HoverText(int x, int y) const {
 // ---- Editing ----
 
 std::string MapViewerModel::WhyNotEditable() const {
+    if (m_BuildCopy && !editCopy && simple) return "this is a copy that is made again and again: change the game's own folder instead";
     if (m_BuildCopy && !editCopy)
         return "this is the build folder's copy of Resources, which the next build overwrites: point "
                "RPGENGINE_RESOURCE_DIR at the game's own Resources folder to edit it (or pass --edit-copy)";
     if (m_OldPicture.empty()) return "";
+    if (simple) return "nothing can be changed while one of the game's files can't be read (see Problems)";
     return "editing is off until " + m_OldPicture + " can be read (see Problems)";
 }
 
@@ -642,7 +644,7 @@ bool MapViewerModel::MayShift(size_t first, size_t last) {
     bool shifts = false;
     for (size_t i = first; i < last; ++i) shifts |= edits.order[i].shift != glm::ivec2(0, 0);
     if (!shifts || m_NamedBy.empty()) return true;
-    statusLine = "not done: it would give every cell of the map a new number, and these use them now: " + m_NamedBy;
+    statusLine = "not done: it would give every cell of the map a new number, and these use them now: " + NamedBy();
     return false;
 }
 
@@ -995,7 +997,8 @@ bool MapViewerModel::SetNpcField(int id, const std::string& field, const nlohman
 std::string MapViewerModel::WhyNotGame() const {
     if (!m_HasGame) return "this game has no game.json: its title and its start are in its code";
     const std::string why = WhyNotEditable();
-    return why.empty() ? m_GameBroken : why;
+    if (!why.empty() || m_GameBroken.empty()) return why;
+    return simple ? "the game's title and start can't be read now (see Problems)" : m_GameBroken;
 }
 
 glm::ivec2 MapViewerModel::StartHere() const {
@@ -1133,7 +1136,7 @@ Rgba MapViewerModel::PictureArt(const std::string& file) {
     return art;
 }
 
-std::string MapViewerModel::Plain(const std::string& message) const {
+FriendlyErrors::Words MapViewerModel::PlainWords() const {
     FriendlyErrors::Words words;
     words.person = [this](int id) {
         const CatalogEntry* e = m_Catalog.Find(id, false);
@@ -1146,8 +1149,10 @@ std::string MapViewerModel::Plain(const std::string& message) const {
         for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return name;
     };
-    return FriendlyErrors::Plain(message, words);
+    return words;
 }
+
+std::string MapViewerModel::Plain(const std::string& message) const { return FriendlyErrors::Plain(message, PlainWords()); }
 
 std::string MapViewerModel::Plain(const Diagnostic& problem) const {
     // game.json's own problems name only the field, which says nothing without the file.

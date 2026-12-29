@@ -26,5 +26,7 @@ struct Words {
 };
 
 std::string Plain(const std::string& message, const Words& words = {});
+// MapChecks::NamesOfCells' list without the files' names: "1 warp, the start of a new game".
+std::string PlainNames(const std::string& names, const Words& words = {});
 
 }  // namespace FriendlyErrors

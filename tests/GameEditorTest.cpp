@@ -319,6 +319,33 @@ TEST_F(GameInEditorTest, AGameWithCodeHasNoneOfIt) {
     EXPECT_FALSE(fs::exists(fs::u8path(f.Root() + "/data/game.json")));
 }
 
+// Neither a file's name nor a field's, wherever the reason is shown.
+TEST_F(GameInEditorTest, SimpleModeNamesNoFile) {
+    auto wordy = [](const std::string& text) {
+        return text.empty() || text.find(".json") != std::string::npos || text.find(".txt") != std::string::npos ||
+               text.find('"') != std::string::npos || text.find("RPGENGINE") != std::string::npos;
+    };
+    MapViewerModel m = Model();
+    m.simple = true;
+    EXPECT_NE(m.NamedBy().find("the start of a new game"), std::string::npos) << m.NamedBy();   // why it can't grow there
+    EXPECT_FALSE(wordy(m.NamedBy())) << m.NamedBy();
+    SaveGame(Replaced(FILE_TEXT, "two-rooms-1a2b", "Two Rooms"));
+    ASSERT_TRUE(m.Poll());
+    ASSERT_EQ(Problems(m).size(), 1u);
+    EXPECT_FALSE(wordy(m.Plain(m.Problems()[0]))) << m.Plain(m.Problems()[0]);
+    SaveGame("{");
+    ASSERT_TRUE(m.Poll());
+    EXPECT_FALSE(wordy(m.WhyNotGame())) << m.WhyNotGame();
+    EXPECT_FALSE(wordy(m.WhyNotStart(2, 1))) << m.WhyNotStart(2, 1);
+    EXPECT_FALSE(wordy(m.Plain(m.Problems()[0]))) << m.Plain(m.Problems()[0]);
+    EXPECT_FALSE(m.SetStart(2, 1));
+    EXPECT_FALSE(wordy(m.statusLine)) << m.statusLine;
+    std::ofstream(fs::u8path(f.Root() + "/.copied-by-build")) << "x";
+    MapViewerModel copy = Model();
+    copy.simple = true;
+    EXPECT_FALSE(wordy(copy.WhyNotGame())) << copy.WhyNotGame();
+}
+
 TEST_F(GameInEditorTest, SimpleModeSaysWhatIsWrongAndHowToMendIt) {
     const std::string mend = "Right-click a cell and choose \"The game starts here\"";
     MapViewerModel m = Model();
