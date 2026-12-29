@@ -76,6 +76,8 @@ jobs:
           done
           # The player with a game beside it, in a folder named with letters of any kind.
           xvfb-run -a -s "-screen 0 1280x720x24" cmake -DPLAYER=build/games/data/RPGEnginePlayer -DSOURCE=. -DOUT=player-folder -P tests/PlayerFolder.cmake || { echo "::error::the player with a game beside it failed"; status=1; }
+          # A game exported by the Studio, played with the original gone.
+          xvfb-run -a -s "-screen 0 1280x720x24" cmake -DSTUDIO=build/games/data/RPGEngineStudio -DSOURCE=. -DOUT=exported-game -P tests/ExportedGame.cmake || { echo "::error::the exported game failed"; status=1; }
           # The walk cycle runs on the game's frame time: a second run draws the same frames.
           s=tests/play/walk_frames.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" --out playtest-again/walk_frames || { echo "::error::$s failed the second time (exit $?)"; status=1; }
