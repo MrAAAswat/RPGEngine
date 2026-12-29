@@ -390,6 +390,7 @@ Result Export(const From& from, const GameFile& game, const std::string& into) {
         if (fs::exists(resources / "assets-from.txt", ec) && ResourcePaths::Detail::ReadAssetsFrom(from.resources).empty())
             throw Failed{"the folder that assets-from.txt names isn't there, so the pictures it lends the game can't be copied"};
 
+        if (!fs::exists(goal.root_path(), ec)) throw Failed{"there is no " + goal.root_path().u8string()};   // a stick taken out
         MakeFolder(goal);
         const fs::path temporary = goal / fs::u8path(RandomName());
         if (!fs::create_directory(temporary, ec)) throw Failed{"can't write in " + goal.u8string() + (ec ? ": " + ec.message() : "")};

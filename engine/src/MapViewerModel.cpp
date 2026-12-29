@@ -1026,19 +1026,7 @@ Rgba MapViewerModel::PictureArt(const std::string& file) {
 }
 
 std::string MapViewerModel::Plain(const std::string& message) const {
-    FriendlyErrors::Words words;
-    words.person = [this](int id) {
-        const CatalogEntry* e = m_Catalog.Find(id, false);
-        return e && e->kind == EntryKind::NPC && !e->name.empty() ? e->name : std::string();
-    };
-    words.thing = [this](const std::string& kind, int id) {
-        const CatalogEntry* e = m_Catalog.Find(id, kind == "tile");
-        if (!e) return std::string();
-        std::string name = MapEditor::DisplayName(*e);
-        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return name;
-    };
-    return FriendlyErrors::Plain(message, words);
+    return FriendlyErrors::Plain(message, FriendlyErrors::WordsOf(m_Catalog));
 }
 
 void MapViewerModel::ForgetRedo(Edits& edits) {

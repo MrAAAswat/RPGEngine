@@ -15,6 +15,8 @@
 #include <functional>
 #include <string>
 
+class MapCatalog;
+
 namespace FriendlyErrors {
 
 struct Words {
@@ -23,6 +25,9 @@ struct Words {
     // "NPC" or "item"); "" or none: "the tile", "the prop"...
     std::function<std::string(const std::string& kind, int id)> thing;
 };
+
+// The names in `catalog`, as the palette shows them. It has to outlive the words.
+Words WordsOf(const MapCatalog& catalog);
 
 std::string Plain(const std::string& message, const Words& words = {});
 
