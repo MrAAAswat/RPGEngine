@@ -1,0 +1,18 @@
+RPGEngine Studio
+================
+
+Make a small role-playing game without programming, and give it to your friends.
+
+Start RPGEngineStudio, press "New game...", give it a title and press "Make the game".
+It opens in the editor, and it can be played already: two rooms and somebody to talk to.
+Change what you like, then press "Play" to try it, and "Export..." to make a folder
+that runs on a computer without this program.
+
+Keep everything in this folder together: the program needs the files beside it.
+Your games are saved in a folder of your own (Documents/RPGEngine Games, unless you
+choose another), never in here, so a newer Studio can simply take this one's place.
+
+Windows may say that it doesn't know this program, because it isn't signed:
+"More info", then "Run anyway".
+
+LICENSE is this program's licence; licences/ has those of the libraries in it.

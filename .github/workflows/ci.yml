@@ -205,6 +205,29 @@ jobs:
           done
           if ldd dist/RPGEngine/RPGEngine | grep "not found"; then exit 1; fi
 
+      # The Studio as a folder of its own, away from the source tree: a game is made, exported and played.
+      - name: Install the Studio and use it
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          cmake --install build --component studio --strip --prefix "$RUNNER_TEMP/RPGEngine Studio"
+          cd "$RUNNER_TEMP"
+          "RPGEngine Studio/RPGEngineStudio" --new "My Game"
+          "RPGEngine Studio/RPGEngineStudio" --export "My Game" --to out
+          rm -r "My Game"
+          xvfb-run -a -s "-screen 0 1280x720x24" "out/My Game/My Game" --script "$GITHUB_WORKSPACE/games/starter/starter.play" --out played --hidden
+          xvfb-run -a -s "-screen 0 1280x720x24" "RPGEngine Studio/RPGEngineStudio" --screenshot "$GITHUB_WORKSPACE/studio/start.png"
+
+      # To try, for whoever may see this repository; never part of a release.
+      - name: Upload the Studio
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-linux
+          path: |
+            ${{ runner.temp }}/RPGEngine Studio/
+            studio/
+
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
         run: cd build && cpack
@@ -213,7 +236,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/*.zip --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/RPGEngine-*.zip --generate-notes   # not RPGEngineStudio-*.zip
 
   # Windows with MinGW-w64 (the toolchain used for local Windows builds).
   # Build and tests only; Windows release zips are still made locally.

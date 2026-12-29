@@ -168,6 +168,16 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Resources/ DESTINATION Resources C
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/assets/shaders DESTINATION ptsd-assets COMPONENT game)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/README.md ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
         DESTINATION . COMPONENT game)
+# RPGEngine Studio, a zip of its own (component "studio"): the two programs and, as in the build
+# folder, what they need beside them (games/data/CMakeLists.txt).
+if(RPGENGINE_BUILD_STUDIO)
+    install(TARGETS RPGEngineStudio RPGEnginePlayer RUNTIME DESTINATION . COMPONENT studio)
+    foreach(folder ptsd-assets licences starter)
+        install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/games/data/${folder} DESTINATION . COMPONENT studio)
+    endforeach()
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/games/data/READ ME.txt" ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
+            DESTINATION . COMPONENT studio)
+endif()
 
 set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
@@ -175,8 +185,13 @@ set(CPACK_GENERATOR ZIP)
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)   # zip contains RPGEngine-<ver>-<OS>/
 set(CPACK_COMPONENTS_ALL game)
+if(RPGENGINE_BUILD_STUDIO)
+    list(APPEND CPACK_COMPONENTS_ALL studio)
+endif()
+set(CPACK_STRIP_FILES ON)
 set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
 set(CPACK_ARCHIVE_GAME_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
+set(CPACK_ARCHIVE_STUDIO_FILE_NAME "RPGEngineStudio-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
 include(CPack)
 
 # ---- Tests ---------------------------------------------------------------
