@@ -28,6 +28,13 @@ run(2 "isn't a game's folder" "${STUDIO}" --game . --check)
 run(2 "--check needs a game" "${STUDIO}" --check)
 run(2 "--game needs" "${STUDIO}" --game)
 
+# --map-view opens the start map if none is named (that needs a window); its form is only "game".
+run(2 "the only form here is game" "${STUDIO}" --game "Café 中文" --map-view --form nope --screenshot x.png)
+run(2 "needs a map" "${STUDIO}" --game "Café 中文" --map-view --bench 1)
+file(RENAME "${folder}/Resources/maps" "${folder}/maps")
+run(1 "this game has no maps yet" "${STUDIO}" --game "Café 中文" --map-view)
+file(RENAME "${folder}/maps" "${folder}/Resources/maps")
+
 # What a game can't start with is said, by the check and by the player.
 file(WRITE "${OUT}/s.play" "quit\n")
 file(READ "${folder}/Resources/data/game.json" good)

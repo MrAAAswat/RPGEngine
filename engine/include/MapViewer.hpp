@@ -37,6 +37,7 @@ public:
         std::string tool;      // with that editing tool (select, place, ground, walls, warp, zone); the zone
                                // tool selects the zone at (x, y)
         bool simple = false;   // simple mode on (View > Simple mode)
+        std::string form;      // "game": the title and menu form open; editing
         std::string import;    // the pictures form open with these PNGs (a folder or a file); editing
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
@@ -65,6 +66,10 @@ private:
     void DrawFootprint(float originX, float originY, const Footprint& art, bool quiet = false);
     // The cells with a problem: a red (error) or yellow (warning) corner and outline.
     void DrawProblemMarks(float originX, float originY);
+    // The cell a new game starts on, outlined in green under a tag "start". Drawn over the picture,
+    // which stays what --map-image makes. Nothing for a game without a game.json.
+    void DrawStartMark(float originX, float originY);
+    void TitleWindow();   // with the game's title, which may have changed
     void DrawGuide();   // the first-run guide's cards
     void DrawKeys();    // Help > Keys: EditorKeys::Table()
     // Shows the cells low..high (both in it) as big as fits, on the next frame.
@@ -82,6 +87,7 @@ private:
     MapViewerModel m_Model{"", ""};
     std::vector<std::string> m_Maps;
     std::string m_Map;
+    std::string m_WindowTitle;
     unsigned int m_Texture = 0;
     int m_MaxTexture = 0;
     int m_TextureW = 0, m_TextureH = 0;   // the picture's size in m_Texture; 0 = nothing uploaded
@@ -117,6 +123,7 @@ private:
     float m_PlayAtX = -1, m_PlayAtY = -1;  // where (screen pixels); -1: beside the cell
 };
 
-// What --map-view does: shows `map`, in the viewer that is already open if
-// there is one. Returns the exit code.
+// What --map-view does: shows the map `target` names, in the viewer that is already
+// open if there is one. Returns the exit code. "": the map a new game starts on, else
+// the first (GameEditor::MapToOpen).
 int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit, bool editCopy = false);

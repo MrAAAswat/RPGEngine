@@ -320,7 +320,7 @@ bool MapEditPanel::DrawForms(MapViewerModel& model) {
         m_MapToOpen = m_Forms.MapName();
         m_Tool = Tool::GROUND;
     }
-    if (done == MapForms::Done::PICTURES) return true;
+    if (done == MapForms::Done::PICTURES || done == MapForms::Done::GAME) return true;
     if (done != MapForms::Done::ASSET) return false;
     ForgetTextures();
     m_Search[0] = '\0';

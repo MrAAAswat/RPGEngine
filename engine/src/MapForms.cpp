@@ -1,6 +1,7 @@
 #include "MapForms.hpp"
 
 #include "GameConfig.hpp"
+#include "GameEditor.hpp"
 #include "MapLayout.hpp"
 #include "pch.hpp"   // ImGui
 
@@ -13,7 +14,7 @@
 namespace {
 
 constexpr const char *MAP_FORM = "New map", *ASSET_FORM = "###asset", *PERSON_FORM = "New person",
-                     *IMPORT_FORM = "Import pictures";
+                     *IMPORT_FORM = "Import pictures", *GAME_FORM = "Title and menu";
 const char* const FACINGS[] = {"Down", "Up", "Left", "Right"};
 const char* const FRAMES[] = {"standing", "step 2", "step 3"};
 const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), YELLOW(1.0f, 0.85f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
@@ -66,6 +67,15 @@ void MapForms::OpenPerson(const MapViewerModel& model) {
     m_Sprites = model.Sprites();
     ForgetTextures();
     m_OpenPerson = true;
+}
+
+void MapForms::OpenGame(const MapViewerModel& model) {
+    m_GameWas = model.Game();
+    std::snprintf(m_Title, sizeof(m_Title), "%s", m_GameWas.title.c_str());
+    m_TitleTyped = false;
+    m_Bag = m_GameWas.bag;
+    m_Money = m_GameWas.money;
+    m_OpenGame = true;
 }
 
 void MapForms::OpenImport(const MapViewerModel& model, const std::vector<std::string>& files, bool forPerson) {
@@ -213,11 +223,44 @@ MapForms::Done MapForms::Draw(MapViewerModel& model) {
     if (m_OpenAsset) ImGui::OpenPopup(ASSET_FORM);
     if (m_OpenPerson) ImGui::OpenPopup(PERSON_FORM);
     if (m_OpenImport) ImGui::OpenPopup(IMPORT_FORM);
-    m_OpenMap = m_OpenAsset = m_OpenPerson = m_OpenImport = false;
+    if (m_OpenGame) ImGui::OpenPopup(GAME_FORM);
+    m_OpenMap = m_OpenAsset = m_OpenPerson = m_OpenImport = m_OpenGame = false;
     if (const Done done = DrawNewMap(model); done != Done::NOTHING) return done;
     if (const Done done = DrawPerson(model); done != Done::NOTHING) return done;
     if (const Done done = DrawImport(model); done != Done::NOTHING) return done;
+    if (const Done done = DrawGame(model); done != Done::NOTHING) return done;
     return DrawAsset(model);
+}
+
+MapForms::Done MapForms::DrawGame(MapViewerModel& model) {
+    CentreNextWindow();
+    if (!ImGui::BeginPopupModal(GAME_FORM, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return Done::NOTHING;
+    Done done = Done::NOTHING;
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(320);
+    ImGui::InputText("title", m_Title, sizeof(m_Title), ImGuiInputTextFlags_AutoSelectAll);
+    if (ImGui::IsItemEdited()) m_TitleTyped = true;
+    ImGui::TextColored(DIM, "On the game's first page and its window. Saves stay when it changes.");
+    ImGui::Spacing();
+    ImGui::Checkbox("The start menu has a bag", &m_Bag);
+    ImGui::Checkbox("The start menu shows money", &m_Money);
+    // Only what was changed here: the file may have been changed outside since the form opened.
+    GameFile to = model.Game();
+    if (m_TitleTyped) to.title = m_Title;
+    if (m_Bag != m_GameWas.bag) to.bag = m_Bag;
+    if (m_Money != m_GameWas.money) to.money = m_Money;
+    std::string problem = model.WhyNotGame();
+    if (problem.empty()) problem = GameEditor::TitleProblem(to.title);
+    const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    if (SaveOrCancel(problem, "Save") || (enter && problem.empty())) {
+        if (model.SetGame(to)) {
+            done = Done::GAME;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndPopup();
+    return done;
 }
 
 MapForms::Done MapForms::DrawPerson(MapViewerModel& model) {
