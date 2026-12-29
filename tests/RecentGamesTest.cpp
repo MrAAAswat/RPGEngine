@@ -114,7 +114,8 @@ TEST_F(RecentGamesTest, AskingAboutACopyReadsNoFiles) {
     games.Add(a);
     games.Add(b);
     fs::remove_all(fs::u8path(a));   // asked in every frame, so from what is known
-    EXPECT_EQ(games.SharesSaves(a), b);
+    EXPECT_EQ(games.SharesSaves(b), a);
+    EXPECT_EQ(games.SharesSaves(a), "");   // it was there first
     EXPECT_EQ(games.Find(a).title, "A");
 }
 

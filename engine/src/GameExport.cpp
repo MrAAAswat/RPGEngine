@@ -16,6 +16,7 @@
 #include <random>
 #include <set>
 #include <thread>
+#include <utility>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -392,9 +393,18 @@ Result Export(const From& from, const GameFile& game, const std::string& into) {
                                    [](const std::string& f) { return f == "assets-from.txt" || f.rfind("mapview/", 0) == 0; }),
                     files.end());
         for (const auto& link : links) result.notes.push_back(LinkNote(link));
-        CopyFiles(from.resources, files, building / "Resources", result.notes);
         const Used used = FindUsed(from.resources);
         if (!used.error.empty()) throw Failed{used.error};
+#ifdef _WIN32
+        // Files copied under the short temporary name would end up past Windows' 260 with the game's own, unnoticed.
+        size_t longest = std::max<size_t>(64, fs::u8path(program).wstring().size());   // 64: more than any licence or shader
+        for (const std::vector<std::string>* list : {&std::as_const(files), &used.files})
+            for (const auto& file : *list) longest = std::max(longest, fs::u8path("Resources/" + file).wstring().size());
+        const size_t folder = std::max(fs::u8path(name + " 99").wstring().size(), building.filename().wstring().size());
+        if (goal.wstring().size() + 1 + folder + 1 + longest >= 260)
+            throw Failed{"the path of " + goal.u8string() + " is too long for Windows with the game's files in it: choose a shorter one"};
+#endif
+        CopyFiles(from.resources, files, building / "Resources", result.notes);
         result.notes.insert(result.notes.end(), used.notes.begin(), used.notes.end());
         if (!used.files.empty()) CopyFiles(used.from, used.files, building / "Resources", result.notes);
 

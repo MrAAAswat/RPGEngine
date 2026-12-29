@@ -380,9 +380,12 @@ std::vector<std::string> WhyCantStart() {
     const std::string& root = ResourcePaths::Root();
     const GameFile game = GameFile::Load(root, problems);
     if (!game.start.map.empty())
-        for (const char* layer : {"_ground.csv", "_props.csv"})
-            if (!fs::is_regular_file(fs::u8path(root + "/maps/" + game.start.map + layer), ec))
-                problems.push_back("game.json: start.map: there is no maps/" + game.start.map + layer);
+        for (const char* layer : {"_ground.csv", "_props.csv"}) {
+            if (fs::is_regular_file(fs::u8path(root + "/maps/" + game.start.map + layer), ec)) continue;
+            problems.push_back("The map a new game starts on, " + game.start.map + ", isn't there (maps/" + game.start.map + layer + ")." +
+                               (IS_STUDIO ? " Edit the game, right-click a cell and choose \"The game starts here\"." : ""));
+            break;
+        }
     if (!problems.empty()) problems.push_back("(in " + root + ")");
     return problems;
 }

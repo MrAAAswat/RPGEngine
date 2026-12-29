@@ -758,7 +758,8 @@ OUT named after the title, with the program, everything the game needs and a `RE
 and send it: it runs without the Studio, on the kind of system it was made on. It never replaces anything
 (a second export is `The Old Library 2`). With problems nothing is made, unless you add `--anyway`;
 `--simple` says them in plain words. Use a Release build of the Studio: a Debug one makes a large, slow game.
-An export that was interrupted can leave a folder `.rpgengine-export-...` in OUT: you can delete it.
+An export that was interrupted can leave a folder `.rpgengine-export-...` in OUT, and a new game that was
+interrupted a folder `new-game-...`: you can delete them.
 
 A game with rules, data files or screens of its own needs C++: a `GameDefinition` with them in `SetUp`
 and `MakeScreen`, and a `CMakeLists.txt` added to the top one with `add_subdirectory`; `games/lost_property/` is a small example, `games/detective/` a bigger one.

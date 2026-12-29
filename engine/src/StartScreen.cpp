@@ -294,9 +294,9 @@ void StartScreen::DrawGame(const RecentGame& game) {
     }
     if (beside) ImGui::SetCursorPosY(std::max(below, ImGui::GetCursorPosY()));
     if (!game.problem.empty()) Wrapped("This game " + game.problem + ".", BAD);
-    if (game.canMend) Wrapped("Mend writes a new one from what is left, and keeps the old one in mapview/backup.", DIM);
+    if (game.canMend) Wrapped(game.noFile ? "Mend writes a new one from the game's maps." : "Mend writes a new one from what is left, and keeps the old one in mapview/backup.", DIM);
     if (const std::string other = game.problem.empty() ? m_Model.CopyOf(folder) : ""; !other.empty()) {
-        Wrapped("It shares its saves with " + other + ": one is a copy of the other. The saves made so far would stay with that one.", DIM);
+        Wrapped("It shares its saves with " + other + ": it is a copy of it. With saves of its own, somebody can play both. Friends who have this one exported already would begin again.", DIM);
         if (ImGui::Button("Give this one saves of its own")) m_Then = [this, folder] { m_Model.OwnSaves(folder); };
     }
     ImGui::Spacing();

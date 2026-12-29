@@ -291,3 +291,19 @@ TEST_F(GameExportTest, ANewGamesCreditsGoWithIt) {
         EXPECT_TRUE(Has(folder + "/Fonts/OFL.txt")) << folder;
     }
 }
+
+#ifdef _WIN32
+// The files are copied under a short name first; with the title's they would be too long to open.
+TEST_F(GameExportTest, APlaceTooDeepForWindowsIsRefused) {
+    game.title = std::string(60, 'T');
+    const size_t base = (m_Dir / "x").wstring().size() - 1;
+    ASSERT_LT(base, 150u);
+    const auto into = [&](size_t length) { return std::string(length - base, 'd'); };
+    const auto refused = Export(into(180));   // the program would be at 180 + 1 + 60 + 1 + 64
+    EXPECT_NE(refused.error.find("too long for Windows"), std::string::npos) << refused.error;
+    EXPECT_FALSE(Has(into(180)));   // nothing is left
+    game.title = "T";
+    const auto made = Export(into(base + 1));
+    EXPECT_EQ(made.error, "");
+}
+#endif

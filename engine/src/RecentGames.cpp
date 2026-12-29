@@ -47,6 +47,7 @@ RecentGame RecentGames::Look(const std::string& folder) {
     const std::string resources = folder + "/Resources";
     if (!GameFile::Exists(resources)) {
         game.problem = "can't be opened: its file game.json is missing";
+        game.noFile = true;
         game.canMend = fs::is_directory(fs::u8path(resources + "/maps"), ec);
         return game;
     }
@@ -67,10 +68,10 @@ RecentGame RecentGames::Look(const std::string& folder) {
     return game;
 }
 
-std::vector<std::string> RecentGames::Read() {
+RecentGames::List RecentGames::Read() {
     m_Bytes.clear();
-    std::vector<std::string> folders;
-    if (!SafeFile::Read(m_File, m_Bytes)) return folders;
+    List list;
+    if (!SafeFile::Read(m_File, m_Bytes)) return list;
     const json file = json::parse(m_Bytes, nullptr, false);
     const bool good = file.is_object() && file.contains("games") && file["games"].is_array();
     if (!good) {   // kept, then begun again
@@ -83,34 +84,44 @@ std::vector<std::string> RecentGames::Read() {
                 m_Bytes.clear();   // not kept, so Change won't write over the only one
             break;
         }
-        return folders;
+        return list;
     }
-    for (const auto& folder : file["games"])
-        if (folder.is_string() && !folder.get<std::string>().empty()) folders.push_back(folder.get<std::string>());
-    return folders;
+    const auto folders = [](const json& from) {
+        std::vector<std::string> read;
+        if (from.is_array())
+            for (const auto& folder : from)
+                if (folder.is_string() && !folder.get<std::string>().empty()) read.push_back(folder.get<std::string>());
+        return read;
+    };
+    list.games = folders(file["games"]);
+    list.joined = folders(file.value("joined", json()));
+    // One the file doesn't say it of (an older Studio's): the last opened came last.
+    for (auto it = list.games.rbegin(); it != list.games.rend(); ++it)
+        if (std::find(list.joined.begin(), list.joined.end(), *it) == list.joined.end()) list.joined.push_back(*it);
+    return list;
 }
 
-std::string RecentGames::Change(const std::function<void(std::vector<std::string>&)>& change) {
+std::string RecentGames::Change(const std::function<void(List&)>& change) {
     std::string error;
-    std::vector<std::string> folders;
+    List list;
     for (int tries = 0; tries < 5; ++tries) {
-        folders = Read();
-        change(folders);
-        const auto result = SafeFile::Replace(m_File, m_Bytes, json{{"games", folders}}.dump(2) + "\n", error);
+        list = Read();
+        change(list);
+        const auto result = SafeFile::Replace(m_File, m_Bytes, json{{"games", list.games}, {"joined", list.joined}}.dump(2) + "\n", error);
         if (result != SafeFile::Result::CHANGED) {
-            Show(folders, true);   // shown, also if it couldn't be saved
+            Show(list, true);   // shown, also if it couldn't be saved
             if (result == SafeFile::Result::DONE) return "";
             return "the list of games couldn't be saved" + (error.empty() ? "" : ": " + error);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));   // another Studio wrote just now
     }
-    Show(folders, true);
+    Show(list, true);
     return "the list of games couldn't be saved: another program keeps changing " + m_File;
 }
 
-void RecentGames::Show(const std::vector<std::string>& folders, bool look) {
+void RecentGames::Show(const List& list, bool look) {
     std::vector<RecentGame> games;
-    for (const auto& folder : folders) {
+    for (const auto& folder : list.games) {
         const auto known = std::find_if(m_Games.begin(), m_Games.end(), [&](const RecentGame& g) { return g.folder == folder; });
         if (known != m_Games.end()) {
             games.push_back(*known);
@@ -123,6 +134,7 @@ void RecentGames::Show(const std::vector<std::string>& folders, bool look) {
         }
     }
     m_Games = std::move(games);
+    m_Joined = list.joined;
     ++m_Changes;
 }
 
@@ -188,16 +200,21 @@ std::string RecentGames::Add(const std::string& folder) {
         const bool gone = known != m_Games.end() && !known->problem.empty() && !known->canMend;
         return other == folder || (!gone && Same(other, folder));
     };
-    const std::string error = Change([&](std::vector<std::string>& folders) {
-        folders.erase(std::remove_if(folders.begin(), folders.end(), same), folders.end());
-        folders.insert(folders.begin(), folder);
+    const std::string error = Change([&](List& list) {
+        list.games.erase(std::remove_if(list.games.begin(), list.games.end(), same), list.games.end());
+        list.games.insert(list.games.begin(), folder);
+        const auto before = std::find_if(list.joined.begin(), list.joined.end(), same);
+        if (before != list.joined.end()) *before = folder;   // perhaps written another way
+        else list.joined.push_back(folder);
     });
     Renew(folder);
     return error;
 }
 
 std::string RecentGames::Remove(const std::string& folder) {
-    return Change([&](std::vector<std::string>& folders) { folders.erase(std::remove(folders.begin(), folders.end(), folder), folders.end()); });
+    return Change([&](List& list) {
+        for (auto* folders : {&list.games, &list.joined}) folders->erase(std::remove(folders->begin(), folders->end(), folder), folders->end());
+    });
 }
 
 RecentGame RecentGames::Find(const std::string& folder) const {
@@ -208,7 +225,11 @@ RecentGame RecentGames::Find(const std::string& folder) const {
 
 std::string RecentGames::SharesSaves(const std::string& folder) const {
     const std::string saves = Find(folder).saves;
-    for (const auto& game : m_Games)
-        if (!saves.empty() && game.saves == saves && game.folder != folder) return game.folder;
+    if (saves.empty()) return "";
+    for (const auto& earlier : m_Joined) {
+        if (earlier == folder) break;
+        for (const auto& game : m_Games)
+            if (game.folder == earlier && game.saves == saves) return earlier;
+    }
     return "";
 }

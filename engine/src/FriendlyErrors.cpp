@@ -269,6 +269,30 @@ std::string MapProblem(const std::string& message, const Words& words) {
     return "";
 }
 
+// A way from one map to another that can't work (MapChecks::WarpErrors); "" if it is something else.
+std::string WarpProblem(const std::string& message) {
+    static const std::regex WARP(R"re((.+) (-?\d+) (-?\d+) -> (.+) (-?\d+) (-?\d+): (.*))re");
+    static const std::regex NO_MAP(R"re(there is no map "([^"]*)"(?:; did you mean "([^"]*)"\?)?)re");
+    static const std::regex OUTSIDE(R"re((-?\d+) (-?\d+) is outside (.+), which is .*)re");
+    static const std::regex ON_DOOR(R"re(.* is the door \(990\) itself; .*)re");
+    static const std::regex SOLID(R"re(.* is not walkable \(.*\), so the warp can never trigger)re");
+    static const std::regex NO_DOOR(R"re(.* has no door \(990\) next to it, so the warp can never trigger)re");
+    static const std::regex LANDS(R"re(it lands on a cell that is not walkable \(.*\))re");
+    std::smatch w, m;
+    if (!std::regex_match(message, w, WARP)) return "";
+    const std::string why = w[7].str(), from = w[2].str() + "," + w[3].str() + " on " + w[1].str(), to = w[5].str() + "," + w[6].str() + " on " + w[4].str();
+    const std::string way = "The way from " + w[1].str() + " to " + w[4].str(), again = ". Join them again with the Warp tool";
+    if (std::regex_match(why, m, NO_MAP))
+        return way + " leads nowhere: there is no map called \"" + m[1].str() + "\"" +
+               (m[2].matched ? ". Did you mean \"" + m[2].str() + "\"?" : "");
+    if (std::regex_match(why, m, OUTSIDE)) return way + " can't be used: " + m[1].str() + "," + m[2].str() + " is past the edge of " + m[3].str() + again;
+    if (std::regex_match(why, ON_DOOR)) return way + " can't be used: it starts on the door itself, not in front of it" + again;
+    if (std::regex_match(why, SOLID)) return way + " can't be used: nobody can stand at " + from + again;
+    if (std::regex_match(why, NO_DOOR)) return way + " can't be used: there is no door next to " + from + again;
+    if (std::regex_match(why, LANDS)) return way + " ends where nobody can stand, at " + to + again;
+    return "";
+}
+
 // game.json's problems, and a new game that can't start (MapChecks::StartErrors); "" if it is neither.
 std::string GameProblem(const std::string& message, const Words& words) {
     static const std::regex START(R"re((?:.*: )?a new game can't start: (.*))re");
@@ -364,6 +388,7 @@ std::string Plain(const std::string& message, const Words& words) {
     if (std::regex_search(rest, m, FILE)) rest = m.suffix().str();
     if (std::regex_search(rest, m, ZONE)) return "The zone \"" + m[1].str() + "\" " + ZoneProblem(m.suffix().str());
     if (const std::string map = MapProblem(rest, words); !map.empty()) return map;
+    if (const std::string warp = WarpProblem(rest); !warp.empty()) return warp;
 
     std::string owner, who;
     if (std::regex_search(rest, m, NPC)) {

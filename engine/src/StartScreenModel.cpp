@@ -141,10 +141,11 @@ void StartScreenModel::Play(const std::string& folder) { Start(folder, "play", {
 
 void StartScreenModel::Mend(const std::string& folder) {
     const std::string name = fs::u8path(folder).filename().u8string();
+    const bool noFile = RecentGames::Look(folder).noFile;
     const std::string error = GameMend::Mend(folder, m_Work.newSaves(name));
     m_Games.Renew(folder);
     if (!error.empty()) Say(name + " couldn't be mended: " + error, true);
-    else Say(RecentGames::Look(folder).title + " can be opened again. What its game.json held before is in mapview/backup.");
+    else Say(RecentGames::Look(folder).title + " can be opened again." + (noFile ? "" : " What its game.json held before is in mapview/backup."));
 }
 
 void StartScreenModel::TakeOff(const std::string& folder) {
@@ -157,10 +158,6 @@ void StartScreenModel::TakeOff(const std::string& folder) {
 std::string StartScreenModel::CopyOf(const std::string& folder) const {
     const std::string other = m_Games.SharesSaves(folder);
     if (other.empty()) return "";
-    for (const auto& game : Games()) {
-        if (game.folder == other) return "";   // opened later: it is the one that is asked
-        if (game.folder == folder) break;
-    }
     const std::string name = m_Games.Find(other).title;
     return name == m_Games.Find(folder).title ? "the game in " + other : name;
 }
@@ -170,7 +167,7 @@ void StartScreenModel::OwnSaves(const std::string& folder) {
     const std::string error = GameMend::OwnSaves(folder, m_Work.newSaves(game.title));
     m_Games.Renew(folder);
     if (!error.empty()) Say(error, true);
-    else Say("The " + game.title + " in " + folder + " has saves of its own now. Those made before stay with the other game.");
+    else Say("The " + game.title + " in " + folder + " has saves of its own now, so somebody can play both games.");
 }
 
 // ---- Export ----

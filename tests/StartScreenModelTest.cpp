@@ -192,11 +192,31 @@ TEST_F(StartScreenModelTest, ACopyIsAskedAboutOnce) {
     model->OpenFolder(base + "/A copy");
     EXPECT_EQ(model->CopyOf(base + "/A copy"), "the game in " + base + "/A");
     EXPECT_EQ(model->CopyOf(base + "/A"), "");
+    model->Edit(base + "/A");   // to the front, and still the first
+    EXPECT_EQ(model->CopyOf(base + "/A"), "");
+    EXPECT_EQ(model->CopyOf(base + "/A copy"), "the game in " + base + "/A");
+    EXPECT_EQ(RecentGames(base + "/studio.json").SharesSaves(base + "/A"), "");   // also the next time
     model->OwnSaves(base + "/A copy");
     EXPECT_FALSE(model->Said().bad);
     EXPECT_EQ(model->CopyOf(base + "/A copy"), "");
     model->OpenFolder(base + "/B");
     EXPECT_EQ(model->CopyOf(base + "/B"), "A");
+}
+
+TEST_F(StartScreenModelTest, MendingSpeaksOfTheOldFileOnlyIfThereWasOne) {
+    const std::string game = Listed("A");
+    fs::create_directories(fs::u8path(game + "/Resources/maps"));
+    std::ofstream(fs::u8path(game + "/Resources/maps/Hall_ground.csv")) << "0,0\n";
+    std::ofstream(fs::u8path(game + "/Resources/maps/Hall_props.csv")) << "-1,-1\n";
+    std::ofstream(fs::u8path(game + "/Resources/data/tiles.json")) << R"({"tiles": [{"id": 0, "texture": "F.png", "walkable": true}]})";
+    std::ofstream(fs::u8path(game + "/Resources/data/game.json")) << "{";
+    model->Mend(game);
+    EXPECT_FALSE(model->Said().bad) << model->Said().text;
+    EXPECT_NE(model->Said().text.find("mapview/backup"), std::string::npos);
+    fs::remove(fs::u8path(game + "/Resources/data/game.json"));
+    model->Mend(game);
+    EXPECT_FALSE(model->Said().bad) << model->Said().text;
+    EXPECT_EQ(model->Said().text.find("mapview/backup"), std::string::npos);
 }
 
 TEST_F(StartScreenModelTest, AGameThatIsGoneIsntStarted) {
