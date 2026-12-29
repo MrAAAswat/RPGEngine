@@ -46,6 +46,12 @@ endforeach()
 # The engine with another game: its content passes the same checks.
 if(TARGET RPGEngineStudio)
     add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/sample --check)
+    # What every new game starts as: no problems, and no warnings either.
+    add_test(NAME StarterGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/starter --check)
+    set_tests_properties(StarterGame.ContentIsValid PROPERTIES FAIL_REGULAR_EXPRESSION "warning:")
+    add_test(NAME Studio.NewGame
+        COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/NewGame.cmake)
     add_test(NAME Studio.CommandLine
         COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DPLAYER=$<TARGET_FILE:RPGEnginePlayer> -DSOURCE=${PROJECT_SOURCE_DIR}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_command -P ${CMAKE_CURRENT_SOURCE_DIR}/StudioCommand.cmake)
