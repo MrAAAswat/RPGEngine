@@ -299,9 +299,9 @@ TEST_F(GameExportTest, APlaceTooDeepForWindowsIsRefused) {
     const size_t base = (m_Dir / "x").wstring().size() - 1;
     ASSERT_LT(base, 150u);
     const auto into = [&](size_t length) { return std::string(length - base, 'd'); };
-    const auto refused = Export(into(180));   // the program would be at 180 + 1 + 60 + 1 + 64
+    const auto refused = Export(into(160));   // under the short name all fits; the program would then be at 160 + 1 + 60 + 1 + 64
     EXPECT_NE(refused.error.find("too long for Windows"), std::string::npos) << refused.error;
-    EXPECT_FALSE(Has(into(180)));   // nothing is left
+    EXPECT_FALSE(Has(into(160)));   // nothing is left
     game.title = "T";
     const auto made = Export(into(base + 1));
     EXPECT_EQ(made.error, "");

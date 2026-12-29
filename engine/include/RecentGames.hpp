@@ -12,7 +12,7 @@ struct RecentGame {
     std::string saves;     // "" if game.json doesn't say
     std::string problem;   // why it can't be opened, in words; "" if it can
     bool canMend = false;  // its game.json is what is wrong
-    bool noFile = false;   // ... because it isn't there
+    bool noFile = false;   // ... because it isn't there, or is empty: nothing to keep
 };
 
 class RecentGames {

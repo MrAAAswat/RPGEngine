@@ -56,6 +56,7 @@ RecentGame RecentGames::Look(const std::string& folder) {
     if (!file.title.empty()) game.title = file.title;
     game.saves = file.saves;
     if (!errors.empty()) {
+        game.noFile = fs::file_size(fs::u8path(GameFile::PathIn(resources)), ec) == 0;
         // "game.json: not valid JSON: [...] at line 3, ..." is for whoever types JSON.
         const std::string& error = errors[0];
         const size_t line = error.find("not valid JSON") == std::string::npos ? std::string::npos : error.find("at line ");

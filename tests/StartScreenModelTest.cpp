@@ -213,10 +213,13 @@ TEST_F(StartScreenModelTest, MendingSpeaksOfTheOldFileOnlyIfThereWasOne) {
     model->Mend(game);
     EXPECT_FALSE(model->Said().bad) << model->Said().text;
     EXPECT_NE(model->Said().text.find("mapview/backup"), std::string::npos);
-    fs::remove(fs::u8path(game + "/Resources/data/game.json"));
-    model->Mend(game);
-    EXPECT_FALSE(model->Said().bad) << model->Said().text;
-    EXPECT_EQ(model->Said().text.find("mapview/backup"), std::string::npos);
+    for (const bool empty : {false, true}) {
+        fs::remove(fs::u8path(game + "/Resources/data/game.json"));
+        if (empty) std::ofstream(fs::u8path(game + "/Resources/data/game.json"));
+        model->Mend(game);
+        EXPECT_FALSE(model->Said().bad) << model->Said().text;
+        EXPECT_EQ(model->Said().text.find("mapview/backup"), std::string::npos);
+    }
 }
 
 TEST_F(StartScreenModelTest, AGameThatIsGoneIsntStarted) {

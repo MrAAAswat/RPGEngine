@@ -278,17 +278,22 @@ std::string WarpProblem(const std::string& message) {
     static const std::regex SOLID(R"re(.* is not walkable \(.*\), so the warp can never trigger)re");
     static const std::regex NO_DOOR(R"re(.* has no door \(990\) next to it, so the warp can never trigger)re");
     static const std::regex LANDS(R"re(it lands on a cell that is not walkable \(.*\))re");
+    static const std::regex UNUSED(R"re(never used, because line \d+ starts from the same cell and replaces it)re");
+    if (message == "missing, so no door leads anywhere") return "No door leads anywhere: the game's file connections.txt is missing. Put a file of that name in its maps folder (an empty one will do), then join the maps with the Warp tool";
+    if (message == "expected \"src x y -> dst x y\"") return "A line of the game's file connections.txt can't be read, so the way between two maps it stood for is gone";
     std::smatch w, m;
     if (!std::regex_match(message, w, WARP)) return "";
     const std::string why = w[7].str(), from = w[2].str() + "," + w[3].str() + " on " + w[1].str(), to = w[5].str() + "," + w[6].str() + " on " + w[4].str();
-    const std::string way = "The way from " + w[1].str() + " to " + w[4].str(), again = ". Join them again with the Warp tool";
+    const std::string way = "The way from " + w[1].str() + " to " + w[4].str(), again = ". Take it away with Remove in the Warp tool's list, then join the two maps again";
     if (std::regex_match(why, m, NO_MAP))
         return way + " leads nowhere: there is no map called \"" + m[1].str() + "\"" +
-               (m[2].matched ? ". Did you mean \"" + m[2].str() + "\"?" : "");
+               (m[2].matched ? ". Did you mean \"" + m[2].str() + "\"?" : ".") + " Take it away with Remove in the Warp tool's list";
     if (std::regex_match(why, m, OUTSIDE)) return way + " can't be used: " + m[1].str() + "," + m[2].str() + " is past the edge of " + m[3].str() + again;
     if (std::regex_match(why, ON_DOOR)) return way + " can't be used: it starts on the door itself, not in front of it" + again;
     if (std::regex_match(why, SOLID)) return way + " can't be used: nobody can stand at " + from + again;
     if (std::regex_match(why, NO_DOOR)) return way + " can't be used: there is no door next to " + from + again;
+    if (std::regex_match(why, UNUSED))
+        return way + " is never used: another one starts from the same place, " + from + ". Take one of them away with Remove in the Warp tool's list";
     if (std::regex_match(why, LANDS)) return way + " ends where nobody can stand, at " + to + again;
     return "";
 }
