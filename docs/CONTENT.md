@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, pictures (the screens' in `UI/` too), music files, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -715,6 +715,9 @@ empty, and can't be inside another game; if anything goes wrong, nothing is left
 
 The letters on the screen are `Resources/Fonts/text.ttf`, and `Fonts/menu.ttf` for the start menu and the settings if
 there is one. For letters the starter's font hasn't got (Chinese, for example) put a font that has them there.
+
+`Resources/CREDITS.txt` says who made the pictures, the tune and the font, and what you may do with them. Keep it with
+the game, and add who made what you put in; an export takes it along.
 
 A game needs no code. `Resources/data/game.json` is what it says about itself:
 
