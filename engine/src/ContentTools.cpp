@@ -250,6 +250,51 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     return errors;
 }
 
+const std::vector<std::string>& ScreenPictures() {
+    static const std::vector<std::string> names = {"BWTextBox3.png", "ChoiceBottom.png", "ChoiceRow.png",
+                                                   "ChoiceTop.png",  "Cursor.png",       "MenuBoxUI.png",
+                                                   "MenuBoxUI2.png", "PaperPage.png",    "itemstorage_bg.png"};
+    return names;
+}
+
+std::vector<std::string> CheckScreenPictures(ImageSource& images) {
+    std::vector<std::string> errors;
+    for (const auto& name : ScreenPictures()) {
+        const LoadedImage& img = images.Load(ResourcePaths::Root() + "/UI/" + name);
+        if (img.missing) errors.push_back("UI/" + name + ": not there, and the game draws its screens with it");
+        else if (!img.problem.empty()) errors.push_back("UI/" + name + ": " + img.problem);
+    }
+    return errors;
+}
+
+std::vector<std::string> CheckMusic(const MapCatalog& catalog) {
+    std::vector<std::string> errors, ignored;   // CheckMaps names what is wrong in the file itself
+    MapChecks::MapSet maps(catalog);
+    const auto music = MapChecks::ReadMusic(maps.Data("bgm_mapping.json"), ignored);
+    const auto there = [&](const std::string& path) {   // App::PlayBGM
+        std::error_code ec;
+        return fs::is_regular_file(fs::u8path(ResourcePaths::Fallback(catalog.root + path)), ec);
+    };
+    const auto list = [](const std::vector<std::string>& names) {
+        std::string out;
+        for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+        return out;
+    };
+    std::map<std::string, std::vector<std::string>> missing;   // file -> the maps it plays on
+    for (const auto& [map, file] : music)
+        if (!file.empty() && !there(file)) missing[file].push_back(map);
+    for (const auto& [file, on] : missing) errors.push_back("bgm_mapping.json: " + list(on) + ": there is no music file \"" + file + "\"");
+    if (music.count("DEFAULT") == 0 && !there("/audio/bgm/Route 1.mp3")) {   // App::GetMapBGM
+        std::vector<std::string> without;
+        for (const auto& map : maps.Names())
+            if (music.count(map) == 0) without.push_back(map);
+        if (!without.empty())
+            errors.push_back("bgm_mapping.json: no \"DEFAULT\", so " + list(without) +
+                             " would play \"/audio/bgm/Route 1.mp3\", which isn't there (\"DEFAULT\": \"\" is silence)");
+    }
+    return errors;
+}
+
 std::vector<std::string> CheckDisplay() {
     std::vector<std::string> errors;
     ColorGrade::Load(ResourcePath("/data/display.json"), errors);
@@ -422,6 +467,8 @@ std::vector<Finding> CheckAll(const Found& found) {
     add(CheckMaps(catalog));
     add(CheckWarps(catalog));
     add(CheckImages(catalog, images));
+    add(CheckScreenPictures(images));
+    add(CheckMusic(catalog));
     MapChecks::MapSet maps(catalog);
     std::vector<std::string> zones;
     for (const auto& d : MapChecks::ZoneErrors(maps)) zones.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
