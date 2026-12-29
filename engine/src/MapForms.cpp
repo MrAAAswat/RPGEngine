@@ -70,11 +70,10 @@ void MapForms::OpenPerson(const MapViewerModel& model) {
 }
 
 void MapForms::OpenGame(const MapViewerModel& model) {
-    m_GameWas = model.Game();
-    std::snprintf(m_Title, sizeof(m_Title), "%s", m_GameWas.title.c_str());
-    m_TitleTyped = false;
-    m_Bag = m_GameWas.bag;
-    m_Money = m_GameWas.money;
+    std::snprintf(m_Title, sizeof(m_Title), "%s", model.Game().title.c_str());
+    m_Bag = model.Game().bag;
+    m_Money = model.Game().money;
+    m_Change = {};
     m_OpenGame = true;
 }
 
@@ -240,21 +239,17 @@ MapForms::Done MapForms::DrawGame(MapViewerModel& model) {
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(320);
     ImGui::InputText("title", m_Title, sizeof(m_Title), ImGuiInputTextFlags_AutoSelectAll);
-    if (ImGui::IsItemEdited()) m_TitleTyped = true;
+    if (ImGui::IsItemEdited()) m_Change.title = m_Title;
     ImGui::TextColored(DIM, "On the game's first page and its window. Saves stay when it changes.");
     ImGui::Spacing();
-    ImGui::Checkbox("The start menu has a bag", &m_Bag);
-    ImGui::Checkbox("The start menu shows money", &m_Money);
-    // Only what was changed here: the file may have been changed outside since the form opened.
-    GameFile to = model.Game();
-    if (m_TitleTyped) to.title = m_Title;
-    if (m_Bag != m_GameWas.bag) to.bag = m_Bag;
-    if (m_Money != m_GameWas.money) to.money = m_Money;
+    // Only what was changed here is saved: the file may have been changed outside since the form opened.
+    if (ImGui::Checkbox("The start menu has a bag", &m_Bag)) m_Change.bag = m_Bag;
+    if (ImGui::Checkbox("The start menu shows money", &m_Money)) m_Change.money = m_Money;
     std::string problem = model.WhyNotGame();
-    if (problem.empty()) problem = GameEditor::TitleProblem(to.title);
+    if (problem.empty()) problem = GameEditor::TitleProblem(m_Change.title ? *m_Change.title : model.Game().title);
     const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
     if (SaveOrCancel(problem, "Save") || (enter && problem.empty())) {
-        if (model.SetGame(to)) {
+        if (model.SetGame(m_Change)) {
             done = Done::GAME;
             ImGui::CloseCurrentPopup();
         }

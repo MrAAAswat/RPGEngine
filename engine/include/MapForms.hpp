@@ -53,8 +53,8 @@ private:
     ViewerTexture m_Picture, m_Person;
     float m_DragX = 0, m_DragY = 0;  // less than a pixel, so far
     // The title and menu form. What was changed in it is saved, and nothing else.
-    bool m_OpenGame = false, m_TitleTyped = false;
-    GameFile m_GameWas;
+    bool m_OpenGame = false;
+    GameEditor::Change m_Change;
     char m_Title[256] = "";
     bool m_Bag = true, m_Money = true;
     // The pictures form.

@@ -6,7 +6,7 @@
 #include "EditJournal.hpp"
 #include "FallbackImages.hpp"
 #include "FriendlyErrors.hpp"
-#include "GameFile.hpp"
+#include "GameEditor.hpp"
 #include "MapChecks.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
@@ -135,7 +135,7 @@ public:
     // One undo step each; false, with the reason in statusLine, if it can't be done. True, and no
     // step, if the file says so already.
     bool SetStart(int x, int y);           // a new game starts on this cell of this map
-    bool SetGame(const GameFile& game);    // its title, bag and money
+    bool SetGame(const GameEditor::Change& change);   // its title, bag and money
     std::string WindowTitle() const;       // "Studio: Two Rooms - Kitchen"
 
     // Draws the map at a moment of the story (StoryState::Test); empty: every NPC, as its texture.

@@ -171,7 +171,7 @@ TEST_F(GameInEditorTest, ABuildsCopyIsNotChanged) {
     std::ofstream(fs::u8path(f.Root() + "/.copied-by-build")) << "x";
     MapViewerModel m = Model();
     EXPECT_FALSE(m.SetStart(2, 1));
-    GameFile to = m.Game();
+    GameEditor::Change to;
     to.title = "Other";
     EXPECT_FALSE(m.SetGame(to));
     EXPECT_EQ(Game(), FILE_TEXT);
@@ -180,11 +180,9 @@ TEST_F(GameInEditorTest, ABuildsCopyIsNotChanged) {
 TEST_F(GameInEditorTest, TitleAndMenuAreOneStep) {
     MapViewerModel m = Model();
     EXPECT_EQ(m.WindowTitle(), "Studio: Two Rooms - R");
-    GameFile to = m.Game();
+    GameEditor::Change to;
     to.title = "The Old Library";
     to.money = false;
-    to.saves = "never-written";   // only what the form shows
-    to.start = {"S", 1, 0};
     ASSERT_TRUE(m.SetGame(to)) << m.statusLine;
     EXPECT_EQ(m.WindowTitle(), "Studio: The Old Library - R");
     const auto file = nlohmann::json::parse(Game());
@@ -197,6 +195,18 @@ TEST_F(GameInEditorTest, TitleAndMenuAreOneStep) {
     ASSERT_TRUE(m.Undo());
     EXPECT_EQ(Game(), FILE_TEXT);
     EXPECT_EQ(m.WindowTitle(), "Studio: Two Rooms - R");
+    // Only what is asked for is written, whatever the file says by now; and what it said wrongly is mended.
+    SaveGame(Replaced(FILE_TEXT, "\"note\"", "\"bag\": 5, \"note\""));
+    GameEditor::Change money;
+    money.money = false;
+    SaveGame(Replaced(Replaced(FILE_TEXT, "Two Rooms", "Three Rooms"), "\"note\"", "\"bag\": 5, \"note\""));
+    ASSERT_TRUE(m.SetGame(money)) << m.statusLine;
+    EXPECT_EQ(m.Game().title, "Three Rooms");
+    EXPECT_EQ(nlohmann::json::parse(Game())["bag"], true);
+    EXPECT_FALSE(m.Game().money);
+    EXPECT_NE(m.statusLine.find("shows no money"), std::string::npos) << m.statusLine;
+    SaveGame(FILE_TEXT);
+    ASSERT_TRUE(m.SetGame({}));
     to.title = " ";
     EXPECT_FALSE(m.SetGame(to));
     EXPECT_EQ(Game(), FILE_TEXT);
@@ -271,7 +281,7 @@ TEST_F(GameInEditorTest, AHalfTypedFileLeavesTheEditorUsable) {
     EXPECT_FALSE(m.SetStart(2, 1));
     EXPECT_NE(m.statusLine.find("mend it first"), std::string::npos) << m.statusLine;
     EXPECT_NE(m.WhyNotGame().find("mend it first"), std::string::npos);
-    GameFile to = m.Game();
+    GameEditor::Change to;
     to.title = "Other";
     EXPECT_FALSE(m.SetGame(to));
     EXPECT_EQ(Game(), half);

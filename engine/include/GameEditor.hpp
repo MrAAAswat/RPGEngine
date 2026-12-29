@@ -4,6 +4,7 @@
 // new text, through JsonEdit, so every byte that isn't changed stays.
 #include "GameFile.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,16 @@ Result WithStart(const std::string& text, const StartPosition& start);
 Result WithTitle(const std::string& text, const std::string& title);
 // A field that isn't written and would say what it says anyway stays out.
 Result WithMenu(const std::string& text, bool bag, bool money);
+
+// What a person changed of the title and the menu; the rest stays as the file says by then.
+struct Change {
+    std::optional<std::string> title;
+    std::optional<bool> bag, money;
+};
+// A bag or money that isn't true or false is written as what the game takes it for (true).
+Result WithChange(const std::string& text, const Change& change);
+// "the game is called \"Two Rooms\", the start menu has no bag"; "" for no change.
+std::string InWords(const Change& change);
 
 // "" if game.json's text can be changed: it is JSON, and an object.
 std::string WhyBroken(const std::string& text);

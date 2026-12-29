@@ -70,6 +70,24 @@ Result WithMenu(const std::string& text, bool bag, bool money) {
     return result;
 }
 
+Result WithChange(const std::string& text, const Change& change) {
+    Result result{text, WhyBroken(text)};
+    if (result.error.empty() && change.title) result = WithTitle(text, *change.title);
+    if (!result.error.empty()) return result;
+    std::vector<std::string> ignored;
+    const GameFile now = GameFile::Parse(json::parse(result.text), ignored);
+    return WithMenu(result.text, change.bag.value_or(now.bag), change.money.value_or(now.money));
+}
+
+std::string InWords(const Change& change) {
+    std::string words;
+    const auto add = [&](const std::string& part) { words += (words.empty() ? "" : ", ") + part; };
+    if (change.title) add("the game is called \"" + *change.title + "\"");
+    if (change.bag) add(*change.bag ? "the start menu has a bag" : "the start menu has no bag");
+    if (change.money) add(*change.money ? "the start menu shows money" : "the start menu shows no money");
+    return words;
+}
+
 std::string MapToOpen(const StartPosition& start, const std::vector<std::string>& maps) {
     if (std::find(maps.begin(), maps.end(), start.map) != maps.end()) return start.map;
     for (const auto& map : maps)

@@ -1036,18 +1036,17 @@ bool MapViewerModel::SetStart(int x, int y) {
     return WriteGame(now.text, "a new game starts at " + m_Map + " " + std::to_string(x) + "," + std::to_string(y));
 }
 
-bool MapViewerModel::SetGame(const GameFile& game) {
+bool MapViewerModel::SetGame(const GameEditor::Change& change) {
     statusLine = WhyNotGame();
     if (!statusLine.empty()) return false;
     SyncJournal();
-    const GameEditor::Result named = GameEditor::WithTitle(m_Journal.Text(GameFile::PathIn(m_Root)), game.title);
-    const GameEditor::Result now = named.error.empty() ? GameEditor::WithMenu(named.text, game.bag, game.money) : named;
+    const GameEditor::Result now = GameEditor::WithChange(m_Journal.Text(GameFile::PathIn(m_Root)), change);
     if (!now.error.empty()) {
         statusLine = "nothing was changed: " + now.error;
         return false;
     }
-    const char* menu = game.bag ? (game.money ? "a bag and money" : "a bag, no money") : game.money ? "money, no bag" : "no bag and no money";
-    return WriteGame(now.text, "the game is called \"" + game.title + "\", and its start menu has " + menu);
+    const std::string done = GameEditor::InWords(change);
+    return WriteGame(now.text, done.empty() ? "the title and the start menu are as they should be" : done);
 }
 
 std::string MapViewerModel::WindowTitle() const {

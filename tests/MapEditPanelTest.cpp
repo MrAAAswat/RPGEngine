@@ -229,6 +229,14 @@ TEST_F(MapEditPanelTest, TheTitleFormSavesOnEnterAndClosesOnEsc) {
     ASSERT_TRUE(m.Undo());
     EXPECT_EQ(m.Game().title, "Two");
 
+    // Another program changed the menu while the form was open, and nobody has looked since: it stays.
+    type("Three");
+    f.Data("game.json", R"({ "title": "Two", "saves": "two-1a2b", "start": { "map": "R", "x": 2, "y": 2 }, "money": false })");
+    EXPECT_TRUE(press(ImGuiKey_Enter)) << m.statusLine;
+    EXPECT_EQ(m.Game().title, "Three");
+    EXPECT_FALSE(m.Game().money);
+    ASSERT_TRUE(m.Undo());
+
     type(" ");   // no title: Enter saves nothing and the form stays
     EXPECT_FALSE(press(ImGuiKey_Enter));
     EXPECT_TRUE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
