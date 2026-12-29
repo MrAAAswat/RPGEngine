@@ -554,7 +554,8 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    bag and shows money (Enter saves, Esc closes). Each is one step for Ctrl+Z, and nothing else in the file
    changes. If a new game can't start (its map was renamed, a wall stands on its cell), **Problems** says
    so whatever map is open. While `game.json` isn't whole JSON it is left alone, and the maps can still be edited.
-   In the Studio, `--map-view` without a map opens the map the game starts on.
+   In the Studio, `--map-view` without a map opens the map the game starts on, or brings the editor to the
+   front if it is open already.
 7. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 
