@@ -197,10 +197,10 @@ public:
     // A viewer of another game's folder doesn't stop this one.
     bool ClaimLock(int pid, const std::string& name, const ProcessCheck& processAlive);
     void ReleaseLock();   // only if the lock is still this object's
-    // Asks the open viewer of this Resources folder to show `map`.
+    // Asks the open viewer of this Resources folder to come to the front and show `map` ("": the one it shows).
     void WriteRequest(const std::string& map) const;
     bool RequestPending() const;
-    std::string TakeRequest();   // the map requested of this folder's viewer, once; "" if none
+    std::optional<std::string> TakeRequest();   // what was asked of this folder's viewer, once; nothing if nothing was
     static bool ViewerProcessAlive(int pid, const std::string& name);
     static int CurrentProcessId();
     static std::string CurrentProcessName();   // as ViewerProcessAlive compares it

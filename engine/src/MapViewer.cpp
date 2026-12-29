@@ -41,7 +41,7 @@ bool SaveBackBuffer(const std::string& path) {
 
 }  // namespace
 
-int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool editCopy) {
+int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool editCopy, bool named) {
     const bool hidden = !shot.file.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
@@ -49,12 +49,13 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     m_Model.editCopy = editCopy;
     if (!hidden && !m_Model.ClaimLock(MapViewerModel::CurrentProcessId(), MapViewerModel::CurrentProcessName(),
                                       MapViewerModel::ViewerProcessAlive)) {
-        m_Model.WriteRequest(map);
+        m_Model.WriteRequest(named ? map : "");
         // The open viewer looks every 300 ms, but may be busy drawing a big map.
         for (int waited = 0; waited < 5000 && m_Model.RequestPending(); waited += 50)
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         if (!m_Model.RequestPending()) {
-            std::cout << "map-view: switched the open viewer to " << map << std::endl;
+            std::cout << "map-view: " << (named ? "switched the open viewer to " + map : "it is open already, in the window that came to the front")
+                      << std::endl;
             return 0;
         }
         m_Model.TakeRequest();
@@ -182,8 +183,9 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
 
         if (SDL_GetTicks() - lastPoll >= POLL_MS) {
             lastPoll = SDL_GetTicks();
-            if (const std::string requested = m_Model.TakeRequest(); !requested.empty()) {
-                Show(requested);
+            if (const auto requested = m_Model.TakeRequest()) {
+                if (!requested->empty()) Show(*requested);
+                if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
                 SDL_RaiseWindow(window);
                 framesToDraw = 4;
             } else if (m_Model.Poll()) {
@@ -1149,7 +1151,7 @@ int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool ed
     if (target.empty()) {   // whatever is wrong with game.json is said under Problems
         std::vector<std::string> ignored;
         const std::string first = GameEditor::MapToOpen(GameFile::Load(ResourcePaths::Root(), ignored).start, names);
-        if (!first.empty()) return MapViewer().Run(first, shot, edit, editCopy);
+        if (!first.empty()) return MapViewer().Run(first, shot, edit, editCopy, false);
         std::cerr << "map-view: this game has no maps yet (maps/ in " << ResourcePaths::Root() << ")" << std::endl;
         return 1;
     }

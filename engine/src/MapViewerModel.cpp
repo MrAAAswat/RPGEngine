@@ -1308,6 +1308,9 @@ void MapViewerModel::WriteRequest(const std::string& map) const {
     std::error_code ec;
     fs::create_directories(request.parent_path(), ec);
     std::ofstream(tmp) << map << '\n' << m_Root << '\n';
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);   // Windows lets another program come to the front only if the one in front says so
+#endif
     fs::rename(tmp, request, ec);
 }
 
@@ -1316,16 +1319,16 @@ bool MapViewerModel::RequestPending() const {
     return fs::exists(fs::u8path(m_Dir) / "viewer.request", ec);
 }
 
-std::string MapViewerModel::TakeRequest() {
+std::optional<std::string> MapViewerModel::TakeRequest() {
     const fs::path request = fs::u8path(m_Dir) / "viewer.request";
     std::string map, root;
     if (std::ifstream in(request); in) {
         std::getline(in, map);
         std::getline(in, root);
     } else {
-        return "";
+        return std::nullopt;
     }
-    if (!root.empty() && root != m_Root) return "";   // for another game's viewer
+    if (!root.empty() && root != m_Root) return std::nullopt;   // for another game's viewer
     std::error_code ec;
     fs::remove(request, ec);
     return map;

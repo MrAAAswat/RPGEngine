@@ -41,7 +41,8 @@ public:
         std::string import;    // the pictures form open with these PNGs (a folder or a file); editing
     };
     // editCopy: edit a Resources folder a build copied (MapViewerModel::editCopy).
-    int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false);
+    // `named`: somebody asked for `map`. If not, a viewer that is open already only comes to the front.
+    int Run(const std::string& map, const Shot& shot, bool edit, bool editCopy = false, bool named = true);
 
 private:
     void Show(const std::string& map);
