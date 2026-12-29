@@ -1,0 +1,6 @@
+{ "npcs": [
+  { "id": 101, "name": "Old man", "texture": "OldMan", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["Hello! Come in, make yourself at home.", "There is another room behind that door. I think somebody left a letter there."]}] },
+  { "id": 102, "name": "Woman", "texture": "Woman", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["Good morning!"]}] },
+  { "id": 103, "name": "Boy", "texture": "Boy", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["Do you want to play?"]}] },
+  { "id": 104, "name": "Guard", "texture": "Guard", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["All quiet today."]}] }
+] }

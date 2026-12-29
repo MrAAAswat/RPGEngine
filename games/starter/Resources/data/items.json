@@ -1,0 +1,3 @@
+{ "items": [
+  { "id": 401, "name": "Letter", "texture": "Letter.png", "shopTexture": "Letter.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["You found a letter. It says: \"Every story starts in some room.\""] }
+] }
