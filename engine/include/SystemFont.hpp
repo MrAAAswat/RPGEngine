@@ -27,6 +27,7 @@ private:
     std::set<unsigned int> m_Letters;   // beyond Latin, Greek and Cyrillic, that were asked for
     ImFont* m_Text = nullptr;
     ImFont* m_Heading = nullptr;
+    float m_TextSize = 0, m_HeadingSize = 0;
     // Add's:
     std::vector<unsigned short> m_Ranges;   // of m_Letters; ImGui reads it whenever it makes the picture
     size_t m_Used = 0;                      // how many of the system's fonts are open

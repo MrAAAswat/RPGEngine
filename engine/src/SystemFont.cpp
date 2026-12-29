@@ -128,7 +128,9 @@ ImFont* SystemFont::Make(float size, const ImWchar* ranges) {
 }
 
 void SystemFont::Prepare(const std::string& shown, float text, float heading) {
-    bool more = m_Text == nullptr;
+    bool more = m_Text == nullptr || text != m_TextSize || heading != m_HeadingSize;   // (another screen)
+    m_TextSize = text;
+    m_HeadingSize = heading;
     for (const char *at = shown.c_str(), *end = at + shown.size(); at < end;) {
         unsigned int letter = 0;
         const int bytes = ImTextCharFromUtf8(&letter, at, end);

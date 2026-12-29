@@ -3,6 +3,7 @@
 #include "Core/Context.hpp"
 #include "FolderDialog.hpp"
 #include "GameFolder.hpp"
+#include "GameWindow.hpp"
 #include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
 #include "StartScreenModel.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -76,7 +78,22 @@ std::string Fit(const std::string& text, float width, bool keepEnd) {
     return keepEnd ? "..." + kept : kept + "...";
 }
 
+// How much bigger than on an ordinary screen things are drawn: what Windows is set to on the window's
+// screen (125%, ...). Elsewhere the system enlarges the window itself, or SDL can't say.
+float s_Scale = 1.0f;
+
+float ScaleOf(SDL_Window* window) {
+#ifdef _WIN32
+    float dpi = 0;
+    if (SDL_GetDisplayDPI(SDL_GetWindowDisplayIndex(window), nullptr, &dpi, nullptr) == 0 && dpi > 0) return std::clamp(dpi / 96.0f, 1.0f, 4.0f);
+#else
+    (void)window;
+#endif
+    return 1.0f;
+}
+
 void Style() {
+    ImGui::GetStyle() = ImGuiStyle();
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
     style.FramePadding = {14, 8};
@@ -98,6 +115,8 @@ void Style() {
     color[ImGuiCol_FrameBg] = {0.08f, 0.085f, 0.10f, 1.0f};
     color[ImGuiCol_NavHighlight] = ACCENT;
     color[ImGuiCol_Separator] = {0.27f, 0.29f, 0.33f, 1.0f};
+    style.ScaleAllSizes(s_Scale);
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;   // Tab, arrows, Space, Enter
 }
 
 class StartScreen {
@@ -134,7 +153,7 @@ std::string StartScreen::Shown() const {
 
 bool StartScreen::BeginPanel(const char* id) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, PANEL);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 16));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20 * s_Scale, 16 * s_Scale));
     const bool open = ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
@@ -165,7 +184,7 @@ void StartScreen::DrawNew() {
         const bool enter = Input("##title", m_Model.title, ImGuiInputTextFlags_EnterReturnsTrue);
         FolderBox("The folder it goes in", m_Model.place, "The folder your game goes in");
         const std::string problem = m_Model.NewProblem();
-        if (problem.empty()) Dim("Makes the folder " + Fit(m_Model.NewFolder(), ImGui::GetContentRegionAvail().x - 170, true));
+        if (problem.empty()) Dim("Makes the folder " + Fit(m_Model.NewFolder(), ImGui::GetContentRegionAvail().x - 170 * s_Scale, true));
         else Wrapped(problem, m_Model.title.empty() ? DIM : BAD);
         ImGui::BeginDisabled(!problem.empty());
         const bool make = MainButton("Make the game");
@@ -187,8 +206,9 @@ void StartScreen::DrawExport() {
             if (ImGui::Button("Export anyway")) m_Then = [this] { m_Model.Export(true); };
             ImGui::SameLine();
             if (MainButton("Check again and export")) m_Then = [this] { m_Model.Export(false); };
-        } else if (MainButton(m_Model.Busy() ? "Checking and exporting..." : "Export")) {
-            m_Then = [this] { m_Model.Export(false); };
+        } else {
+            if (m_Was != StartScreenModel::Form::EXPORT) ImGui::SetKeyboardFocusHere();   // the place is usually fine
+            if (MainButton(m_Model.Busy() ? "Checking and exporting..." : "Export")) m_Then = [this] { m_Model.Export(false); };
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) m_Then = [this] { m_Model.Close(); };
@@ -203,7 +223,7 @@ void StartScreen::DrawMessage() {
     if (BeginPanel("said")) {
         const float close = ToolWindow::ButtonWidth("OK");
         ImGui::PushStyleColor(ImGuiCol_Text, said.bad ? BAD : INK);
-        ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - close - 20);
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - close - 20 * s_Scale);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(said.text.c_str());
         ImGui::PopTextWrapPos();
@@ -240,19 +260,19 @@ void StartScreen::DrawGame(const RecentGame& game) {
     for (const auto& [label, action] : buttons) width += ToolWindow::ButtonWidth(label) + gap;
 
     // Title and folder on the left; the buttons beside them, or below in a narrow window.
-    const float full = ImGui::GetContentRegionAvail().x - 6;   // off the scrollbar
-    const bool beside = full - width > 260;
-    const float words = beside ? full - width - 24 : full;
+    const float full = ImGui::GetContentRegionAvail().x - 6 * s_Scale;   // off the scrollbar
+    const bool beside = full - width > 260 * s_Scale;
+    const float words = beside ? full - width - 24 * s_Scale : full;
     const ImVec2 start = ImGui::GetCursorPos();
     ImGui::BeginGroup();
     ImGui::TextUnformatted(Fit(game.title, words, false).c_str());
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6 * s_Scale);
     Dim(Fit(game.folder, words, true));
     ImGui::EndGroup();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%s", game.title.c_str(), game.folder.c_str());
     ImGui::OpenPopupOnItemClick("more");
     const float below = ImGui::GetCursorPosY();
-    if (beside) ImGui::SetCursorPos({start.x + full - width, start.y + (2 * line - 6 - ImGui::GetFrameHeight()) / 2 - 2});
+    if (beside) ImGui::SetCursorPos({start.x + full - width, start.y + (2 * line - 6 * s_Scale - ImGui::GetFrameHeight()) / 2 - 2 * s_Scale});
     ImGui::BeginDisabled(m_Model.Busy());
     for (size_t i = 0; i < buttons.size(); ++i) {
         if (i > 0) ImGui::SameLine();
@@ -289,7 +309,7 @@ void StartScreen::DrawGames() {
     }
     Dim("Your games");
     ImGui::Separator();
-    if (ImGui::BeginChild("games", ImVec2(0, std::max(120.0f, ImGui::GetContentRegionAvail().y)), ImGuiChildFlags_None, ImGuiWindowFlags_NavFlattened)) {
+    if (ImGui::BeginChild("games", ImVec2(0, std::max(120.0f * s_Scale, ImGui::GetContentRegionAvail().y)), ImGuiChildFlags_None, ImGuiWindowFlags_NavFlattened)) {
         ImGui::Spacing();
         const std::vector<RecentGame> games = m_Model.Games();
         for (const auto& game : games) DrawGame(game);
@@ -305,7 +325,7 @@ void StartScreen::Draw() {
     ImGui::Begin("start", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    const float room = ImGui::GetContentRegionAvail().x, width = std::min(room, LONGEST_LINE);
+    const float room = ImGui::GetContentRegionAvail().x, width = std::min(room, LONGEST_LINE * s_Scale);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (room - width) / 2);
     if (ImGui::BeginChild("page", ImVec2(width, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NavFlattened)) {
         ImGui::PushFont(ImGui::GetIO().Fonts->Fonts.back());   // SystemFont's heading
@@ -340,7 +360,7 @@ void StartScreen::Draw() {
         then();
     }
     // Without a system window for folders, the path is typed.
-    ImGui::SetNextWindowSize(ImVec2(std::min(viewport->Size.x - 40, 620.0f), 0));
+    ImGui::SetNextWindowSize(ImVec2(std::min(viewport->Size.x - 40, 620.0f * s_Scale), 0));
     if (ImGui::BeginPopup("open")) {
         ImGui::TextUnformatted("The game's folder (or drop it on this window)");
         ImGui::SetNextItemWidth(-1);
@@ -394,6 +414,7 @@ void ForgetOldLogs() {
 
 int RunStartScreen(const std::string& starter, const StartScreenShot& shot) {
     const bool hidden = !shot.file.empty();
+    GameWindow::PrepareDpi();   // before the window
     const auto context = Core::Context::GetInstance();   // the window and ImGui
     SDL_Window* window = ToolWindow::Prepare(hidden);
     if (!window) {
@@ -401,7 +422,9 @@ int RunStartScreen(const std::string& starter, const StartScreenShot& shot) {
         return 1;
     }
     SDL_SetWindowTitle(window, "RPGEngine Studio");
-    SDL_SetWindowSize(window, shot.width > 0 ? shot.width : 960, shot.height > 0 ? shot.height : 640);
+    if (!hidden) s_Scale = ScaleOf(window);   // a picture is the same on every computer
+    SDL_SetWindowSize(window, shot.width > 0 ? shot.width : static_cast<int>(960 * s_Scale),
+                      shot.height > 0 ? shot.height : static_cast<int>(640 * s_Scale));
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     SDL_GL_SetSwapInterval(1);
     Style();
@@ -440,7 +463,11 @@ int RunStartScreen(const std::string& starter, const StartScreenShot& shot) {
             framesToDraw = 0;
             continue;
         }
-        font.Prepare(screen.Shown(), TEXT, HEADING);
+        if (const float scale = hidden ? 1.0f : ScaleOf(window); scale != s_Scale) {   // moved to another screen
+            s_Scale = scale;
+            Style();
+        }
+        font.Prepare(screen.Shown(), std::round(TEXT * s_Scale), std::round(HEADING * s_Scale));
         context->Setup();
         screen.Draw();
         ImGui::Render();
