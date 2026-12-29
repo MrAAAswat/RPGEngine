@@ -140,6 +140,7 @@ private:
     StartScreenModel m_Model;
     SDL_Window* m_Window;
     StartScreenModel::Form m_Was = StartScreenModel::Form::NONE;
+    bool m_WasBusy = false;
     std::string m_Typed;            // the path in the popup without a system window
     std::function<void()> m_Then;   // what a button asked for, done after the frame: it may change the list
 };
@@ -202,12 +203,16 @@ void StartScreen::DrawExport() {
         Wrapped("Makes a folder with your game in it that runs without RPGEngine Studio. Send a friend the whole folder.", DIM);
         ImGui::BeginDisabled(m_Model.Busy());
         FolderBox("Put that folder in", m_Model.exportTo, "Where the exported game goes");
+        // The keyboard starts on the main button (the place is usually fine), and again when the check has ended.
+        const bool focus = !m_Model.Busy() && (m_WasBusy || m_Was != StartScreenModel::Form::EXPORT);
+        m_WasBusy = m_Model.Busy();
         if (m_Model.MayAnyway()) {
             if (ImGui::Button("Export anyway")) m_Then = [this] { m_Model.Export(true); };
             ImGui::SameLine();
+            if (focus) ImGui::SetKeyboardFocusHere();
             if (MainButton("Check again and export")) m_Then = [this] { m_Model.Export(false); };
         } else {
-            if (m_Was != StartScreenModel::Form::EXPORT) ImGui::SetKeyboardFocusHere();   // the place is usually fine
+            if (focus) ImGui::SetKeyboardFocusHere();
             if (MainButton(m_Model.Busy() ? "Checking and exporting..." : "Export")) m_Then = [this] { m_Model.Export(false); };
         }
         ImGui::SameLine();

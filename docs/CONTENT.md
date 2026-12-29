@@ -716,6 +716,18 @@ ctest --test-dir build/tests           # the same checks, plus everything else
 
 ## A new game
 
+Start `RPGEngineStudio` without anything after it. Its first page has everything to make a game, play it and give it away:
+
+- **New game...** asks what it is called and where its folder goes, makes it and opens it in the editor.
+- **Open a folder...** puts a game that is on the computer already in the list.
+- Each game in the list has **Edit**, **Play** and **Export...**. **More** shows its folder, or takes it off the list;
+  the game itself is never deleted. A game whose `game.json` is damaged says what is wrong, with a button to mend it if
+  that can be done.
+- **Export...** checks the game first. If something is wrong it says what, in plain words, and offers **Export anyway**
+  unless the game can't start at all.
+
+It all works with the keyboard too (Tab, the arrows, Space). Each button is also a command:
+
 `RPGEngineStudio --new FOLDER --title "The Old Library"` makes one: a copy of the starter (`games/starter/`: two
 rooms with a door between them, somebody to talk to, a letter to find, a tune, and more people, furniture and floors to place)
 with that title and saves of its own. Without `--title` it is called what the folder is. FOLDER is made, or must be
