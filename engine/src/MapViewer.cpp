@@ -168,6 +168,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             do {
                 ImGui_ImplSDL2_ProcessEvent(&event);
                 quit |= event.type == SDL_QUIT;
+                if (event.type == SDL_TEXTINPUT) m_Typed += event.text.text;   // into whichever box
                 if (event.type == SDL_DROPFILE && event.drop.file) {   // pictures for a person's look
                     m_DroppedFiles.push_back(event.drop.file);
                     SDL_free(event.drop.file);
@@ -194,7 +195,10 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
                 framesToDraw = 4;
             }
         }
-        if (!hidden && m_Story && m_Story->Poll()) framesToDraw = 4;
+        if (!hidden && m_Story && m_Story->Poll()) {
+            m_LettersOf = -1;
+            framesToDraw = 4;
+        }
 
         if (!hidden && framesToDraw-- <= 0) {
             framesToDraw = 0;
@@ -213,6 +217,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             m_Guide = 0;
             m_GuideWanted = true;
         }
+        AddLetters();
         context->Setup();
         DrawFrame();
         ImGui::Render();
@@ -240,6 +245,15 @@ void MapViewer::Show(const std::string& map) {
     m_Panel.NewMap();
     Upload();
     TitleWindow();
+}
+
+void MapViewer::AddLetters() {
+    if (m_LettersOf != m_Model.Generation()) {   // people's names, what they say, the story's titles...
+        m_LettersOf = m_Model.Generation();
+        m_Typed += ToolWindow::DataText(m_Context.root);
+    }
+    m_Letters.Add(m_Typed + m_Model.Game().title + m_Panel.TitleTyped() + m_Model.statusLine);
+    m_Typed.clear();
 }
 
 void MapViewer::TitleWindow() {

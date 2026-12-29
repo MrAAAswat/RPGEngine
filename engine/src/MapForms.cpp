@@ -3,6 +3,7 @@
 #include "GameConfig.hpp"
 #include "GameEditor.hpp"
 #include "MapLayout.hpp"
+#include "ToolWindow.hpp"
 #include "pch.hpp"   // ImGui
 
 #include <algorithm>
@@ -70,7 +71,7 @@ void MapForms::OpenPerson(const MapViewerModel& model) {
 }
 
 void MapForms::OpenGame(const MapViewerModel& model) {
-    std::snprintf(m_Title, sizeof(m_Title), "%s", model.Game().title.c_str());
+    m_Title = model.Game().title;
     m_Bag = model.Game().bag;
     m_Money = model.Game().money;
     m_Change = {};
@@ -238,8 +239,7 @@ MapForms::Done MapForms::DrawGame(MapViewerModel& model) {
     Done done = Done::NOTHING;
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(320);
-    ImGui::InputText("title", m_Title, sizeof(m_Title), ImGuiInputTextFlags_AutoSelectAll);
-    if (ImGui::IsItemEdited()) m_Change.title = m_Title;
+    if (ToolWindow::Input("title", m_Title, ImGuiInputTextFlags_AutoSelectAll)) m_Change.title = m_Title;
     ImGui::TextColored(DIM, "On the game's first page and its window. Saves stay when it changes.");
     ImGui::Spacing();
     // Only what was changed here is saved: the file may have been changed outside since the form opened.

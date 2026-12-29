@@ -18,6 +18,7 @@ public:
     void OpenAsset(const MapViewerModel& model, const AssetForm& form);
     void OpenPerson(const MapViewerModel& model);
     void OpenGame(const MapViewerModel& model);   // game.json's title, and what the start menu has
+    const std::string& Title() const { return m_Title; }   // as typed so far
     // The pictures form (phase 34): PNG files, dropped on the window or typed, become a person's
     // look (SpriteImport). `forPerson`: the New person form opens again after, wearing them.
     void OpenImport(const MapViewerModel& model, const std::vector<std::string>& files, bool forPerson = false);
@@ -55,7 +56,7 @@ private:
     // The title and menu form. What was changed in it is saved, and nothing else.
     bool m_OpenGame = false;
     GameEditor::Change m_Change;
-    char m_Title[256] = "";
+    std::string m_Title;
     bool m_Bag = true, m_Money = true;
     // The pictures form.
     bool m_OpenImport = false, m_ImportShown = false, m_ImportForPerson = false, m_NameTyped = false;

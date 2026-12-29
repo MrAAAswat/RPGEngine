@@ -221,10 +221,12 @@ TEST_F(MapEditPanelTest, TheTitleFormSavesOnEnterAndClosesOnEsc) {
     EXPECT_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
     EXPECT_FALSE(m.CanUndo());
 
-    type("Café");
+    std::string longTitle = "Café";   // as long as it gets, and never cut in the middle of a letter
+    for (int i = 0; i < 120; ++i) longTitle += "案";
+    type(longTitle.c_str());
     EXPECT_TRUE(press(ImGuiKey_Enter)) << m.statusLine;
     EXPECT_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
-    EXPECT_EQ(m.Game().title, "Café");
+    EXPECT_EQ(m.Game().title, longTitle);
     ASSERT_EQ(m.History().size(), 1u);
     ASSERT_TRUE(m.Undo());
     EXPECT_EQ(m.Game().title, "Two");

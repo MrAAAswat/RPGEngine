@@ -341,6 +341,7 @@ set(TEST_FILES
     WrongTypesTest.cpp
     GameFileTest.cpp
     GameEditorTest.cpp
+    SystemFontTest.cpp
     GameFolderTest.cpp
     FileNamesTest.cpp
     RecentGamesTest.cpp

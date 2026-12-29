@@ -10,6 +10,7 @@
 #include "MapEditPanel.hpp"
 #include "MapViewerModel.hpp"
 #include "StoryState.hpp"
+#include "SystemFont.hpp"
 
 #include <memory>
 #include <optional>
@@ -70,6 +71,7 @@ private:
     // The cell a new game starts on, outlined in green under a tag "start". Drawn over the picture,
     // which stays what --map-image makes. Nothing for a game without a game.json.
     void DrawStartMark(float originX, float originY);
+    void AddLetters();   // those the next frame shows and the editor's fonts lack
     void TitleWindow();   // with the game's title, which may have changed
     void DrawGuide();   // the first-run guide's cards
     void DrawKeys();    // Help > Keys: EditorKeys::Table()
@@ -89,6 +91,9 @@ private:
     std::vector<std::string> m_Maps;
     std::string m_Map;
     std::string m_WindowTitle;
+    SystemFont m_Letters;
+    std::string m_Typed;     // since the last frame
+    int m_LettersOf = -1;    // the model's generation whose data files' letters were added
     unsigned int m_Texture = 0;
     int m_MaxTexture = 0;
     int m_TextureW = 0, m_TextureH = 0;   // the picture's size in m_Texture; 0 = nothing uploaded
