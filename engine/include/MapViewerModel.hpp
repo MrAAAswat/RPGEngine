@@ -132,6 +132,7 @@ public:
     // Where a new game starts on this map; (-1, -1) if not here.
     glm::ivec2 StartHere() const;
     std::string WhyNotStart(int x, int y) const;   // why it can't start there; "" if it can
+    std::string StartHint(int x, int y) const;     // what "The game starts here" would do on that cell, or why not
     // One undo step each; false, with the reason in statusLine, if it can't be done. True, and no
     // step, if the file says so already.
     bool SetStart(int x, int y);           // a new game starts on this cell of this map

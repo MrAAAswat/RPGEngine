@@ -1017,6 +1017,11 @@ std::string MapViewerModel::WhyNotStart(int x, int y) const {
     return PlayFromHere::Problem(start, m_Scene);
 }
 
+std::string MapViewerModel::StartHint(int x, int y) const {
+    if (const std::string why = WhyNotStart(x, y); !why.empty()) return why;
+    return StartHere() == glm::ivec2(x, y) ? "A new game starts on this cell" : "Every new game will start on this cell (Ctrl+Z takes it back)";
+}
+
 bool MapViewerModel::WriteGame(const std::string& text, const std::string& done) {
     const std::string path = GameFile::PathIn(m_Root);
     if (text != m_Journal.Text(path)) return WriteFiles({{path, text}}, done);

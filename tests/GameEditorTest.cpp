@@ -160,11 +160,14 @@ TEST_F(GameInEditorTest, AStartNobodyCanStandOnIsRefusedWithTheReason) {
         {{1, 0}, "can't stand on R 1,0"}, {{3, 0}, "can't stand on R 3,0"}, {{2, 0}, "is a door to X"}, {{4, 0}, "outside the map"}};
     for (const auto& [cell, why] : cells) {
         EXPECT_NE(m.WhyNotStart(cell.x, cell.y).find(why), std::string::npos) << m.WhyNotStart(cell.x, cell.y);
+        EXPECT_EQ(m.StartHint(cell.x, cell.y), m.WhyNotStart(cell.x, cell.y));
         EXPECT_FALSE(m.SetStart(cell.x, cell.y));
         EXPECT_NE(m.statusLine.find(why), std::string::npos) << m.statusLine;
     }
     EXPECT_EQ(Game(), FILE_TEXT);
     EXPECT_FALSE(m.CanUndo());
+    EXPECT_NE(m.StartHint(2, 1).find("Every new game will start"), std::string::npos);
+    EXPECT_NE(m.StartHint(0, 0).find("starts on this cell"), std::string::npos);
 }
 
 TEST_F(GameInEditorTest, ABuildsCopyIsNotChanged) {

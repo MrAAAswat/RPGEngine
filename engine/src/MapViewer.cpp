@@ -340,7 +340,7 @@ void MapViewer::DrawPlayMenu() {
         if (ImGui::MenuItem("The game starts here", nullptr, here, whyNotStart.empty() && !here))
             m_Changed |= m_Model.SetStart(m_PlayX, m_PlayY);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", here ? "A new game starts on this cell" : "Every new game will start on this cell (Ctrl+Z takes it back)");
+            ImGui::SetTooltip("%s", m_Model.StartHint(m_PlayX, m_PlayY).c_str());
         if (whyNotStart == problem) whyNotStart.clear();   // said once
     }
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22);
