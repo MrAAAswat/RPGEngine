@@ -489,7 +489,7 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    tile. Alt+click takes the tile from the map; *no tile* removes it.
    **A bigger map:** paint outside its edge. A green frame shows the new size; cells you didn't paint have
    no floor (dark red), which *fill the area* can fill. To the left and the top this only works while
-   no warp, warp effect or patrol point uses the map's cell numbers, as those would all change; so
+   no warp, warp effect, patrol point or start of a new game uses the map's cell numbers, as those would all change; so
    make a map big enough there before connecting it. Undo makes it small again; nothing else does.
 2. **Place:** search the list on the left (props, NPCs and items on the ground), click one, click cells. It stays in hand, so ten
    trees are ten clicks; Esc puts it away. It is drawn where the game will draw it, and the green cells
@@ -547,7 +547,15 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    means it can't go there, and the tooltip says why (it goes all or not at all, by the rules of Place).
    Each of these is one step for Ctrl+Z. A person put down again is the same person in one more place.
    `--map-view MAP --edit --select X,Y:X,Y --screenshot FILE` saves a rectangle selected.
-6. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
+6. **Where the game starts, its title and menu** (only a game with a `game.json`: see "A new game").
+   Right-click a cell and choose **The game starts here**; the cell of a new game's start has a green
+   outline and the tag *start*. A wall, a person who is always there or a door can't be it, and the menu
+   says why. **Game > Title and menu...** in the menu bar changes the title and whether the start menu has a
+   bag and shows money (Enter saves, Esc closes). Each is one step for Ctrl+Z, and nothing else in the file
+   changes. If a new game can't start (its map was renamed, a wall stands on its cell), **Problems** says
+   so whatever map is open. While `game.json` isn't whole JSON it is left alone, and the maps can still be edited.
+   In the Studio, `--map-view` without a map opens the map the game starts on.
+7. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
