@@ -205,11 +205,13 @@ void StartScreenModel::Exported() {
     if (job->Code() == 1) {   // the check's problems, or why it couldn't be written
         const auto notProblem = [](const std::string& line) { return Starts(line, "warning: ") || Starts(line, "note: "); };
         lines.erase(std::remove_if(lines.begin(), lines.end(), notProblem), lines.end());
-        const std::vector<std::string> errors = Lines(job->Errors());
+        static const std::string NOT = "not exported: ";
+        std::vector<std::string> errors = Lines(job->Errors());
+        for (auto& error : errors)
+            if (Starts(error, NOT)) error.erase(0, NOT.size());   // said below
         m_MayAnyway = errors.empty() && !lines.empty();
         Say(m_MayAnyway ? m_Exporting.title + " has problems, so it wasn't exported:" : m_Exporting.title + " wasn't exported:", true);
-        m_Said.lines = std::move(lines);
-        m_Said.lines.insert(m_Said.lines.end(), errors.begin(), errors.end());
+        m_Said.lines = m_MayAnyway ? std::move(lines) : std::move(errors);   // the problems aren't what stopped it
         return;
     }
     Say(m_Exporting.title + " wasn't exported: the export stopped before it was done.", true);

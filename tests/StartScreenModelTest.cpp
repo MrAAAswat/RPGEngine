@@ -218,7 +218,9 @@ TEST_F(StartScreenModelTest, AnExportWithProblemsMayGoOnAnyway) {
     EXPECT_EQ(model->Open(), StartScreenModel::Form::EXPORT);
     model->Export(true);
     EXPECT_EQ(runs.back()->args.back(), "--anyway");
-    End(1, "Anna can't be reached\n", "the disk is full\n");   // not the check's doing
+    End(1, "Anna can't be reached\n", "not exported: the disk is full\n");   // not the check's doing
+    EXPECT_EQ(model->Said().text, "A wasn't exported:");
+    EXPECT_EQ(model->Said().lines, Texts{"the disk is full"});
     EXPECT_FALSE(model->MayAnyway());
     model->Export(false);
     End(-1073741819);
