@@ -257,13 +257,22 @@ const std::vector<std::string>& ScreenPictures() {
     return names;
 }
 
+std::vector<std::string> PlayerPictures() {
+    std::vector<std::string> names;
+    for (int i = 0; i < 12; ++i) names.push_back((i < 10 ? "character_00" : "character_0") + std::to_string(i) + ".png");
+    for (int i = 1; i <= 12; ++i) names.push_back("run" + std::to_string(i) + ".png");
+    return names;
+}
+
 std::vector<std::string> CheckScreenPictures(ImageSource& images) {
     std::vector<std::string> errors;
-    for (const auto& name : ScreenPictures()) {
-        const LoadedImage& img = images.Load(ResourcePaths::Root() + "/UI/" + name);
-        if (img.missing) errors.push_back("UI/" + name + ": not there, and the game draws its screens with it");
-        else if (!img.problem.empty()) errors.push_back("UI/" + name + ": " + img.problem);
-    }
+    const auto check = [&](const std::string& file, const char* what) {
+        const LoadedImage& img = images.Load(ResourcePaths::Root() + "/" + file);
+        if (img.missing) errors.push_back(file + ": not there, and the game draws " + what + " with it");
+        else if (!img.problem.empty()) errors.push_back(file + ": " + img.problem);
+    };
+    for (const auto& name : ScreenPictures()) check("UI/" + name, "its screens");
+    for (const auto& name : PlayerPictures()) check("player/" + name, "the player");
     return errors;
 }
 

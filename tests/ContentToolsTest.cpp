@@ -256,6 +256,16 @@ TEST(ScreenPicturesTest, AreTheOnesInTheEnginesCode) {
     EXPECT_EQ(inCode, std::set<std::string>(checked.begin(), checked.end()));
 }
 
+TEST(ScreenPicturesTest, ThePlayersAreTheOnesInTheEnginesCode) {
+    std::set<std::string> inCode;
+    const std::regex picture("CHAR_DIR \\+ \"([^\"]+\\.png)\"");
+    std::ifstream in(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/engine/src/Player.cpp"));
+    for (std::string line; std::getline(in, line);)
+        for (std::sregex_iterator it(line.begin(), line.end(), picture), end; it != end; ++it) inCode.insert((*it)[1]);
+    const auto checked = ContentTools::PlayerPictures();
+    EXPECT_EQ(inCode, std::set<std::string>(checked.begin(), checked.end()));
+}
+
 // Without connections.txt no door leads anywhere. A game of one map without doors needs none.
 TEST_F(CheckCommandTest, MissingConnectionsAreAProblem) {
     std::vector<std::string> errors;

@@ -307,7 +307,7 @@ std::string GameProblem(const std::string& message, const Words& words) {
 
 // The game's own files (CheckScreenPictures, CheckMusic), or "" if it is neither.
 std::string FileProblem(const std::string& message) {
-    static const std::regex PICTURE(R"re(UI/([^:]+): ([^]*))re");
+    static const std::regex PICTURE(R"re((UI|player)/([^:]+): ([^]*))re");
     static const std::regex MUSIC(R"re(bgm_mapping\.json: (.*): there is no music file "([^"]*)")re");
     static const std::regex NO_DEFAULT(R"re(bgm_mapping\.json: no "DEFAULT", so (.*) would play .*)re");
     std::smatch m;
@@ -316,11 +316,11 @@ std::string FileProblem(const std::string& message) {
         return std::regex_replace(names, DEFAULT, "$1every map without music of its own");
     };
     if (std::regex_match(message, m, PICTURE)) {
-        const std::string why = m[2].str();
-        const std::string wrong = why.rfind("not there", 0) == 0    ? "is missing from the game's UI folder"
+        const std::string why = m[3].str(), folder = m[1].str();
+        const std::string wrong = why.rfind("not there", 0) == 0    ? "is missing from the game's " + folder + " folder"
                                   : why.rfind("can't load", 0) == 0 ? "can't be opened: the file is damaged, or isn't a picture"
                                                                     : "is saved in a way the game can't draw";
-        return "The picture " + m[1].str() + ", which the game draws its screens with, " + wrong +
+        return "The picture " + m[2].str() + ", which the game draws " + (folder == "UI" ? "its screens" : "the player") + " with, " + wrong +
                ". Take it from a new game, or save another one by that name";
     }
     if (std::regex_match(message, m, MUSIC)) {
