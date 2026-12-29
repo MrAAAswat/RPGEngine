@@ -100,6 +100,7 @@ set(SRC_FILES
     GameMend.cpp
     StartScreenModel.cpp
     FileNames.cpp
+    Links.cpp
     StudioArgs.cpp
     GameExport.cpp
     Zones.cpp
@@ -232,6 +233,7 @@ set(INCLUDE_FILES
     GameMend.hpp
     StartScreenModel.hpp
     FileNames.hpp
+    Links.hpp
     StudioArgs.hpp
     GameExport.hpp
     Zones.hpp

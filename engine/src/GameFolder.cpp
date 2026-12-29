@@ -2,6 +2,7 @@
 
 #include "GameFile.hpp"
 #include "JsonEdit.hpp"
+#include "Links.hpp"
 #include "SafeFile.hpp"
 
 #include <chrono>
@@ -40,10 +41,32 @@ fs::path Clean(const std::string& folder) {
 
 std::string Said(const fs::path& path) { return path.generic_u8string(); }
 
-bool Exists(const fs::path& path) {
+bool Exists(const fs::path& path) {   // also a link that leads nowhere
     std::error_code ec;
-    return fs::exists(fs::symlink_status(path, ec));
+    return Links::IsLink(path) || fs::exists(fs::symlink_status(path, ec));
 }
+
+#ifdef _WIN32
+// Why Windows can't have a folder there, where it would only say "The filename, directory name, or volume
+// label syntax is incorrect" or "The system cannot find the path specified"; "" if it can.
+std::string NotOnWindows(const fs::path& goal) {
+    const std::string refused = "<>:\"/\\|?*";
+    for (const fs::path& part : goal.relative_path()) {
+        const std::string name = part.u8string();
+        for (const char c : name) {
+            const bool unseen = static_cast<unsigned char>(c) < 0x20;
+            if (unseen) return "The name of a folder in " + Said(goal) + " has a character in it that can't be seen. Type the name again.";
+            if (refused.find(c) != std::string::npos)
+                return "A folder can't be called " + name + ": Windows allows none of < > : \" / \\ | ? * in a name.";
+        }
+    }
+    const std::string drive = goal.root_name().u8string();
+    std::error_code ec;
+    if (drive.size() == 2 && drive[1] == ':' && !fs::exists(goal.root_path(), ec))
+        return "There is no drive " + drive + " now. Choose a folder on another one.";
+    return "";
+}
+#endif
 
 // A new game is being filled in at `work`. Unless Keep is called it is taken away again, and
 // so are the folders that had to be made for it.
@@ -148,21 +171,30 @@ std::string Problem(const std::string& folder, const std::string& title) {
         return "The title has letters that can't be read (they aren't UTF-8).";
     }
     if (folder.empty()) return "A game needs a folder.";
-    const fs::path goal = Clean(folder);
+    std::error_code ec;
+    const fs::path goal = fs::absolute(Clean(folder), ec);
 #ifdef _WIN32
+    if (const std::string wrong = NotOnWindows(goal); !wrong.empty()) return wrong;
     // Its files' paths must stay under 260, with room for what the editor keeps in mapview/.
     if (goal.wstring().size() > 160) return "The path " + Said(goal) + " is too long for Windows. Choose a shorter one.";
 #endif
-    std::error_code ec;
-    if (Exists(goal)) {
-        if (!fs::is_directory(goal, ec)) return Said(goal) + " is a file, not a folder.";
+    fs::path there = goal, rest;   // the part of the path that is there, and what will be made in it
+    while (!Exists(there) && there != there.parent_path()) {
+        rest = rest.empty() ? there.filename() : there.filename() / rest;
+        there = there.parent_path();
+    }
+    if (Links::LeadsNowhere(there)) return Said(there) + " is a link to a place that isn't there. Choose another folder.";
+    if (!fs::exists(there, ec)) return "There is no " + Said(there) + " now. Choose another folder.";
+    if (!fs::is_directory(there, ec))
+        return Said(there) + (rest.empty() ? " is a file, not a folder." : " is a file, so there can't be a folder in it.");
+    if (rest.empty()) {
         const bool empty = fs::is_empty(goal, ec);
         if (ec) return "Can't look into " + Said(goal) + ": " + ec.message() + ".";
         if (!empty) return Said(goal) + " isn't empty. A new game needs a folder of its own.";
     }
-    for (fs::path at = goal; at.has_parent_path() && at != at.parent_path();) {
+    // Where it would really be, whatever links lead there.
+    for (fs::path at = Links::RealPath(there) / rest; at != at.parent_path();) {
         at = at.parent_path();
-        if (Exists(at) && !fs::is_directory(at, ec)) return Said(at) + " is a file, so there can't be a folder in it.";
         // A game in a game would be checked, copied and exported with it.
         if (GameFile::Exists(Said(at)) || GameFile::Exists(Said(at) + "/Resources"))
             return Said(goal) + " is inside another game (" + Said(at) + "). Choose a place outside it.";

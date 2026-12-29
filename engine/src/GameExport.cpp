@@ -3,6 +3,7 @@
 #include "Fields.hpp"
 #include "FileNames.hpp"
 #include "GameConfig.hpp"
+#include "Links.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
 #include "ResourcePaths.hpp"
@@ -16,13 +17,6 @@
 #include <set>
 #include <thread>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace fs = std::filesystem;
 using nlohmann::json;
 
@@ -30,41 +24,8 @@ namespace GameExport {
 
 namespace {
 
-// ---- Links. The standard library on Windows (MinGW) follows them without saying so.
-
-bool IsLink(const fs::path& path) {
-#ifdef _WIN32
-    WIN32_FIND_DATAW found;
-    const HANDLE handle = FindFirstFileW(path.wstring().c_str(), &found);
-    if (handle == INVALID_HANDLE_VALUE) return false;
-    FindClose(handle);
-    // Only these two: files that OneDrive keeps are "reparse points" as well.
-    return (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
-           (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK || found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
-#else
-    std::error_code ec;
-    return fs::is_symlink(fs::symlink_status(path, ec));
-#endif
-}
-
-// Where a file or folder really is, every link on the way followed.
-fs::path RealPath(const fs::path& path) {
-#ifdef _WIN32
-    const HANDLE handle = CreateFileW(path.wstring().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (handle != INVALID_HANDLE_VALUE) {
-        std::wstring real(32768, L'\0');
-        const DWORD n = GetFinalPathNameByHandleW(handle, real.data(), static_cast<DWORD>(real.size()), 0);
-        CloseHandle(handle);
-        if (n > 0 && n < real.size()) return fs::path(real.substr(0, n));
-    }
-#else
-    std::error_code real;
-    if (fs::path found = fs::canonical(path, real); !real) return found;
-#endif
-    std::error_code ec;
-    return fs::absolute(path, ec).lexically_normal();
-}
+using Links::IsLink;
+using Links::RealPath;
 
 // Both as RealPath gives them.
 bool Inside(const fs::path& path, const fs::path& folder) {
