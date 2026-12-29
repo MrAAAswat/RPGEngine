@@ -138,7 +138,9 @@ std::vector<Diagnostic> MapViewerModel::ReadGame() {
     if (!m_HasGame) return problems;
     const std::string path = GameFile::PathIn(m_Root);
     std::vector<std::string> errors;
-    const GameFile game = GameFile::Load(m_Root, errors);
+    GameFile game = GameFile::Load(m_Root, errors);
+    if (std::any_of(errors.begin(), errors.end(), [](const std::string& e) { return e.rfind("game.json: start", 0) == 0; }))
+        game.start = {};   // half a start is none: 0 for a wrong x would be a cell nobody chose
     std::string text;
     SafeFile::Read(path, text);
     m_GameBroken = GameEditor::WhyBroken(text);

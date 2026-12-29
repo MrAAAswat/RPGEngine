@@ -346,6 +346,22 @@ TEST_F(GameInEditorTest, SimpleModeNamesNoFile) {
     EXPECT_FALSE(wordy(copy.WhyNotGame())) << copy.WhyNotGame();
 }
 
+// Half a start is none: 0 for what is wrong would mark a cell nobody chose.
+TEST_F(GameInEditorTest, AStartThatIsWrittenWrongIsNowhere) {
+    for (const std::string& text : {Replaced(FILE_TEXT, "\"x\": 0", "\"x\": \"0\""), Replaced(FILE_TEXT, ", \"x\": 0", ""),
+                                   Replaced(FILE_TEXT, "\"y\": 0", "\"y\": null"), Replaced(FILE_TEXT, "\"R\"", "7")}) {
+        SaveGame(text);
+        MapViewerModel m = Model();
+        EXPECT_EQ(m.StartHere(), (glm::ivec2(-1, -1))) << text;
+        EXPECT_EQ(m.HoverText(0, 0).find("a new game starts here"), std::string::npos) << text;
+        EXPECT_EQ(Problems(m).size(), 1u) << text;
+        for (const auto& d : m.Problems()) EXPECT_FALSE(d.error && d.x == 0 && d.y == 0) << d.text;
+        EXPECT_TRUE(m.SetStart(0, 0)) << m.statusLine;
+        EXPECT_EQ(m.StartHere(), (glm::ivec2(0, 0)));
+        EXPECT_EQ(Problems(m), Texts{});
+    }
+}
+
 TEST_F(GameInEditorTest, SimpleModeSaysWhatIsWrongAndHowToMendIt) {
     const std::string mend = "Right-click a cell and choose \"The game starts here\"";
     MapViewerModel m = Model();
