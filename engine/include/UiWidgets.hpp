@@ -17,7 +17,7 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
 
 // Where to put the middle of a text of `size` so that it is at (x, y) and each of its pixels is on one of
 // the screen's: up to half a pixel away. Otherwise a text an odd number of pixels high or wide loses a row or
-// a column, and its letters look cut. A text in one of The Finals' fonts stays exactly at (x, y).
+// a column, and its letters look cut. Without a font of the game's own (HasOwnFont) it stays exactly at (x, y).
 // `font`: "text" or "menu", as ResourcePaths::Font takes it.
 glm::vec2 TextAt(const std::string& font, float x, float y, glm::vec2 size);
 glm::vec2 OnPixels(float x, float y, glm::vec2 size);   // the same for any font

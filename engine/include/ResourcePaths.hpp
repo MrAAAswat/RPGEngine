@@ -41,7 +41,7 @@ namespace ResourcePaths {
 
     // The font for `kind`: "text" (conversations, lists, the title page) or "menu" (the start menu and the
     // settings). Fonts/text.ttf and Fonts/menu.ttf, a game's own; a game with only text.ttf uses it for
-    // both. Without them The Finals' fonts, "power clear.ttf" and "micross.ttf".
+    // both. Without them "Fonts/power clear.ttf" and "Fonts/micross.ttf".
     std::string Font(const std::string& kind);
     // Whether that font is a game's own.
     bool HasOwnFont(const std::string& kind);

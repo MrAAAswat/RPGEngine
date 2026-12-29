@@ -10,8 +10,9 @@
 // or problem it doesn't know is kept as written. The map's own problems and warnings are said
 // in words too: what the player can't get to and which triggers wait for it, two things whose
 // draw order changes with the camera, a door that leads nowhere, somebody who watches a wall,
-// a map without music, a prop too big for the margin drawn off-screen, no way back; and
-// game.json's, with a new game that can't start (MapChecks::StartErrors). The
+// a map without music, a prop too big for the margin drawn off-screen, no way back; so are
+// game.json's, a new game that can't start (MapChecks::StartErrors), and the game's own files
+// that aren't there or can't be read (CheckScreenPictures, CheckMusic). The
 // studio's simple mode shows these; --check keeps the exact words.
 #include <functional>
 #include <string>

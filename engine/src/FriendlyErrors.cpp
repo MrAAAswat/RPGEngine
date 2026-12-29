@@ -305,6 +305,33 @@ std::string GameProblem(const std::string& message, const Words& words) {
     return "";
 }
 
+// The game's own files (CheckScreenPictures, CheckMusic), or "" if it is neither.
+std::string FileProblem(const std::string& message) {
+    static const std::regex PICTURE(R"re(UI/([^:]+): ([^]*))re");
+    static const std::regex MUSIC(R"re(bgm_mapping\.json: (.*): there is no music file "([^"]*)")re");
+    static const std::regex NO_DEFAULT(R"re(bgm_mapping\.json: no "DEFAULT", so (.*) would play .*)re");
+    std::smatch m;
+    const auto maps = [](std::string names) {   // "DEFAULT" plays wherever nothing else is chosen
+        static const std::regex DEFAULT(R"((^|, )DEFAULT(?=, |$))");
+        return std::regex_replace(names, DEFAULT, "$1every map without music of its own");
+    };
+    if (std::regex_match(message, m, PICTURE)) {
+        const std::string why = m[2].str();
+        const std::string wrong = why.rfind("not there", 0) == 0    ? "is missing from the game's UI folder"
+                                  : why.rfind("can't load", 0) == 0 ? "can't be opened: the file is damaged, or isn't a picture"
+                                                                    : "is saved in a way the game can't draw";
+        return "The picture " + m[1].str() + ", which the game draws its screens with, " + wrong +
+               ". Take it from a new game, or save another one by that name";
+    }
+    if (std::regex_match(message, m, MUSIC)) {
+        const std::string file = m[2].str();
+        return "The music " + file.substr(file.find_last_of('/') + 1) + " isn't there. It should play on " + maps(m[1].str()) +
+               ": put the file back, or choose other music";
+    }
+    if (std::regex_match(message, m, NO_DEFAULT)) return "No music is chosen for " + m[1].str() + ", nor for maps without music of their own";
+    return "";
+}
+
 }  // namespace
 
 Words WordsOf(const MapCatalog& catalog) {
@@ -330,6 +357,7 @@ std::string Plain(const std::string& message, const Words& words) {
     static const std::regex TRIGGER(R"re(^trigger "([^"]*)": )re");
     static const std::regex TRIGGER_AT(R"(^triggers\[(\d+)\]: )");
     static const std::regex SEGMENT(R"(^([A-Za-z_][A-Za-z0-9_]*(\[\d+\])?(\.[A-Za-z_]+(\[\d+\])?)*): )");
+    if (const std::string file = FileProblem(message); !file.empty()) return file;
     std::string rest = message;
     std::smatch m;
     if (const std::string game = GameProblem(message, words); !game.empty()) return game;

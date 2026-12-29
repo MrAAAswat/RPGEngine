@@ -9,4 +9,7 @@ come from The Finals, and `--check` must find neither problems nor warnings.
 - **The font** (`Resources/Fonts/text.ttf`) is Atkinson Hyperlegible, Copyright 2020 Braille Institute of America, under
   the SIL Open Font License 1.1 (`Resources/Fonts/OFL.txt`), from https://github.com/google/fonts. A game's own
   `Fonts/text.ttf` is used for everything, unless there is a `Fonts/menu.ttf` for the start menu and the settings.
+- **`Resources/CREDITS.txt`** goes with every new game and every export: who made the pictures, the tune and the font, their
+  licences (the pictures and the tune are under this repository's `LICENSE`), and what an author may do. Keep it true when
+  something here changes.
 - `starter.play` walks through all of it and draws every screen.

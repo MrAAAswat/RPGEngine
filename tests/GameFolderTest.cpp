@@ -143,8 +143,45 @@ TEST_F(GameFolderTest, ProblemSaysItBeforeAnythingIsMade) {
     EXPECT_EQ(GameFolder::Problem("", "T"), "A game needs a folder.");
     EXPECT_FALSE(fs::exists(m_Dir / "new"));
 #ifdef _WIN32
+    const std::string letters = GameFolder::Problem(Said(m_Dir / "Who?" / "game"), "T");
+    EXPECT_NE(letters.find("can't be called Who?: Windows allows none of < > : \" / \\ | ? *"), std::string::npos) << letters;
+    EXPECT_NE(GameFolder::Problem(Said(m_Dir / "a\tb"), "T").find("can't be seen"), std::string::npos);
+    std::error_code ec;
+    for (char drive = 'Z'; drive > 'C'; --drive) {
+        const std::string root = std::string(1, drive) + ":";
+        if (fs::exists(root + "/", ec)) continue;
+        EXPECT_EQ(GameFolder::Problem(root + "/games/new", "T"), "There is no drive " + root + " now. Choose a folder on another one.");
+        break;
+    }
     EXPECT_NE(GameFolder::Problem(Said(m_Dir / std::string(150, 'x')), "T").find("too long for Windows"), std::string::npos);
 #endif
+}
+
+// `link` leads to the folder `to`. On Windows a junction: it needs no rights, a symbolic link does.
+static void Link(const fs::path& link, const fs::path& to) {
+#ifdef _WIN32
+    const std::wstring command = L"mklink /J \"" + fs::path(link).make_preferred().wstring() + L"\" \"" +
+                                 fs::path(to).make_preferred().wstring() + L"\" >NUL";
+    ASSERT_EQ(_wsystem(command.c_str()), 0);
+#else
+    fs::create_directory_symlink(to, link);
+#endif
+}
+
+TEST_F(GameFolderTest, LinksAreFollowedToWhereTheGameWouldBe) {
+    fs::create_directories(m_Dir / "gone");
+    fs::create_directories(m_Dir / "elsewhere");
+    Link(m_Dir / "nowhere", m_Dir / "gone");
+    Link(m_Dir / "maps", m_Dir / "starter" / "Resources" / "maps");
+    Link(m_Dir / "good", m_Dir / "elsewhere");
+    fs::remove(m_Dir / "gone");
+    for (const char* folder : {"nowhere", "nowhere/new/game"})
+        EXPECT_EQ(New(m_Dir / folder), Said(m_Dir / "nowhere") + " is a link to a place that isn't there. Choose another folder.");
+    EXPECT_NE(New(m_Dir / "maps" / "game").find("inside another game"), std::string::npos);
+    EXPECT_FALSE(fs::exists(m_Dir / "starter/Resources/maps/game"));
+    EXPECT_EQ(New(m_Dir / "good" / "game"), "");
+    EXPECT_TRUE(GameFile::Exists(Said(m_Dir / "elsewhere/game/Resources")));
+    for (const char* link : {"nowhere", "maps", "good"}) fs::remove(m_Dir / link);
 }
 
 TEST_F(GameFolderTest, NewGamesAreProposedInTheDocuments) {
