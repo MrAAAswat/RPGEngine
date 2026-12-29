@@ -293,6 +293,8 @@ wait 12
 press Down
 wait 12
 press Z
+expect dialogue "The game is saved."
+press Z
 wait 5
 expect state OVERWORLD
 

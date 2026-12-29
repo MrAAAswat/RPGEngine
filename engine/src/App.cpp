@@ -279,7 +279,7 @@ void App::ProcessStartMenuState() {
         case StartMenu::Option::SAVE: {
             const bool saved = PerformQuickSave();
             CloseAllMenus();
-            if (!saved) ShowDialogue({"The game could not be saved."});
+            ShowDialogue({saved ? "The game is saved." : "The game could not be saved."});
             break;
         }
 

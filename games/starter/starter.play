@@ -21,6 +21,8 @@ wait_until state DIALOGUE max 5
 expect dialogue "Hello! Come in, make yourself at home."
 dump talk
 press Z
+dump talk_keys              # the keys a player needs
+press Z
 dump talk_long
 press Z
 expect state OVERWORLD
@@ -65,6 +67,9 @@ press I
 press Down                  # Save
 wait 12
 press Z
-wait 5
+expect state DIALOGUE
+expect dialogue "The game is saved."
+dump saved
+press Z
 expect state OVERWORLD
 dump back_in_room1
