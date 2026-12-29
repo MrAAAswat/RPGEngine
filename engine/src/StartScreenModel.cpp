@@ -180,6 +180,7 @@ void StartScreenModel::Export(bool anyway) {
     }
     std::vector<std::string> args = {"--export", m_Exporting.folder, "--to", exportTo, "--simple"};
     if (anyway) args.push_back("--anyway");
+    m_AskedAnyway = anyway;
     std::string error;
     m_Export = m_Work.start(args, error);
     if (!m_Export) Say("Couldn't export " + m_Exporting.title + ": " + error, true);
@@ -209,7 +210,7 @@ void StartScreenModel::Exported() {
         std::vector<std::string> errors = Lines(job->Errors());
         for (auto& error : errors)
             if (Starts(error, NOT)) error.erase(0, NOT.size());   // said below
-        m_MayAnyway = errors.empty() && !lines.empty();
+        m_MayAnyway = !lines.empty() && !m_AskedAnyway;
         Say(m_MayAnyway ? m_Exporting.title + " has problems, so it wasn't exported:" : m_Exporting.title + " wasn't exported:", true);
         m_Said.lines = m_MayAnyway ? std::move(lines) : std::move(errors);   // the problems aren't what stopped it
         return;

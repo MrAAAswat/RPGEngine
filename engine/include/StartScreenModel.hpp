@@ -80,7 +80,7 @@ private:
     Form m_Form = Form::NONE;
     RecentGame m_Exporting;
     std::unique_ptr<Job> m_Export;
-    bool m_MayAnyway = false;
+    bool m_MayAnyway = false, m_AskedAnyway = false;
     struct Running {
         std::string title, what;
         std::unique_ptr<Job> job;

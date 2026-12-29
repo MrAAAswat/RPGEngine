@@ -13,11 +13,14 @@
 #include "FramePacer.hpp"
 #include "ScreenTarget.hpp"
 #include "StepInput.hpp"
+#include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
 #include "StartScreen.hpp"
 #include "StoryScript.hpp"
 #include "StudioArgs.hpp"
+#include "FriendlyErrors.hpp"
+#include "GameExport.hpp"
 #include "GameFile.hpp"
 #include "ProcessLauncher.hpp"
 #include "Playtest.hpp"
@@ -76,7 +79,9 @@ void Usage() {
     if (IS_STUDIO)
         std::cerr << "RPGEngine Studio. Without options it opens its start screen (a picture of it: --screenshot FILE\n"
                      "[--form new|export] [--window WxH]). RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
-                     "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n\n";
+                     "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n"
+                     "RPGEngineStudio --export FOLDER --to OUT [--anyway] [--simple]  checks that game and makes a folder in OUT\n"
+                     "to give to somebody, who can play it without the Studio (--anyway: also with problems; --simple: they are said in plain words).\n\n";
 
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] [--full] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
@@ -390,6 +395,86 @@ int StartScreenCommand(const std::vector<std::string>& args, const fs::path& own
     return RunStartScreen((own / "starter").u8string(), shot);
 }
 
+// --export FOLDER --to OUT [--anyway] [--simple], in the Studio.
+ParsedArgs ParseExport(const std::vector<std::string>& args) {
+    ParsedArgs out = ParseCommandLine(args, {{"--export", 1, 1, {"--anyway", "--simple"}, {"--to"}}});
+    if (out.error.empty() && !out.tool.empty() && out.flags.count("--to") == 0) out.error = "--export: --to FOLDER is missing: where it goes";
+    return out;
+}
+
+std::string OneLine(std::string text) {
+    std::replace_if(text.begin(), text.end(), [](char c) { return c == '\n' || c == '\r'; }, ' ');
+    return text;
+}
+
+// What --check checks, a line each on stdout: a problem, "warning: ..." or "note: ...".
+// `simple`: in plain words, as the studio's simple mode says them. Returns how many problems.
+size_t CheckForExport(bool simple) {
+    std::vector<std::string> ignored;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), ignored);
+    const FriendlyErrors::Words words = FriendlyErrors::WordsOf(catalog);
+    size_t problems = 0;
+    const auto print = [&](const ContentTools::Finding& f) {
+        const bool problem = f.severity == ContentTools::Finding::Severity::PROBLEM;
+        problems += problem ? 1 : 0;
+        std::string text = f.Text();
+        if (simple) {
+            // A map's file becomes the map's name.
+            const size_t layer = f.file.size() > 4 && f.file.compare(f.file.size() - 4, 4, ".csv") == 0 ? f.file.rfind('_') : std::string::npos;
+            text = FriendlyErrors::Plain(layer == std::string::npos ? text : f.message, words);
+            if (const std::string map = f.file.substr(0, layer); layer != std::string::npos && text.find(map) == std::string::npos)
+                text += " (on the map " + map + ")";
+        }
+        std::cout << (problem ? "" : "warning: ") << OneLine(text) << std::endl;   // seen at once
+    };
+    ContentTools::CheckAll(print);
+    if (problems > 0) return problems;
+    const ContentTools::StoryCheck search = ContentTools::SearchStory(StorySearch::CAP, StorySearch::CHECK_MOVES);
+    for (const auto& w : search.warnings) print(ContentTools::MakeFinding(ContentTools::Finding::Severity::WARNING, w));
+    if (!search.unchecked.empty()) {
+        std::string why;
+        for (const auto& u : search.unchecked) why += (why.empty() ? ": " : "; ") + u;
+        std::cout << "note: not every way through the story was tried" << (simple ? "" : OneLine(why)) << std::endl;
+    }
+    return 0;
+}
+
+// The game's content is checked first. Stdout has a line for each problem, then "warning: ..." and
+// "note: ..." lines, and last "exported to <folder>"; why it can't be done is one line on stderr.
+// The start screen reads all of these.
+int RunExport(const std::vector<std::string>& args) {
+    spdlog::default_logger()->sinks().clear();   // until LogToStderr puts them back: stderr is for that one line
+    const ParsedArgs asked = ParseExport(args);
+    if (const auto problems = WhyCantStart(); !problems.empty()) {
+        std::string why;
+        for (size_t i = 0; i + 1 < problems.size(); ++i) why += (i ? "; " : "") + problems[i];   // the last says where
+        std::cerr << "not exported: this game can't start: " << OneLine(why) << '\n';
+        return 1;
+    }
+    const std::string into = asked.flags.at("--to");   // looked at before the check, which can take a while
+    if (const std::string why = GameExport::WhyNotInto(ResourcePaths::Root(), into); !why.empty()) {
+        std::cerr << "not exported: " << OneLine(why) << '\n';
+        return 1;
+    }
+    if (CheckForExport(asked.flags.count("--simple") > 0) > 0 && asked.flags.count("--anyway") == 0) {
+        std::cerr << "not exported: the check found problems (--anyway exports the game with them)\n";
+        return 1;
+    }
+    const std::string self = ProcessLauncher::SelfPath();
+    const fs::path own = fs::u8path(self).parent_path();
+    const GameExport::From from{ResourcePaths::Root(), (own / ("RPGEnginePlayer" + fs::u8path(self).extension().u8string())).u8string(),
+                                (own / "ptsd-assets" / "shaders").u8string(), (own / "licences").u8string()};
+    std::vector<std::string> errors;   // none: WhyCantStart read it too
+    const GameExport::Result result = GameExport::Export(from, GameFile::Load(from.resources, errors), into);
+    if (!result.error.empty()) {
+        std::cerr << "not exported: " << OneLine(result.error) << '\n';
+        return 1;
+    }
+    for (const auto& note : result.notes) std::cout << "note: " << OneLine(note) << '\n';
+    std::cout << "exported to " << result.folder << std::endl;
+    return 0;
+}
+
 // The Studio's --game and the player's folder, before anything reads a path. `args`: without the
 // program's name; what is left of them for the rest of main. Returns an exit code, or -1 to go on.
 int PrepareDataGame(std::vector<std::string>& args) {
@@ -409,9 +494,15 @@ int PrepareDataGame(std::vector<std::string>& args) {
         return -1;
     }
     std::error_code ec;
-    const StudioArgs::Call call = StudioArgs::Read(args, fs::current_path(ec).u8string());
+    StudioArgs::Call call = StudioArgs::Read(args, fs::current_path(ec).u8string());
     if (!call.error.empty()) { std::cerr << call.error << '\n'; return 2; }
     args = call.args;
+    if (!args.empty() && args[0] == "--export") {   // names its game itself
+        ParsedArgs asked = ParseExport(args);
+        if (asked.error.empty() && !call.game.empty()) asked.error = "--export FOLDER names the game: leave --game out";
+        if (!asked.error.empty()) { std::cerr << asked.error << '\n'; return 2; }
+        call.game = asked.positional[0];
+    }
     if (call.game.empty()) {
         if (const int code = StartScreenCommand(args, own); code >= 0) return code;
         if (!args.empty() && (args[0] == "--compare-dumps" || args[0] == "--help")) return -1;   // needs no game
@@ -508,6 +599,7 @@ int main(int argc, char** argv) {
     if (!IS_PLAYER) {
         // A tool's stdout is only its output (--story-script X > f.play runs).
         const LogToStderr logs;
+        if (IS_STUDIO && argc > 1 && words[1] == "--export") return RunExport({words.begin() + 1, words.end()});
         if (const int code = RunContentTool(argc, argv); code >= 0) return code;
     }
 

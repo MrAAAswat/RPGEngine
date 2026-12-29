@@ -101,6 +101,7 @@ set(SRC_FILES
     StartScreenModel.cpp
     FileNames.cpp
     StudioArgs.cpp
+    GameExport.cpp
     Zones.cpp
     Story.cpp
     StoryIndex.cpp
@@ -232,6 +233,7 @@ set(INCLUDE_FILES
     StartScreenModel.hpp
     FileNames.hpp
     StudioArgs.hpp
+    GameExport.hpp
     Zones.hpp
     Story.hpp
     StoryIndex.hpp
@@ -343,4 +345,5 @@ set(TEST_FILES
     RecentGamesTest.cpp
     StartScreenModelTest.cpp
     StudioArgsTest.cpp
+    GameExportTest.cpp
 )

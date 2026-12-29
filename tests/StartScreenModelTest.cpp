@@ -212,7 +212,7 @@ TEST_F(StartScreenModelTest, AnExportWithProblemsMayGoOnAnyway) {
     const std::string game = Listed("A");
     model->AskExport(game);
     model->Export(false);
-    End(1, "Anna can't be reached\nwarning: x\n");
+    End(1, "Anna can't be reached\nwarning: x\n", "not exported: the check found problems (--anyway exports the game with them)\n");
     EXPECT_TRUE(model->MayAnyway());
     EXPECT_EQ(model->Said().lines, Texts{"Anna can't be reached"});
     EXPECT_EQ(model->Open(), StartScreenModel::Form::EXPORT);
