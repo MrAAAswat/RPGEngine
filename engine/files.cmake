@@ -92,6 +92,7 @@ set(SRC_FILES
     UiWidgets.cpp
     GameDefinition.cpp
     GameFile.cpp
+    GameEditor.cpp
     FileNames.cpp
     StudioArgs.cpp
     Zones.cpp
@@ -215,6 +216,7 @@ set(INCLUDE_FILES
     UiWidgets.hpp
     GameDefinition.hpp
     GameFile.hpp
+    GameEditor.hpp
     FileNames.hpp
     StudioArgs.hpp
     Zones.hpp
@@ -323,6 +325,7 @@ set(TEST_FILES
     GeneratedMapsTest.cpp
     WrongTypesTest.cpp
     GameFileTest.cpp
+    GameEditorTest.cpp
     FileNamesTest.cpp
     StudioArgsTest.cpp
 )

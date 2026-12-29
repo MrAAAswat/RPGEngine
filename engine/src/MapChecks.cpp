@@ -1,6 +1,7 @@
 #include "MapChecks.hpp"
 
 #include "Fields.hpp"
+#include "GameFile.hpp"
 #include "GameConfig.hpp"
 #include "JsonEdit.hpp"
 
@@ -771,6 +772,7 @@ std::string NamesOfCells(const std::string& map, const MapLayer& props, const st
                   return t.is_object() && t.contains("map") && t["map"] == map && (t.contains("x") || t.contains("y"));
               })),
               "trigger", " with x and y in triggers.json");
+    if (maps.Start().map == map && GameFile::Exists(maps.Catalog().root)) names.push_back("the start of a new game in game.json");
     std::set<int> placed;
     for (const auto& row : props) placed.insert(row.begin(), row.end());
     const json& data = maps.Data("npcs.json");

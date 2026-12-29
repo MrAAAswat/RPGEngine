@@ -36,6 +36,7 @@ public:
     const std::vector<std::string>& Names() const { return m_Names; }
     const MapCatalog& Catalog() const { return *m_Catalog; }
     const StartPosition& Start() const { return m_Start; }
+    void SetStart(StartPosition start) { m_Start = std::move(start); }   // the map editor changed it
     // Cells that a "warp" effect in npcs.json, triggers.json or dialogues.json can put the player on.
     const std::vector<glm::ivec2>& EffectLandings(const std::string& map);
     // The walk of `map`, whose layers must be sound; walked again only when they or its ways in change.

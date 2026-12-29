@@ -48,7 +48,7 @@ public:
     }
 
     StoryReach Run(const std::string& start) {
-        r.maps.insert(start);
+        if (!start.empty()) r.maps.insert(start);   // empty: a game.json that can't be read
         for (size_t before = 0; before != Size();) {
             before = Size();
             m_Nodes.clear();

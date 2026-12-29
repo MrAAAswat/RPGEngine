@@ -5,6 +5,7 @@
 #include "AssetRegistry.hpp"
 #include "EditJournal.hpp"
 #include "FallbackImages.hpp"
+#include "GameFile.hpp"
 #include "MapChecks.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
@@ -116,8 +117,25 @@ public:
     Rgba PictureArt(const std::string& file);
     // A problem's text in plain words (FriendlyErrors), with people called by their names.
     std::string Plain(const std::string& message) const;
+    std::string Plain(const Diagnostic& problem) const;   // one of Problems()
     // Changes one field of NPC `id` in npcs.json (null removes it): one undo step.
     bool SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value);
+
+    // ---- The game itself (game.json): only for a game made without C++ ----
+
+    // Whether its folder has (or had, since it was opened) a data/game.json.
+    bool HasGame() const { return m_HasGame; }
+    // What game.json says; while it can't be read, what it said before.
+    const GameFile& Game() const { return m_GameFile; }
+    std::string WhyNotGame() const;   // why it can't be changed here; "" if it can
+    // Where a new game starts on this map; (-1, -1) if not here.
+    glm::ivec2 StartHere() const;
+    std::string WhyNotStart(int x, int y) const;   // why it can't start there; "" if it can
+    // One undo step each; false, with the reason in statusLine, if it can't be done. True, and no
+    // step, if the file says so already.
+    bool SetStart(int x, int y);           // a new game starts on this cell of this map
+    bool SetGame(const GameFile& game);    // its title, bag and money
+    std::string WindowTitle() const;       // "Studio: Two Rooms - Kitchen"
 
     // Draws the map at a moment of the story (StoryState::Test); empty: every NPC, as its texture.
     void SetStory(MapPreview::StoryHolds holds);
@@ -191,6 +209,8 @@ private:
     FileTimes ReadTimes(const std::vector<std::string>& files) const;
     void Rebuild();
     void RedrawPart(const MapPreview::PixelRect& part);
+    std::vector<Diagnostic> ReadGame();   // game.json into m_GameFile, and its problems
+    bool WriteGame(const std::string& text, const std::string& done);
     // The files the catalog, the grade and the warps are read from.
     std::vector<std::string> DataInputs() const;
     std::string CellText(int x, int y) const;
@@ -255,6 +275,9 @@ private:
     int m_Generation = 0;
     MapPreview::StoryHolds m_Holds;
     bool m_BuildCopy = false;                         // the root has a .copied-by-build file
+    bool m_HasGame = false;
+    GameFile m_GameFile;
+    std::string m_GameBroken;                         // why game.json can't be changed now ("" if it can)
     // What the data files gave when m_Catalog, m_Grade and m_Warps were read;
     // while those files don't change, a rebuild uses them as they are.
     bool m_HaveData = false;
