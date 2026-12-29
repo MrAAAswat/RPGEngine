@@ -94,6 +94,7 @@ set(SRC_FILES
     GameFile.cpp
     FileNames.cpp
     StudioArgs.cpp
+    GameExport.cpp
     Zones.cpp
     Story.cpp
     StoryIndex.cpp
@@ -217,6 +218,7 @@ set(INCLUDE_FILES
     GameFile.hpp
     FileNames.hpp
     StudioArgs.hpp
+    GameExport.hpp
     Zones.hpp
     Story.hpp
     StoryIndex.hpp
@@ -325,4 +327,5 @@ set(TEST_FILES
     GameFileTest.cpp
     FileNamesTest.cpp
     StudioArgsTest.cpp
+    GameExportTest.cpp
 )
