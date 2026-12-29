@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <cerrno>
+#include <csignal>
 #include <cstring>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -283,6 +284,7 @@ std::unique_ptr<Job> Run(const std::string& program, const std::vector<std::stri
     std::vector<char*> argv;
     for (auto& word : words) argv.push_back(word.data());
     argv.push_back(nullptr);
+    std::signal(SIGCHLD, SIG_DFL);   // ignored (inherited so), its exit code would be lost
     const pid_t child = fork();
     if (child == 0) {
         setsid();   // goes on when this program ends

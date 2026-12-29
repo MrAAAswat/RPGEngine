@@ -4,12 +4,30 @@
 #include "SafeFile.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <mutex>
+#include <thread>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
 
-RecentGames::RecentGames(std::string file) : m_File(std::move(file)) { Refresh(); }
+struct RecentGames::Looks {
+    std::mutex mutex;
+    std::vector<RecentGame> found;
+    bool done = false;
+    unsigned changes = 0;   // m_Changes when it began
+};
+
+RecentGames::RecentGames(std::string file, bool look) : m_File(std::move(file)) { Show(Read(), look); }
+
+bool RecentGames::CanBeListed(const std::string& folder) {
+    try {
+        return !json(folder).dump().empty();
+    } catch (const json::exception&) {
+        return false;
+    }
+}
 
 bool RecentGames::Same(const std::string& a, const std::string& b) {
     if (a == b) return true;
@@ -56,8 +74,15 @@ std::vector<std::string> RecentGames::Read() {
     const json file = json::parse(m_Bytes, nullptr, false);
     const bool good = file.is_object() && file.contains("games") && file["games"].is_array();
     if (!good) {   // kept, then begun again
-        std::error_code ec;
-        fs::copy_file(fs::u8path(m_File), fs::u8path(m_File + ".broken"), fs::copy_options::overwrite_existing, ec);
+        m_Broken = true;
+        for (int n = 1;; ++n) {
+            std::string kept, error;
+            const std::string copy = m_File + ".broken" + (n > 1 ? std::to_string(n) : "");
+            if (SafeFile::Read(copy, kept) && kept != m_Bytes) continue;   // an older one
+            if (kept != m_Bytes && SafeFile::Replace(copy, "", m_Bytes, error) != SafeFile::Result::DONE)
+                m_Bytes.clear();   // not kept, so Change won't write over the only one
+            break;
+        }
         return folders;
     }
     for (const auto& folder : file["games"])
@@ -65,40 +90,125 @@ std::vector<std::string> RecentGames::Read() {
     return folders;
 }
 
-std::string RecentGames::Write(const std::vector<std::string>& folders) {
-    const std::string bytes = json{{"games", folders}}.dump(2) + "\n";
+std::string RecentGames::Change(const std::function<void(std::vector<std::string>&)>& change) {
     std::string error;
-    const auto result = SafeFile::Replace(m_File, m_Bytes, bytes, error);
-    if (result == SafeFile::Result::DONE) return "";
-    return "the list of games couldn't be saved" + (error.empty() ? "" : ": " + error);
+    std::vector<std::string> folders;
+    for (int tries = 0; tries < 5; ++tries) {
+        folders = Read();
+        change(folders);
+        const auto result = SafeFile::Replace(m_File, m_Bytes, json{{"games", folders}}.dump(2) + "\n", error);
+        if (result != SafeFile::Result::CHANGED) {
+            Show(folders, true);   // shown, also if it couldn't be saved
+            if (result == SafeFile::Result::DONE) return "";
+            return "the list of games couldn't be saved" + (error.empty() ? "" : ": " + error);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));   // another Studio wrote just now
+    }
+    Show(folders, true);
+    return "the list of games couldn't be saved: another program keeps changing " + m_File;
+}
+
+void RecentGames::Show(const std::vector<std::string>& folders, bool look) {
+    std::vector<RecentGame> games;
+    for (const auto& folder : folders) {
+        const auto known = std::find_if(m_Games.begin(), m_Games.end(), [&](const RecentGame& g) { return g.folder == folder; });
+        if (known != m_Games.end()) {
+            games.push_back(*known);
+        } else if (look) {
+            games.push_back(Look(folder));
+        } else {
+            games.emplace_back();
+            games.back().folder = folder;
+            games.back().title = fs::u8path(folder).filename().u8string();
+        }
+    }
+    m_Games = std::move(games);
+    ++m_Changes;
 }
 
 void RecentGames::Refresh() {
     m_Games.clear();
-    for (const auto& folder : Read()) m_Games.push_back(Look(folder));
+    Show(Read(), true);
+}
+
+void RecentGames::Renew(const std::string& folder) {
+    for (auto& game : m_Games)
+        if (game.folder == folder) game = Look(folder);
+    ++m_Changes;
+}
+
+void RecentGames::LookLater() {
+    if (m_Looking) return;   // Poll begins again if the list changed meanwhile
+    Show(Read(), false);
+    m_Looking = std::make_shared<Looks>();
+    m_Looking->changes = m_Changes;
+    std::vector<std::string> folders;
+    for (const auto& game : m_Games) folders.push_back(game.folder);
+    // Not waited for when the Studio closes: it only reads.
+    std::thread([looks = m_Looking, folders = std::move(folders)] {
+        for (const auto& folder : folders) {
+            RecentGame game = Look(folder);
+            const std::lock_guard<std::mutex> lock(looks->mutex);
+            looks->found.push_back(std::move(game));
+        }
+        const std::lock_guard<std::mutex> lock(looks->mutex);
+        looks->done = true;
+    }).detach();
+}
+
+bool RecentGames::Poll() {
+    if (!m_Looking) return false;
+    std::vector<RecentGame> found;
+    bool done = false;
+    {
+        const std::lock_guard<std::mutex> lock(m_Looking->mutex);
+        found.swap(m_Looking->found);
+        done = m_Looking->done;
+    }
+    const bool old = m_Looking->changes != m_Changes;
+    bool changed = false;
+    for (auto& game : found)
+        for (auto& shown : m_Games)
+            if (!old && shown.folder == game.folder) {
+                shown = game;
+                changed = true;
+            }
+    if (done) {
+        m_Looking.reset();
+        if (old) LookLater();
+        changed = true;
+    }
+    return changed;
 }
 
 std::string RecentGames::Add(const std::string& folder) {
-    std::vector<std::string> folders = Read();
-    folders.erase(std::remove_if(folders.begin(), folders.end(), [&](const std::string& f) { return Same(f, folder); }), folders.end());
-    folders.insert(folders.begin(), folder);
-    const std::string error = Write(folders);
-    m_Games.clear();
-    for (const auto& f : folders) m_Games.push_back(Look(f));   // shown, also if it couldn't be saved
+    // A game that couldn't be found isn't asked again whether it is this one: its drive may be slow to say no.
+    const auto same = [&](const std::string& other) {
+        const auto known = std::find_if(m_Games.begin(), m_Games.end(), [&](const RecentGame& g) { return g.folder == other; });
+        const bool gone = known != m_Games.end() && !known->problem.empty() && !known->canMend;
+        return other == folder || (!gone && Same(other, folder));
+    };
+    const std::string error = Change([&](std::vector<std::string>& folders) {
+        folders.erase(std::remove_if(folders.begin(), folders.end(), same), folders.end());
+        folders.insert(folders.begin(), folder);
+    });
+    Renew(folder);
     return error;
 }
 
 std::string RecentGames::Remove(const std::string& folder) {
-    std::vector<std::string> folders = Read();
-    folders.erase(std::remove(folders.begin(), folders.end(), folder), folders.end());
-    const std::string error = Write(folders);
-    Refresh();
-    return error;
+    return Change([&](std::vector<std::string>& folders) { folders.erase(std::remove(folders.begin(), folders.end(), folder), folders.end()); });
+}
+
+RecentGame RecentGames::Find(const std::string& folder) const {
+    for (const auto& game : m_Games)
+        if (game.folder == folder) return game;
+    return Look(folder);
 }
 
 std::string RecentGames::SharesSaves(const std::string& folder) const {
-    const std::string saves = Look(folder).saves;
+    const std::string saves = Find(folder).saves;
     for (const auto& game : m_Games)
-        if (!saves.empty() && game.saves == saves && !Same(game.folder, folder)) return game.folder;
+        if (!saves.empty() && game.saves == saves && game.folder != folder) return game.folder;
     return "";
 }

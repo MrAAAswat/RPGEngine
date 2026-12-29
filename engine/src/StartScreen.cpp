@@ -132,11 +132,12 @@ private:
     StartScreenModel m_Model;
     SDL_Window* m_Window;
     StartScreenModel::Form m_Was = StartScreenModel::Form::NONE;
+    std::string m_Typed;            // the path in the popup without a system window
     std::function<void()> m_Then;   // what a button asked for, done after the frame: it may change the list
 };
 
 std::string StartScreen::Shown() const {
-    std::string all = m_Model.title + m_Model.place + m_Model.exportTo + m_Model.Said().text + m_Model.Said().folder;
+    std::string all = m_Model.title + m_Model.place + m_Model.exportTo + m_Typed + m_Model.Said().text + m_Model.Said().folder;
     for (const auto& line : m_Model.Said().lines) all += line;
     for (const auto& game : m_Model.Games()) all += game.folder + game.title + game.problem;
     return all;
@@ -240,7 +241,8 @@ void StartScreen::DrawGame(const RecentGame& game) {
     if (game.problem.empty())
         buttons = {{"Edit", [this, folder] { m_Model.Edit(folder); }},
                    {"Play", [this, folder] { m_Model.Play(folder); }},
-                   {"Export...", [this, folder] { m_Model.AskExport(folder); }}};
+                   {"Export...", [this, folder] { m_Model.AskExport(folder); }},
+                   {"More", nullptr}};
     else if (game.canMend)
         buttons = {{"Mend", [this, folder] { m_Model.Mend(folder); }}, {"Take off the list", [this, folder] { m_Model.TakeOff(folder); }}};
     else
@@ -259,25 +261,28 @@ void StartScreen::DrawGame(const RecentGame& game) {
     Dim(Fit(game.folder, words, true));
     ImGui::EndGroup();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%s", game.title.c_str(), game.folder.c_str());
-    if (ImGui::BeginPopupContextItem("more")) {
-        if (ImGui::MenuItem("Show the folder")) SDL_OpenURL(folder.c_str());
-        if (ImGui::MenuItem("Take off the list")) m_Then = [this, folder] { m_Model.TakeOff(folder); };
-        ImGui::TextDisabled("Its files stay where they are.");
-        ImGui::EndPopup();
-    }
+    ImGui::OpenPopupOnItemClick("more");
     const float below = ImGui::GetCursorPosY();
     if (beside) ImGui::SetCursorPos({start.x + full - width, start.y + (2 * line - 6 - ImGui::GetFrameHeight()) / 2 - 2});
     ImGui::BeginDisabled(m_Model.Busy());
     for (size_t i = 0; i < buttons.size(); ++i) {
         if (i > 0) ImGui::SameLine();
-        if (ImGui::Button(buttons[i].first)) m_Then = buttons[i].second;
+        if (!ImGui::Button(buttons[i].first)) continue;
+        if (buttons[i].second) m_Then = buttons[i].second;
+        else ImGui::OpenPopup("more");
     }
     ImGui::EndDisabled();
+    if (ImGui::BeginPopup("more")) {
+        if (ImGui::MenuItem("Show the folder")) SDL_OpenURL(folder.c_str());
+        if (ImGui::MenuItem("Take off the list")) m_Then = [this, folder] { m_Model.TakeOff(folder); };
+        ImGui::TextDisabled("Its files stay where they are.");
+        ImGui::EndPopup();
+    }
     if (beside) ImGui::SetCursorPosY(std::max(below, ImGui::GetCursorPosY()));
     if (!game.problem.empty()) Wrapped("This game " + game.problem + ".", BAD);
     if (game.canMend) Wrapped("Mend writes a new one from what is left, and keeps the old one in mapview/backup.", DIM);
-    if (const std::string other = m_Model.CopyOf(folder); game.problem.empty() && !other.empty()) {
-        Wrapped("It shares its saves with " + other + ": one is a copy of the other.", DIM);
+    if (const std::string other = game.problem.empty() ? m_Model.CopyOf(folder) : ""; !other.empty()) {
+        Wrapped("It shares its saves with " + other + ": one is a copy of the other. The saves made so far would stay with that one.", DIM);
         if (ImGui::Button("Give this one saves of its own")) m_Then = [this, folder] { m_Model.OwnSaves(folder); };
     }
     ImGui::Spacing();
@@ -348,13 +353,12 @@ void StartScreen::Draw() {
     // Without a system window for folders, the path is typed.
     ImGui::SetNextWindowSize(ImVec2(std::min(viewport->Size.x - 40, 620.0f), 0));
     if (ImGui::BeginPopup("open")) {
-        static std::string typed;
         ImGui::TextUnformatted("The game's folder (or drop it on this window)");
         ImGui::SetNextItemWidth(-1);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        const bool enter = Input("##path", typed, ImGuiInputTextFlags_EnterReturnsTrue);
-        if ((ImGui::Button("Open") || enter) && !typed.empty()) {
-            m_Model.OpenFolder(typed);
+        const bool enter = Input("##path", m_Typed, ImGuiInputTextFlags_EnterReturnsTrue);
+        if ((ImGui::Button("Open") || enter) && !m_Typed.empty()) {
+            m_Model.OpenFolder(m_Typed);
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -389,8 +393,12 @@ StartScreenWork RealWork(const std::string& starter) {
 void ForgetOldLogs() {
     std::error_code ec;
     const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * 7);
-    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(ResourcePaths::UserDir()) / "logs", ec))
-        if (e.last_write_time(ec) < old) std::filesystem::remove(e.path(), ec);
+    std::filesystem::directory_iterator file(std::filesystem::u8path(ResourcePaths::UserDir()) / "logs", ec), end;
+    for (; !ec && file != end; file.increment(ec)) {
+        std::error_code unknown;
+        const auto written = file->last_write_time(unknown);
+        if (!unknown && written < old) std::filesystem::remove(file->path(), unknown);
+    }
 }
 
 }  // namespace
@@ -411,8 +419,13 @@ int RunStartScreen(const std::string& starter, const StartScreenShot& shot) {
     if (!hidden) ForgetOldLogs();
 
     SystemFont font;
-    StartScreen screen(StartScreenModel(RecentGames(ResourcePaths::UserFile("studio.json")), RealWork(starter)), window);
+    StartScreen screen(StartScreenModel(RecentGames(ResourcePaths::UserFile("studio.json"), false), RealWork(starter)), window);
     StartScreenModel& model = screen.Model();
+    model.Refresh();
+    while (hidden && model.Looking()) {   // a picture shows the games as they are
+        model.Poll();
+        SDL_Delay(5);
+    }
     if (shot.form == "new") model.AskNew();
     if (shot.form == "export" && !model.Games().empty()) model.AskExport(model.Games()[0].folder);
 
@@ -432,7 +445,7 @@ int RunStartScreen(const std::string& starter, const StartScreenShot& shot) {
                 }
             } while (SDL_PollEvent(&event) != 0);
         }
-        if (quit) return 0;   // games and editors that are open go on
+        if (quit && model.MayClose()) return 0;   // games and editors that are open go on
         if (model.Poll()) framesToDraw = 4;
         if (!hidden && framesToDraw-- <= 0) {
             framesToDraw = 0;

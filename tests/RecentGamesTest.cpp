@@ -4,7 +4,9 @@
 #include "RecentGames.hpp"
 #include "TestHelpers.hpp"
 
+#include <chrono>
 #include <filesystem>
+#include <thread>
 #include <fstream>
 
 namespace fs = std::filesystem;
@@ -97,9 +99,43 @@ TEST_F(RecentGamesTest, ABrokenListIsKeptAndBegunAgain) {
         EXPECT_TRUE(fs::exists(fs::u8path(list + ".broken")));
         EXPECT_EQ(games.Add(Game("A")), "");
         EXPECT_EQ(Titles(RecentGames(list)), Texts{"A"});
+        EXPECT_TRUE(games.WasBroken());
+        EXPECT_FALSE(RecentGames(list).WasBroken());
     }
+    EXPECT_TRUE(fs::exists(fs::u8path(list + ".broken3")));   // each is kept
+    EXPECT_FALSE(fs::exists(fs::u8path(list + ".broken4")));
     Write(fs::u8path(list), R"({"games": [3, "", null]})");
     EXPECT_TRUE(RecentGames(list).All().empty());
+}
+
+TEST_F(RecentGamesTest, AskingAboutACopyReadsNoFiles) {
+    const std::string a = Game("A", "same-1"), b = Game("B", "same-1");
+    RecentGames games(list);
+    games.Add(a);
+    games.Add(b);
+    fs::remove_all(fs::u8path(a));   // asked in every frame, so from what is known
+    EXPECT_EQ(games.SharesSaves(a), b);
+    EXPECT_EQ(games.Find(a).title, "A");
+}
+
+TEST_F(RecentGamesTest, LooksAtTheGamesInAThread) {
+    const std::string a = Game("A"), b = Game("B");
+    Json("A", R"({"title": "Old", "saves": "a-1", "start": {"map": "Room1", "x": 0, "y": 0}})");
+    { RecentGames first(list); first.Add(a); first.Add(b); }
+    RecentGames games(list, false);
+    EXPECT_EQ(Titles(games), (Texts{"B", "A"}));   // the folders' names so far
+    const auto wait = [&] {
+        for (int i = 0; i < 1000 && games.Looking(); ++i, std::this_thread::sleep_for(std::chrono::milliseconds(5))) games.Poll();
+        return !games.Looking();
+    };
+    games.LookLater();
+    ASSERT_TRUE(wait());
+    EXPECT_EQ(Titles(games), (Texts{"B", "Old"}));
+    games.LookLater();
+    games.Remove(b);   // meanwhile: what the thread finds of B doesn't bring it back
+    Json("A", R"({"title": "New", "saves": "a-1", "start": {"map": "Room1", "x": 0, "y": 0}})");
+    ASSERT_TRUE(wait());
+    EXPECT_EQ(Titles(games), Texts{"New"});
 }
 
 TEST_F(RecentGamesTest, TwoStudiosShareTheList) {

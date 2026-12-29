@@ -119,11 +119,44 @@ TEST_F(StartScreenModelTest, AGameThatCouldntBeMadeKeepsTheForm) {
     cantMake = true;
     model->AskNew();
     model->title = "A";
+    model->place = base + "/games/";
+    EXPECT_EQ(model->NewFolder(), base + "/games/A");
     EXPECT_FALSE(model->Make());
     EXPECT_EQ(model->Said().text, "The game wasn't made: the disk is full");
     EXPECT_TRUE(model->Said().bad);
     EXPECT_EQ(model->Open(), StartScreenModel::Form::NEW);
     EXPECT_TRUE(runs.empty());
+}
+
+TEST_F(StartScreenModelTest, ANewGameIsListedAlsoIfTheEditorDoesntStart) {
+    cantStart = true;
+    model->AskNew();
+    model->title = "A";
+    EXPECT_TRUE(model->Make());
+    EXPECT_TRUE(model->Said().bad);
+    ASSERT_EQ(model->Games().size(), 1u);
+    EXPECT_EQ(model->Games()[0].title, "A");
+}
+
+TEST_F(StartScreenModelTest, ClosingDuringAnExportAsksOnce) {
+    const std::string game = Listed("A");
+    EXPECT_TRUE(model->MayClose());
+    model->AskExport(game);
+    model->Export(false);
+    EXPECT_FALSE(model->MayClose());
+    EXPECT_NE(model->Said().text.find("still being exported"), std::string::npos);
+    EXPECT_TRUE(model->MayClose());
+}
+
+TEST_F(StartScreenModelTest, PathsAreWholeAndWrittenOneWay) {
+    Game(base + "/A", "A");
+    EXPECT_FALSE(model->OpenFolder("A"));
+    EXPECT_NE(model->Said().text.find("all of the folder's path"), std::string::npos);
+    EXPECT_FALSE(model->OpenFolder(base + "/\xE9"));   // Latin-1, not UTF-8
+    EXPECT_TRUE(model->Games().empty());
+    EXPECT_TRUE(model->OpenFolder(base + "/x/../A/"));
+    ASSERT_EQ(model->Games().size(), 1u);
+    EXPECT_EQ(model->Games()[0].folder, base + "/A");
 }
 
 TEST_F(StartScreenModelTest, PlainWordsOnlyTheFirstTime) {

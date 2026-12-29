@@ -33,7 +33,8 @@ public:
     StartScreenModel(RecentGames games, StartScreenWork work);
 
     const std::vector<RecentGame>& Games() const { return m_Games.All(); }
-    void Refresh() { m_Games.Refresh(); }
+    void Refresh() { m_Games.LookLater(); }   // Poll shows what is found
+    bool Looking() const { return m_Games.Looking(); }
     const Message& Said() const { return m_Said; }
     void Forget() { m_Said = {}; }
 
@@ -48,7 +49,7 @@ public:
     bool Make();                      // makes it and opens it in the editor
 
     // ---- A game of the list, or a folder from outside ----
-    bool OpenFolder(const std::string& folder);   // the game's folder or its Resources; put first on the list
+    bool OpenFolder(const std::string& chosen);   // the game's folder or its Resources; put first on the list
     void Edit(const std::string& folder);
     void Play(const std::string& folder);
     void Mend(const std::string& folder);
@@ -66,6 +67,9 @@ public:
     bool Busy() const { return m_Export != nullptr; }
     bool MayAnyway() const { return m_MayAnyway; }   // the last export was stopped by problems
 
+    // The window is being closed: false, once, while an export is on its way.
+    bool MayClose();
+
     // Asks the programs that were started how they are. True if there is something new to draw.
     bool Poll();
 
@@ -80,9 +84,9 @@ private:
     Form m_Form = Form::NONE;
     RecentGame m_Exporting;
     std::unique_ptr<Job> m_Export;
-    bool m_MayAnyway = false, m_AskedAnyway = false;
+    bool m_MayAnyway = false, m_AskedAnyway = false, m_AskedToClose = false;
     struct Running {
-        std::string title, what;
+        std::string folder, title, what;
         std::unique_ptr<Job> job;
     };
     std::vector<Running> m_Running;

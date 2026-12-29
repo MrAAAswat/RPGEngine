@@ -5,6 +5,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <vector>
 
 namespace {
@@ -30,6 +33,17 @@ std::vector<std::string> Fonts(bool all) {
     return found;
 }
 
+// Read once: the atlas is made again for each new letter, and these files are big.
+std::vector<char>& Bytes(const std::string& file) {
+    static std::map<std::string, std::vector<char>> read;
+    const auto [it, isNew] = read.try_emplace(file);
+    if (isNew) {
+        std::ifstream in(std::filesystem::u8path(file), std::ios::binary);
+        it->second.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    return it->second;
+}
+
 }  // namespace
 
 ImFont* SystemFont::Make(float size, const ImWchar* ranges) {
@@ -39,7 +53,10 @@ ImFont* SystemFont::Make(float size, const ImWchar* ranges) {
         ImFontConfig config;
         config.MergeMode = font != nullptr;
         config.OversampleH = 2;
-        ImFont* added = io.Fonts->AddFontFromFileTTF(file.c_str(), size, &config, ranges);
+        config.FontDataOwnedByAtlas = false;
+        std::vector<char>& bytes = Bytes(file);
+        if (bytes.empty()) continue;
+        ImFont* added = io.Fonts->AddFontFromMemoryTTF(bytes.data(), static_cast<int>(bytes.size()), size, &config, ranges);
         if (!font) font = added;
     }
     return font ? font : io.Fonts->AddFontDefault();
@@ -51,7 +68,7 @@ void SystemFont::Prepare(const std::string& shown, float text, float heading) {
         unsigned int letter = 0;
         const int bytes = ImTextCharFromUtf8(&letter, at, end);
         at += bytes > 0 ? bytes : 1;
-        if (letter >= 0x0500 && letter <= IM_UNICODE_CODEPOINT_MAX && letter != IM_UNICODE_CODEPOINT_INVALID)
+        if (letter >= 0x0250 && (letter < 0x0370 || letter > 0x04FF) && letter <= IM_UNICODE_CODEPOINT_MAX && letter != IM_UNICODE_CODEPOINT_INVALID)
             more |= m_Letters.insert(letter).second;
     }
     if (!more) return;

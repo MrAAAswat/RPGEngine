@@ -27,7 +27,10 @@ bool Starts(const std::string& text, const std::string& with) { return text.comp
 
 }  // namespace
 
-StartScreenModel::StartScreenModel(RecentGames games, StartScreenWork work) : m_Games(std::move(games)), m_Work(std::move(work)) {}
+StartScreenModel::StartScreenModel(RecentGames games, StartScreenWork work) : m_Games(std::move(games)), m_Work(std::move(work)) {
+    if (m_Games.WasBroken())
+        Say("The list of your games couldn't be read, so it begins again. The games are where they were: Open a folder... brings each back.", true);
+}
 
 void StartScreenModel::Say(std::string text, bool bad) {
     m_Said = {};
@@ -51,7 +54,7 @@ void StartScreenModel::AskNew() {
 
 std::string StartScreenModel::NewFolder() const {
     const std::string name = FileNames::For(title);
-    return name.empty() || place.empty() ? "" : place + "/" + name;
+    return name.empty() || place.empty() ? "" : (fs::u8path(place) / fs::u8path(name)).lexically_normal().generic_u8string();
 }
 
 std::string StartScreenModel::NewProblem() const {
@@ -70,6 +73,7 @@ bool StartScreenModel::Make() {
         return false;
     }
     m_Form = Form::NONE;
+    m_Games.Add(folder);   // on the list, also if the editor doesn't start
     Edit(folder);
     if (!m_Said.bad) Say("Made " + title + ". It is opening in the editor.");
     return true;
@@ -77,7 +81,17 @@ bool StartScreenModel::Make() {
 
 // ---- A game ----
 
-bool StartScreenModel::OpenFolder(const std::string& folder) {
+bool StartScreenModel::OpenFolder(const std::string& chosen) {
+    if (!RecentGames::CanBeListed(chosen)) {
+        Say("The name of that folder, or of one it is in, has letters that aren't UTF-8. Rename it, then open it.", true);
+        return false;
+    }
+    if (!fs::u8path(chosen).is_absolute()) {
+        Say("Type all of the folder's path, from the drive or the first / on.", true);
+        return false;
+    }
+    std::string folder = fs::u8path(chosen).lexically_normal().generic_u8string();
+    if (folder.size() > 1 && folder.back() == '/' && fs::u8path(folder).has_relative_path()) folder.pop_back();
     std::error_code ec;
     if (!fs::is_directory(fs::u8path(folder), ec)) {
         Say(folder + " isn't a folder. Open the folder a game is in.", true);
@@ -99,7 +113,7 @@ bool StartScreenModel::OpenFolder(const std::string& folder) {
 void StartScreenModel::Start(const std::string& folder, const std::string& what, std::vector<std::string> args) {
     const RecentGame game = RecentGames::Look(folder);
     if (!game.problem.empty()) {
-        m_Games.Refresh();
+        m_Games.Renew(folder);
         Say(game.title + " " + game.problem, true);
         return;
     }
@@ -110,7 +124,7 @@ void StartScreenModel::Start(const std::string& folder, const std::string& what,
         Say("Couldn't " + what + " " + game.title + ": " + error, true);
         return;
     }
-    m_Running.push_back({game.title, what, std::move(job)});
+    m_Running.push_back({folder, game.title, what, std::move(job)});
     if (const std::string unsaved = m_Games.Add(folder); !unsaved.empty()) Say(unsaved, true);
     else Say((what == "edit" ? "Opening " : "Starting ") + game.title + (what == "edit" ? " in the editor." : "."));
 }
@@ -128,13 +142,13 @@ void StartScreenModel::Play(const std::string& folder) { Start(folder, "play", {
 void StartScreenModel::Mend(const std::string& folder) {
     const std::string name = fs::u8path(folder).filename().u8string();
     const std::string error = GameMend::Mend(folder, m_Work.newSaves(name));
-    m_Games.Refresh();
+    m_Games.Renew(folder);
     if (!error.empty()) Say(name + " couldn't be mended: " + error, true);
     else Say(RecentGames::Look(folder).title + " can be opened again. What its game.json held before is in mapview/backup.");
 }
 
 void StartScreenModel::TakeOff(const std::string& folder) {
-    const std::string title_ = RecentGames::Look(folder).title;
+    const std::string title_ = m_Games.Find(folder).title;
     const std::string error = m_Games.Remove(folder);
     if (!error.empty()) Say(error, true);
     else Say(title_ + " is off the list. Its files are where they were; Open a folder... brings it back.");
@@ -147,16 +161,16 @@ std::string StartScreenModel::CopyOf(const std::string& folder) const {
         if (game.folder == other) return "";   // opened later: it is the one that is asked
         if (game.folder == folder) break;
     }
-    const std::string name = RecentGames::Look(other).title;
-    return name == RecentGames::Look(folder).title ? "the game in " + other : name;
+    const std::string name = m_Games.Find(other).title;
+    return name == m_Games.Find(folder).title ? "the game in " + other : name;
 }
 
 void StartScreenModel::OwnSaves(const std::string& folder) {
     const RecentGame game = RecentGames::Look(folder);
     const std::string error = GameMend::OwnSaves(folder, m_Work.newSaves(game.title));
-    m_Games.Refresh();
+    m_Games.Renew(folder);
     if (!error.empty()) Say(error, true);
-    else Say("The " + game.title + " in " + folder + " has saves of its own now.");
+    else Say("The " + game.title + " in " + folder + " has saves of its own now. Those made before stay with the other game.");
 }
 
 // ---- Export ----
@@ -181,6 +195,7 @@ void StartScreenModel::Export(bool anyway) {
     std::vector<std::string> args = {"--export", m_Exporting.folder, "--to", exportTo, "--simple"};
     if (anyway) args.push_back("--anyway");
     m_AskedAnyway = anyway;
+    m_AskedToClose = false;
     std::string error;
     m_Export = m_Work.start(args, error);
     if (!m_Export) Say("Couldn't export " + m_Exporting.title + ": " + error, true);
@@ -219,8 +234,15 @@ void StartScreenModel::Exported() {
     m_Said.lines = Lines(job->Errors());
 }
 
+bool StartScreenModel::MayClose() {
+    if (!Busy() || m_AskedToClose) return true;
+    m_AskedToClose = true;
+    Say(m_Exporting.title + " is still being exported. Close the window again to leave: the export goes on by itself.");
+    return false;
+}
+
 bool StartScreenModel::Poll() {
-    bool changed = false;
+    bool changed = m_Games.Poll();
     if (m_Export && m_Export->Done()) {
         Exported();
         changed = true;
@@ -237,7 +259,7 @@ bool StartScreenModel::Poll() {
         } else if (!m_Said.bad && m_Said.folder.empty()) {
             Forget();   // "Opening ..." is old by now
         }
-        m_Games.Refresh();   // the editor may have given it another title
+        m_Games.Renew(it->folder);   // the editor may have given it another title
         it = m_Running.erase(it);
         changed = true;
     }
