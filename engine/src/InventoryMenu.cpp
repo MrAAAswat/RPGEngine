@@ -1,6 +1,7 @@
 #include "InventoryMenu.hpp"
 #include "GameInput.hpp"
 #include "ResourcePaths.hpp"
+#include "UiWidgets.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 #include <algorithm>
@@ -137,7 +138,7 @@ void InventoryMenu::RebuildDisplay() {
     else if (m_CurrentTab == ItemCategory::KEY_ITEMS) m_HeaderText->SetText("KEY ITEMS");
 
     float headerW = m_HeaderText->GetSize().x;
-    m_HeaderTextObj->m_Transform.translation = { -440.0f + (headerW / 2.0f), 282.0f };
+    m_HeaderTextObj->m_Transform.translation = Ui::TextAt("text", -440.0f + (headerW / 2.0f), 282.0f, m_HeaderText->GetSize());
 
     const auto& currentList = m_CategorizedItems[m_CurrentTab];
 
@@ -152,7 +153,7 @@ void InventoryMenu::RebuildDisplay() {
         txtObj->SetZIndex(81.0f);
         
         float textW = txt->GetSize().x;
-        txtObj->m_Transform.translation = { TEXT_OFFSET_X + (textW / 2.0f), START_Y };
+        txtObj->m_Transform.translation = Ui::TextAt("text", TEXT_OFFSET_X + (textW / 2.0f), START_Y, txt->GetSize());
         
         m_Renderer->AddChild(txtObj);
         m_ItemTexts.push_back(txtObj);
@@ -176,7 +177,7 @@ void InventoryMenu::RebuildDisplay() {
         txtObj->SetZIndex(81.0f);
 
         float textW = txt->GetSize().x;
-        txtObj->m_Transform.translation = { TEXT_OFFSET_X + (textW / 2.0f), yPos };
+        txtObj->m_Transform.translation = Ui::TextAt("text", TEXT_OFFSET_X + (textW / 2.0f), yPos, txt->GetSize());
 
         m_Renderer->AddChild(txtObj);
         m_ItemTexts.push_back(txtObj);

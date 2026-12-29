@@ -192,6 +192,11 @@ std::string Get(const std::string& relative) {
 
 std::string Font(const std::string& kind) { return Detail::FontIn(Root(), AssetsFrom(), kind); }
 
+bool HasOwnFont(const std::string& kind) {
+    const std::string name = fs::u8path(Font(kind)).filename().u8string();
+    return name == "text.ttf" || name == "menu.ttf";
+}
+
 void SetUserFolder(const std::string& name) { s_UserFolder = name; }
 
 const std::string& UserDir() {

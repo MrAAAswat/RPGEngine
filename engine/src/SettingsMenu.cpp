@@ -1,5 +1,6 @@
 #include "SettingsMenu.hpp"
 #include "ResourcePaths.hpp"
+#include "UiWidgets.hpp"
 #include "GameSettings.hpp"
 #include "ResourceManager.hpp"
 #include "GameInput.hpp"
@@ -51,7 +52,7 @@ std::shared_ptr<Util::GameObject> SettingsMenu::MakeText(std::shared_ptr<Util::T
     auto obj = std::make_shared<Util::GameObject>();
     obj->SetDrawable(text);
     obj->SetZIndex(Z_TEXT);
-    obj->m_Transform.translation = {x, y};
+    obj->m_Transform.translation = Ui::TextAt("menu", x, y, text->GetSize());
     m_Renderer->AddChild(obj);
     return obj;
 }
@@ -149,8 +150,8 @@ void SettingsMenu::RefreshRows() {
     for (size_t i = 0; i < m_Rows.size(); ++i) {
         auto& row = m_Rows[i];
         row.text->SetText(row.label + "     " + ValueString(row.id));
-        float halfW = row.text->GetSize().x / 2.0f;
-        row.obj->m_Transform.translation.x = ROW_LEFT_X + halfW;
+        const glm::vec2 size = row.text->GetSize();
+        row.obj->m_Transform.translation = Ui::TextAt("menu", ROW_LEFT_X + size.x / 2.0f, ROW_START_Y - static_cast<float>(i) * ROW_SPACING, size);
     }
     float y = m_Rows[m_Cursor].obj->m_Transform.translation.y;
     m_CursorObj->m_Transform.translation = {ROW_LEFT_X - 30.0f, y + 3.0f};

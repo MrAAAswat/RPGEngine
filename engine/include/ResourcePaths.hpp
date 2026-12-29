@@ -43,6 +43,8 @@ namespace ResourcePaths {
     // settings). Fonts/text.ttf and Fonts/menu.ttf, a game's own; a game with only text.ttf uses it for
     // both. Without them The Finals' fonts, "power clear.ttf" and "micross.ttf".
     std::string Font(const std::string& kind);
+    // Whether that font is a game's own.
+    bool HasOwnFont(const std::string& kind);
 
     // Folder for saves and settings (created if missing), without a trailing slash.
     const std::string& UserDir();
