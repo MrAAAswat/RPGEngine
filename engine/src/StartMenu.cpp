@@ -22,7 +22,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer, const GameDefinit
 
     // Player info texts (invisible by default)
     m_MoneyText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/micross.ttf"), 24,
+        ResourcePaths::Font("menu"), 24,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -77,7 +77,7 @@ void StartMenu::BuildMenuGraphics() {
 
         // Text
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/micross.ttf"), 32,
+            ResourcePaths::Font("menu"), 32,
             item.label, Util::Color(50, 50, 50));
         auto go = std::make_shared<Util::GameObject>();
         go->SetDrawable(txt);

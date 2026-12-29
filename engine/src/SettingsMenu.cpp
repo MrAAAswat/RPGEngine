@@ -7,7 +7,7 @@
 #include "Util/Color.hpp"
 
 // Not a constant: see App.cpp.
-static std::string Font() { return ResourcePath("/Fonts/micross.ttf"); }
+static std::string Font() { return ResourcePaths::Font("menu"); }
 
 SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
     : m_Renderer(std::move(renderer))

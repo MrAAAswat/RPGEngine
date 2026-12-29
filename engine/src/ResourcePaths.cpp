@@ -137,6 +137,14 @@ std::string Resolve(const std::string& root, const std::string& from, const std:
     return fs::exists(fs::u8path(other), ec) ? other : own;
 }
 
+std::string FontIn(const std::string& root, const std::string& from, const std::string& kind) {
+    std::error_code ec;
+    const std::vector<std::string> own = kind == "text" ? std::vector<std::string>{"text"} : std::vector<std::string>{kind, "text"};
+    for (const auto& name : own)
+        if (const std::string path = Resolve(root, from, "Fonts/" + name + ".ttf"); fs::exists(fs::u8path(path), ec)) return path;
+    return Resolve(root, from, kind == "text" ? "Fonts/power clear.ttf" : "Fonts/micross.ttf");
+}
+
 } // namespace ResourcePaths::Detail
 
 namespace ResourcePaths {
@@ -181,6 +189,8 @@ std::string Get(const std::string& relative) {
     const size_t start = !relative.empty() && (relative[0] == '/' || relative[0] == '\\') ? 1 : 0;
     return Detail::Resolve(Root(), AssetsFrom(), relative.substr(start));
 }
+
+std::string Font(const std::string& kind) { return Detail::FontIn(Root(), AssetsFrom(), kind); }
 
 void SetUserFolder(const std::string& name) { s_UserFolder = name; }
 

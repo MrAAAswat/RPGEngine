@@ -93,6 +93,13 @@ set(SRC_FILES
     GameDefinition.cpp
     GameFile.cpp
     GameEditor.cpp
+    GameFolder.cpp
+    RecentGames.cpp
+    FolderDialog.cpp
+    SystemFont.cpp
+    StartScreen.cpp
+    GameMend.cpp
+    StartScreenModel.cpp
     FileNames.cpp
     StudioArgs.cpp
     Zones.cpp
@@ -217,6 +224,14 @@ set(INCLUDE_FILES
     GameDefinition.hpp
     GameFile.hpp
     GameEditor.hpp
+    GameFolder.hpp
+    RecentGames.hpp
+    Job.hpp
+    FolderDialog.hpp
+    SystemFont.hpp
+    StartScreen.hpp
+    GameMend.hpp
+    StartScreenModel.hpp
     FileNames.hpp
     StudioArgs.hpp
     Zones.hpp
@@ -326,6 +341,9 @@ set(TEST_FILES
     WrongTypesTest.cpp
     GameFileTest.cpp
     GameEditorTest.cpp
+    GameFolderTest.cpp
     FileNamesTest.cpp
+    RecentGamesTest.cpp
+    StartScreenModelTest.cpp
     StudioArgsTest.cpp
 )

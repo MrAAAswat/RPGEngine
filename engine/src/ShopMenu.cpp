@@ -27,7 +27,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // ── Money display ────────────────────────────────────────────────────
     m_MoneyText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/power clear.ttf"), 30,
+        ResourcePaths::Font("text"), 30,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -91,7 +91,7 @@ void ShopMenu::ShowList() {
 
         // Text only
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 22,
+            ResourcePaths::Font("text"), 22,
             lines[i], Util::Color(70, 70, 70));
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);

@@ -81,6 +81,9 @@ target_link_libraries(RPGEngineCore PUBLIC
     PTSD
     nlohmann_json::nlohmann_json
 )
+if(WIN32)
+    target_link_libraries(RPGEngineCore PUBLIC ole32 uuid)   # FolderDialog
+endif()
 
 # A game's code: an object library, so that the engine finds its MakeGame().
 function(rpgengine_link_engine game)

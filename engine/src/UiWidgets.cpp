@@ -14,13 +14,12 @@
 namespace Ui {
 
 namespace {
-const char* const FONT = "/Fonts/power clear.ttf";
 constexpr float CURSOR_GAP = 26.0f;   // from the cursor to its row's text
 
 float TextWidth(const std::string& text, int fontSize) {
     static std::map<int, TTF_Font*> fonts;   // open until the program ends
     auto& font = fonts[fontSize];
-    if (!font) font = TTF_OpenFont(ResourcePath(FONT).c_str(), fontSize);
+    if (!font) font = TTF_OpenFont(ResourcePaths::Font("text").c_str(), fontSize);
     int width = 0;
     if (font) TTF_SizeUTF8(font, text.c_str(), &width, nullptr);
     return static_cast<float>(width);
@@ -53,7 +52,7 @@ void Label::Set(const std::string& text) {
         if (line.empty()) line = " ";   // SDL_ttf can't draw nothing
         if (m_Count == m_Lines.size()) {
             Line made;
-            made.text = std::make_shared<Util::Text>(ResourcePath(FONT), m_FontSize, line, Util::Color(50, 50, 50));
+            made.text = std::make_shared<Util::Text>(ResourcePaths::Font("text"), m_FontSize, line, Util::Color(50, 50, 50));
             made.object = std::make_shared<Util::GameObject>();
             made.object->SetDrawable(made.text);
             made.object->SetZIndex(m_Z);

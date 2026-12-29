@@ -15,6 +15,7 @@
 #include "StepInput.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
+#include "StartScreen.hpp"
 #include "StoryScript.hpp"
 #include "StudioArgs.hpp"
 #include "GameFile.hpp"
@@ -26,6 +27,13 @@
 #include "RuleForm.hpp"
 #include "Util/Input.hpp"
 #include "Util/Time.hpp"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include <SDL.h>
 #include <spdlog/sinks/base_sink.h>
@@ -66,7 +74,8 @@ void Usage() {
         return;
     }
     if (IS_STUDIO)
-        std::cerr << "RPGEngine Studio. RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
+        std::cerr << "RPGEngine Studio. Without options it opens its start screen (a picture of it: --screenshot FILE\n"
+                     "[--form new|export] [--window WxH]). RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
                      "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n\n";
 
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
@@ -370,6 +379,26 @@ std::vector<std::string> WhyCantStart() {
     return problems;
 }
 
+// The Studio by itself. `args`: none, or what draws a picture of it. -1 if they are something else.
+int StartScreenCommand(const std::vector<std::string>& args, const fs::path& own) {
+    StartScreenShot shot;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string value = i + 1 < args.size() ? args[i + 1] : "";
+        if (args[i] == "--screenshot" && !value.empty()) shot.file = value;
+        else if (args[i] == "--form" && (value == "new" || value == "export")) shot.form = value;
+        else if (const auto size = ParseWindowSize(value); args[i] == "--window" && size)
+            std::tie(shot.width, shot.height) = *size;
+        else return -1;
+        ++i;
+    }
+#ifdef _WIN32
+    DWORD process = 0;   // alone on its console: Windows made it for a double click
+    if (GetConsoleProcessList(&process, 1) == 1) FreeConsole();
+#endif
+    ResourcePaths::SetUserFolder("RPGEngine Studio");
+    return RunStartScreen((own / "starter").u8string(), shot);
+}
+
 // The Studio's --game and the player's folder, before anything reads a path. `args`: without the
 // program's name; what is left of them for the rest of main. Returns an exit code, or -1 to go on.
 int PrepareDataGame(std::vector<std::string>& args) {
@@ -393,8 +422,9 @@ int PrepareDataGame(std::vector<std::string>& args) {
     if (!call.error.empty()) { std::cerr << call.error << '\n'; return 2; }
     args = call.args;
     if (call.game.empty()) {
+        if (const int code = StartScreenCommand(args, own); code >= 0) return code;
         if (!args.empty() && (args[0] == "--compare-dumps" || args[0] == "--help")) return -1;   // needs no game
-        std::cerr << (args.empty() ? "" : args[0] + " needs a game: ") << "RPGEngineStudio --game FOLDER ...\n";
+        std::cerr << args[0] << " needs a game: " << "RPGEngineStudio --game FOLDER ...\n";
         return 2;
     }
     std::string error;
