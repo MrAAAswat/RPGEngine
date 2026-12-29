@@ -22,6 +22,7 @@
 #include "FriendlyErrors.hpp"
 #include "GameExport.hpp"
 #include "GameFile.hpp"
+#include "GameFolder.hpp"
 #include "ProcessLauncher.hpp"
 #include "Playtest.hpp"
 #include "RenderStats.hpp"
@@ -51,6 +52,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <tuple>
@@ -81,7 +83,8 @@ void Usage() {
                      "[--form new|export] [--window WxH]). RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
                      "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n"
                      "RPGEngineStudio --export FOLDER --to OUT [--anyway] [--simple]  checks that game and makes a folder in OUT\n"
-                     "to give to somebody, who can play it without the Studio (--anyway: also with problems; --simple: they are said in plain words).\n\n";
+                     "to give to somebody, who can play it without the Studio (--anyway: also with problems; --simple: they are said in plain words).\n"
+                     "RPGEngineStudio --new FOLDER [--title T]  makes a new game there (the title: the folder's name).\n\n";
 
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] [--full] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
@@ -475,6 +478,43 @@ int RunExport(const std::vector<std::string>& args) {
     return 0;
 }
 
+// RPGEngineStudio --new FOLDER [--title T]: a new game, copied from `starter/` beside the Studio.
+int NewGameCommand(const StudioArgs::Call& call, const fs::path& own) {
+    std::string folder, title;
+    bool titled = false;
+    for (size_t i = 0; i < call.args.size(); ++i) {
+        const std::string& arg = call.args[i];
+        std::string error;
+        if (arg == "--title" && i + 1 < call.args.size()) {
+            title = call.args[++i];
+            titled = true;
+        } else if (arg == "--title") {
+            error = "--title needs the game's title";
+        } else if (arg.rfind("--", 0) == 0 && arg != "--new") {
+            error = "--new doesn't go with " + arg;
+        } else if (arg != "--new") {
+            if (!folder.empty()) error = "--new takes one folder (a path with spaces goes between quotes)";
+            folder = arg;
+        }
+        if (!error.empty()) { std::cerr << error << '\n'; return 2; }
+    }
+    if (folder.empty() || !call.game.empty()) {
+        std::cerr << (folder.empty() ? "--new needs a folder for the new game\n" : "--new doesn't go with --game\n");
+        return 2;
+    }
+    if (!titled) title = fs::u8path(folder).filename().u8string();
+    if (const std::string problem = GameFolder::New((own / "starter").u8string(), folder, title, std::random_device{}()); !problem.empty()) {
+        std::cerr << problem << '\n';
+        return 1;
+    }
+    std::vector<std::string> errors;
+    const GameFile game = GameFile::Load(folder + "/Resources", errors);
+    std::cout << "Made \"" << title << "\" in " << folder << "\n"
+              << "Play it:  RPGEngineStudio --game \"" << folder << "\"\n"
+              << "Edit it:  RPGEngineStudio --game \"" << folder << "\" --map-view " << game.start.map << " --edit" << std::endl;
+    return 0;
+}
+
 // The Studio's --game and the player's folder, before anything reads a path. `args`: without the
 // program's name; what is left of them for the rest of main. Returns an exit code, or -1 to go on.
 int PrepareDataGame(std::vector<std::string>& args) {
@@ -503,6 +543,7 @@ int PrepareDataGame(std::vector<std::string>& args) {
         if (!asked.error.empty()) { std::cerr << asked.error << '\n'; return 2; }
         call.game = asked.positional[0];
     }
+    if (std::find(args.begin(), args.end(), "--new") != args.end()) return NewGameCommand(call, own);
     if (call.game.empty()) {
         if (const int code = StartScreenCommand(args, own); code >= 0) return code;
         if (!args.empty() && (args[0] == "--compare-dumps" || args[0] == "--help")) return -1;   // needs no game

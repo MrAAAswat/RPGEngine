@@ -707,6 +707,15 @@ ctest --test-dir build/tests           # the same checks, plus everything else
 
 ## A new game
 
+`RPGEngineStudio --new FOLDER --title "The Old Library"` makes one: a copy of the starter (`games/starter/`: two
+rooms with a door between them, somebody to talk to, a letter to find, a tune, and more people, furniture and floors to place)
+with that title and saves of its own. Without `--title` it is called what the folder is. FOLDER is made, or must be
+empty, and can't be inside another game; if anything goes wrong, nothing is left behind. Then
+`RPGEngineStudio --game FOLDER` plays it, and `RPGEngineStudio --game FOLDER --map-view Room1 --edit` edits it.
+
+The letters on the screen are `Resources/Fonts/text.ttf`, and `Fonts/menu.ttf` for the start menu and the settings if
+there is one. For letters the starter's font hasn't got (Chinese, for example) put a font that has them there.
+
 A game needs no code. `Resources/data/game.json` is what it says about itself:
 
 ```json

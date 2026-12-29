@@ -1,0 +1,17 @@
+{ "props": [
+  { "id": 990, "comment": "DOOR", "textures": [], "zIndex": 0.0, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 999, "comment": "WALL", "textures": [], "zIndex": 0.0, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 300, "comment": "Bookcase", "textures": ["Bookcase.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 48.0, "offsetY": 24.0 },
+  { "id": 301, "comment": "Desk with a telephone", "textures": ["DeskPhone.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 12.0 },
+  { "id": 302, "comment": "Desk with a book", "textures": ["DeskBook.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 12.0 },
+  { "id": 303, "comment": "Lamp", "textures": ["Lamp.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 24.0 },
+  { "id": 304, "comment": "Armchair", "textures": ["Armchair.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 6.0 },
+  { "id": 305, "comment": "Bench", "textures": ["Bench.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 48.0, "offsetY": 6.0 },
+  { "id": 306, "comment": "Plant", "textures": ["Plant.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 12.0 },
+  { "id": 307, "comment": "Suitcase", "textures": ["Suitcase.png"], "zIndex": 0.8, "dynamicZ": true, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 308, "comment": "Calendar", "textures": ["Calendar.png"], "zIndex": 0.2, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 309, "comment": "Clock", "textures": ["Clock.png"], "zIndex": 0.2, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 310, "comment": "Mirror", "textures": ["Mirror.png"], "zIndex": 0.2, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 311, "comment": "Painting", "textures": ["Painting.png"], "zIndex": 0.2, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 },
+  { "id": 312, "comment": "Letter box", "textures": ["LetterBox.png"], "zIndex": 0.2, "dynamicZ": false, "walkable": false, "offsetX": 0.0, "offsetY": 0.0 }
+] }

@@ -8,6 +8,7 @@
 
 #include <SDL_ttf.h>
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <sstream>
 
@@ -34,6 +35,14 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
     object->SetVisible(false);
     renderer.AddChild(object);
     return object;
+}
+
+glm::vec2 OnPixels(float x, float y, glm::vec2 size) {
+    return {std::floor(x - size.x / 2.0f + 0.5f) + size.x / 2.0f, std::floor(y - size.y / 2.0f + 0.5f) + size.y / 2.0f};
+}
+
+glm::vec2 TextAt(const std::string& font, float x, float y, glm::vec2 size) {
+    return ResourcePaths::HasOwnFont(font) ? OnPixels(x, y, size) : glm::vec2(x, y);
 }
 
 // ---- Label ----

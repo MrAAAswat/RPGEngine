@@ -68,6 +68,9 @@ jobs:
           done
           s=games/sample/two_rooms.play   # another game on the same engine
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          s=games/starter/starter.play   # what every new game is copied from
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/starter --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          ./build/games/data/RPGEngineStudio --game games/starter --check || { echo "::error::the starter's --check failed (exit $?)"; status=1; }
           s=games/lost_property/night.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/lost_property/LostProperty --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           # How people and maps behave, on small test maps with the Studio.

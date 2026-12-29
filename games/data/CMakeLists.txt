@@ -12,6 +12,11 @@ rpgengine_add_executable(RPGEnginePlayer DataGame player)
 add_custom_target(StudioFiles ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/PTSD/assets/shaders ${CMAKE_CURRENT_BINARY_DIR}/ptsd-assets/shaders
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/licences ${CMAKE_CURRENT_BINARY_DIR}/licences
+    # The game that new ones are copied from (--new). Made anew each time, so nothing taken out of it stays;
+    # the editor won't edit this copy.
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_CURRENT_BINARY_DIR}/starter
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/games/starter/Resources ${CMAKE_CURRENT_BINARY_DIR}/starter/Resources
+    COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_CURRENT_BINARY_DIR}/starter/Resources/.copied-by-build
     VERBATIM)
 add_dependencies(RPGEngineStudio StudioFiles RPGEnginePlayer)
 add_dependencies(RPGEnginePlayer StudioFiles)
