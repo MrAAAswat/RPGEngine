@@ -6,6 +6,7 @@
 #include "FallbackImages.hpp"
 #include "Fields.hpp"
 #include "GameConfig.hpp"
+#include "GameFile.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -425,6 +426,10 @@ std::vector<Finding> CheckAll(const Found& found) {
     std::vector<std::string> zones;
     for (const auto& d : MapChecks::ZoneErrors(maps)) zones.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
     add(zones);
+    std::vector<std::string> starts;
+    for (const auto& d : MapChecks::StartErrors(maps))
+        starts.push_back((GameFile::Exists(ResourcePaths::Root()) ? "game.json:" + std::to_string(d.line) + ": " : "") + d.text);
+    add(starts);
     std::vector<std::string> walled;
     for (const auto& d : MapChecks::ReachErrors(maps))
         walled.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
@@ -776,7 +781,8 @@ std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
                                                      {"triggers", TriggersSchema(rules.Get())},
                                                      {"dialogues", DialoguesSchema(rules.Get())},
                                                      {"zones", ZonesSchema()},
-                                                     {"story", StorySchema(rules.Get())}};
+                                                     {"story", StorySchema(rules.Get())},
+                                                     {"game", GameFile::Schema()}};
     for (auto& own : rules.Definition().Schemas()) all.push_back(std::move(own));
     return all;
 }

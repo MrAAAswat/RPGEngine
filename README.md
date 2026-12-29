@@ -164,10 +164,10 @@ The world is blue and gray; the lost things are the only colour in it, and whoev
 
 ## Making another game
 
-`games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. Its code is one short class; the rest is JSON and CSV files. It is built with the main game:
+`games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. It has no code of its own: `Resources/data/game.json` gives its title and where it starts, and the rest is JSON and CSV files. RPGEngine Studio plays it:
 
 ```sh
-./build/games/sample/RPGEngineSample
+./build/games/data/RPGEngineStudio --game games/sample
 ```
 
 To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md`](docs/CONTENT.md).

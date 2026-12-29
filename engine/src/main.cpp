@@ -16,6 +16,9 @@
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
 #include "StoryScript.hpp"
+#include "StudioArgs.hpp"
+#include "GameFile.hpp"
+#include "ProcessLauncher.hpp"
 #include "Playtest.hpp"
 #include "RenderStats.hpp"
 #include "PngIO.hpp"
@@ -37,6 +40,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -45,7 +49,26 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// Two programs are made for games without C++ (games/data/CMakeLists.txt): the
+// Studio, and the player an exported game is started with. The others hold one game.
+#if defined(RPGENGINE_STUDIO)
+constexpr bool IS_STUDIO = true, IS_PLAYER = false;
+#elif defined(RPGENGINE_PLAYER)
+constexpr bool IS_STUDIO = false, IS_PLAYER = true;
+#else
+constexpr bool IS_STUDIO = false, IS_PLAYER = false;
+#endif
+
 void Usage() {
+    if (IS_PLAYER) {
+        std::cerr << "usage: " << fs::u8path(ProcessLauncher::SelfPath()).stem().u8string()
+                  << " [--window WxH] [--script FILE.play [--out DIR] [--hidden]]\n";
+        return;
+    }
+    if (IS_STUDIO)
+        std::cerr << "RPGEngine Studio. RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
+                     "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n\n";
+
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] [--full] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
@@ -304,6 +327,80 @@ int RunContentTool(int argc, char** argv) {
     return 0;
 }
 
+// The Studio and the player use only their own folder's shaders, never the source
+// tree's (as the other programs do as a last resort): a missing file must show here.
+fs::path UseOwnAssets() {
+    const fs::path own = fs::u8path(ProcessLauncher::SelfPath()).parent_path();
+    SetEnv("PTSD_ASSETS_DIR", (own / "ptsd-assets").u8string());
+    return own;
+}
+
+// Says why the game can't be played: on stderr, and in a window for somebody who has no console.
+void SayWhyNot(const std::vector<std::string>& problems, bool scripted) {
+    std::string text;
+    for (const auto& p : problems) text += p + "\n";
+    std::cerr << text;
+    if (!scripted) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "This game can't start", text.c_str(), nullptr);
+}
+
+// What stops a game without C++ from starting at all.
+std::vector<std::string> WhyCantStart() {
+    std::vector<std::string> problems;
+    std::error_code ec;
+    for (const char* shader : {"Base.vert", "Base.frag"}) {
+        const std::string file = std::string(std::getenv("PTSD_ASSETS_DIR")) + "/shaders/" + shader;
+        if (!fs::is_regular_file(fs::u8path(file), ec)) problems.push_back("A file of the program is missing: " + file);
+    }
+    const std::string& root = ResourcePaths::Root();
+    const GameFile game = GameFile::Load(root, problems);
+    if (!game.start.map.empty())
+        for (const char* layer : {"_ground.csv", "_props.csv"})
+            if (!fs::is_regular_file(fs::u8path(root + "/maps/" + game.start.map + layer), ec))
+                problems.push_back("game.json: start.map: there is no maps/" + game.start.map + layer);
+    if (!problems.empty()) problems.push_back("(in " + root + ")");
+    return problems;
+}
+
+// The Studio's --game and the player's folder, before anything reads a path. `args`: without the
+// program's name; what is left of them for the rest of main. Returns an exit code, or -1 to go on.
+int PrepareDataGame(std::vector<std::string>& args) {
+    const fs::path own = UseOwnAssets();
+    if (IS_PLAYER) {
+        static const std::set<std::string> takesValue = {"--script", "--out", "--window"};
+        for (size_t i = 0; i < args.size(); ++i)
+            if (takesValue.count(args[i]) && i + 1 < args.size()) ++i;
+            else if (args[i] != "--hidden") { Usage(); return 2; }
+        SetEnv("RPGENGINE_RESOURCE_DIR", (own / "Resources").u8string());
+        std::error_code ec;
+        if (!fs::is_directory(own / "Resources", ec)) {   // the root would be another folder
+            const bool scripted = std::find(args.begin(), args.end(), "--script") != args.end();
+            SayWhyNot({"There is no Resources folder beside the program, in " + own.u8string()}, scripted);
+            return 1;
+        }
+        return -1;
+    }
+    std::error_code ec;
+    const StudioArgs::Call call = StudioArgs::Read(args, fs::current_path(ec).u8string());
+    if (!call.error.empty()) { std::cerr << call.error << '\n'; return 2; }
+    args = call.args;
+    if (call.game.empty()) {
+        if (!args.empty() && (args[0] == "--compare-dumps" || args[0] == "--help")) return -1;   // needs no game
+        std::cerr << (args.empty() ? "" : args[0] + " needs a game: ") << "RPGEngineStudio --game FOLDER ...\n";
+        return 2;
+    }
+    std::string error;
+    const std::string resources = StudioArgs::ResourcesOf(call.game, error);
+    if (resources.empty()) { std::cerr << error << '\n'; return 2; }
+    const fs::path folder = fs::u8path(resources).parent_path();
+    SetEnv("RPGENGINE_RESOURCE_DIR", resources);
+    // What the editor keeps (mapview/) and the author's own saves stay in the game's folder.
+    fs::current_path(folder, ec);
+    if (ec) { std::cerr << "can't work in " << folder.u8string() << ": " << ec.message() << '\n'; return 2; }
+    if (!std::getenv("RPGENGINE_USER_DIR")) SetUserDir(folder / "mapview" / "saves");
+    ProcessLauncher::SetSelfArguments({"--game", folder.u8string()});
+    return -1;
+}
+
 // Prepares the run's folders; saves and settings go to <out>/user, starting empty.
 bool PrepareOutDir(const fs::path& out) {
     std::error_code ec;
@@ -366,7 +463,19 @@ static void NextFrame(bool wait, Uint64 frameStart) {
 }
 
 int main(int argc, char** argv) {
-    {
+    std::vector<std::string> words(argv, argv + argc);
+    std::vector<char*> pointers;
+    if (IS_STUDIO || IS_PLAYER) {
+        std::vector<std::string> args(words.begin() + (words.empty() ? 0 : 1), words.end());
+        if (const int code = PrepareDataGame(args); code >= 0) return code;
+        words.resize(1);
+        words.insert(words.end(), args.begin(), args.end());
+        for (auto& word : words) pointers.push_back(word.data());
+        pointers.push_back(nullptr);
+        argc = static_cast<int>(words.size());
+        argv = pointers.data();
+    }
+    if (!IS_PLAYER) {
         // A tool's stdout is only its output (--story-script X > f.play runs).
         const LogToStderr logs;
         if (const int code = RunContentTool(argc, argv); code >= 0) return code;
@@ -399,6 +508,12 @@ int main(int argc, char** argv) {
         }
         else { Usage(); return 2; }
     }
+
+    if (IS_STUDIO || IS_PLAYER)
+        if (const auto problems = WhyCantStart(); !problems.empty()) {
+            SayWhyNot(problems, !scriptPath.empty());
+            return 1;
+        }
 
     std::unique_ptr<Playtest> playtest;
     std::optional<ScriptErrors> scriptErrors;   // after playtest: gone before it

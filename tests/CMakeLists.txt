@@ -35,7 +35,7 @@ if(TARGET RPGEngine)
 endif()
 
 # --check of a folder that isn't there, in each program (they share one main).
-foreach(game RPGEngine RPGEngineSample LostProperty)
+foreach(game RPGEngine LostProperty)
     if(TARGET ${game})
         add_test(NAME Tools.NoSuchFolder.${game}
             COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:${game}> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no_such_folder
@@ -44,11 +44,11 @@ foreach(game RPGEngine RPGEngineSample LostProperty)
 endforeach()
 
 # The engine with another game: its content passes the same checks.
-if(TARGET RPGEngineSample)
-    add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
-    add_test(NAME Tools.UnicodeFolder
-        COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:RPGEngineSample> -DRESOURCES=$<TARGET_FILE_DIR:RPGEngineSample>/Resources
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/unicode -P ${CMAKE_CURRENT_SOURCE_DIR}/UnicodeFolder.cmake)
+if(TARGET RPGEngineStudio)
+    add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/sample --check)
+    add_test(NAME Studio.CommandLine
+        COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DPLAYER=$<TARGET_FILE:RPGEnginePlayer> -DSOURCE=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_command -P ${CMAKE_CURRENT_SOURCE_DIR}/StudioCommand.cmake)
 endif()
 
 # Lost Property has rules of its own, so its own test program (each links one game).

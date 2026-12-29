@@ -707,9 +707,18 @@ ctest --test-dir build/tests           # the same checks, plus everything else
 
 ## A new game
 
-Copy `games/sample/`: `SampleGame.cpp` is all the code a game needs (its title, save folder and start
-position), `Resources/` has its data and maps, and `CMakeLists.txt` builds the program
-(`build/games/sample/RPGEngineSample`). Add it to the top `CMakeLists.txt` with `add_subdirectory`.
-The content tools work on it: `RPGEngineSample --check`.
+A game needs no code. `Resources/data/game.json` is what it says about itself:
 
-Rules, data files and screens of its own go in `SetUp` and `MakeScreen`; `games/lost_property/` is a small example, `games/detective/` a bigger one.
+```json
+{ "title": "The Old Library", "saves": "the-old-library-3f9a",
+  "start": { "map": "Room1", "x": 2, "y": 3 }, "bag": true, "money": false }
+```
+
+`saves` names the folder for its saves (a-z, 0-9, `-`): keep it when the title changes, or players lose
+their saves. `bag` and `money` say whether the start menu shows them (true if left out). `games/sample/`
+is such a game. `RPGEngineStudio --game FOLDER` plays the one in FOLDER, and takes every tool after it:
+`RPGEngineStudio --game games/sample --check`, `--map-view Kitchen --edit`, `--script FILE.play`. Your own
+saves while you make it, and the editor's backups, are in the folder's `mapview/`.
+
+A game with rules, data files or screens of its own needs C++: a `GameDefinition` with them in `SetUp`
+and `MakeScreen`, and a `CMakeLists.txt` added to the top one with `add_subdirectory`; `games/lost_property/` is a small example, `games/detective/` a bigger one.

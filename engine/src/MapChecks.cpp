@@ -539,6 +539,27 @@ std::vector<Diagnostic> ReachErrors(MapSet& maps) {
     return errors;
 }
 
+std::vector<Diagnostic> StartErrors(MapSet& maps) {
+    const StartPosition& start = maps.Start();
+    if (start.map.empty() || IsGenerated(start.map)) return {};   // none given: game.json's own errors say so
+    std::string why = WhyNowhere(start.map, start.x, start.y, maps);
+    if (why.empty() && maps.Get(start.map).sound) {
+        const auto& layers = maps.Get(start.map);
+        if (!CanBeFree(layers, start.x, start.y, maps.Catalog()))
+            why = "nobody can stand at " + MapPreview::Where(start.map, start.x, start.y) + " (" +
+                  WhySolid(layers, start.x, start.y, maps.Catalog()) + ")";
+    }
+    if (why.empty()) return {};
+    Diagnostic d{maps.Catalog().root + "/data/game.json", 1, 1, true, "a new game can't start: " + why};
+    std::ifstream in(fs::u8path(d.file), std::ios::binary);
+    const std::string text(std::istreambuf_iterator<char>(in), {});
+    if (const auto at = JsonEdit::LocatePointer(text, "/start")) {
+        d.line = at->line;
+        d.col = at->col;
+    }
+    return {d};
+}
+
 // ---- Warnings ----
 
 namespace {

@@ -1,5 +1,5 @@
 # The sample game from start to end: ask, find the axe, bring it back.
-#   build/games/sample/RPGEngineSample --script games/sample/two_rooms.play --hidden
+#   build/games/data/RPGEngineStudio --game games/sample --script games/sample/two_rooms.play --hidden
 wait_until state TITLE max 60
 wait 5
 dump title

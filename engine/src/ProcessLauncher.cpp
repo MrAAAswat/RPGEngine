@@ -1,6 +1,7 @@
 #include "ProcessLauncher.hpp"
 
 #include <filesystem>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -21,6 +22,24 @@
 namespace fs = std::filesystem;
 
 namespace ProcessLauncher {
+
+namespace {
+std::vector<std::string>& SelfArgs() {
+    static std::vector<std::string> args;
+    return args;
+}
+}  // namespace
+
+void SetSelfArguments(std::vector<std::string> args) { SelfArgs() = std::move(args); }
+const std::vector<std::string>& SelfArguments() { return SelfArgs(); }
+
+std::string LaunchSelf(const std::vector<std::string>& args, const std::string& logFile) {
+    const std::string self = SelfPath();
+    if (self.empty()) return "can't find this program's file";
+    std::vector<std::string> all = SelfArgs();
+    all.insert(all.end(), args.begin(), args.end());
+    return Launch(self, all, logFile);
+}
 
 std::string QuoteArgument(const std::string& arg) {
     if (!arg.empty() && arg.find_first_of(" \t\n\v\"") == std::string::npos) return arg;

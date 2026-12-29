@@ -9,6 +9,13 @@ namespace ProcessLauncher {
 // The file of the program that is running (UTF-8); "" if it can't be found.
 std::string SelfPath();
 
+// What this program was started with that a copy of it needs too, to be on the same game
+// ({"--game", FOLDER} in the Studio); main sets it.
+void SetSelfArguments(std::vector<std::string> args);
+const std::vector<std::string>& SelfArguments();
+// Starts this program again, with those arguments and `args`.
+std::string LaunchSelf(const std::vector<std::string>& args, const std::string& logFile);
+
 // Starts `program` with `args` and returns at once; the program goes on after
 // this one ends. Its output and errors go to `logFile` (made, or emptied).
 // Returns "" when it started, else why not.

@@ -346,11 +346,8 @@ void MapViewer::PlayFrom(int x, int y) {
             return;
         }
     }
-    const std::string self = ProcessLauncher::SelfPath();
     const std::string error =
-        self.empty() ? "can't find this program's file"
-                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
-                                               (dir / "run.log").u8string());
+        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
     m_Model.statusLine = error.empty() ? "Playing from " + start.map + " " + std::to_string(x) + "," + std::to_string(y) +
                                              " in the game's window (a new game; its saves are in mapview/play/run/user)"
                                        : "Play from here: " + error;

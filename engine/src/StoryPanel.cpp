@@ -340,11 +340,8 @@ void StoryPanel::PlaySituation(const std::string& id) {
             return;
         }
     }
-    const std::string self = ProcessLauncher::SelfPath();
     const std::string error =
-        self.empty() ? "can't find this program's file"
-                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
-                                               (dir / "run.log").u8string());
+        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
     m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
                              : "Play this situation: " + error;
 }

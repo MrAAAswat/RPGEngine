@@ -67,13 +67,15 @@ jobs:
             xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
           s=games/sample/two_rooms.play   # another game on the same engine
-          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           s=games/lost_property/night.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/lost_property/LostProperty --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
-          # How people and maps behave, on small test maps with the sample game's program.
+          # How people and maps behave, on small test maps with the Studio.
           for s in tests/play/behaviour/*.play; do
-            RPGENGINE_RESOURCE_DIR=tests/play/behaviour/Resources xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/behaviour --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
+          # The player with a game beside it, in a folder named with letters of any kind.
+          xvfb-run -a -s "-screen 0 1280x720x24" cmake -DPLAYER=build/games/data/RPGEnginePlayer -DSOURCE=. -DOUT=player-folder -P tests/PlayerFolder.cmake || { echo "::error::the player with a game beside it failed"; status=1; }
           # The walk cycle runs on the game's frame time: a second run draws the same frames.
           s=tests/play/walk_frames.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" --out playtest-again/walk_frames || { echo "::error::$s failed the second time (exit $?)"; status=1; }
@@ -170,8 +172,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select flag:questioned_professor --form rename --screenshot storyview/rename.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select dialogue:exam_clerk --screenshot storyview/exam_clerk.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --edit --select "dialogue:exam_clerk#/nodes/ask" --screenshot storyview/exam_clerk_ask.png
-          RPGENGINE_RESOURCE_DIR=build/games/sample/Resources xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/games/sample/RPGEngineSample --story-view --screenshot storyview/sample.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --story-view --screenshot storyview/sample.png
 
       - name: Upload story view
         if: always()

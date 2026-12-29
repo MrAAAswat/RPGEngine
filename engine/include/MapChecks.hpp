@@ -88,6 +88,9 @@ std::vector<Diagnostic> ZoneErrors(MapSet& maps);
 // it that it lands in), else a warning. Only on a map they can enter, and once for doors side by side.
 std::vector<Diagnostic> Unreached(const std::string& map, const std::vector<ContentTools::Warp>& warps, MapSet& maps);
 std::vector<Diagnostic> ReachErrors(MapSet& maps);   // the errors of every map
+// Why a new game can't begin where the game says: no such map, a cell outside it, or one nobody can
+// stand on. At its place in game.json, if the game has one.
+std::vector<Diagnostic> StartErrors(MapSet& maps);
 
 // The cells somebody at x,y looks over (Sight::Cells), up to the first that never
 // opens: a wall, or a person who always stands there. Empty without "sightRange".

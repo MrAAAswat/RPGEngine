@@ -108,7 +108,8 @@ function(rpgengine_utf8 target)
     endif()
 endfunction()
 
-# The program for a game: the engine's main.cpp and the game.
+# The program for a game: the engine's main.cpp and the game. A third argument, studio or player,
+# makes one of the two programs for games without C++ (games/data).
 function(rpgengine_add_executable name game)
     add_executable(${name} ${SRC_DIR}/main.cpp)
     if(MSVC)
@@ -118,6 +119,15 @@ function(rpgengine_add_executable name game)
     endif()
     target_link_libraries(${name} SDL2::SDL2main ${game} RPGEngineCore)
     rpgengine_utf8(${name})
+    if(ARGN STREQUAL "studio")
+        target_compile_definitions(${name} PRIVATE RPGENGINE_STUDIO)
+    elseif(ARGN STREQUAL "player")
+        target_compile_definitions(${name} PRIVATE RPGENGINE_PLAYER)
+        set_target_properties(${name} PROPERTIES WIN32_EXECUTABLE ON)   # no console window
+    endif()
+    if(ARGN AND UNIX AND NOT APPLE)
+        target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc)   # goes to other people's computers
+    endif()
     if(MINGW)
         # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
         # runs on machines without MinGW, whatever DLLs are on PATH.
@@ -128,9 +138,9 @@ endfunction()
 add_subdirectory(games/detective)
 rpgengine_add_executable(${PROJECT_NAME} DetectiveGame)
 
-option(RPGENGINE_BUILD_SAMPLE "Build the sample game (games/sample)" ON)
-if(RPGENGINE_BUILD_SAMPLE)
-    add_subdirectory(games/sample)
+option(RPGENGINE_BUILD_STUDIO "Build RPGEngine Studio and the player (games/data)" ON)
+if(RPGENGINE_BUILD_STUDIO)
+    add_subdirectory(games/data)
 endif()
 
 option(RPGENGINE_BUILD_LOST_PROPERTY "Build Lost Property (games/lost_property)" ON)

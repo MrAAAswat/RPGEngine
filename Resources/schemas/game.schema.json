@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "bag": {
+      "description": "Whether the start menu has a bag (true if left out).",
+      "type": "boolean"
+    },
+    "money": {
+      "description": "Whether the start menu shows money (true if left out).",
+      "type": "boolean"
+    },
+    "saves": {
+      "description": "The name of the folder for its saves. Made once; it stays when the title changes, or old saves are lost.",
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]{1,60}$",
+      "type": "string"
+    },
+    "start": {
+      "additionalProperties": false,
+      "description": "Where a new game begins.",
+      "properties": {
+        "map": {
+          "description": "A map of maps/.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "x": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "y": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "map",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "title": {
+      "description": "The game's name, on its title page and window.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "saves",
+    "start"
+  ],
+  "title": "RPGEngine game.json",
+  "type": "object"
+}

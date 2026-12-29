@@ -91,6 +91,8 @@ set(SRC_FILES
     DialogueScreen.cpp
     UiWidgets.cpp
     GameDefinition.cpp
+    GameFile.cpp
+    StudioArgs.cpp
     Zones.cpp
     Story.cpp
     StoryIndex.cpp
@@ -211,6 +213,8 @@ set(INCLUDE_FILES
     DialogueScreen.hpp
     UiWidgets.hpp
     GameDefinition.hpp
+    GameFile.hpp
+    StudioArgs.hpp
     Zones.hpp
     Story.hpp
     StoryIndex.hpp
@@ -316,4 +320,6 @@ set(TEST_FILES
     RendererTest.cpp
     GeneratedMapsTest.cpp
     WrongTypesTest.cpp
+    GameFileTest.cpp
+    StudioArgsTest.cpp
 )

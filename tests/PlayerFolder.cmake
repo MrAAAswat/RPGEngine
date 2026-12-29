@@ -1,0 +1,21 @@
+# The player with a game beside it, played by a script from another folder. Opens a window: run by hand and in CI.
+#   cmake -DPLAYER=<program> -DSOURCE=<the repository> -DOUT=<folder to work in> -P tests/PlayerFolder.cmake
+get_filename_component(OUT "${OUT}" ABSOLUTE)
+get_filename_component(PLAYER "${PLAYER}" ABSOLUTE)
+get_filename_component(SOURCE "${SOURCE}" ABSOLUTE)
+set(folder "${OUT}/Café 中文")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${folder}/ptsd-assets")
+get_filename_component(own "${PLAYER}" DIRECTORY)
+file(COPY "${PLAYER}" DESTINATION "${folder}")
+file(COPY "${own}/ptsd-assets/shaders" DESTINATION "${folder}/ptsd-assets")
+file(COPY "${SOURCE}/games/sample/Resources" DESTINATION "${folder}")
+file(WRITE "${folder}/Resources/assets-from.txt" "${SOURCE}/Resources\n")
+get_filename_component(player "${PLAYER}" NAME)
+execute_process(COMMAND "${folder}/${player}" --script "${SOURCE}/games/sample/two_rooms.play" --out run --hidden
+    WORKING_DIRECTORY "${OUT}" RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 300 ENCODING UTF-8)
+file(READ "${OUT}/run/report.txt" report)
+if(NOT report MATCHES "PASSED")
+    message(FATAL_ERROR "exit code ${code}\n${report}\n${out}\n${err}")
+endif()
+message(STATUS "PASSED, exit code ${code}")
