@@ -1,6 +1,7 @@
 // Export: the folder with a game that is given to somebody. No window: whether it runs is
 // tests/ExportedGame.cmake's.
 #include "GameExport.hpp"
+#include "GameFolder.hpp"
 #include "TestHelpers.hpp"
 
 #include <algorithm>
@@ -269,4 +270,24 @@ TEST_F(GameExportTest, TheSampleTakesWhatItNeeds) {
                              "npcs/ShopKeeper_Down.png", "UI/PaperPage.png", "player/character_000.png", "Fonts/micross.ttf"})
         EXPECT_EQ(files.count(file), fs::exists(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/Resources/" + file)) ? 1u : 0u) << file;
     for (const auto& file : used) EXPECT_NE(file.rfind("maps/", 0), 0u) << file;
+}
+
+// Who made what a new game starts with, and what its author may do, stay with it wherever it goes.
+TEST_F(GameExportTest, ANewGamesCreditsGoWithIt) {
+    const std::string source = RPGENGINE_SOURCE_DIR;
+    ASSERT_EQ(GameFolder::New(source + "/games/starter", Path("New"), "The Old Library", 7), "");
+    GameExport::From parts = Parts();
+    parts.resources = Path("New/Resources");
+    const auto result = GameExport::Export(parts, game, Path("Out"));
+    ASSERT_EQ(result.error, "");
+    std::ifstream in(fs::u8path(source + "/LICENSE"));
+    const std::string licence{std::istreambuf_iterator<char>(in), {}};
+    ASSERT_NE(licence.find("Permission is hereby granted"), std::string::npos);
+    for (const std::string folder : {"New/Resources", "Out/The Old Library/Resources"}) {
+        std::string credits = Read(folder + "/CREDITS.txt");
+        credits.erase(std::remove(credits.begin(), credits.end(), '\r'), credits.end());
+        EXPECT_NE(credits.find(licence), std::string::npos) << folder;
+        EXPECT_NE(credits.find("Fonts/OFL.txt"), std::string::npos) << folder;
+        EXPECT_TRUE(Has(folder + "/Fonts/OFL.txt")) << folder;
+    }
 }
