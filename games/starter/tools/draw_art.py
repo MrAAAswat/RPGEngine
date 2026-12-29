@@ -248,10 +248,10 @@ def ui():
     recolour("UI/MenuBoxUI2.png", "UI/MenuBoxUI2.png", panel, change=lambda row: row[40:120] + row[120:121] * 40 + row[120:])
 
     def bag(c, x, y):   # on the left what is shown (its name is in white) and its picture, on the right the list
-        if not (9 <= x < 384 and 9 <= y < 711):
+        if not (9 <= x < 375 and 9 <= y < 711):
             return None
-        if x >= 379:
-            return INK if x >= 382 else "9c683f"
+        if x >= 371:   # the heading ends before it, the cursor of a shop begins after it (376)
+            return INK if x >= 373 else "9c683f"
         away = max(abs(x - 252), abs(y - 616))
         return "fdf6e3" if away < 70 else INK if away < 73 else "74492f"
     recolour("UI/itemstorage_bg.png", "UI/itemstorage_bg.png", panel, bag)
