@@ -171,7 +171,7 @@ std::set<std::string> FilesByName(const std::string& resources, const std::strin
             for (int i = 1; i <= 7; ++i) files.insert("tiles/Water" + std::to_string(i) + ".png");
     }
     // ItemDatabase: the picture in the bag and in shops.
-    const json items = ReadJson(resources + "/data/items.json");
+    const json items = ReadJson(ResourcePaths::Detail::Resolve(resources, from, "data/items.json"));   // it may be borrowed too
     if (items.is_object() && items.contains("items") && items["items"].is_array())
         for (const auto& item : items["items"])
             if (item.is_object())
@@ -192,7 +192,13 @@ struct Used {
     std::string from;                  // the other folder; "" if there is none
     std::vector<std::string> files;    // sorted
     std::vector<std::string> notes;
+    std::string error;                 // a folder that can't be read
 };
+
+// A linked folder that is left out.
+std::string LinkNote(const std::string& folder) {
+    return folder + " wasn't copied: it is a link to another folder, so the game will lack the files in it";
+}
 
 Used FindUsed(const std::string& resources) {
     Used used;
@@ -220,9 +226,13 @@ Used FindUsed(const std::string& resources) {
     }
     for (const char* folder : {"UI", "player", "Fonts"}) {
         if (!other.Has(folder)) continue;
+        if (IsLink(fs::u8path(used.from) / folder)) {
+            used.notes.push_back(LinkNote(folder));
+            continue;
+        }
         std::vector<std::string> files, links;
-        if (const std::string error = ListFiles(used.from, folder, files, links); !error.empty()) used.notes.push_back(error);
-        for (const auto& link : links) used.notes.push_back(link + " wasn't copied: it is a link to another folder");
+        if (const std::string error = ListFiles(used.from, folder, files, links); !error.empty()) used.error = error;
+        for (const auto& link : links) used.notes.push_back(LinkNote(link));
         for (const auto& file : files)
             if (!own.Has(file)) used.files.push_back(file);
     }
@@ -261,7 +271,7 @@ void CopyFiles(const std::string& base, const std::vector<std::string>& files, c
     for (const auto& file : files) {
         const fs::path source = fs::u8path(base) / fs::u8path(file);
         std::error_code ec;
-        if (!Inside(RealPath(source), real)) notes.push_back(file + " wasn't copied: it is a link to a place outside " + base);
+        if (!Inside(RealPath(source), real)) notes.push_back(file + " wasn't copied: it is a link to a place outside " + base + ", so the game will lack it");
         else if (fs::is_regular_file(source, ec)) CopyFile(source, to / fs::u8path(file));
         else notes.push_back(file + " wasn't copied: it isn't an ordinary file");
     }
@@ -324,15 +334,20 @@ std::string ReadMe(const GameFile& game, const std::string& program) {
 #endif
 }
 
-// The folders on the way to `path` that aren't there yet, the deepest first.
+// The folders on the way to `path` that aren't there yet, the deepest first. A broken link is there.
 std::vector<fs::path> Missing(fs::path path) {
     std::vector<fs::path> missing;
-    std::error_code ec;
-    while (!fs::exists(path, ec) && path.has_parent_path() && path.parent_path() != path) {
+    while (!Exists(path) && path.has_parent_path() && path.parent_path() != path) {
         missing.push_back(path);
         path = path.parent_path();
     }
     return missing;
+}
+
+fs::path GoalOf(const std::string& into) {
+    std::error_code ec;
+    const fs::path goal = fs::absolute(fs::u8path(into), ec).lexically_normal();
+    return goal.has_filename() ? goal : goal.parent_path();   // "games/"
 }
 
 std::string RandomName() {
@@ -363,22 +378,32 @@ fs::path Rename(const fs::path& built, const fs::path& into, const std::string& 
 
 std::vector<std::string> UsedFrom(const std::string& resources) { return FindUsed(resources).files; }
 
-Result Export(const From& from, const GameFile& game, const std::string& into) {
-    Result result;
+std::string WhyNotInto(const std::string& resourcesFolder, const std::string& into) {
     std::error_code ec;
-    fs::path goal = fs::absolute(fs::u8path(into), ec).lexically_normal();
-    if (!goal.has_filename()) goal = goal.parent_path();   // "games/"
-    const std::vector<fs::path> made = Missing(goal);
-    // Where it will really be; what isn't there yet can't be the game's.
-    const fs::path there = RealPath(made.empty() ? goal : made.back().parent_path());
-    const fs::path resources = fs::absolute(fs::u8path(from.resources), ec).lexically_normal();
+    const fs::path goal = GoalOf(into);
+    if (!fs::exists(goal.root_path(), ec)) return "there is no " + goal.root_path().u8string();   // a stick taken out
+    // The part that is there: what isn't yet can't be the game's.
+    const std::vector<fs::path> missing = Missing(goal);
+    const fs::path there = missing.empty() ? goal : missing.back().parent_path();
+    if (!fs::is_directory(there, ec))
+        return there.u8string() + (IsLink(there) ? " is a link to a place that isn't there" : " isn't a folder that can be opened");
+    const fs::path resources = fs::absolute(fs::u8path(resourcesFolder), ec).lexically_normal();
     const fs::path own = resources.parent_path();
     const bool wholeDrive = own == own.root_path();   // Resources at the top of a stick: only that is the game's
-    if ((!wholeDrive && Inside(there, RealPath(own))) || Inside(there, RealPath(resources))) {
-        result.error = "choose a place outside the game's own folder (" + own.u8string() + ")";
-        return result;
-    }
+    const fs::path real = RealPath(there);
+    if ((!wholeDrive && Inside(real, RealPath(own))) || Inside(real, RealPath(resources)))
+        return "choose a place outside the game's own folder (" + own.u8string() + ")";
+    return "";
+}
 
+Result Export(const From& from, const GameFile& game, const std::string& into) {
+    Result result;
+    result.error = WhyNotInto(from.resources, into);
+    if (!result.error.empty()) return result;
+    std::error_code ec;
+    const fs::path goal = GoalOf(into);
+    const fs::path resources = fs::u8path(from.resources);
+    std::vector<fs::path> made;   // by this export, so a failure takes these away and no others
     fs::path building;
     try {
         std::string name = FileNames::For(game.title);
@@ -390,8 +415,11 @@ Result Export(const From& from, const GameFile& game, const std::string& into) {
         if (fs::exists(resources / "assets-from.txt", ec) && ResourcePaths::Detail::ReadAssetsFrom(from.resources).empty())
             throw Failed{"the folder that assets-from.txt names isn't there, so the pictures it lends the game can't be copied"};
 
-        if (!fs::exists(goal.root_path(), ec)) throw Failed{"there is no " + goal.root_path().u8string()};   // a stick taken out
-        MakeFolder(goal);
+        const std::vector<fs::path> missing = Missing(goal);
+        for (auto folder = missing.rbegin(); folder != missing.rend(); ++folder) {
+            if (fs::create_directory(*folder, ec)) made.push_back(*folder);
+            if (ec) throw Failed{"can't make the folder " + folder->u8string() + ": " + ec.message()};
+        }
         const fs::path temporary = goal / fs::u8path(RandomName());
         if (!fs::create_directory(temporary, ec)) throw Failed{"can't write in " + goal.u8string() + (ec ? ": " + ec.message() : "")};
         building = temporary;
@@ -402,9 +430,10 @@ Result Export(const From& from, const GameFile& game, const std::string& into) {
         files.erase(std::remove_if(files.begin(), files.end(),
                                    [](const std::string& f) { return f == "assets-from.txt" || f.rfind("mapview/", 0) == 0; }),
                     files.end());
-        for (const auto& link : links) result.notes.push_back(link + " wasn't copied: it is a link to another folder");
+        for (const auto& link : links) result.notes.push_back(LinkNote(link));
         CopyFiles(from.resources, files, building / "Resources", result.notes);
         const Used used = FindUsed(from.resources);
+        if (!used.error.empty()) throw Failed{used.error};
         result.notes.insert(result.notes.end(), used.notes.begin(), used.notes.end());
         if (!used.files.empty()) CopyFiles(used.from, used.files, building / "Resources", result.notes);
 
@@ -430,7 +459,7 @@ Result Export(const From& from, const GameFile& game, const std::string& into) {
     }
     result.notes.clear();
     if (!building.empty() && (fs::remove_all(building, ec), ec)) result.error += "; what was begun is left in " + building.u8string();
-    for (const auto& folder : made) fs::remove(folder, ec);   // only while empty
+    for (auto folder = made.rbegin(); folder != made.rend(); ++folder) fs::remove(*folder, ec);   // only while empty
     return result;
 }
 

@@ -38,6 +38,8 @@ set(npcs "${folder}/Resources/data/npcs.json")
 file(READ "${npcs}" goodNpcs)
 string(REPLACE "\"dialogue\": \"cook\"" "\"dialogue\": \"cok\"" badNpcs "${goodNpcs}")
 file(WRITE "${npcs}" "${badNpcs}")
+# A bad place is refused before the check, so nothing is said about npcs.json.
+run(1 "^not exported: choose a place outside" "${STUDIO}" --export "Café 中文" --to "Café 中文/out" --anyway)
 run(1 "npcs.json: NPC 101: .*not exported: the check found problems" "${STUDIO}" --export "Café 中文" --to refused)
 if(EXISTS "${OUT}/refused")
     message(SEND_ERROR "an export that was refused made its folder")

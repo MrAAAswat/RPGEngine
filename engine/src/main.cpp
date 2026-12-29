@@ -422,6 +422,11 @@ int RunExport(const std::vector<std::string>& args) {
         std::cerr << "not exported: this game can't start: " << OneLine(why) << '\n';
         return 1;
     }
+    const std::string into = asked.flags.at("--to");   // looked at before the check, which can take a while
+    if (const std::string why = GameExport::WhyNotInto(ResourcePaths::Root(), into); !why.empty()) {
+        std::cerr << "not exported: " << OneLine(why) << '\n';
+        return 1;
+    }
     if (CheckForExport(asked.flags.count("--simple") > 0) > 0 && asked.flags.count("--anyway") == 0) {
         std::cerr << "not exported: the check found problems (--anyway exports the game with them)\n";
         return 1;
@@ -431,7 +436,7 @@ int RunExport(const std::vector<std::string>& args) {
     const GameExport::From from{ResourcePaths::Root(), (own / ("RPGEnginePlayer" + fs::u8path(self).extension().u8string())).u8string(),
                                 (own / "ptsd-assets" / "shaders").u8string(), (own / "licences").u8string()};
     std::vector<std::string> errors;   // none: WhyCantStart read it too
-    const GameExport::Result result = GameExport::Export(from, GameFile::Load(from.resources, errors), asked.flags.at("--to"));
+    const GameExport::Result result = GameExport::Export(from, GameFile::Load(from.resources, errors), into);
     if (!result.error.empty()) {
         std::cerr << "not exported: " << OneLine(result.error) << '\n';
         return 1;

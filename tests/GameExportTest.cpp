@@ -134,6 +134,19 @@ TEST_F(GameExportTest, TakesWhatTheCodeFallsBackTo) {
               (Texts{"audio/bgm/Route 1.mp3", "npcs/Cook_Up.png", "npcs/Grant_Down.png", "tiles/Water1.png", "tiles/Water7.png"}));
 }
 
+TEST_F(GameExportTest, ABorrowedItemsFilesPicturesComeToo) {
+    fs::remove(m_Dir / "Mine/Resources/data/items.json");
+    Write("Lent/data/items.json", R"({"items": [{"id": 300, "name": "Card", "shopTexture": "CardBig.png"}]})");
+    Write("Lent/items/CardBig.png", "lent");
+    EXPECT_EQ(GameExport::UsedFrom(Path("Mine/Resources")), (Texts{"data/items.json", "items/CardBig.png"}));
+}
+
+TEST_F(GameExportTest, ABorrowedFolderThatCantBeReadIsAFailure) {
+    Write("Lent/UI", "a file");   // can't be listed, on any system
+    EXPECT_NE(Export().error.find("can't read the folder"), std::string::npos);
+    EXPECT_FALSE(Has("Out"));
+}
+
 TEST_F(GameExportTest, NamesMatchLetterForLetter) {
     Write("Lent/props/box.png", "lent");   // props.json says Box.png
     EXPECT_EQ(GameExport::UsedFrom(Path("Mine/Resources")), Texts{});
@@ -167,7 +180,7 @@ TEST_F(GameExportTest, LinksAreNotFollowedOut) {
     EXPECT_EQ(result.error, "");
     EXPECT_FALSE(Has("Out/The Old Library/Resources/props"));
     EXPECT_FALSE(Has("Out/The Old Library/Resources/data/diary.txt"));
-    EXPECT_TRUE(Notes(result, "props wasn't copied"));
+    EXPECT_TRUE(Notes(result, "props wasn't copied: it is a link to another folder, so the game will lack the files in it"));
     fs::remove(link);
     EXPECT_EQ(Read("Private/diary.txt"), "secret");
 }
@@ -233,6 +246,19 @@ TEST_F(GameExportTest, AFailureLeavesNothing) {
     EXPECT_NE(Export().error.find("assets-from.txt"), std::string::npos);
     EXPECT_FALSE(Has("Out"));
 }
+
+#ifndef _WIN32
+// A link that leads nowhere is still somebody's: a failed export leaves it.
+TEST_F(GameExportTest, ABrokenLinkOnTheWayStays) {
+    const fs::path link = m_Dir / "link";
+    fs::create_symlink(m_Dir / "gone", link);
+    for (const char* into : {"link", "link/", "link/new/place"}) {
+        EXPECT_NE(Export(into).error.find("is a link to a place that isn't there"), std::string::npos) << into;
+        EXPECT_TRUE(fs::is_symlink(fs::symlink_status(link))) << into;
+        EXPECT_FALSE(Has("gone")) << into;
+    }
+}
+#endif
 
 // The repository's sample takes everything but its data from the main game.
 TEST_F(GameExportTest, TheSampleTakesWhatItNeeds) {
