@@ -41,6 +41,11 @@ struct DevContext {
 
 class DevOverlay {
 public:
+    DevOverlay() = default;
+    ~DevOverlay();   // takes back what Install gave SDL: the window sends events until it is gone
+    DevOverlay(const DevOverlay&) = delete;
+    DevOverlay& operator=(const DevOverlay&) = delete;
+
     enum class Show {
         OFF,      // not there: no ImGui frame, no key to show it
         HIDDEN,   // F1 shows it

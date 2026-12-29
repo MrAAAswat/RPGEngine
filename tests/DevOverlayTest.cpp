@@ -6,6 +6,7 @@
 #include "GameFlags.hpp"
 #include "Playtest.hpp"
 #include "TestHelpers.hpp"
+#include "pch.hpp"   // SDL, ImGui
 
 #include <nlohmann/json.hpp>
 
@@ -108,4 +109,24 @@ TEST(DevOverlayTest, PanesSayFramesDrawingStateAndEvents) {
     EXPECT_EQ(state[3], "  met_ta1");
     EXPECT_EQ(state[4], "cleared: door_open");
     GameFlags::Flags.clear();
+}
+
+// Closing a game's window sends events after the overlay and ImGui are gone.
+TEST(DevOverlayTest, TakesNoEventsOnceItIsGone) {
+    ImGui::CreateContext();
+    {
+        DevOverlay overlay;
+        overlay.SetState(DevOverlay::Show::SHOWN);
+        overlay.Install();
+    }
+    ImGui::DestroyContext();
+    int watches = 0;
+    SDL_Event event{};
+    event.type = SDL_USEREVENT;
+    const SDL_EventFilter count = [](void* n, SDL_Event*) { return ++*static_cast<int*>(n); };
+    SDL_AddEventWatch(count, &watches);
+    SDL_PushEvent(&event);   // asserted in ImGui::GetIO
+    EXPECT_EQ(watches, 1);
+    SDL_FlushEvent(SDL_USEREVENT);
+    SDL_DelEventWatch(count, &watches);
 }

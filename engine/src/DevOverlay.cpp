@@ -61,6 +61,10 @@ void DevOverlay::HandedOver(bool debugBuild) {
     if (m_Show == Show::OFF && debugBuild) m_Show = Show::HIDDEN;
 }
 
+DevOverlay::~DevOverlay() {
+    if (m_Installed) SDL_DelEventWatch(ForwardToImGui, this);
+}
+
 void DevOverlay::Install() {
     if (m_Installed || m_Show == Show::OFF) return;
     m_Installed = true;
