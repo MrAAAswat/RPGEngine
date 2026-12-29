@@ -92,6 +92,7 @@ set(SRC_FILES
     UiWidgets.cpp
     GameDefinition.cpp
     GameFile.cpp
+    GameEditor.cpp
     GameFolder.cpp
     RecentGames.cpp
     FolderDialog.cpp
@@ -223,6 +224,7 @@ set(INCLUDE_FILES
     UiWidgets.hpp
     GameDefinition.hpp
     GameFile.hpp
+    GameEditor.hpp
     GameFolder.hpp
     RecentGames.hpp
     Job.hpp
@@ -340,6 +342,8 @@ set(TEST_FILES
     GeneratedMapsTest.cpp
     WrongTypesTest.cpp
     GameFileTest.cpp
+    GameEditorTest.cpp
+    SystemFontTest.cpp
     GameFolderTest.cpp
     FileNamesTest.cpp
     RecentGamesTest.cpp

@@ -93,7 +93,8 @@ void Usage() {
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID|X,Y:X,Y] [--reveal REF]\n"
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--tool NAME]\n"
-                 "                 [--state start|F1,F2] [--guide]] [--simple] [--import DIR|PNG] | --bench N\n"
+                 "                 [--state start|F1,F2] [--guide] [--form game]] [--simple] [--import DIR|PNG] | --bench N\n"
+                 "                 (the Studio opens the map a new game starts on if none is named)\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple] [--screenshot FILE [--form NAME]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem as it finds them (exit 1 if any),\n"
@@ -134,6 +135,7 @@ void Usage() {
                  "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
                  "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
                  "                  selected), remove (a situation selected), node (a conversation open)\n"
+                 "                  (studio, with --screenshot) game: its title and menu, for a game with a game.json\n"
                  "  --reveal REF    (studio) show where a place of the story is on the map: npc:101, zone:hall,\n"
                  "                  trigger:ID, dialogue:ID, map:NTUT#/12/30\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
@@ -221,9 +223,10 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
+         // The Studio opens a game's start map if none is named.
+         {"--map-view", IS_STUDIO ? 0 : 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool",
-           "--import"}},
+           "--import", "--form"}},
          {"--check", 0, 1, {"--full"}, {}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
@@ -258,11 +261,16 @@ int RunContentTool(int argc, char** argv) {
     }
     if (map.tool == "--map-view") {   // has a window, but no game
         auto flag = [&](const char* name) { return map.flags.count(name) ? map.flags.at(name) : ""; };
+        const std::string target = map.positional.empty() ? "" : map.positional[0];
+        if (target.empty() && (!IS_STUDIO || map.flags.count("--bench"))) {
+            std::cerr << "--map-view: needs a map" << std::endl;
+            return 2;
+        }
         if (map.flags.count("--bench")) {   // no window: the edit path's times, on a copy
             const auto names = ContentTools::MapNames();
-            const std::string name = ContentTools::MapTargetName(map.positional[0], names);
+            const std::string name = ContentTools::MapTargetName(target, names);
             if (name.empty()) {
-                std::cerr << "map-view: " << ContentTools::NotAMap(map.positional[0], names) << std::endl;
+                std::cerr << "map-view: " << ContentTools::NotAMap(target, names) << std::endl;
                 return 2;
             }
             const BenchResult result = EditorBench::Run(ResourcePaths::Root(), name, std::stoi(flag("--bench")));
@@ -293,19 +301,20 @@ int RunContentTool(int argc, char** argv) {
         shot.tool = flag("--tool");
         shot.simple = map.flags.count("--simple") > 0;
         shot.import = flag("--import");
+        shot.form = flag("--form");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
             std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;
         }
-        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0 || !shot.tool.empty())) {
-            std::cerr << "--map-view: --at, --camera, --prop, --tile and --tool go with --screenshot" << '\n';
+        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0 || !shot.tool.empty() || !shot.form.empty())) {
+            std::cerr << "--map-view: --at, --camera, --prop, --tile, --tool and --form go with --screenshot" << '\n';
             return 2;
         }
         if (!cell.empty()) std::tie(shot.x, shot.y) = ParseCell(cell);
         const bool editCopy = map.flags.count("--edit-copy") > 0;
-        return RunMapViewer(map.positional[0], shot,
+        return RunMapViewer(target, shot,
                             editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person ||
-                                !shot.tool.empty() || !shot.import.empty(),
+                                !shot.tool.empty() || !shot.import.empty() || !shot.form.empty(),
                             editCopy);
     }
 

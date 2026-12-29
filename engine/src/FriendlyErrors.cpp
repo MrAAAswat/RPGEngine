@@ -269,6 +269,42 @@ std::string MapProblem(const std::string& message, const Words& words) {
     return "";
 }
 
+// game.json's problems, and a new game that can't start (MapChecks::StartErrors); "" if it is neither.
+std::string GameProblem(const std::string& message, const Words& words) {
+    static const std::regex START(R"re((?:.*: )?a new game can't start: (.*))re");
+    static const std::regex NO_MAP(R"re(there is no map "([^"]*)"(?:; did you mean "([^"]*)"\?)?)re");
+    static const std::regex OUTSIDE(R"re((-?\d+) (-?\d+) is outside (.+), which is .*)re");
+    static const std::regex STAND(R"re(nobody can stand at (.+) \(x (\d+), y (\d+)\).*?\((?:(prop|NPC|item) (\d+))?.*\))re");
+    static const std::regex FIELD(R"re(game\.json: (title|saves|start|bag|money)\b.*)re");
+    static const std::string MEND = " Right-click a cell and choose \"The game starts here\"";
+    std::smatch m;
+    if (std::regex_match(message, m, START)) {
+        const std::string why = m[1].str();
+        std::string said = why + ".";
+        if (std::regex_match(why, m, NO_MAP))
+            said = "there is no map called \"" + m[1].str() + "\"" + (m[2].matched ? "; did you mean \"" + m[2].str() + "\"?" : ".");
+        else if (std::regex_match(why, m, OUTSIDE))
+            said = m[1].str() + "," + m[2].str() + " is past the edge of " + m[3].str() + ".";
+        else if (std::regex_match(why, m, STAND))
+            said = "nobody can stand at " + m[2].str() + "," + m[3].str() + " on " + m[1].str() + ", " +
+                   (m[4].matched ? Thing(m[4], m[5], words) + " is in the way." : "there is no floor to walk on.");
+        return "A new game can't start: " + said + MEND;
+    }
+    if (std::regex_match(message, m, FIELD)) {
+        const std::string field = m[1].str();
+        if (field == "title") return "The game has no title. Give it one with Game > Title and menu";
+        if (field == "start") return "The game doesn't say well where a new game starts." + MEND;
+        if (field == "saves")
+            return "The name of the folder for the game's saves is missing or can't be used. RPGEngine Studio's first page can mend it";
+        return "Whether the start menu shows " + (field == "bag" ? std::string("a bag") : field) +
+               " isn't said well. Choose it with Game > Title and menu";
+    }
+    if (message.rfind("game.json: ", 0) == 0)
+        return "The game's title and start can't be read, and nothing here changes them until they can. RPGEngine Studio's first page "
+               "can mend them";
+    return "";
+}
+
 }  // namespace
 
 Words WordsOf(const MapCatalog& catalog) {
@@ -296,6 +332,7 @@ std::string Plain(const std::string& message, const Words& words) {
     static const std::regex SEGMENT(R"(^([A-Za-z_][A-Za-z0-9_]*(\[\d+\])?(\.[A-Za-z_]+(\[\d+\])?)*): )");
     std::string rest = message;
     std::smatch m;
+    if (const std::string game = GameProblem(message, words); !game.empty()) return game;
     if (std::regex_search(rest, m, FILE)) rest = m.suffix().str();
     if (std::regex_search(rest, m, ZONE)) return "The zone \"" + m[1].str() + "\" " + ZoneProblem(m.suffix().str());
     if (const std::string map = MapProblem(rest, words); !map.empty()) return map;
@@ -327,6 +364,16 @@ std::string Plain(const std::string& message, const Words& words) {
     if (const std::string parts = Place(owner, segments); !parts.empty()) place += (place.empty() ? "" : ": ") + parts;
     if (place.empty()) return Capitalised(problem);
     return Capitalised(place) + ": " + problem;
+}
+
+std::string PlainNames(const std::string& names, const Words& words) {
+    static const std::regex FILE(R"re( in (?:[a-z_]+\.(?:json|txt)|the data files))re"), NPC(R"re(NPC (\d+))re");
+    std::string rest = std::regex_replace(names, FILE, ""), out;
+    for (std::smatch m; std::regex_search(rest, m, NPC); rest = m.suffix().str()) {
+        const std::string name = words.person ? words.person(std::stoi(m[1].str())) : "";
+        out += m.prefix().str() + (name.empty() ? "person " + m[1].str() : name);
+    }
+    return out + rest;
 }
 
 }  // namespace FriendlyErrors

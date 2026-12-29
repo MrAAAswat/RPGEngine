@@ -43,18 +43,7 @@ bool MainButton(const char* label) {
     return pressed;
 }
 
-// ImGui::InputText for a std::string, as long as it gets.
-bool Input(const char* label, std::string& text, ImGuiInputTextFlags flags = 0) {
-    const auto grow = [](ImGuiInputTextCallbackData* data) {
-        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
-            auto* string = static_cast<std::string*>(data->UserData);
-            string->resize(static_cast<size_t>(data->BufTextLen));
-            data->Buf = string->data();
-        }
-        return 0;
-    };
-    return ImGui::InputText(label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, grow, &text);
-}
+using ToolWindow::Input;
 
 void Dim(const std::string& text) {
     ImGui::PushStyleColor(ImGuiCol_Text, DIM);

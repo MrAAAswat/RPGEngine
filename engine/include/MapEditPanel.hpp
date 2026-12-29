@@ -26,6 +26,8 @@ public:
     bool DrawTools(MapViewerModel& model);       // one row
     void DrawList(MapViewerModel& model);        // the palette: a tab each for people, props, items and tiles
     bool DrawSelection(MapViewerModel& model);   // what is selected and its buttons
+    void OpenGame(const MapViewerModel& model) { m_Forms.OpenGame(model); }   // the title and menu form
+    const std::string& TitleTyped() const { return m_Forms.Title(); }
     bool DrawForms(MapViewerModel& model);       // the open form, if any
     // A map the window has to open (one was made, or a warp leads there): its name, once; "" if none.
     std::string TakeMapToOpen();

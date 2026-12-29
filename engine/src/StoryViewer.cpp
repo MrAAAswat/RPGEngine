@@ -4,6 +4,7 @@
 #include "EditorContext.hpp"
 #include "ResourcePaths.hpp"
 #include "StoryPanel.hpp"
+#include "SystemFont.hpp"
 #include "ToolWindow.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
 
@@ -36,6 +37,9 @@ int StoryViewer::Run(const Shot& shot) {
     editor.simple = shot.simple;
     editor.root = ResourcePaths::Root();
 
+    SystemFont letters;   // those ImGui's font and the blocks' lack
+    std::string shown = ToolWindow::DataText(editor.root);
+
     int code = 0;
     int framesToDraw = 4;   // ImGui needs a few frames to settle after a change; then nothing is drawn
     for (int frame = 0;; ++frame) {
@@ -46,14 +50,20 @@ int StoryViewer::Run(const Shot& shot) {
             do {
                 ImGui_ImplSDL2_ProcessEvent(&event);
                 quit |= event.type == SDL_QUIT;
+                if (event.type == SDL_TEXTINPUT) shown += event.text.text;
             } while (SDL_PollEvent(&event) != 0);
         }
         if (quit) break;
-        if (!hidden && panel.Poll()) framesToDraw = 4;
+        if (!hidden && panel.Poll()) {
+            shown += ToolWindow::DataText(editor.root);
+            framesToDraw = 4;
+        }
         if (!hidden && framesToDraw-- <= 0) {
             framesToDraw = 0;
             continue;
         }
+        if (!shown.empty()) letters.Add(shown);
+        shown.clear();
         context->Setup();
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(viewport->Pos);

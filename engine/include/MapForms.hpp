@@ -1,6 +1,7 @@
 #pragma once
-// The map editor's forms: a new map, a new (or changed) prop or tile, and a new
-// person. What they may save is decided by NewMaps, AssetRegistry and NpcEditor.
+// The map editor's forms: a new map, a new (or changed) prop or tile, a new
+// person, and the game's title and menu. What they may save is decided by
+// NewMaps, AssetRegistry, NpcEditor and GameEditor.
 #include "MapViewerModel.hpp"
 #include "SpriteImport.hpp"
 #include "ViewerTexture.hpp"
@@ -11,11 +12,13 @@
 
 class MapForms {
 public:
-    enum class Done { NOTHING, MAP, ASSET, PERSON, PICTURES };
+    enum class Done { NOTHING, MAP, ASSET, PERSON, PICTURES, GAME };
 
     void OpenNewMap(int tile);                        // `tile`: its floor to start with
     void OpenAsset(const MapViewerModel& model, const AssetForm& form);
     void OpenPerson(const MapViewerModel& model);
+    void OpenGame(const MapViewerModel& model);   // game.json's title, and what the start menu has
+    const std::string& Title() const { return m_Title; }   // as typed so far
     // The pictures form (phase 34): PNG files, dropped on the window or typed, become a person's
     // look (SpriteImport). `forPerson`: the New person form opens again after, wearing them.
     void OpenImport(const MapViewerModel& model, const std::vector<std::string>& files, bool forPerson = false);
@@ -35,6 +38,7 @@ private:
     Done DrawAsset(MapViewerModel& model);
     Done DrawPerson(MapViewerModel& model);
     Done DrawImport(MapViewerModel& model);
+    Done DrawGame(MapViewerModel& model);
     void DrawPictures(MapViewerModel& model);
     void DrawPosition(MapViewerModel& model);
 
@@ -49,6 +53,11 @@ private:
     std::string m_Shown;             // the image in m_Picture
     ViewerTexture m_Picture, m_Person;
     float m_DragX = 0, m_DragY = 0;  // less than a pixel, so far
+    // The title and menu form. What was changed in it is saved, and nothing else.
+    bool m_OpenGame = false;
+    GameEditor::Change m_Change;
+    std::string m_Title;
+    bool m_Bag = true, m_Money = true;
     // The pictures form.
     bool m_OpenImport = false, m_ImportShown = false, m_ImportForPerson = false, m_NameTyped = false;
     std::vector<SpriteImport::Pick> m_Picks;

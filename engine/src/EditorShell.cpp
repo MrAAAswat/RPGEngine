@@ -38,6 +38,12 @@ EditorShell::~EditorShell() {
 
 void EditorShell::AddHelp(std::string label, std::function<void()> action) { m_Help.emplace_back(std::move(label), std::move(action)); }
 
+void EditorShell::AddItem(std::string menu, std::string label, std::function<void()> action, std::function<std::string()> whyNot) {
+    auto it = std::find_if(m_Menus.begin(), m_Menus.end(), [&](const auto& m) { return m.first == menu; });
+    if (it == m_Menus.end()) it = m_Menus.insert(it, {std::move(menu), {}});
+    it->second.push_back({std::move(label), std::move(action), std::move(whyNot)});
+}
+
 void EditorShell::AddSwitch(std::string label, std::string key, std::string tooltip) {
     m_Switches.push_back({std::move(label), std::move(key), std::move(tooltip)});
 }
@@ -152,6 +158,15 @@ void EditorShell::Draw(EditorContext& context, const std::string& status, const 
             for (const auto& s : m_Switches) {
                 if (ImGui::MenuItem(s.label.c_str(), nullptr, On(s.key))) Set(s.key, !On(s.key));
                 if (ImGui::IsItemHovered() && !s.tooltip.empty()) ImGui::SetTooltip("%s", s.tooltip.c_str());
+            }
+            ImGui::EndMenu();
+        }
+        for (const auto& [menu, items] : m_Menus) {
+            if (!ImGui::BeginMenu(menu.c_str())) continue;
+            for (const auto& item : items) {
+                const std::string why = item.whyNot ? item.whyNot() : "";
+                if (ImGui::MenuItem(item.label.c_str(), nullptr, false, why.empty())) item.action();
+                if (!why.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", why.c_str());
             }
             ImGui::EndMenu();
         }

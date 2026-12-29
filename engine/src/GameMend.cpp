@@ -15,13 +15,13 @@ namespace GameMend {
 
 namespace {
 
-bool CanStart(const MapCatalog& catalog, const StartPosition& at) {
-    MapChecks::MapSet maps(catalog, at);
+// `maps` keeps the maps it has read: a big one has many cells to try.
+bool CanStart(MapChecks::MapSet& maps, const StartPosition& at) {
+    maps.SetStart(at);
     return maps.Exists(at.map) && maps.Get(at.map).sound && MapChecks::StartErrors(maps).empty();
 }
 
-StartPosition NearTheMiddle(const MapCatalog& catalog, const std::string& map) {
-    MapChecks::MapSet maps(catalog, {map, 0, 0});
+StartPosition NearTheMiddle(MapChecks::MapSet& maps, const std::string& map) {
     if (!maps.Exists(map) || !maps.Get(map).sound) return {};
     const auto& cells = maps.Get(map).ground.cells;
     const int h = static_cast<int>(cells.size()), w = static_cast<int>(cells[0].size());
@@ -31,7 +31,7 @@ StartPosition NearTheMiddle(const MapCatalog& catalog, const std::string& map) {
     const auto away = [&](const StartPosition& p) { return std::abs(2 * p.x - w + 1) + std::abs(2 * p.y - h + 1); };
     std::stable_sort(all.begin(), all.end(), [&](const auto& a, const auto& b) { return away(a) < away(b); });
     for (const auto& at : all)
-        if (CanStart(catalog, at)) return at;
+        if (CanStart(maps, at)) return at;
     return {};
 }
 
@@ -57,11 +57,11 @@ std::string Put(const std::string& folder, const std::string& before, const std:
 StartPosition Place(const std::string& resources, const StartPosition& wanted) {
     std::vector<std::string> ignored;
     const MapCatalog catalog = MapCatalog::Load(resources, ignored);
-    if (CanStart(catalog, wanted)) return wanted;
-    if (const StartPosition at = NearTheMiddle(catalog, wanted.map); !at.map.empty()) return at;
-    const MapChecks::MapSet maps(catalog, {});
+    MapChecks::MapSet maps(catalog, {});
+    if (CanStart(maps, wanted)) return wanted;
+    if (const StartPosition at = NearTheMiddle(maps, wanted.map); !at.map.empty()) return at;
     for (const auto& map : maps.Names())
-        if (const StartPosition at = NearTheMiddle(catalog, map); !at.map.empty()) return at;
+        if (const StartPosition at = NearTheMiddle(maps, map); !at.map.empty()) return at;
     return {};
 }
 

@@ -197,3 +197,54 @@ TEST(EditorShellTest, RevealGoesOnWithoutValuesOfTheWrongType) {
     ASSERT_TRUE(place) << why;
     EXPECT_EQ(place->cells, (Cells{{0, 2}}));
 }
+
+// A menu item with a reason not to is grey: a click does nothing. Without one it acts.
+TEST(EditorShellTest, AMenuItemWithAReasonNotToIsGrey) {
+    ImGuiContext* imgui = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1280, 720);
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    unsigned char* pixels = nullptr;
+    int w = 0, h = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+    {
+        EditorShell shell;
+        EditorContext context;
+        std::string why = "not now";
+        int chosen = 0, asked = 0;   // it is asked while its menu is open
+        shell.AddItem("Game", "Title and menu...", [&] { ++chosen; }, [&] {
+            ++asked;
+            return why;
+        });
+        auto frame = [&] {
+            io.DeltaTime = 1.0f / 60;
+            ImGui::NewFrame();
+            shell.Draw(context, "");
+            ImGui::EndFrame();
+        };
+        auto click = [&](ImVec2 at) {
+            io.AddMousePosEvent(at.x, at.y);
+            frame();
+            io.AddMouseButtonEvent(0, true);
+            frame();
+            io.AddMouseButtonEvent(0, false);
+            for (int i = 0; i < 3; ++i) frame();
+        };
+        auto openMenu = [&] {
+            const ImVec2 inBar(ImGui::CalcTextSize("View").x + 3 * ImGui::GetStyle().ItemSpacing.x + 6, 8);   // Game, after View
+            asked = 0;
+            click(inBar);
+            return asked > 0;
+        };
+        const ImVec2 item(70, ImGui::GetStyle().WindowPadding.y + 30);
+        for (int i = 0; i < 3; ++i) frame();
+        ASSERT_TRUE(openMenu());
+        click(item);
+        EXPECT_EQ(chosen, 0);
+        why.clear();
+        click(item);   // still open: a click on a grey item closes nothing
+        EXPECT_EQ(chosen, 1);
+    }
+    ImGui::DestroyContext(imgui);
+}

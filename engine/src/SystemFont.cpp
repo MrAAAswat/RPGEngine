@@ -3,6 +3,8 @@
 #include "pch.hpp"   // ImGui
 #include <imgui_internal.h>   // ImTextCharFromUtf8
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -44,7 +46,70 @@ std::vector<char>& Bytes(const std::string& file) {
     return it->second;
 }
 
+// The letters of `text` that aren't plain ASCII. (ImGui knows none past FFFF.)
+std::set<unsigned int> LettersOf(const std::string& text) {
+    std::set<unsigned int> letters;
+    for (const char *at = text.c_str(), *end = at + text.size(); at < end;) {
+        if (static_cast<unsigned char>(*at) < 0x80) {
+            ++at;
+            continue;
+        }
+        unsigned int letter = 0;
+        const int bytes = ImTextCharFromUtf8(&letter, at, end);
+        at += bytes > 0 ? bytes : 1;
+        if (letter >= 0x80 && letter <= IM_UNICODE_CODEPOINT_MAX && letter != IM_UNICODE_CODEPOINT_INVALID) letters.insert(letter);
+    }
+    return letters;
+}
+
+bool Lacks(const ImFont& font, const std::set<unsigned int>& letters) {
+    return std::any_of(letters.begin(), letters.end(), [&](unsigned int l) { return !font.FindGlyphNoFallback(static_cast<ImWchar>(l)); });
+}
+
 }  // namespace
+
+bool SystemFont::Add(const std::string& shown) {
+    std::set<unsigned int> letters = LettersOf(shown);
+    for (const unsigned int known : m_Letters) letters.erase(known);   // there already, or in no font
+    if (letters.empty()) return false;
+    ImFontAtlas& atlas = *ImGui::GetIO().Fonts;
+    if (!atlas.IsBuilt()) atlas.Build();
+    const std::vector<ImFont*> fonts(atlas.Fonts.begin(), atlas.Fonts.end());
+    const auto lacking = [&] { return std::any_of(fonts.begin(), fonts.end(), [&](const ImFont* f) { return Lacks(*f, letters); }); };
+    m_Letters.insert(letters.begin(), letters.end());
+    if (!lacking()) return false;
+
+    const ImWchar* before = m_Ranges.data();
+    const bool open = m_Used > 0;
+    std::vector<unsigned short> ranges;
+    for (const unsigned int letter : m_Letters) ranges.insert(ranges.end(), 2, static_cast<unsigned short>(letter));
+    ranges.push_back(0);
+    if (open)
+        for (ImFontConfig& config : atlas.ConfigData)
+            if (config.GlyphRanges == before) config.GlyphRanges = ranges.data();
+    m_Ranges = std::move(ranges);   // (the same place in memory)
+    if (open) {
+        atlas.ClearTexData();
+        atlas.Build();
+    }
+    // The next of the system's fonts only if letters are still missing: these files are big.
+    for (const std::vector<std::string> files = Fonts(true); m_Used < files.size() && lacking(); ++m_Used) {
+        for (ImFont* font : fonts) {
+            ImFontConfig config;
+            config.MergeMode = true;   // what the font has already stays
+            config.DstFont = font;
+            config.OversampleH = 2;
+            // The system's fonts leave more room above and below their letters than the editor's.
+            atlas.AddFontFromFileTTF(files[m_Used].c_str(), std::round(font->FontSize * 1.25f), &config, m_Ranges.data());
+        }
+        atlas.Build();
+    }
+    if (atlas.TexID) {   // drawn with already: a new picture for the graphics card
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+        ImGui_ImplOpenGL3_CreateFontsTexture();
+    }
+    return true;
+}
 
 ImFont* SystemFont::Make(float size, const ImWchar* ranges) {
     ImGuiIO& io = ImGui::GetIO();

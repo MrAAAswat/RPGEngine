@@ -5,6 +5,8 @@
 #include "AssetRegistry.hpp"
 #include "EditJournal.hpp"
 #include "FallbackImages.hpp"
+#include "FriendlyErrors.hpp"
+#include "GameEditor.hpp"
 #include "MapChecks.hpp"
 #include "MapDocument.hpp"
 #include "MapEditor.hpp"
@@ -116,8 +118,26 @@ public:
     Rgba PictureArt(const std::string& file);
     // A problem's text in plain words (FriendlyErrors), with people called by their names.
     std::string Plain(const std::string& message) const;
+    std::string Plain(const Diagnostic& problem) const;   // one of Problems()
     // Changes one field of NPC `id` in npcs.json (null removes it): one undo step.
     bool SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value);
+
+    // ---- The game itself (game.json): only for a game made without C++ ----
+
+    // Whether its folder has (or had, since it was opened) a data/game.json.
+    bool HasGame() const { return m_HasGame; }
+    // What game.json says; while it can't be read, what it said before.
+    const GameFile& Game() const { return m_GameFile; }
+    std::string WhyNotGame() const;   // why it can't be changed here; "" if it can
+    // Where a new game starts on this map; (-1, -1) if not here.
+    glm::ivec2 StartHere() const;
+    std::string WhyNotStart(int x, int y) const;   // why it can't start there; "" if it can
+    std::string StartHint(int x, int y) const;     // what "The game starts here" would do on that cell, or why not
+    // One undo step each; false, with the reason in statusLine, if it can't be done. True, and no
+    // step, if the file says so already.
+    bool SetStart(int x, int y);           // a new game starts on this cell of this map
+    bool SetGame(const GameEditor::Change& change);   // its title, bag and money
+    std::string WindowTitle() const;       // "Studio: Two Rooms - Kitchen"
 
     // Draws the map at a moment of the story (StoryState::Test); empty: every NPC, as its texture.
     void SetStory(MapPreview::StoryHolds holds);
@@ -151,7 +171,7 @@ public:
     glm::vec2 PointAtPixel(float px, float py) const;
 
     // What names this map's cells by number, so that it can't grow to the left or the top; "" if nothing.
-    const std::string& NamedBy() const { return m_NamedBy; }
+    std::string NamedBy() const { return simple ? FriendlyErrors::PlainNames(m_NamedBy, PlainWords()) : m_NamedBy; }
     // How far the cells moved since the last call, as the map grew (or an undo shrank it) at the left or the top.
     glm::ivec2 TakeShift() { return std::exchange(m_Shift, {0, 0}); }
 
@@ -178,10 +198,10 @@ public:
     // A viewer of another game's folder doesn't stop this one.
     bool ClaimLock(int pid, const std::string& name, const ProcessCheck& processAlive);
     void ReleaseLock();   // only if the lock is still this object's
-    // Asks the open viewer of this Resources folder to show `map`.
+    // Asks the open viewer of this Resources folder to come to the front and show `map` ("": the one it shows).
     void WriteRequest(const std::string& map) const;
     bool RequestPending() const;
-    std::string TakeRequest();   // the map requested of this folder's viewer, once; "" if none
+    std::optional<std::string> TakeRequest();   // what was asked of this folder's viewer, once; nothing if nothing was
     static bool ViewerProcessAlive(int pid, const std::string& name);
     static int CurrentProcessId();
     static std::string CurrentProcessName();   // as ViewerProcessAlive compares it
@@ -191,6 +211,9 @@ private:
     FileTimes ReadTimes(const std::vector<std::string>& files) const;
     void Rebuild();
     void RedrawPart(const MapPreview::PixelRect& part);
+    std::vector<Diagnostic> ReadGame();   // game.json into m_GameFile, and its problems
+    bool WriteGame(const std::string& text, const std::string& done);
+    FriendlyErrors::Words PlainWords() const;   // people and things as the palette calls them
     // The files the catalog, the grade and the warps are read from.
     std::vector<std::string> DataInputs() const;
     std::string CellText(int x, int y) const;
@@ -255,6 +278,9 @@ private:
     int m_Generation = 0;
     MapPreview::StoryHolds m_Holds;
     bool m_BuildCopy = false;                         // the root has a .copied-by-build file
+    bool m_HasGame = false;
+    GameFile m_GameFile;
+    std::string m_GameBroken;                         // why game.json can't be changed now ("" if it can)
     // What the data files gave when m_Catalog, m_Grade and m_Warps were read;
     // while those files don't change, a rebuild uses them as they are.
     bool m_HaveData = false;
