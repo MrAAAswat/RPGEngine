@@ -1,6 +1,9 @@
 #pragma once
 // Starting another program without waiting for it: the map viewer runs the
 // game this way ("Play from here"). No SDL.
+#include "Job.hpp"
+
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +23,12 @@ std::string LaunchSelf(const std::vector<std::string>& args, const std::string& 
 // this one ends. Its output and errors go to `logFile` (made, or emptied).
 // Returns "" when it started, else why not.
 std::string Launch(const std::string& program, const std::vector<std::string>& args, const std::string& logFile);
+
+// The same, but asked now and then whether it has ended. What it writes to stdout goes to
+// `outputFile`, to stderr to `outputFile`.err (both made, or emptied). Null, with `error`, if it
+// didn't start. The program goes on when the Job is dropped or this program ends.
+std::unique_ptr<Job> Run(const std::string& program, const std::vector<std::string>& args, const std::string& outputFile,
+                         std::string& error);
 
 // `arg` as one argument of a Windows command line (CommandLineToArgvW's rules).
 std::string QuoteArgument(const std::string& arg);

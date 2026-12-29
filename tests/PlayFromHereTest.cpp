@@ -163,3 +163,21 @@ TEST(ProcessLauncherTest, StartsAProgramAndDoesNotWait) {
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
+
+TEST(ProcessLauncherTest, AJobSaysWhenItEndedAndWhatItWrote) {
+    const auto file = std::filesystem::temp_directory_path() / std::filesystem::u8path("job_中文.txt");
+    std::string error;
+    const auto wait = [](Job& job) {
+        for (int i = 0; i < 600 && !job.Done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return job.Done();
+    };
+    const auto good = ProcessLauncher::Run(ProcessLauncher::SelfPath(), {"--gtest_list_tests", "--gtest_filter=ProcessLauncherTest.*"},
+                                           file.u8string(), error);
+    ASSERT_NE(good, nullptr) << error;
+    ASSERT_TRUE(wait(*good));
+    EXPECT_EQ(good->Code(), 0);
+    EXPECT_NE(good->Output().find("AJobSaysWhenItEndedAndWhatItWrote"), std::string::npos);
+    EXPECT_EQ(good->Errors(), "");
+    EXPECT_EQ(ProcessLauncher::Run("no such program", {}, file.u8string(), error), nullptr);
+    EXPECT_NE(error.find("no such program"), std::string::npos);
+}
