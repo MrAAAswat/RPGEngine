@@ -933,7 +933,7 @@ one order of work. Four evaluators (genre, newcomer, agent, C++ programmer) trie
 | --- | --- | --- |
 | 42: the tools tell the truth | `--check`, the play scripts and the studio never pass broken content or crash on it (`docs/superpowers/plans/2026-12-26-phase42-honest-tools.md`) | Every later phase is judged by these tools |
 | 43: the game behaves | The world stops under menus and dialogue, sight stops at walls, a warp ends a walk-up and changes the music, a shop can always be closed | Exported games would carry these faults |
-| 44: the front door | `game.json` (a game without C++), a start screen with New game, Open and Play, Export; each button is also a command. Built on `phase44/front-door` as RPGEngine Studio | Nobody new could start |
+| 44: the front door | `game.json` (a game without C++), a start screen with New game, Open and Play, Export; each button is also a command. Done as RPGEngine Studio, merged 2026-12-31 | Nobody new could start |
 | then | New conversations and "when this happens" in the studio, in plain words with the real names beside them; then a trial with three people who don't program | The core of an RPG can't be made without JSON |
 | then | Numbers in the rules, and effects that take time (wait, move, face, fade) as an ordered list of steps | Most second games need them |
 

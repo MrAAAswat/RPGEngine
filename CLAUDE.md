@@ -6,7 +6,7 @@ A top-down RPG engine in C++17 built on **PTSD** (Practical Tools for Simple Des
 
 The Pokémon game was removed in phase 2; the git tag `pokemon-final` is its last version. What's left is the engine plus the old maps and NPCs as a test world, rewritten in phase 4.6 as a small noir prologue (a gang runs the town, the Chief hands you a case file, someone at NTUT steals exam papers); the sprites are still the old ones until the art is replaced. The executable is `RPGEngine`.
 
-This file describes the repo as of phase 44 (`phase44/front-door`); `main` has phases up to 43. If you change something listed here, update this file in the same commit.
+This file describes the repo as of phase 44, merged into `main` on 2026-12-31. If you change something listed here, update this file in the same commit.
 
 ### Working on the plan
 
@@ -366,7 +366,7 @@ Verified on Windows (MinGW) after phase 44: 961 tests pass with `ctest`, `RPGEng
 | 41 — Lights and particles: `display.json` `lighting`, props' `light` and `particles`, a light map multiplied over the map (`MapEffectsPass`) and the same maths in the preview (`LightMaths`), a seeded `ParticleSystem`; woodB1 lit | `phase41/lights-particles` | merged |
 | 42 — Honest tools: a script fails on logged errors, `--check` fails on what can't be walked to and on unfinishable side quests, wrong values named and never a crash (`Fields`), the story search always ends and says `INCOMPLETE` (exit 3), findings as data | `phase42/honest-tools` | merged |
 | 43 — The game behaves: the world stands still under menus and conversations, one rule for sight (`Sight`), every walk-up ends, `ArriveAt` (music follows a `warp`), shops that always close (`ShopList`) and buying that emits `ItemObtained` | `phase43/game-behaves` | merged; what is left: `docs/superpowers/plans/2026-12-27-phase43-what-is-left.md` |
-| 44 — RPGEngine Studio: `game.json` and `DataGame` (a game without C++), the start screen (New, Open, Edit, Play, Export, mending), a starter game, `GameExport` with a player, the start and title set in the editor, any letters in paths, the Studio's package | `phase44/front-door` | in review; what is left: `docs/superpowers/plans/2026-12-30-phase44-what-is-left.md` |
+| 44 — RPGEngine Studio: `game.json` and `DataGame` (a game without C++), the start screen (New, Open, Edit, Play, Export, mending), a starter game, `GameExport` with a player, the start and title set in the editor, any letters in paths, the Studio's package | `phase44/front-door` | merged; what is left: `docs/superpowers/plans/2026-12-30-phase44-what-is-left.md` |
 
 Update this table when a phase starts or merges.
 
