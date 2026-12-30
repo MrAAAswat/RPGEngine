@@ -9,10 +9,13 @@ RPGEngine Studio works: New game, Edit, Play, Export, and mending a damaged game
 - Three people who don't program: can they make a game, change a line of talk and send it to a friend, without help?
 - An export on a computer that never had the Studio: Windows may warn about a program it doesn't know (it isn't signed).
 
+## Decided
+
+- 2026-12-30: the starter's pictures and tune stay under MIT, as the repository's `LICENSE` (the notice, in the starter's
+  `CREDITS.txt`, goes with every game).
+
 ## Decisions for the owner
 
-- The starter's pictures and tune: under MIT, as the repository's `LICENSE` (now, in the starter's `CREDITS.txt`), or CC0, so that
-  nobody has to keep a notice. The notice names "NTUT Open-Source Club".
 - When to put the Studio's zip in a release: a `v*` tag uploads only the game's.
 
 ## Before anything is public
