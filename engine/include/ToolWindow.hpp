@@ -20,4 +20,10 @@ void SameLineIfFits(float width, float gap = -1.0f);
 float CheckWidth(const char* label);    // a checkbox's or a radio button's, with its label
 float ButtonWidth(const char* label);
 
+// ImGui::InputText for a std::string, as long as it gets. `flags`: ImGuiInputTextFlags.
+bool Input(const char* label, std::string& text, int flags = 0);
+
+// Everything the game's data files say, for its letters (SystemFont::Add).
+std::string DataText(const std::string& resources);
+
 }  // namespace ToolWindow

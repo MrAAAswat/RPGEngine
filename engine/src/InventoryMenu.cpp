@@ -1,6 +1,7 @@
 #include "InventoryMenu.hpp"
 #include "GameInput.hpp"
 #include "ResourcePaths.hpp"
+#include "UiWidgets.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 #include <algorithm>
@@ -20,7 +21,7 @@ InventoryMenu::InventoryMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Tab Header Title
     m_HeaderText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/power clear.ttf"), 34, "ITEMS", Util::Color(255, 255, 255)
+        ResourcePaths::Font("text"), 34, "ITEMS", Util::Color(255, 255, 255)
     );
     m_HeaderTextObj = std::make_shared<Util::GameObject>();
     m_HeaderTextObj->SetDrawable(m_HeaderText);
@@ -137,7 +138,7 @@ void InventoryMenu::RebuildDisplay() {
     else if (m_CurrentTab == ItemCategory::KEY_ITEMS) m_HeaderText->SetText("KEY ITEMS");
 
     float headerW = m_HeaderText->GetSize().x;
-    m_HeaderTextObj->m_Transform.translation = { -440.0f + (headerW / 2.0f), 282.0f };
+    m_HeaderTextObj->m_Transform.translation = Ui::TextAt("text", -440.0f + (headerW / 2.0f), 282.0f, m_HeaderText->GetSize());
 
     const auto& currentList = m_CategorizedItems[m_CurrentTab];
 
@@ -145,14 +146,14 @@ void InventoryMenu::RebuildDisplay() {
         m_LargePreviewIcon->SetVisible(false);
 
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 34, "  (Empty)", Util::Color(140, 140, 140)
+            ResourcePaths::Font("text"), 34, "  (Empty)", Util::Color(140, 140, 140)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
         txtObj->SetZIndex(81.0f);
         
         float textW = txt->GetSize().x;
-        txtObj->m_Transform.translation = { TEXT_OFFSET_X + (textW / 2.0f), START_Y };
+        txtObj->m_Transform.translation = Ui::TextAt("text", TEXT_OFFSET_X + (textW / 2.0f), START_Y, txt->GetSize());
         
         m_Renderer->AddChild(txtObj);
         m_ItemTexts.push_back(txtObj);
@@ -169,14 +170,14 @@ void InventoryMenu::RebuildDisplay() {
         std::string lineText = prefix + currentList[i].first + "   x" + std::to_string(currentList[i].second);
 
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 34, lineText, Util::Color(70, 70, 70)
+            ResourcePaths::Font("text"), 34, lineText, Util::Color(70, 70, 70)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
         txtObj->SetZIndex(81.0f);
 
         float textW = txt->GetSize().x;
-        txtObj->m_Transform.translation = { TEXT_OFFSET_X + (textW / 2.0f), yPos };
+        txtObj->m_Transform.translation = Ui::TextAt("text", TEXT_OFFSET_X + (textW / 2.0f), yPos, txt->GetSize());
 
         m_Renderer->AddChild(txtObj);
         m_ItemTexts.push_back(txtObj);

@@ -1,5 +1,6 @@
 #include "ResourcePaths.hpp"
 #include "SaveSystem.hpp"
+#include "UiWidgets.hpp"
 #include <gtest/gtest.h>
 #include <cstdlib>
 #include <filesystem>
@@ -131,6 +132,37 @@ TEST_F(ResourcePathsTest, MissingFilesComeFromAssetsFrom) {
 
     std::ofstream(game / "assets-from.txt") << (m_Temp / "nowhere").u8string();
     EXPECT_EQ(ResourcePaths::Detail::ReadAssetsFrom(root), "");   // not a folder
+}
+
+TEST_F(ResourcePathsTest, AGamesOwnFontsComeBeforeTheFinals) {
+    using ResourcePaths::Detail::FontIn;
+    const fs::path game = m_Temp / "game", main = m_Temp / "main";
+    fs::create_directories(game / "Fonts");
+    fs::create_directories(main / "Fonts");
+    auto touch = [](const fs::path& p) { std::ofstream(p) << "x"; };
+    touch(main / "Fonts" / "power clear.ttf");
+    touch(main / "Fonts" / "micross.ttf");
+    const std::string root = game.generic_u8string(), from = main.generic_u8string();
+    EXPECT_EQ(FontIn(from, "", "text"), from + "/Fonts/power clear.ttf");   // The Finals
+    EXPECT_EQ(FontIn(from, "", "menu"), from + "/Fonts/micross.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), from + "/Fonts/power clear.ttf");   // a game that takes its files from there
+    EXPECT_EQ(FontIn(root, from, "menu"), from + "/Fonts/micross.ttf");
+    touch(game / "Fonts" / "text.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), root + "/Fonts/text.ttf");
+    EXPECT_EQ(FontIn(root, from, "menu"), root + "/Fonts/text.ttf");   // one font is enough
+    touch(game / "Fonts" / "menu.ttf");
+    EXPECT_EQ(FontIn(root, from, "text"), root + "/Fonts/text.ttf");
+    EXPECT_EQ(FontIn(root, from, "menu"), root + "/Fonts/menu.ttf");
+}
+
+TEST(TextAtTest, ATextsPixelsAreOnTheScreens) {
+    // 37 pixels high in the middle of a pixel's row: its lowest and highest rows would be half a pixel off.
+    EXPECT_EQ(Ui::OnPixels(0, 66, {101, 37}), glm::vec2(0.5f, 66.5f));
+    EXPECT_EQ(Ui::OnPixels(0, 66, {100, 36}), glm::vec2(0, 66));
+    EXPECT_EQ(Ui::OnPixels(-220, 182.5f, {100, 29}), glm::vec2(-220, 182.5f));
+    // The Finals' fonts are drawn where they always were.
+    EXPECT_FALSE(ResourcePaths::HasOwnFont("text"));
+    EXPECT_EQ(Ui::TextAt("menu", 0, 66, {101, 37}), glm::vec2(0, 66));
 }
 
 TEST_F(ResourcePathsTest, TheTestsTempFolderIsThisProcesssOwn) {

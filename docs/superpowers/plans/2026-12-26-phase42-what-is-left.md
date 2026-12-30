@@ -17,7 +17,7 @@ Found by the last review, not needed for the merge:
    the player can be in.
 2. **A goal behind a replaced warp is OK**: of two warps from one cell only the last works, but `WalkOf` and `StoryReach` still follow the first.
 3. **A Resources folder with letters like é or 中 in its path** gives false problems on Windows: `MapGrid::LoadCsv` and probably `ItemDatabase::Load` open
-   files without `fs::u8path`. Needed before phase 44, where people name their own folders.
+   files without `fs::u8path`. Needed before phase 44, where people name their own folders. **Done in phase 44** (a manifest: `rpgengine_utf8`).
 4. A start map that doesn't exist isn't reported. `RPGENGINE_RESOURCE_DIR` naming a missing folder falls back to the program's own without a word.
 5. `--check` says OK to: a `warp` effect that lands outside its map or inside a tree; a trigger that waits for a map or NPC that doesn't exist; a misspelled field
    of an NPC (`"thn"`).

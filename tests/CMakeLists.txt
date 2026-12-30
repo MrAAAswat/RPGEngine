@@ -6,6 +6,7 @@
 list(TRANSFORM TEST_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 add_executable(RPGEngineTests ${TEST_FILES})
 target_link_libraries(RPGEngineTests PRIVATE DetectiveGame RPGEngineCore GTest::gtest_main)
+rpgengine_utf8(RPGEngineTests)
 # AssetNamesTest reads engine/src/ and games/ to check asset paths written in code.
 target_compile_definitions(RPGEngineTests PRIVATE RPGENGINE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
@@ -34,7 +35,7 @@ if(TARGET RPGEngine)
 endif()
 
 # --check of a folder that isn't there, in each program (they share one main).
-foreach(game RPGEngine RPGEngineSample LostProperty)
+foreach(game RPGEngine LostProperty)
     if(TARGET ${game})
         add_test(NAME Tools.NoSuchFolder.${game}
             COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:${game}> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no_such_folder
@@ -43,8 +44,17 @@ foreach(game RPGEngine RPGEngineSample LostProperty)
 endforeach()
 
 # The engine with another game: its content passes the same checks.
-if(TARGET RPGEngineSample)
-    add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineSample --check)
+if(TARGET RPGEngineStudio)
+    add_test(NAME SampleGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/sample --check)
+    # What every new game starts as: no problems, and no warnings either.
+    add_test(NAME StarterGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/starter --check)
+    set_tests_properties(StarterGame.ContentIsValid PROPERTIES FAIL_REGULAR_EXPRESSION "warning:")
+    add_test(NAME Studio.NewGame
+        COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/NewGame.cmake)
+    add_test(NAME Studio.CommandLine
+        COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DPLAYER=$<TARGET_FILE:RPGEnginePlayer> -DSOURCE=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_command -P ${CMAKE_CURRENT_SOURCE_DIR}/StudioCommand.cmake)
 endif()
 
 # Lost Property has rules of its own, so its own test program (each links one game).
@@ -52,6 +62,7 @@ endif()
 if(TARGET LostProperty)
     add_executable(LostPropertyTests LostPropertyTest.cpp)
     target_link_libraries(LostPropertyTests PRIVATE LostPropertyGame RPGEngineCore GTest::gtest_main)
+    rpgengine_utf8(LostPropertyTests)
     add_dependencies(LostPropertyTests LostPropertyResources)
     set_target_properties(LostPropertyTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:LostProperty>)
     if(MINGW)

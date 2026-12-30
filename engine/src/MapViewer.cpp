@@ -4,6 +4,7 @@
 #include "Core/Context.hpp"
 #include "EditorKeys.hpp"
 #include "GameConfig.hpp"
+#include "GameEditor.hpp"
 #include "ItemDatabase.hpp"
 #include "MapGrid.hpp"
 #include "MapLayout.hpp"
@@ -40,7 +41,7 @@ bool SaveBackBuffer(const std::string& path) {
 
 }  // namespace
 
-int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool editCopy) {
+int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool editCopy, bool named) {
     const bool hidden = !shot.file.empty();
     m_Model = MapViewerModel(ResourcePaths::Root(), MAPVIEW_DIR);
     m_Model.options.legend = false;   // it takes half the window, and hovering says the same
@@ -48,12 +49,13 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     m_Model.editCopy = editCopy;
     if (!hidden && !m_Model.ClaimLock(MapViewerModel::CurrentProcessId(), MapViewerModel::CurrentProcessName(),
                                       MapViewerModel::ViewerProcessAlive)) {
-        m_Model.WriteRequest(map);
+        m_Model.WriteRequest(named ? map : "");
         // The open viewer looks every 300 ms, but may be busy drawing a big map.
         for (int waited = 0; waited < 5000 && m_Model.RequestPending(); waited += 50)
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         if (!m_Model.RequestPending()) {
-            std::cout << "map-view: switched the open viewer to " << map << std::endl;
+            std::cout << "map-view: " << (named ? "switched the open viewer to " + map : "it is open already, in the window that came to the front")
+                      << std::endl;
             return 0;
         }
         m_Model.TakeRequest();
@@ -89,6 +91,9 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     m_Shell.AddHelp("Keys", [this] { m_KeysOpen = true; });
     m_Shell.AddSwitch("Simple mode", "simple",
                       "Plain words everywhere: no ids, file names or field names, and problems said as what they are about");
+    if (m_Model.HasGame())
+        m_Shell.AddItem("Game", "Title and menu...", [this] { m_Panel.OpenGame(m_Model); },
+                        [this] { return m_Editing ? std::string() : std::string("Turn EDIT on to change them"); });
     AddPanels();
     Show(map);
     m_PinnedX = shot.x;
@@ -163,6 +168,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             do {
                 ImGui_ImplSDL2_ProcessEvent(&event);
                 quit |= event.type == SDL_QUIT;
+                if (event.type == SDL_TEXTINPUT) m_Typed += event.text.text;   // into whichever box
                 if (event.type == SDL_DROPFILE && event.drop.file) {   // pictures for a person's look
                     m_DroppedFiles.push_back(event.drop.file);
                     SDL_free(event.drop.file);
@@ -178,8 +184,9 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
 
         if (SDL_GetTicks() - lastPoll >= POLL_MS) {
             lastPoll = SDL_GetTicks();
-            if (const std::string requested = m_Model.TakeRequest(); !requested.empty()) {
-                Show(requested);
+            if (const auto requested = m_Model.TakeRequest()) {
+                if (!requested->empty()) Show(*requested);
+                if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
                 SDL_RaiseWindow(window);
                 framesToDraw = 4;
             } else if (m_Model.Poll()) {
@@ -188,7 +195,10 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
                 framesToDraw = 4;
             }
         }
-        if (!hidden && m_Story && m_Story->Poll()) framesToDraw = 4;
+        if (!hidden && m_Story && m_Story->Poll()) {
+            m_LettersOf = -1;
+            framesToDraw = 4;
+        }
 
         if (!hidden && framesToDraw-- <= 0) {
             framesToDraw = 0;
@@ -199,6 +209,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             m_PlayY = m_PinnedY;
             m_PlayWanted = true;
         }
+        if (frame == 2 && !shot.form.empty()) m_Panel.OpenGame(m_Model);
         if (frame == 2 && !shot.import.empty()) m_Panel.DropPictures(m_Model, {shot.import});
         // The guide, the first time the studio opens (the layout's file says; it has been read by now).
         if (frame == 1 && shot.simple) m_Shell.Set("simple", true);   // over what the layout's file says
@@ -206,6 +217,7 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
             m_Guide = 0;
             m_GuideWanted = true;
         }
+        AddLetters();
         context->Setup();
         DrawFrame();
         ImGui::Render();
@@ -232,7 +244,23 @@ void MapViewer::Show(const std::string& map) {
     m_Revealed.clear();
     m_Panel.NewMap();
     Upload();
-    SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), ("Studio: " + map).c_str());
+    TitleWindow();
+}
+
+void MapViewer::AddLetters() {
+    if (m_LettersOf != m_Model.Generation()) {   // people's names, what they say, the story's titles...
+        m_LettersOf = m_Model.Generation();
+        m_Typed += ToolWindow::DataText(m_Context.root);
+    }
+    m_Letters.Add(m_Typed + m_Model.Game().title + m_Panel.TitleTyped() + m_Model.statusLine);
+    m_Typed.clear();
+}
+
+void MapViewer::TitleWindow() {
+    const std::string title = m_Model.WindowTitle();
+    if (title == m_WindowTitle) return;
+    m_WindowTitle = title;
+    SDL_SetWindowTitle(SDL_GL_GetCurrentWindow(), title.c_str());
 }
 
 void MapViewer::ShowPlace(const MapPlace& place) {
@@ -319,7 +347,18 @@ void MapViewer::DrawPlayMenu() {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("Starts the game in its own window: a new game, with the story moment's flags set,\n"
                           "on this cell, and the keyboard yours. Its saves go to mapview/play/run/user.");
+    std::string whyNotStart;
+    if (m_Editing && m_Model.HasGame()) {
+        whyNotStart = m_Model.WhyNotStart(m_PlayX, m_PlayY);
+        const bool here = m_Model.StartHere() == glm::ivec2(m_PlayX, m_PlayY);
+        if (ImGui::MenuItem("The game starts here", nullptr, here, whyNotStart.empty() && !here))
+            m_Changed |= m_Model.SetStart(m_PlayX, m_PlayY);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", m_Model.StartHint(m_PlayX, m_PlayY).c_str());
+        if (whyNotStart == problem) whyNotStart.clear();   // said once
+    }
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22);
+    if (!whyNotStart.empty()) ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", whyNotStart.c_str());
     if (!problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", problem.c_str());
     else if (start.flags.empty()) ImGui::TextDisabled("at the start of the story (story: picks a moment)");
     else ImGui::TextDisabled("with %s", m_State->Label().c_str());
@@ -346,11 +385,8 @@ void MapViewer::PlayFrom(int x, int y) {
             return;
         }
     }
-    const std::string self = ProcessLauncher::SelfPath();
     const std::string error =
-        self.empty() ? "can't find this program's file"
-                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
-                                               (dir / "run.log").u8string());
+        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
     m_Model.statusLine = error.empty() ? "Playing from " + start.map + " " + std::to_string(x) + "," + std::to_string(y) +
                                              " in the game's window (a new game; its saves are in mapview/play/run/user)"
                                        : "Play from here: " + error;
@@ -420,6 +456,7 @@ void MapViewer::DrawFrame() {
     if (m_Editing && m_Shell.FocusedPanel() != "Story") m_Changed |= m_Panel.Keys(m_Model);
     if (const auto frame = m_Panel.TakeFrame()) Frame(frame->first, frame->second);
     if (m_Changed) Upload();
+    TitleWindow();
     if (const std::string made = m_Panel.TakeMapToOpen(); !made.empty()) {
         const std::string status = m_Model.statusLine;
         Show(made);
@@ -631,6 +668,7 @@ void MapViewer::DrawMap(float width, float height) {
         const ImVec2 a(origin.x + static_cast<float>(p.x) * m_Zoom, origin.y + static_cast<float>(p.y) * m_Zoom);
         draw->AddRect(a, ImVec2(a.x + cell * m_Zoom, a.y + cell * m_Zoom), colour, 0, 0, 2.0f);
     };
+    DrawStartMark(origin.x, origin.y);
     if (m_ShowProblems) DrawProblemMarks(origin.x, origin.y);
     if (m_MarkedX >= 0) outline(m_MarkedX, m_MarkedY, IM_COL32(255, 80, 60, 255));
     for (const auto& c : m_Revealed) outline(c.x, c.y, IM_COL32(90, 200, 230, 255));   // what a panel asked to see
@@ -980,7 +1018,7 @@ void MapViewer::DrawProblems() {
         m_Plain.clear();
         for (const Diagnostic& d : problems)
             m_Plain.push_back((d.x >= 0 ? "at " + std::to_string(d.x) + "," + std::to_string(d.y) + ": " : std::string()) +
-                              m_Model.Plain(d.text));
+                              m_Model.Plain(d));
     }
     for (size_t i = 0; i < problems.size(); ++i) {
         const Diagnostic& d = problems[i];
@@ -1026,6 +1064,25 @@ void MapViewer::DrawProblemMarks(float originX, float originY) {
             draw->AddRect(a, b, colour, 0, 0, 1.5f);
             draw->AddTriangleFilled(ImVec2(b.x - corner, a.y), ImVec2(b.x, a.y), ImVec2(b.x, a.y + corner), colour);
         }
+}
+
+void MapViewer::DrawStartMark(float originX, float originY) {
+    const glm::ivec2 at = m_Model.StartHere();
+    const Scene& scene = m_Model.CurrentScene();
+    if (at.x < 0 || at.y < 0 || at.x >= scene.w || at.y >= scene.h) return;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const auto p = MapPreview::CellToPixel(scene, m_Model.options, at.x, at.y);
+    const float cell = GameConfig::EFFECTIVE_TILE_SIZE / GameConfig::SCALE * static_cast<float>(m_Model.options.scale) * m_Zoom;
+    const ImVec2 a(originX + static_cast<float>(p.x) * m_Zoom, originY + static_cast<float>(p.y) * m_Zoom), b(a.x + cell, a.y + cell);
+    const ImU32 GREEN = IM_COL32(90, 220, 120, 255), DARK = IM_COL32(0, 0, 0, 220);
+    draw->AddRect(a, b, DARK, 0, 0, 4.0f);
+    draw->AddRect(a, b, GREEN, 0, 0, 2.0f);
+    // The tag stands on the cell, as wide as its word however small the cell is.
+    const ImVec2 word = ImGui::CalcTextSize("start");
+    const float left = std::round((a.x + b.x - word.x) / 2), top = std::round(a.y - word.y - 3);
+    draw->AddRectFilled(ImVec2(left - 4, top - 1), ImVec2(left + word.x + 4, a.y + 1), DARK, 2.0f);
+    draw->AddRectFilled(ImVec2(left - 3, top), ImVec2(left + word.x + 3, a.y), GREEN, 2.0f);
+    draw->AddText(ImVec2(left, top + 1), IM_COL32(0, 0, 0, 255), "start");
 }
 
 void MapViewer::DrawGuide() {
@@ -1099,7 +1156,19 @@ void MapViewer::DrawKeys() {
 }
 
 int RunMapViewer(const std::string& target, const MapViewer::Shot& shot, bool edit, bool editCopy) {
+    if (!shot.form.empty() && (shot.form != "game" || !GameFile::Exists(ResourcePaths::Root()))) {
+        std::cerr << "map-view: --form " << shot.form
+                  << (shot.form != "game" ? ": the only form here is game" : ": this game has no game.json; its title is in its code") << std::endl;
+        return 2;
+    }
     const auto names = ContentTools::MapNames();
+    if (target.empty()) {   // whatever is wrong with game.json is said under Problems
+        std::vector<std::string> ignored;
+        const std::string first = GameEditor::MapToOpen(GameFile::Load(ResourcePaths::Root(), ignored).start, names);
+        if (!first.empty()) return MapViewer().Run(first, shot, edit, editCopy, false);
+        std::cerr << "map-view: this game has no maps yet (maps/ in " << ResourcePaths::Root() << ")" << std::endl;
+        return 1;
+    }
     const std::string map = ContentTools::MapTargetName(target, names);
     if (map.empty() || map.rfind("GENERATED_", 0) == 0) {
         std::cerr << "map-view: "

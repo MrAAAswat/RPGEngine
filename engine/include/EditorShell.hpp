@@ -64,6 +64,9 @@ public:
     // The title of the panel that has the keyboard (its window or one inside it); "" if none.
     std::string FocusedPanel() const;
 
+    // An item of the menu `menu` ("Game"), between View and Help; the menu is there once it has one.
+    // While `whyNot` gives a reason it can't be chosen, and pointing at it says why.
+    void AddItem(std::string menu, std::string label, std::function<void()> action, std::function<std::string()> whyNot = nullptr);
     // An item of the menu bar's Help menu (the menu is there once it has one).
     void AddHelp(std::string label, std::function<void()> action);
     // Small things the studio remembers between runs, such as a guide that was
@@ -82,6 +85,12 @@ private:
 
     std::vector<std::unique_ptr<EditorPanel>> m_Panels;
     std::vector<std::pair<std::string, std::function<void()>>> m_Help;
+    struct Item {
+        std::string label;
+        std::function<void()> action;
+        std::function<std::string()> whyNot;
+    };
+    std::vector<std::pair<std::string, std::vector<Item>>> m_Menus;   // in the order they were added
     struct Switch {
         std::string label, key, tooltip;
     };

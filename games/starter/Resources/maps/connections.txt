@@ -1,0 +1,2 @@
+Room1 7 8 -> Room2 5 2
+Room2 5 2 -> Room1 7 8

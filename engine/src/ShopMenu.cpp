@@ -1,6 +1,7 @@
 #include "ShopMenu.hpp"
 #include "GameInput.hpp"
 #include "ResourcePaths.hpp"
+#include "UiWidgets.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 
@@ -27,7 +28,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // ── Money display ────────────────────────────────────────────────────
     m_MoneyText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/power clear.ttf"), 30,
+        ResourcePaths::Font("text"), 30,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -91,13 +92,13 @@ void ShopMenu::ShowList() {
 
         // Text only
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/power clear.ttf"), 22,
+            ResourcePaths::Font("text"), 22,
             lines[i], Util::Color(70, 70, 70));
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
         txtObj->SetZIndex(91.0f);
         float textW = txt->GetSize().x;
-        txtObj->m_Transform.translation = { TEXT_OFFSET_X + textW / 2.0f, y };
+        txtObj->m_Transform.translation = Ui::TextAt("text", TEXT_OFFSET_X + textW / 2.0f, y, txt->GetSize());
         m_Renderer->AddChild(txtObj);
         m_ItemTexts.push_back(txtObj);
     }
@@ -194,4 +195,5 @@ void ShopMenu::ClearItems() {
 // -------------------------------------------------------------------
 void ShopMenu::SetPlayerMoney(int money) {
     m_MoneyText->SetText("Money: $" + std::to_string(money));
+    m_MoneyTextObj->m_Transform.translation = Ui::TextAt("text", MONEY_TEXT_X, MONEY_TEXT_Y, m_MoneyText->GetSize());
 }

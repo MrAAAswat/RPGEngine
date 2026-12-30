@@ -192,7 +192,7 @@ StoryPanel::Stamps StoryPanel::StampsOf(const std::string& root) {
 }
 
 void StoryPanel::LoadFont() {
-    const std::string path = ResourcePath("Fonts/micross.ttf");
+    const std::string path = ResourcePaths::Font("menu");
     std::error_code ec;
     if (!fs::exists(fs::u8path(path), ec)) return;   // ImGui's own font, then
     ImGuiIO& io = ImGui::GetIO();
@@ -340,11 +340,8 @@ void StoryPanel::PlaySituation(const std::string& id) {
             return;
         }
     }
-    const std::string self = ProcessLauncher::SelfPath();
     const std::string error =
-        self.empty() ? "can't find this program's file"
-                     : ProcessLauncher::Launch(self, {"--script", script.u8string(), "--out", (dir / "run").u8string()},
-                                               (dir / "run.log").u8string());
+        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
     m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
                              : "Play this situation: " + error;
 }

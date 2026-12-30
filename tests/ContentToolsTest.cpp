@@ -2,6 +2,7 @@
 // game's real content, without a window.
 #include "CommandLine.hpp"
 #include "ContentTools.hpp"
+#include "FriendlyErrors.hpp"
 #include "MapFixture.hpp"
 #include "ResourcePaths.hpp"
 #include "TestHelpers.hpp"
@@ -11,6 +12,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <regex>
+#include <set>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -206,6 +209,61 @@ TEST_F(CheckCommandTest, WhatTheStoryLacksComesAfterItsCause) {
     };
     ASSERT_LT(first("can never"), static_cast<long>(all.size()));
     EXPECT_LT(first("connections.txt:1: expected"), first("can never"));
+}
+
+// A screen's picture or a map's music that is gone or cut short is a problem, in plain words too.
+TEST_F(CheckCommandTest, AScreensPictureAndTheMusicHaveToBeThere) {
+    const auto problems = [&] { return ContentTools::Texts(ContentTools::CheckAll()); };
+    const auto only = [&](const std::string& starts, const std::string& plain) {
+        const auto all = problems();
+        ASSERT_EQ(all.size(), 1u) << testing::PrintToString(all);
+        EXPECT_EQ(all[0].rfind(starts, 0), 0u) << all[0];
+        EXPECT_NE(FriendlyErrors::Plain(all[0]).find(plain), std::string::npos) << FriendlyErrors::Plain(all[0]);
+    };
+    ASSERT_EQ(problems(), std::vector<std::string>{});
+    const fs::path real = fs::u8path(std::string(RPGENGINE_SOURCE_DIR)) / "Resources" / "UI" / "PaperPage.png";
+    fs::create_directories(dir / "UI");
+    fs::copy_file(real, dir / "UI" / "PaperPage.png");
+    fs::resize_file(dir / "UI" / "PaperPage.png", fs::file_size(real) / 2);
+    only("UI/PaperPage.png: can't load ", "The picture PaperPage.png, which the game draws its screens with, can't be opened");
+    fs::remove(dir / "UI" / "PaperPage.png");
+
+    std::ofstream(dir / "data" / "bgm_mapping.json") << R"({"DEFAULT": "", "NTUT": "/audio/bgm/Gone.mp3", "wood": "/audio/bgm/Gone.mp3"})";
+    only("bgm_mapping.json: NTUT, wood: there is no music file \"/audio/bgm/Gone.mp3\"", "The music Gone.mp3 isn't there. It should play on NTUT, wood");
+    std::ofstream(dir / "data" / "bgm_mapping.json") << R"({"DEFAULT": "/audio/bgm/Gone.mp3"})";
+    only("bgm_mapping.json: DEFAULT: ", "It should play on every map without music of its own: put");
+
+    // Without the other folder nothing of the kind is there: each picture is named, and the music the code falls back to.
+    std::ofstream(dir / "data" / "bgm_mapping.json") << "{}";
+    fs::remove(dir / "assets-from.txt");
+    ResourcePaths::Detail::UseRoot(dir.generic_u8string());
+    const auto all = problems();
+    for (const auto& name : ContentTools::ScreenPictures())
+        EXPECT_EQ(std::count(all.begin(), all.end(), "UI/" + name + ": not there, and the game draws its screens with it"), 1) << name;
+    EXPECT_EQ(std::count_if(all.begin(), all.end(), [](const std::string& p) { return p.rfind("bgm_mapping.json: no \"DEFAULT\", so ", 0) == 0; }), 1);
+}
+
+// The list --check goes by is what the engine's code draws.
+TEST(ScreenPicturesTest, AreTheOnesInTheEnginesCode) {
+    std::set<std::string> inCode;
+    const std::regex picture("\"/?UI/([^\"]+\\.png)\"", std::regex::icase);
+    for (const auto& file : fs::directory_iterator(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/engine/src"))) {
+        std::ifstream in(file.path());
+        for (std::string line; std::getline(in, line);)
+            for (std::sregex_iterator it(line.begin(), line.end(), picture), end; it != end; ++it) inCode.insert((*it)[1]);
+    }
+    const auto& checked = ContentTools::ScreenPictures();
+    EXPECT_EQ(inCode, std::set<std::string>(checked.begin(), checked.end()));
+}
+
+TEST(ScreenPicturesTest, ThePlayersAreTheOnesInTheEnginesCode) {
+    std::set<std::string> inCode;
+    const std::regex picture("CHAR_DIR \\+ \"([^\"]+\\.png)\"");
+    std::ifstream in(fs::u8path(std::string(RPGENGINE_SOURCE_DIR) + "/engine/src/Player.cpp"));
+    for (std::string line; std::getline(in, line);)
+        for (std::sregex_iterator it(line.begin(), line.end(), picture), end; it != end; ++it) inCode.insert((*it)[1]);
+    const auto checked = ContentTools::PlayerPictures();
+    EXPECT_EQ(inCode, std::set<std::string>(checked.begin(), checked.end()));
 }
 
 // Without connections.txt no door leads anywhere. A game of one map without doors needs none.

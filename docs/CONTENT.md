@@ -9,7 +9,7 @@ All of them run without opening the game window.
 
 | Command | What it does |
 | --- | --- |
-| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
+| `RPGEngine --check` | Checks all content: NPCs, dialogues, triggers, the story's outline, items, ids, maps, warps, display, pictures (the screens' in `UI/` too), music files, what the player can't get to on foot, and what one order of play can miss for good. Prints `file: where: problem` per problem, as it finds them. Exit code 0: OK. 1: there are problems. 3: no problems found, but not everything was checked; the last line starts with `INCOMPLETE` and says what is left. A value of the wrong type (text where a number belongs, `null`) is a problem that names the file, the entry and the field. Lines starting with `warning:` don't count as problems: they are probable mistakes, such as a door no warp uses. `--check DIR` checks another `Resources/` folder (exit code 2 if there is no such folder); `--check --full` plays the story without a limit, which can take minutes. |
 | `RPGEngine --story-report [FILE.md]` | For every flag, clue, item and situation: what sets it, what reads it, what clears it (story.json and the game's own files, such as case.json, included). Also which NPC starts each dialogue tree, every trigger and what it waits for, fields that do nothing (a `flagOnInteract` on an NPC without `sightRange`), things that are read but never set (content nobody can reach) and a Mermaid graph. |
 | `RPGEngine --map-text MAP` | Prints a map as text: `.` floor, `#` wall, `X` solid prop, `N` NPC, `i` item, `W` warp, and a legend with each NPC's id and first line. |
 | `RPGEngine --map-image MAP` | Draws the map as the game does into `mapview/<Map>.png`, with invisible walls, doors, warps, coordinates and a legend of the ids used. `MAP` can be the map's CSV file, or `all`. Prints each problem with its file, line and column; exit code 1 if there are errors. Options: `--out PATH`, `--scale 1..8`, `--plain` (art only), `--no-grade` (colour), `--camera X,Y` (outlines what the screen shows with the player at that cell, and prints those cells). |
@@ -489,7 +489,7 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    tile. Alt+click takes the tile from the map; *no tile* removes it.
    **A bigger map:** paint outside its edge. A green frame shows the new size; cells you didn't paint have
    no floor (dark red), which *fill the area* can fill. To the left and the top this only works while
-   no warp, warp effect or patrol point uses the map's cell numbers, as those would all change; so
+   no warp, warp effect, patrol point or start of a new game uses the map's cell numbers, as those would all change; so
    make a map big enough there before connecting it. Undo makes it small again; nothing else does.
 2. **Place:** search the list on the left (props, NPCs and items on the ground), click one, click cells. It stays in hand, so ten
    trees are ten clicks; Esc puts it away. It is drawn where the game will draw it, and the green cells
@@ -547,7 +547,16 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    means it can't go there, and the tooltip says why (it goes all or not at all, by the rules of Place).
    Each of these is one step for Ctrl+Z. A person put down again is the same person in one more place.
    `--map-view MAP --edit --select X,Y:X,Y --screenshot FILE` saves a rectangle selected.
-6. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
+6. **Where the game starts, its title and menu** (only a game with a `game.json`: see "A new game").
+   Right-click a cell and choose **The game starts here**; the cell of a new game's start has a green
+   outline and the tag *start*. A wall, a person who is always there or a door can't be it, and the menu
+   says why. **Game > Title and menu...** in the menu bar changes the title and whether the start menu has a
+   bag and shows money (Enter saves, Esc closes). Each is one step for Ctrl+Z, and nothing else in the file
+   changes. If a new game can't start (its map was renamed, a wall stands on its cell), **Problems** says
+   so whatever map is open. While `game.json` isn't whole JSON it is left alone, and the maps can still be edited.
+   In the Studio, `--map-view` without a map opens the map the game starts on, or brings the editor to the
+   front if it is open already.
+7. **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) and **Undo all** work until you close the window. Before the
    first change the CSV is copied to `mapview/backup/`; the line at the bottom says where.
 
 Save the CSV in VS Code **before** you click in the viewer: the viewer can't see text you haven't
@@ -707,9 +716,50 @@ ctest --test-dir build/tests           # the same checks, plus everything else
 
 ## A new game
 
-Copy `games/sample/`: `SampleGame.cpp` is all the code a game needs (its title, save folder and start
-position), `Resources/` has its data and maps, and `CMakeLists.txt` builds the program
-(`build/games/sample/RPGEngineSample`). Add it to the top `CMakeLists.txt` with `add_subdirectory`.
-The content tools work on it: `RPGEngineSample --check`.
+Start `RPGEngineStudio` without anything after it. Its first page has everything to make a game, play it and give it away:
 
-Rules, data files and screens of its own go in `SetUp` and `MakeScreen`; `games/lost_property/` is a small example, `games/detective/` a bigger one.
+- **New game...** asks what it is called and where its folder goes, makes it and opens it in the editor.
+- **Open a folder...** puts a game that is on the computer already in the list.
+- Each game in the list has **Edit**, **Play** and **Export...**. **More** shows its folder, or takes it off the list;
+  the game itself is never deleted. A game whose `game.json` is damaged says what is wrong, with a button to mend it if
+  that can be done.
+- **Export...** checks the game first. If something is wrong it says what, in plain words, and offers **Export anyway**
+  unless the game can't start at all.
+
+It all works with the keyboard too (Tab, the arrows, Space). Each button is also a command:
+
+`RPGEngineStudio --new FOLDER --title "The Old Library"` makes one: a copy of the starter (`games/starter/`: two
+rooms with a door between them, somebody to talk to, a letter to find, a tune, and more people, furniture and floors to place)
+with that title and saves of its own. Without `--title` it is called what the folder is. FOLDER is made, or must be
+empty, and can't be inside another game; if anything goes wrong, nothing is left behind. Then
+`RPGEngineStudio --game FOLDER` plays it, and `RPGEngineStudio --game FOLDER --map-view Room1 --edit` edits it.
+
+The letters on the screen are `Resources/Fonts/text.ttf`, and `Fonts/menu.ttf` for the start menu and the settings if
+there is one. For letters the starter's font hasn't got (Chinese, for example) put a font that has them there.
+
+`Resources/CREDITS.txt` says who made the pictures, the tune and the font, and what you may do with them. Keep it with
+the game, and add who made what you put in; an export takes it along.
+
+A game needs no code. `Resources/data/game.json` is what it says about itself:
+
+```json
+{ "title": "The Old Library", "saves": "the-old-library-3f9a",
+  "start": { "map": "Room1", "x": 2, "y": 3 }, "bag": true, "money": false }
+```
+
+`saves` names the folder for its saves (a-z, 0-9, `-`): keep it when the title changes, or players lose
+their saves. `bag` and `money` say whether the start menu shows them (true if left out). `games/sample/`
+is such a game. `RPGEngineStudio --game FOLDER` plays the one in FOLDER, and takes every tool after it:
+`RPGEngineStudio --game games/sample --check`, `--map-view Kitchen --edit`, `--script FILE.play`. Your own
+saves while you make it, and the editor's backups, are in the folder's `mapview/`.
+
+To give the game to somebody: `RPGEngineStudio --export FOLDER --to OUT` checks it and makes a folder in
+OUT named after the title, with the program, everything the game needs and a `READ ME.txt`. Zip that folder
+and send it: it runs without the Studio, on the kind of system it was made on. It never replaces anything
+(a second export is `The Old Library 2`). With problems nothing is made, unless you add `--anyway`;
+`--simple` says them in plain words. Use a Release build of the Studio: a Debug one makes a large, slow game.
+An export that was interrupted can leave a folder `.rpgengine-export-...` in OUT, and a new game that was
+interrupted a folder `new-game-...`: you can delete them.
+
+A game with rules, data files or screens of its own needs C++: a `GameDefinition` with them in `SetUp`
+and `MakeScreen`, and a `CMakeLists.txt` added to the top one with `add_subdirectory`; `games/lost_property/` is a small example, `games/detective/` a bigger one.

@@ -8,19 +8,19 @@
 
 #include <SDL_ttf.h>
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <sstream>
 
 namespace Ui {
 
 namespace {
-const char* const FONT = "/Fonts/power clear.ttf";
 constexpr float CURSOR_GAP = 26.0f;   // from the cursor to its row's text
 
 float TextWidth(const std::string& text, int fontSize) {
     static std::map<int, TTF_Font*> fonts;   // open until the program ends
     auto& font = fonts[fontSize];
-    if (!font) font = TTF_OpenFont(ResourcePath(FONT).c_str(), fontSize);
+    if (!font) font = TTF_OpenFont(ResourcePaths::Font("text").c_str(), fontSize);
     int width = 0;
     if (font) TTF_SizeUTF8(font, text.c_str(), &width, nullptr);
     return static_cast<float>(width);
@@ -35,6 +35,14 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
     object->SetVisible(false);
     renderer.AddChild(object);
     return object;
+}
+
+glm::vec2 OnPixels(float x, float y, glm::vec2 size) {
+    return {std::floor(x - size.x / 2.0f + 0.5f) + size.x / 2.0f, std::floor(y - size.y / 2.0f + 0.5f) + size.y / 2.0f};
+}
+
+glm::vec2 TextAt(const std::string& font, float x, float y, glm::vec2 size) {
+    return ResourcePaths::HasOwnFont(font) ? OnPixels(x, y, size) : glm::vec2(x, y);
 }
 
 // ---- Label ----
@@ -53,7 +61,7 @@ void Label::Set(const std::string& text) {
         if (line.empty()) line = " ";   // SDL_ttf can't draw nothing
         if (m_Count == m_Lines.size()) {
             Line made;
-            made.text = std::make_shared<Util::Text>(ResourcePath(FONT), m_FontSize, line, Util::Color(50, 50, 50));
+            made.text = std::make_shared<Util::Text>(ResourcePaths::Font("text"), m_FontSize, line, Util::Color(50, 50, 50));
             made.object = std::make_shared<Util::GameObject>();
             made.object->SetDrawable(made.text);
             made.object->SetZIndex(m_Z);

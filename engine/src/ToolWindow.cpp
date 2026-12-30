@@ -1,6 +1,7 @@
 #include "ToolWindow.hpp"
 
 #include "PngIO.hpp"
+#include "SafeFile.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
 
 #include <filesystem>
@@ -44,6 +45,28 @@ float CheckWidth(const char* label) {
 
 float ButtonWidth(const char* label) {
     return ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
+}
+
+bool Input(const char* label, std::string& text, int flags) {
+    const auto grow = [](ImGuiInputTextCallbackData* data) {
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
+            auto* string = static_cast<std::string*>(data->UserData);
+            string->resize(static_cast<size_t>(data->BufTextLen));
+            data->Buf = string->data();
+        }
+        return 0;
+    };
+    return ImGui::InputText(label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, grow, &text);
+}
+
+std::string DataText(const std::string& resources) {
+    std::string all;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(resources) / "data", ec)) {
+        std::string text;
+        if (e.path().extension() == ".json" && SafeFile::Read(e.path().generic_u8string(), text)) all += text;
+    }
+    return all;
 }
 
 }  // namespace ToolWindow

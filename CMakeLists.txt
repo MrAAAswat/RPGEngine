@@ -81,6 +81,9 @@ target_link_libraries(RPGEngineCore PUBLIC
     PTSD
     nlohmann_json::nlohmann_json
 )
+if(WIN32)
+    target_link_libraries(RPGEngineCore PUBLIC ole32 uuid)   # FolderDialog
+endif()
 
 # A game's code: an object library, so that the engine finds its MakeGame().
 function(rpgengine_link_engine game)
@@ -92,7 +95,24 @@ function(rpgengine_link_engine game)
     endif()
 endfunction()
 
-# The program for a game: the engine's main.cpp and the game.
+# On Windows a program's narrow strings (std::ifstream, getenv, SDL's and PTSD's file names) are in the
+# system's code page unless its manifest says UTF-8, as the engine's strings are. Without it a folder
+# named with letters outside that code page can't be read. Every program needs it. (Windows 10 1903 and up.)
+if(WIN32)
+    enable_language(RC)
+endif()
+function(rpgengine_utf8 target)
+    if(MSVC)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/engine/windows/utf8.manifest)
+    elseif(WIN32)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/engine/windows/utf8.rc)
+        set_source_files_properties(${CMAKE_SOURCE_DIR}/engine/windows/utf8.rc TARGET_DIRECTORY ${target}
+            PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/engine/windows/utf8.manifest)
+    endif()
+endfunction()
+
+# The program for a game: the engine's main.cpp and the game. A third argument, studio or player,
+# makes one of the two programs for games without C++ (games/data).
 function(rpgengine_add_executable name game)
     add_executable(${name} ${SRC_DIR}/main.cpp)
     if(MSVC)
@@ -101,6 +121,16 @@ function(rpgengine_add_executable name game)
         target_compile_options(${name} PRIVATE -Wall -Wextra -pedantic)
     endif()
     target_link_libraries(${name} SDL2::SDL2main ${game} RPGEngineCore)
+    rpgengine_utf8(${name})
+    if(ARGN STREQUAL "studio")
+        target_compile_definitions(${name} PRIVATE RPGENGINE_STUDIO)
+    elseif(ARGN STREQUAL "player")
+        target_compile_definitions(${name} PRIVATE RPGENGINE_PLAYER)
+        set_target_properties(${name} PROPERTIES WIN32_EXECUTABLE ON)   # no console window
+    endif()
+    if(ARGN AND UNIX AND NOT APPLE)
+        target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc)   # goes to other people's computers
+    endif()
     if(MINGW)
         # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
         # runs on machines without MinGW, whatever DLLs are on PATH.
@@ -111,9 +141,9 @@ endfunction()
 add_subdirectory(games/detective)
 rpgengine_add_executable(${PROJECT_NAME} DetectiveGame)
 
-option(RPGENGINE_BUILD_SAMPLE "Build the sample game (games/sample)" ON)
-if(RPGENGINE_BUILD_SAMPLE)
-    add_subdirectory(games/sample)
+option(RPGENGINE_BUILD_STUDIO "Build RPGEngine Studio and the player (games/data)" ON)
+if(RPGENGINE_BUILD_STUDIO)
+    add_subdirectory(games/data)
 endif()
 
 option(RPGENGINE_BUILD_LOST_PROPERTY "Build Lost Property (games/lost_property)" ON)
@@ -138,6 +168,16 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Resources/ DESTINATION Resources C
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/assets/shaders DESTINATION ptsd-assets COMPONENT game)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/README.md ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
         DESTINATION . COMPONENT game)
+# RPGEngine Studio, a zip of its own (component "studio"): the two programs and, as in the build
+# folder, what they need beside them (games/data/CMakeLists.txt).
+if(RPGENGINE_BUILD_STUDIO)
+    install(TARGETS RPGEngineStudio RPGEnginePlayer RUNTIME DESTINATION . COMPONENT studio)
+    foreach(folder ptsd-assets licences starter)
+        install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/games/data/${folder} DESTINATION . COMPONENT studio)
+    endforeach()
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/games/data/READ ME.txt" ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
+            DESTINATION . COMPONENT studio)
+endif()
 
 set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
@@ -145,8 +185,13 @@ set(CPACK_GENERATOR ZIP)
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)   # zip contains RPGEngine-<ver>-<OS>/
 set(CPACK_COMPONENTS_ALL game)
+if(RPGENGINE_BUILD_STUDIO)
+    list(APPEND CPACK_COMPONENTS_ALL studio)
+endif()
+set(CPACK_STRIP_FILES ON)
 set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
 set(CPACK_ARCHIVE_GAME_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
+set(CPACK_ARCHIVE_STUDIO_FILE_NAME "RPGEngineStudio-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
 include(CPack)
 
 # ---- Tests ---------------------------------------------------------------

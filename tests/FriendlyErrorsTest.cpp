@@ -233,3 +233,28 @@ TEST(FriendlyErrorsTest, SomebodyWatchingAPersonOrOffTheMapIsSaidInWords) {
     EXPECT_EQ(FriendlyErrors::Plain(start + "off the map" + never, words),
               "Lookout is looking left, off the edge of the map, so they never see the player. Turn them towards open floor");
 }
+
+TEST(FriendlyErrorsTest, AWayThatCantBeUsedIsSaidInWords) {
+    const std::string warp = "connections.txt:1: Room1 7 8 -> Room2 5 2: ";
+    const auto plain = [&](const std::string& why) { return FriendlyErrors::Plain(warp + why); };
+    const std::string again = ". Take it away with Remove in the Warp tool's list, then join the two maps again";
+    EXPECT_EQ(plain("there is no map \"Room2\"; did you mean \"Room1\"?"),
+              "The way from Room1 to Room2 leads nowhere: there is no map called \"Room2\". Did you mean \"Room1\"? Take it away with Remove in the Warp tool's list");
+    EXPECT_EQ(plain("there is no map \"Room2\""),
+              "The way from Room1 to Room2 leads nowhere: there is no map called \"Room2\". Take it away with Remove in the Warp tool's list");
+    EXPECT_EQ(plain("never used, because line 4 starts from the same cell and replaces it"),
+              "The way from Room1 to Room2 is never used: another one starts from the same place, 7,8 on Room1. "
+              "Take one of them away with Remove in the Warp tool's list");
+    for (const char* raw : {"connections.txt: missing, so no door leads anywhere", "connections.txt:3: expected \"src x y -> dst x y\""})
+        EXPECT_NE(FriendlyErrors::Plain(raw), raw);
+    EXPECT_EQ(plain("5 2 is outside Room2, which is 4x4 cells (x 0-3, y 0-3)"),
+              "The way from Room1 to Room2 can't be used: 5,2 is past the edge of Room2" + again);
+    EXPECT_EQ(plain("Room1 7 8 is the door (990) itself; use the walkable cell in front of it, where the player stands: 7 7"),
+              "The way from Room1 to Room2 can't be used: it starts on the door itself, not in front of it" + again);
+    EXPECT_EQ(plain("Room1 7 8 is not walkable (prop 999 WALL), so the warp can never trigger"),
+              "The way from Room1 to Room2 can't be used: nobody can stand at 7,8 on Room1" + again);
+    EXPECT_EQ(plain("Room1 7 8 has no door (990) next to it, so the warp can never trigger"),
+              "The way from Room1 to Room2 can't be used: there is no door next to 7,8 on Room1" + again);
+    EXPECT_EQ(plain("it lands on a cell that is not walkable (prop 999 WALL)"),
+              "The way from Room1 to Room2 ends where nobody can stand, at 5,2 on Room2" + again);
+}

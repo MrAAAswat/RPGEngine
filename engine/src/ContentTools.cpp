@@ -6,6 +6,7 @@
 #include "FallbackImages.hpp"
 #include "Fields.hpp"
 #include "GameConfig.hpp"
+#include "GameFile.hpp"
 #include "ItemDatabase.hpp"
 #include "MapCatalog.hpp"
 #include "MapChecks.hpp"
@@ -249,6 +250,60 @@ std::vector<std::string> CheckMaps(const MapCatalog& catalog) {
     return errors;
 }
 
+const std::vector<std::string>& ScreenPictures() {
+    static const std::vector<std::string> names = {"BWTextBox3.png", "ChoiceBottom.png", "ChoiceRow.png",
+                                                   "ChoiceTop.png",  "Cursor.png",       "MenuBoxUI.png",
+                                                   "MenuBoxUI2.png", "PaperPage.png",    "itemstorage_bg.png"};
+    return names;
+}
+
+std::vector<std::string> PlayerPictures() {
+    std::vector<std::string> names;
+    for (int i = 0; i < 12; ++i) names.push_back((i < 10 ? "character_00" : "character_0") + std::to_string(i) + ".png");
+    for (int i = 1; i <= 12; ++i) names.push_back("run" + std::to_string(i) + ".png");
+    return names;
+}
+
+std::vector<std::string> CheckScreenPictures(ImageSource& images) {
+    std::vector<std::string> errors;
+    const auto check = [&](const std::string& file, const char* what) {
+        const LoadedImage& img = images.Load(ResourcePaths::Root() + "/" + file);
+        if (img.missing) errors.push_back(file + ": not there, and the game draws " + what + " with it");
+        else if (!img.problem.empty()) errors.push_back(file + ": " + img.problem);
+    };
+    for (const auto& name : ScreenPictures()) check("UI/" + name, "its screens");
+    for (const auto& name : PlayerPictures()) check("player/" + name, "the player");
+    return errors;
+}
+
+std::vector<std::string> CheckMusic(const MapCatalog& catalog) {
+    std::vector<std::string> errors, ignored;   // CheckMaps names what is wrong in the file itself
+    MapChecks::MapSet maps(catalog);
+    const auto music = MapChecks::ReadMusic(maps.Data("bgm_mapping.json"), ignored);
+    const auto there = [&](const std::string& path) {   // App::PlayBGM
+        std::error_code ec;
+        return fs::is_regular_file(fs::u8path(ResourcePaths::Fallback(catalog.root + path)), ec);
+    };
+    const auto list = [](const std::vector<std::string>& names) {
+        std::string out;
+        for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+        return out;
+    };
+    std::map<std::string, std::vector<std::string>> missing;   // file -> the maps it plays on
+    for (const auto& [map, file] : music)
+        if (!file.empty() && !there(file)) missing[file].push_back(map);
+    for (const auto& [file, on] : missing) errors.push_back("bgm_mapping.json: " + list(on) + ": there is no music file \"" + file + "\"");
+    if (music.count("DEFAULT") == 0 && !there("/audio/bgm/Route 1.mp3")) {   // App::GetMapBGM
+        std::vector<std::string> without;
+        for (const auto& map : maps.Names())
+            if (music.count(map) == 0) without.push_back(map);
+        if (!without.empty())
+            errors.push_back("bgm_mapping.json: no \"DEFAULT\", so " + list(without) +
+                             " would play \"/audio/bgm/Route 1.mp3\", which isn't there (\"DEFAULT\": \"\" is silence)");
+    }
+    return errors;
+}
+
 std::vector<std::string> CheckDisplay() {
     std::vector<std::string> errors;
     ColorGrade::Load(ResourcePath("/data/display.json"), errors);
@@ -421,10 +476,16 @@ std::vector<Finding> CheckAll(const Found& found) {
     add(CheckMaps(catalog));
     add(CheckWarps(catalog));
     add(CheckImages(catalog, images));
+    add(CheckScreenPictures(images));
+    add(CheckMusic(catalog));
     MapChecks::MapSet maps(catalog);
     std::vector<std::string> zones;
     for (const auto& d : MapChecks::ZoneErrors(maps)) zones.push_back("zones.json:" + std::to_string(d.line) + ": " + d.text);
     add(zones);
+    std::vector<std::string> starts;
+    for (const auto& d : MapChecks::StartErrors(maps))
+        starts.push_back((GameFile::Exists(ResourcePaths::Root()) ? "game.json:" + std::to_string(d.line) + ": " : "") + d.text);
+    add(starts);
     std::vector<std::string> walled;
     for (const auto& d : MapChecks::ReachErrors(maps))
         walled.push_back(fs::u8path(d.file).filename().u8string() + ":" + std::to_string(d.line) + ": " + d.text);
@@ -776,7 +837,8 @@ std::vector<std::pair<std::string, json>> AllSchemas(const GameRuleSet& rules) {
                                                      {"triggers", TriggersSchema(rules.Get())},
                                                      {"dialogues", DialoguesSchema(rules.Get())},
                                                      {"zones", ZonesSchema()},
-                                                     {"story", StorySchema(rules.Get())}};
+                                                     {"story", StorySchema(rules.Get())},
+                                                     {"game", GameFile::Schema()}};
     for (auto& own : rules.Definition().Schemas()) all.push_back(std::move(own));
     return all;
 }

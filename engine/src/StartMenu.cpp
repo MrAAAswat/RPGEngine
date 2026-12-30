@@ -1,6 +1,7 @@
 #include "StartMenu.hpp"
 #include "GameInput.hpp"
 #include "ResourcePaths.hpp"
+#include "UiWidgets.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Keycode.hpp"
 
@@ -22,7 +23,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer, const GameDefinit
 
     // Player info texts (invisible by default)
     m_MoneyText = std::make_shared<Util::Text>(
-        ResourcePath("/Fonts/micross.ttf"), 24,
+        ResourcePaths::Font("menu"), 24,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -77,13 +78,13 @@ void StartMenu::BuildMenuGraphics() {
 
         // Text
         auto txt = std::make_shared<Util::Text>(
-            ResourcePath("/Fonts/micross.ttf"), 32,
+            ResourcePaths::Font("menu"), 32,
             item.label, Util::Color(50, 50, 50));
         auto go = std::make_shared<Util::GameObject>();
         go->SetDrawable(txt);
         go->SetZIndex(91.0f);
         float textW = txt->GetSize().x;
-        go->m_Transform.translation = { textBaseX + textW / 2.0f, y };
+        go->m_Transform.translation = Ui::TextAt("menu", textBaseX + textW / 2.0f, y, txt->GetSize());
         m_Renderer->AddChild(go);
         m_ItemTexts.push_back(go);
     }
@@ -94,7 +95,7 @@ void StartMenu::BuildMenuGraphics() {
 // -------------------------------------------------------------------
 void StartMenu::BuildInfoDisplay() {
     // Position the info lines at the top of the menu
-    m_MoneyTextObj->m_Transform.translation = {TEXT_LEFT_MARGIN + 100.0f, INFO_START_Y};
+    m_MoneyTextObj->m_Transform.translation = Ui::TextAt("menu", TEXT_LEFT_MARGIN + 100.0f, INFO_START_Y, m_MoneyText->GetSize());
     m_MoneyTextObj->SetVisible(m_HasMoney);
 }
 

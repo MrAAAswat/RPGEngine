@@ -354,6 +354,24 @@ TEST_F(MapChecksTest, ANewGameStartsOnAMapToo) {
 
 // S, where a new game begins, joins R by a door at its far end. R's own door lands
 // beside that far door, which doesn't open it: the player never gets into R.
+TEST_F(MapChecksTest, ANewGameMustHaveACellToStandOn) {
+    f.Map("R", "0,0,0\n", "-1,999,-1\n");
+    f.Data("game.json", "{\n  \"title\": \"T\",\n  \"start\": {}\n}\n");
+    const auto problems = [&](StartPosition at) {
+        std::vector<std::string> errors, out;
+        const MapCatalog catalog = MapCatalog::Load(f.Root(), errors);
+        MapChecks::MapSet maps(catalog, at);
+        for (const auto& d : MapChecks::StartErrors(maps)) out.push_back(Line(d));
+        return out;
+    };
+    EXPECT_EQ(problems({"R", 0, 0}), Texts{});
+    EXPECT_EQ(problems({"r", 0, 0}), Texts{"game.json:3: a new game can't start: there is no map \"r\"; did you mean \"R\"?"});
+    EXPECT_EQ(problems({"R", 3, 0}), Texts{"game.json:3: a new game can't start: 3 0 is outside R, which is 3x1 cells (x 0-2, y 0-0)"});
+    const Texts wall = problems({"R", 1, 0});
+    ASSERT_EQ(wall.size(), 1u);
+    EXPECT_NE(wall[0].find("a new game can't start: nobody can stand at R"), std::string::npos) << wall[0];
+}
+
 TEST_F(MapChecksTest, ADoorBehindAWall) {
     f.Map("S", "0,0,0,0,0\n", "-1,-1,-1,-1,990\n");
     f.Map("R", "0,0,0\n", "990,-1,300\n");

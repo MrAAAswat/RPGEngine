@@ -1,5 +1,8 @@
 #include "FriendlyErrors.hpp"
 
+#include "MapCatalog.hpp"
+#include "MapEditor.hpp"
+
 #include <cctype>
 #include <functional>
 #include <regex>
@@ -266,7 +269,115 @@ std::string MapProblem(const std::string& message, const Words& words) {
     return "";
 }
 
+// A way from one map to another that can't work (MapChecks::WarpErrors); "" if it is something else.
+std::string WarpProblem(const std::string& message) {
+    static const std::regex WARP(R"re((.+) (-?\d+) (-?\d+) -> (.+) (-?\d+) (-?\d+): (.*))re");
+    static const std::regex NO_MAP(R"re(there is no map "([^"]*)"(?:; did you mean "([^"]*)"\?)?)re");
+    static const std::regex OUTSIDE(R"re((-?\d+) (-?\d+) is outside (.+), which is .*)re");
+    static const std::regex ON_DOOR(R"re(.* is the door \(990\) itself; .*)re");
+    static const std::regex SOLID(R"re(.* is not walkable \(.*\), so the warp can never trigger)re");
+    static const std::regex NO_DOOR(R"re(.* has no door \(990\) next to it, so the warp can never trigger)re");
+    static const std::regex LANDS(R"re(it lands on a cell that is not walkable \(.*\))re");
+    static const std::regex UNUSED(R"re(never used, because line \d+ starts from the same cell and replaces it)re");
+    if (message == "missing, so no door leads anywhere") return "No door leads anywhere: the game's file connections.txt is missing. Put a file of that name in its maps folder (an empty one will do), then join the maps with the Warp tool";
+    if (message == "expected \"src x y -> dst x y\"") return "A line of the game's file connections.txt can't be read, so the way between two maps it stood for is gone";
+    std::smatch w, m;
+    if (!std::regex_match(message, w, WARP)) return "";
+    const std::string why = w[7].str(), from = w[2].str() + "," + w[3].str() + " on " + w[1].str(), to = w[5].str() + "," + w[6].str() + " on " + w[4].str();
+    const std::string way = "The way from " + w[1].str() + " to " + w[4].str(), again = ". Take it away with Remove in the Warp tool's list, then join the two maps again";
+    if (std::regex_match(why, m, NO_MAP))
+        return way + " leads nowhere: there is no map called \"" + m[1].str() + "\"" +
+               (m[2].matched ? ". Did you mean \"" + m[2].str() + "\"?" : ".") + " Take it away with Remove in the Warp tool's list";
+    if (std::regex_match(why, m, OUTSIDE)) return way + " can't be used: " + m[1].str() + "," + m[2].str() + " is past the edge of " + m[3].str() + again;
+    if (std::regex_match(why, ON_DOOR)) return way + " can't be used: it starts on the door itself, not in front of it" + again;
+    if (std::regex_match(why, SOLID)) return way + " can't be used: nobody can stand at " + from + again;
+    if (std::regex_match(why, NO_DOOR)) return way + " can't be used: there is no door next to " + from + again;
+    if (std::regex_match(why, UNUSED))
+        return way + " is never used: another one starts from the same place, " + from + ". Take one of them away with Remove in the Warp tool's list";
+    if (std::regex_match(why, LANDS)) return way + " ends where nobody can stand, at " + to + again;
+    return "";
+}
+
+// game.json's problems, and a new game that can't start (MapChecks::StartErrors); "" if it is neither.
+std::string GameProblem(const std::string& message, const Words& words) {
+    static const std::regex START(R"re((?:.*: )?a new game can't start: (.*))re");
+    static const std::regex NO_MAP(R"re(there is no map "([^"]*)"(?:; did you mean "([^"]*)"\?)?)re");
+    static const std::regex OUTSIDE(R"re((-?\d+) (-?\d+) is outside (.+), which is .*)re");
+    static const std::regex STAND(R"re(nobody can stand at (.+) \(x (\d+), y (\d+)\).*?\((?:(prop|NPC|item) (\d+))?.*\))re");
+    static const std::regex FIELD(R"re(game\.json: (title|saves|start|bag|money)\b.*)re");
+    static const std::string MEND = " Right-click a cell and choose \"The game starts here\"";
+    std::smatch m;
+    if (std::regex_match(message, m, START)) {
+        const std::string why = m[1].str();
+        std::string said = why + ".";
+        if (std::regex_match(why, m, NO_MAP))
+            said = "there is no map called \"" + m[1].str() + "\"" + (m[2].matched ? "; did you mean \"" + m[2].str() + "\"?" : ".");
+        else if (std::regex_match(why, m, OUTSIDE))
+            said = m[1].str() + "," + m[2].str() + " is past the edge of " + m[3].str() + ".";
+        else if (std::regex_match(why, m, STAND))
+            said = "nobody can stand at " + m[2].str() + "," + m[3].str() + " on " + m[1].str() + ", " +
+                   (m[4].matched ? Thing(m[4], m[5], words) + " is in the way." : "there is no floor to walk on.");
+        return "A new game can't start: " + said + MEND;
+    }
+    if (std::regex_match(message, m, FIELD)) {
+        const std::string field = m[1].str();
+        if (field == "title") return "The game has no title. Give it one with Game > Title and menu";
+        if (field == "start") return "The game doesn't say well where a new game starts." + MEND;
+        if (field == "saves")
+            return "The name of the folder for the game's saves is missing or can't be used. RPGEngine Studio's first page can mend it";
+        return "Whether the start menu shows " + (field == "bag" ? std::string("a bag") : field) +
+               " isn't said well. Choose it with Game > Title and menu";
+    }
+    if (message.rfind("game.json: ", 0) == 0)
+        return "The game's title and start can't be read, and nothing here changes them until they can. RPGEngine Studio's first page "
+               "can mend them";
+    return "";
+}
+
+// The game's own files (CheckScreenPictures, CheckMusic), or "" if it is neither.
+std::string FileProblem(const std::string& message) {
+    static const std::regex PICTURE(R"re((UI|player)/([^:]+): ([^]*))re");
+    static const std::regex MUSIC(R"re(bgm_mapping\.json: (.*): there is no music file "([^"]*)")re");
+    static const std::regex NO_DEFAULT(R"re(bgm_mapping\.json: no "DEFAULT", so (.*) would play .*)re");
+    std::smatch m;
+    const auto maps = [](std::string names) {   // "DEFAULT" plays wherever nothing else is chosen
+        static const std::regex DEFAULT(R"((^|, )DEFAULT(?=, |$))");
+        return std::regex_replace(names, DEFAULT, "$1every map without music of its own");
+    };
+    if (std::regex_match(message, m, PICTURE)) {
+        const std::string why = m[3].str(), folder = m[1].str();
+        const std::string wrong = why.rfind("not there", 0) == 0    ? "is missing from the game's " + folder + " folder"
+                                  : why.rfind("can't load", 0) == 0 ? "can't be opened: the file is damaged, or isn't a picture"
+                                                                    : "is saved in a way the game can't draw";
+        return "The picture " + m[2].str() + ", which the game draws " + (folder == "UI" ? "its screens" : "the player") + " with, " + wrong +
+               ". Take it from a new game, or save another one by that name";
+    }
+    if (std::regex_match(message, m, MUSIC)) {
+        const std::string file = m[2].str();
+        return "The music " + file.substr(file.find_last_of('/') + 1) + " isn't there. It should play on " + maps(m[1].str()) +
+               ": put the file back, or choose other music";
+    }
+    if (std::regex_match(message, m, NO_DEFAULT)) return "No music is chosen for " + m[1].str() + ", nor for maps without music of their own";
+    return "";
+}
+
 }  // namespace
+
+Words WordsOf(const MapCatalog& catalog) {
+    Words words;
+    words.person = [&catalog](int id) {
+        const CatalogEntry* e = catalog.Find(id, false);
+        return e && e->kind == EntryKind::NPC && !e->name.empty() ? e->name : std::string();
+    };
+    words.thing = [&catalog](const std::string& kind, int id) {
+        const CatalogEntry* e = catalog.Find(id, kind == "tile");
+        if (!e) return std::string();
+        std::string name = MapEditor::DisplayName(*e);
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    };
+    return words;
+}
 
 std::string Plain(const std::string& message, const Words& words) {
     static const std::regex FILE(R"(^([A-Za-z0-9_]+\.(json|csv|txt))(:\d+)?: )");
@@ -275,11 +386,14 @@ std::string Plain(const std::string& message, const Words& words) {
     static const std::regex TRIGGER(R"re(^trigger "([^"]*)": )re");
     static const std::regex TRIGGER_AT(R"(^triggers\[(\d+)\]: )");
     static const std::regex SEGMENT(R"(^([A-Za-z_][A-Za-z0-9_]*(\[\d+\])?(\.[A-Za-z_]+(\[\d+\])?)*): )");
+    if (const std::string file = FileProblem(message); !file.empty()) return file;
     std::string rest = message;
     std::smatch m;
+    if (const std::string game = GameProblem(message, words); !game.empty()) return game;
     if (std::regex_search(rest, m, FILE)) rest = m.suffix().str();
     if (std::regex_search(rest, m, ZONE)) return "The zone \"" + m[1].str() + "\" " + ZoneProblem(m.suffix().str());
     if (const std::string map = MapProblem(rest, words); !map.empty()) return map;
+    if (const std::string warp = WarpProblem(rest); !warp.empty()) return warp;
 
     std::string owner, who;
     if (std::regex_search(rest, m, NPC)) {
@@ -308,6 +422,16 @@ std::string Plain(const std::string& message, const Words& words) {
     if (const std::string parts = Place(owner, segments); !parts.empty()) place += (place.empty() ? "" : ": ") + parts;
     if (place.empty()) return Capitalised(problem);
     return Capitalised(place) + ": " + problem;
+}
+
+std::string PlainNames(const std::string& names, const Words& words) {
+    static const std::regex FILE(R"re( in (?:[a-z_]+\.(?:json|txt)|the data files))re"), NPC(R"re(NPC (\d+))re");
+    std::string rest = std::regex_replace(names, FILE, ""), out;
+    for (std::smatch m; std::regex_search(rest, m, NPC); rest = m.suffix().str()) {
+        const std::string name = words.person ? words.person(std::stoi(m[1].str())) : "";
+        out += m.prefix().str() + (name.empty() ? "person " + m[1].str() : name);
+    }
+    return out + rest;
 }
 
 }  // namespace FriendlyErrors

@@ -4,6 +4,18 @@ A top-down 2D RPG engine in **C++17**, built on the **PTSD (Practical Tools for 
 
 ![The exam office: somebody has been through every drawer](ScreenShots/exam-office.png)
 
+## Make your own game
+
+**RPGEngine Studio** makes games like this one without programming. Start `RPGEngineStudio`:
+
+1. **New game...** asks for a title and makes a game that already runs: two rooms, somebody to talk to, a letter to find. It opens in the editor.
+2. **Edit** changes it with the mouse: draw the rooms, place people and things, write what they say. **Play** plays it.
+3. **Export...** makes a folder with your game in it. Send a friend the whole folder: it runs without the Studio.
+
+![RPGEngine Studio's first page: your games, with Edit, Play and Export](ScreenShots/studio.png)
+
+There is no download yet: build it as below; the program is `build/games/data/RPGEngineStudio`. How to make the content is in [`docs/CONTENT.md`](docs/CONTENT.md).
+
 **Members:** Abdulahad Aswat ([MrAAAswat](https://github.com/MrAAAswat)), G.Amarjargal Eddie ([UncleAmra](https://github.com/UncleAmra))
 
 ## The game: *The Finals*
@@ -73,6 +85,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 41 | Lights and particles: a map can be dark with lamps that light it (and flicker), smoke or dust drifting, all from the data files; the map editor shows the light as the game does; the gang's cellar is the first lit map |
 | 42 | Tools that tell the truth: `--check` names every wrong value instead of stopping, finds what can't be walked to, and says so when it didn't check everything; a play script fails when the game logs an error; the editor keeps typed lines and refuses a rename that a broken entry would miss |
 | 43 | The game behaves: the world waits while a menu or a conversation is open; people don't see through walls, and always reach you or speak up; a warp changes the music; a shop can always be closed, and buying something counts as getting it |
+| 44 | RPGEngine Studio: a program for making games without programming, with a first page (New game, Open a folder, Edit, Play, Export), a starter game with its own pictures, and exported games that run by themselves |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -164,10 +177,10 @@ The world is blue and gray; the lost things are the only colour in it, and whoev
 
 ## Making another game
 
-`games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. Its code is one short class; the rest is JSON and CSV files. It is built with the main game:
+`games/sample/` is the smallest game on this engine: two rooms, one conversation and a lost axe. It has no code of its own: `Resources/data/game.json` gives its title and where it starts, and the rest is JSON and CSV files. RPGEngine Studio plays it:
 
 ```sh
-./build/games/sample/RPGEngineSample
+./build/games/data/RPGEngineStudio --game games/sample
 ```
 
 To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md`](docs/CONTENT.md).

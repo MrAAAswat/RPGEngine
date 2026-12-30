@@ -91,6 +91,19 @@ set(SRC_FILES
     DialogueScreen.cpp
     UiWidgets.cpp
     GameDefinition.cpp
+    GameFile.cpp
+    GameEditor.cpp
+    GameFolder.cpp
+    RecentGames.cpp
+    FolderDialog.cpp
+    SystemFont.cpp
+    StartScreen.cpp
+    GameMend.cpp
+    StartScreenModel.cpp
+    FileNames.cpp
+    Links.cpp
+    StudioArgs.cpp
+    GameExport.cpp
     Zones.cpp
     Story.cpp
     StoryIndex.cpp
@@ -211,6 +224,20 @@ set(INCLUDE_FILES
     DialogueScreen.hpp
     UiWidgets.hpp
     GameDefinition.hpp
+    GameFile.hpp
+    GameEditor.hpp
+    GameFolder.hpp
+    RecentGames.hpp
+    Job.hpp
+    FolderDialog.hpp
+    SystemFont.hpp
+    StartScreen.hpp
+    GameMend.hpp
+    StartScreenModel.hpp
+    FileNames.hpp
+    Links.hpp
+    StudioArgs.hpp
+    GameExport.hpp
     Zones.hpp
     Story.hpp
     StoryIndex.hpp
@@ -316,4 +343,13 @@ set(TEST_FILES
     RendererTest.cpp
     GeneratedMapsTest.cpp
     WrongTypesTest.cpp
+    GameFileTest.cpp
+    GameEditorTest.cpp
+    SystemFontTest.cpp
+    GameFolderTest.cpp
+    FileNamesTest.cpp
+    RecentGamesTest.cpp
+    StartScreenModelTest.cpp
+    StudioArgsTest.cpp
+    GameExportTest.cpp
 )

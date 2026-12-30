@@ -139,6 +139,12 @@ TEST_F(StoryReachTest, AThingIsGivenUnderTheKindsOwnKey) {
     EXPECT_TRUE(Find().Got("clue", "receipt"));
 }
 
+// A game.json that can't be read names no map to start on: none is looked for (and no error logged about "_props.csv").
+TEST_F(StoryReachTest, WithoutAStartThereIsNoMapWithoutAName) {
+    const auto reach = StoryReach::Find(f.Root(), "", rules, "clue");
+    EXPECT_EQ(reach.maps.count(""), 0u);
+}
+
 // The real case: every clue can be found, and the culprit accused and proved.
 TEST_F(StoryReachTest, TheCaseCanBeSolved) {
     ContentTools::GameRuleSet set;

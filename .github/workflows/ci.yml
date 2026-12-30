@@ -67,13 +67,20 @@ jobs:
             xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
           s=games/sample/two_rooms.play   # another game on the same engine
-          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          s=games/starter/starter.play   # what every new game is copied from
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/starter --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          ./build/games/data/RPGEngineStudio --game games/starter --check || { echo "::error::the starter's --check failed (exit $?)"; status=1; }
           s=games/lost_property/night.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/lost_property/LostProperty --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
-          # How people and maps behave, on small test maps with the sample game's program.
+          # How people and maps behave, on small test maps with the Studio.
           for s in tests/play/behaviour/*.play; do
-            RPGENGINE_RESOURCE_DIR=tests/play/behaviour/Resources xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/sample/RPGEngineSample --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/behaviour --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
+          # The player with a game beside it, in a folder named with letters of any kind.
+          xvfb-run -a -s "-screen 0 1280x720x24" cmake -DPLAYER=build/games/data/RPGEnginePlayer -DSOURCE=. -DOUT=player-folder -P tests/PlayerFolder.cmake || { echo "::error::the player with a game beside it failed"; status=1; }
+          # A game exported by the Studio, played with the original gone.
+          xvfb-run -a -s "-screen 0 1280x720x24" cmake -DSTUDIO=build/games/data/RPGEngineStudio -DSOURCE=. -DOUT=exported-game -P tests/ExportedGame.cmake || { echo "::error::the exported game failed"; status=1; }
           # The walk cycle runs on the game's frame time: a second run draws the same frames.
           s=tests/play/walk_frames.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --script "$s" --out playtest-again/walk_frames || { echo "::error::$s failed the second time (exit $?)"; status=1; }
@@ -170,8 +177,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select flag:questioned_professor --form rename --screenshot storyview/rename.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select dialogue:exam_clerk --screenshot storyview/exam_clerk.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --edit --select "dialogue:exam_clerk#/nodes/ask" --screenshot storyview/exam_clerk_ask.png
-          RPGENGINE_RESOURCE_DIR=build/games/sample/Resources xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/games/sample/RPGEngineSample --story-view --screenshot storyview/sample.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --story-view --screenshot storyview/sample.png
 
       - name: Upload story view
         if: always()
@@ -199,6 +205,29 @@ jobs:
           done
           if ldd dist/RPGEngine/RPGEngine | grep "not found"; then exit 1; fi
 
+      # The Studio as a folder of its own, away from the source tree: a game is made, exported and played.
+      - name: Install the Studio and use it
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          cmake --install build --component studio --strip --prefix "$RUNNER_TEMP/RPGEngine Studio"
+          cd "$RUNNER_TEMP"
+          "RPGEngine Studio/RPGEngineStudio" --new "My Game"
+          "RPGEngine Studio/RPGEngineStudio" --export "My Game" --to out
+          rm -r "My Game"
+          xvfb-run -a -s "-screen 0 1280x720x24" "out/My Game/My Game" --script "$GITHUB_WORKSPACE/games/starter/starter.play" --out played --hidden
+          xvfb-run -a -s "-screen 0 1280x720x24" "RPGEngine Studio/RPGEngineStudio" --screenshot "$GITHUB_WORKSPACE/studio/start.png"
+
+      # To try, for whoever may see this repository; never part of a release.
+      - name: Upload the Studio
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-linux
+          path: |
+            ${{ runner.temp }}/RPGEngine Studio/
+            studio/
+
       - name: Package
         if: startsWith(github.ref, 'refs/tags/v')
         run: cd build && cpack
@@ -207,7 +236,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/*.zip --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/RPGEngine-*.zip --generate-notes   # not RPGEngineStudio-*.zip
 
   # Windows with MinGW-w64 (the toolchain used for local Windows builds).
   # Build and tests only; Windows release zips are still made locally.

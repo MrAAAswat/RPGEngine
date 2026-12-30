@@ -513,8 +513,13 @@ savegame.json
 /playtest/
 /playtest-story/
 /playtest-again/
+# Folders of the Studio, the player and an exported game (CI, tests/PlayerFolder.cmake, tests/ExportedGame.cmake)
+/player-folder/
+/exported-game/
+/studio/
 
 # Map previews (RPGEngine --map-image, --map-view)
 /mapview/
+/games/*/mapview/
 # The story view's screenshots (CI: RPGEngine --story-view --screenshot storyview/...)
 /storyview/

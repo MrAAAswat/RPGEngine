@@ -2,10 +2,12 @@
 
 #include "Fields.hpp"
 #include "FriendlyErrors.hpp"
+#include "GameEditor.hpp"
 #include "JsonEdit.hpp"
 
 #include "GameConfig.hpp"
 #include "MapChecks.hpp"
+#include "PlayFromHere.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -70,6 +72,7 @@ MapViewerModel::MapViewerModel(std::string resourceRoot, std::string mapviewDir)
     : m_Root(std::move(resourceRoot)), m_Dir(std::move(mapviewDir)), m_Images(m_Root), m_Journal(m_Dir + "/backup") {
     std::error_code ec;
     m_BuildCopy = fs::exists(fs::u8path(m_Root) / ".copied-by-build", ec);
+    m_HasGame = GameFile::Exists(m_Root);
 }
 
 std::vector<std::string> MapViewerModel::Maps() const {
@@ -103,6 +106,11 @@ std::vector<std::string> MapViewerModel::Dependencies() const {
         files.insert(m_Root + "/data/" + file);
     for (const auto& map : m_Scene.neighbours)   // the warps between them are checked
         for (const char* layer : {"_ground.csv", "_props.csv"}) files.insert(m_Root + "/maps/" + map + layer);
+    if (m_HasGame) {   // and where a new game starts
+        files.insert(GameFile::PathIn(m_Root));
+        if (!m_GameFile.start.map.empty())
+            for (const char* layer : {"_ground.csv", "_props.csv"}) files.insert(m_Root + "/maps/" + m_GameFile.start.map + layer);
+    }
     // Every image the picture shows, and every one the build looked for: an NPC
     // shown as Grant is drawn again when its own sprite appears.
     files.insert(m_Scene.images.begin(), m_Scene.images.end());
@@ -123,6 +131,36 @@ std::vector<std::string> MapViewerModel::DataInputs() const {
     std::vector<std::string> files = {m_Root + "/maps/connections.txt", m_Root + "/data/display.json"};
     for (const char* file : DATA_FILES) files.push_back(m_Root + "/data/" + file);
     return files;
+}
+
+std::vector<Diagnostic> MapViewerModel::ReadGame() {
+    std::vector<Diagnostic> problems;
+    if (!m_HasGame) return problems;
+    const std::string path = GameFile::PathIn(m_Root);
+    std::vector<std::string> errors;
+    GameFile game = GameFile::Load(m_Root, errors);
+    if (std::any_of(errors.begin(), errors.end(), [](const std::string& e) { return e.rfind("game.json: start", 0) == 0; }))
+        game.start = {};   // half a start is none: 0 for a wrong x would be a cell nobody chose
+    std::string text;
+    SafeFile::Read(path, text);
+    m_GameBroken = GameEditor::WhyBroken(text);
+    if (m_GameBroken.empty()) m_GameFile = game;   // else what it said before: nothing else changes on half a file
+    for (const auto& error : errors) {
+        Diagnostic d = ContentTools::Locate(error, m_Root + "/data");
+        // "start.x: must be ..." is at that field, or at the one it should be in.
+        std::string field = "/" + d.text.substr(0, d.text.find(':'));
+        std::replace(field.begin(), field.end(), '.', '/');
+        for (; m_GameBroken.empty() && !field.empty(); field.resize(field.rfind('/')))
+            if (const auto at = JsonEdit::LocatePointer(text, field)) {
+                d.line = at->line;
+                d.col = at->col;
+                break;
+            }
+        if (const size_t at = d.text.find("at line "); !m_GameBroken.empty() && at != std::string::npos)   // the JSON reader's words
+            std::sscanf(d.text.c_str() + at, "at line %d, column %d", &d.line, &d.col);
+        problems.push_back(std::move(d));
+    }
+    return problems;
 }
 
 void MapViewerModel::Rebuild() {
@@ -166,9 +204,20 @@ void MapViewerModel::Rebuild() {
     const MapCatalog& catalog = sameData ? m_Catalog : loaded;
     const std::vector<ContentTools::Warp>& warps = sameData ? m_Warps : loadedWarps;
     MapChecks::MapSet& maps = sameData ? *m_MapSet : *fresh;
+    std::vector<Diagnostic> gameProblems = ReadGame();
+    if (m_HasGame) maps.SetStart(m_GameFile.start);   // the checks walk from there
     Scene scene = MapPreview::Build(m_Map, catalog, m_Images, warps, m_Holds, &maps);
+    if (m_HasGame && m_GameBroken.empty())
+        for (Diagnostic& d : MapChecks::StartErrors(maps)) {
+            if (const StartPosition& at = m_GameFile.start; at.map == m_Map && at.x >= 0 && at.y >= 0 && at.x < scene.w && at.y < scene.h) {
+                d.x = at.x;   // marked there
+                d.y = at.y;
+            }
+            gameProblems.push_back(std::move(d));
+        }
 
-    m_Problems = dataProblems;
+    m_Problems = gameProblems;
+    m_Problems.insert(m_Problems.end(), dataProblems.begin(), dataProblems.end());
     m_Problems.insert(m_Problems.end(), scene.diagnostics.begin(), scene.diagnostics.end());
     std::stable_sort(m_Problems.begin(), m_Problems.end(),
                      [](const Diagnostic& a, const Diagnostic& b) { return a.error && !b.error; });
@@ -370,10 +419,11 @@ std::string MapViewerModel::HoverText(int x, int y) const {
 
     for (const auto& zone : m_Scene.zones)
         if (zone.Contains(x, y)) out << "\nin the zone " << zone.id;
+    if (StartHere() == glm::ivec2(x, y)) out << "\na new game starts here";
 
     if (simple) {   // the warps and zones above, then the problems in words
         for (const auto& d : m_Problems)
-            if (d.x == x && d.y == y) out << '\n' << (d.error ? "problem: " : "warning: ") << Plain(d.text);
+            if (d.x == x && d.y == y) out << '\n' << (d.error ? "problem: " : "warning: ") << Plain(d);
         return out.str();
     }
     const bool walkable = !m_Scene.blocked[static_cast<size_t>(y) * m_Scene.w + x];
@@ -398,10 +448,12 @@ std::string MapViewerModel::HoverText(int x, int y) const {
 // ---- Editing ----
 
 std::string MapViewerModel::WhyNotEditable() const {
+    if (m_BuildCopy && !editCopy && simple) return "this is a copy that is made again and again: change the game's own folder instead";
     if (m_BuildCopy && !editCopy)
         return "this is the build folder's copy of Resources, which the next build overwrites: point "
                "RPGENGINE_RESOURCE_DIR at the game's own Resources folder to edit it (or pass --edit-copy)";
     if (m_OldPicture.empty()) return "";
+    if (simple) return "nothing can be changed while one of the game's files can't be read (see Problems)";
     return "editing is off until " + m_OldPicture + " can be read (see Problems)";
 }
 
@@ -594,7 +646,7 @@ bool MapViewerModel::MayShift(size_t first, size_t last) {
     bool shifts = false;
     for (size_t i = first; i < last; ++i) shifts |= edits.order[i].shift != glm::ivec2(0, 0);
     if (!shifts || m_NamedBy.empty()) return true;
-    statusLine = "not done: it would give every cell of the map a new number, and these use them now: " + m_NamedBy;
+    statusLine = "not done: it would give every cell of the map a new number, and these use them now: " + NamedBy();
     return false;
 }
 
@@ -942,6 +994,71 @@ bool MapViewerModel::SetNpcField(int id, const std::string& field, const nlohman
     return WriteFiles({{path, out}}, std::string(remove ? "took out " : "changed ") + "\"" + field + "\" of NPC " + std::to_string(id) + name);
 }
 
+// ---- The game itself: game.json ----
+
+std::string MapViewerModel::WhyNotGame() const {
+    if (!m_HasGame) return "this game has no game.json: its title and its start are in its code";
+    const std::string why = WhyNotEditable();
+    if (!why.empty() || m_GameBroken.empty()) return why;
+    return simple ? "the game's title and start can't be read now (see Problems)" : m_GameBroken;
+}
+
+glm::ivec2 MapViewerModel::StartHere() const {
+    const bool here = m_HasGame && !m_Map.empty() && m_GameFile.start.map == m_Map;
+    return here ? glm::ivec2(m_GameFile.start.x, m_GameFile.start.y) : glm::ivec2(-1, -1);
+}
+
+std::string MapViewerModel::WhyNotStart(int x, int y) const {
+    if (const std::string why = WhyNotGame(); !why.empty()) return why;
+    PlayStart start;
+    start.map = m_Map;
+    start.x = x;
+    start.y = y;
+    return PlayFromHere::Problem(start, m_Scene);
+}
+
+std::string MapViewerModel::StartHint(int x, int y) const {
+    if (const std::string why = WhyNotStart(x, y); !why.empty()) return why;
+    return StartHere() == glm::ivec2(x, y) ? "A new game starts on this cell" : "Every new game will start on this cell (Ctrl+Z takes it back)";
+}
+
+bool MapViewerModel::WriteGame(const std::string& text, const std::string& done) {
+    const std::string path = GameFile::PathIn(m_Root);
+    if (text != m_Journal.Text(path)) return WriteFiles({{path, text}}, done);
+    statusLine = done + " already";
+    return true;
+}
+
+bool MapViewerModel::SetStart(int x, int y) {
+    statusLine = WhyNotStart(x, y);
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    const GameEditor::Result now = GameEditor::WithStart(m_Journal.Text(GameFile::PathIn(m_Root)), {m_Map, x, y});
+    if (!now.error.empty()) {
+        statusLine = "nothing was changed: " + now.error;
+        return false;
+    }
+    return WriteGame(now.text, "a new game starts at " + m_Map + " " + std::to_string(x) + "," + std::to_string(y));
+}
+
+bool MapViewerModel::SetGame(const GameEditor::Change& change) {
+    statusLine = WhyNotGame();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    const GameEditor::Result now = GameEditor::WithChange(m_Journal.Text(GameFile::PathIn(m_Root)), change);
+    if (!now.error.empty()) {
+        statusLine = "nothing was changed: " + now.error;
+        return false;
+    }
+    const std::string done = GameEditor::InWords(change);
+    return WriteGame(now.text, done.empty() ? "the title and the start menu are as they should be" : done);
+}
+
+std::string MapViewerModel::WindowTitle() const {
+    const bool titled = m_HasGame && GameEditor::TitleProblem(m_GameFile.title).empty();
+    return "Studio: " + (titled ? m_GameFile.title + " - " : std::string()) + m_Map;
+}
+
 void MapViewerModel::SetStory(MapPreview::StoryHolds holds) {
     m_Holds = std::move(holds);
     Rebuild();
@@ -1025,20 +1142,13 @@ Rgba MapViewerModel::PictureArt(const std::string& file) {
     return art;
 }
 
-std::string MapViewerModel::Plain(const std::string& message) const {
-    FriendlyErrors::Words words;
-    words.person = [this](int id) {
-        const CatalogEntry* e = m_Catalog.Find(id, false);
-        return e && e->kind == EntryKind::NPC && !e->name.empty() ? e->name : std::string();
-    };
-    words.thing = [this](const std::string& kind, int id) {
-        const CatalogEntry* e = m_Catalog.Find(id, kind == "tile");
-        if (!e) return std::string();
-        std::string name = MapEditor::DisplayName(*e);
-        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return name;
-    };
-    return FriendlyErrors::Plain(message, words);
+FriendlyErrors::Words MapViewerModel::PlainWords() const { return FriendlyErrors::WordsOf(m_Catalog); }
+
+std::string MapViewerModel::Plain(const std::string& message) const { return FriendlyErrors::Plain(message, PlainWords()); }
+
+std::string MapViewerModel::Plain(const Diagnostic& problem) const {
+    // game.json's own problems name only the field, which says nothing without the file.
+    return Plain((FileName(problem.file) == "game.json" ? "game.json: " : "") + problem.text);
 }
 
 void MapViewerModel::ForgetRedo(Edits& edits) {
@@ -1189,6 +1299,9 @@ void MapViewerModel::WriteRequest(const std::string& map) const {
     std::error_code ec;
     fs::create_directories(request.parent_path(), ec);
     std::ofstream(tmp) << map << '\n' << m_Root << '\n';
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);   // Windows lets another program come to the front only if the one in front says so
+#endif
     fs::rename(tmp, request, ec);
 }
 
@@ -1197,16 +1310,16 @@ bool MapViewerModel::RequestPending() const {
     return fs::exists(fs::u8path(m_Dir) / "viewer.request", ec);
 }
 
-std::string MapViewerModel::TakeRequest() {
+std::optional<std::string> MapViewerModel::TakeRequest() {
     const fs::path request = fs::u8path(m_Dir) / "viewer.request";
     std::string map, root;
     if (std::ifstream in(request); in) {
         std::getline(in, map);
         std::getline(in, root);
     } else {
-        return "";
+        return std::nullopt;
     }
-    if (!root.empty() && root != m_Root) return "";   // for another game's viewer
+    if (!root.empty() && root != m_Root) return std::nullopt;   // for another game's viewer
     std::error_code ec;
     fs::remove(request, ec);
     return map;

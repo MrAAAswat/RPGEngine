@@ -185,3 +185,62 @@ TEST_F(MapEditPanelTest, ThePersonWindowShowsAnEntryWithValuesOfTheWrongType) {
     }
     EXPECT_EQ(window.Shown(), 103);
 }
+
+// Game > Title and menu...: Enter saves what was typed as one step, Esc saves nothing.
+TEST_F(MapEditPanelTest, TheTitleFormSavesOnEnterAndClosesOnEsc) {
+    const std::string game = R"({ "title": "Two", "saves": "two-1a2b", "start": { "map": "R", "x": 2, "y": 2 } })";
+    f.Data("game.json", game);
+    MapViewerModel m{f.Root(), f.Root() + "/mapview"};
+    m.Open("R");
+    ImGuiIO& io = ImGui::GetIO();
+    auto frame = [&] {
+        io.DeltaTime = 1.0f / 60;
+        ImGui::NewFrame();
+        ImGui::Begin("map");
+        const bool saved = panel.DrawForms(m);
+        ImGui::End();
+        ImGui::Render();
+        return saved;
+    };
+    auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        bool saved = frame();
+        io.AddKeyEvent(key, false);
+        saved |= frame();
+        return saved;
+    };
+    auto type = [&](const char* text) {   // over what is there: the box has the keyboard, all of it selected
+        panel.OpenGame(m);
+        for (int i = 0; i < 3; ++i) frame();
+        io.AddInputCharactersUTF8(text);
+        frame();
+        frame();
+    };
+    type("Café");
+    EXPECT_FALSE(press(ImGuiKey_Escape));
+    EXPECT_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
+    EXPECT_FALSE(m.CanUndo());
+
+    std::string longTitle = "Café";   // as long as it gets, and never cut in the middle of a letter
+    for (int i = 0; i < 120; ++i) longTitle += "案";
+    type(longTitle.c_str());
+    EXPECT_TRUE(press(ImGuiKey_Enter)) << m.statusLine;
+    EXPECT_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
+    EXPECT_EQ(m.Game().title, longTitle);
+    ASSERT_EQ(m.History().size(), 1u);
+    ASSERT_TRUE(m.Undo());
+    EXPECT_EQ(m.Game().title, "Two");
+
+    // Another program changed the menu while the form was open, and nobody has looked since: it stays.
+    type("Three");
+    f.Data("game.json", R"({ "title": "Two", "saves": "two-1a2b", "start": { "map": "R", "x": 2, "y": 2 }, "money": false })");
+    EXPECT_TRUE(press(ImGuiKey_Enter)) << m.statusLine;
+    EXPECT_EQ(m.Game().title, "Three");
+    EXPECT_FALSE(m.Game().money);
+    ASSERT_TRUE(m.Undo());
+
+    type(" ");   // no title: Enter saves nothing and the form stays
+    EXPECT_FALSE(press(ImGuiKey_Enter));
+    EXPECT_TRUE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
+    EXPECT_FALSE(m.CanUndo());
+}

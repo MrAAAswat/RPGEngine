@@ -13,9 +13,17 @@
 #include "FramePacer.hpp"
 #include "ScreenTarget.hpp"
 #include "StepInput.hpp"
+#include "MapCatalog.hpp"
 #include "MapViewer.hpp"
 #include "StoryViewer.hpp"
+#include "StartScreen.hpp"
 #include "StoryScript.hpp"
+#include "StudioArgs.hpp"
+#include "FriendlyErrors.hpp"
+#include "GameExport.hpp"
+#include "GameFile.hpp"
+#include "GameFolder.hpp"
+#include "ProcessLauncher.hpp"
 #include "Playtest.hpp"
 #include "RenderStats.hpp"
 #include "PngIO.hpp"
@@ -23,6 +31,13 @@
 #include "RuleForm.hpp"
 #include "Util/Input.hpp"
 #include "Util/Time.hpp"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include <SDL.h>
 #include <spdlog/sinks/base_sink.h>
@@ -37,6 +52,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -45,7 +62,30 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// Two programs are made for games without C++ (games/data/CMakeLists.txt): the
+// Studio, and the player an exported game is started with. The others hold one game.
+#if defined(RPGENGINE_STUDIO)
+constexpr bool IS_STUDIO = true, IS_PLAYER = false;
+#elif defined(RPGENGINE_PLAYER)
+constexpr bool IS_STUDIO = false, IS_PLAYER = true;
+#else
+constexpr bool IS_STUDIO = false, IS_PLAYER = false;
+#endif
+
 void Usage() {
+    if (IS_PLAYER) {
+        std::cerr << "usage: " << fs::u8path(ProcessLauncher::SelfPath()).stem().u8string()
+                  << " [--window WxH] [--script FILE.play [--out DIR] [--hidden]]\n";
+        return;
+    }
+    if (IS_STUDIO)
+        std::cerr << "RPGEngine Studio. Without options it opens its start screen (a picture of it: --screenshot FILE\n"
+                     "[--form new|export] [--window WxH]). RPGEngineStudio --game FOLDER, then nothing to play that game, or one of these\n"
+                     "(without the word RPGEngine); FOLDER is the game's own, with its Resources folder in it.\n"
+                     "RPGEngineStudio --export FOLDER --to OUT [--anyway] [--simple]  checks that game and makes a folder in OUT\n"
+                     "to give to somebody, who can play it without the Studio (--anyway: also with problems; --simple: they are said in plain words).\n"
+                     "RPGEngineStudio --new FOLDER [--title T]  makes a new game there (the title: the folder's name).\n\n";
+
     std::cerr << "usage: RPGEngine [--no-grade] [--window WxH] [--overlay] [--overlay-pane NAME] [--script FILE.play [--out DIR] [--hidden] [--perf] [--overlay-shot PNG]]\n"
                  "       RPGEngine --check [RESOURCES_DIR] [--full] | --schema OUT_DIR | --story-report [FILE.md] | --map-text MAP\n"
                  "       RPGEngine --map-image MAP|FILE|all [--out PATH] [--scale 1..8] [--plain] [--no-grade] [--camera X,Y]\n"
@@ -53,7 +93,8 @@ void Usage() {
                  "       RPGEngine --compare-dumps BEFORE_DIR AFTER_DIR [--max-pixels N]\n"
                  "       RPGEngine --map-view MAP|FILE [--edit|--edit-copy] [--select ID|X,Y:X,Y] [--reveal REF]\n"
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--tool NAME]\n"
-                 "                 [--state start|F1,F2] [--guide]] [--simple] [--import DIR|PNG] | --bench N\n"
+                 "                 [--state start|F1,F2] [--guide] [--form game]] [--simple] [--import DIR|PNG] | --bench N\n"
+                 "                 (the Studio opens the map a new game starts on if none is named)\n"
                  "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple] [--screenshot FILE [--form NAME]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem as it finds them (exit 1 if any),\n"
@@ -94,6 +135,7 @@ void Usage() {
                  "                  (--edit-copy: in a Resources folder a build copied, as for the map)\n"
                  "  --form NAME     (story view, with --screenshot) that form open: situation, flag, rename (a flag\n"
                  "                  selected), remove (a situation selected), node (a conversation open)\n"
+                 "                  (studio, with --screenshot) game: its title and menu, for a game with a game.json\n"
                  "  --reveal REF    (studio) show where a place of the story is on the map: npc:101, zone:hall,\n"
                  "                  trigger:ID, dialogue:ID, map:NTUT#/12/30\n"
                  "  --no-grade  draw without the colour grade in data/display.json\n"
@@ -181,9 +223,10 @@ int RunContentTool(int argc, char** argv) {
         std::vector<std::string>(argv + 1, argv + argc),
         {{"--map-image", 1, 1, {"--plain", "--no-grade"}, {"--out", "--scale", "--camera"}},
          {"--map-palette", 0, 0, {"--no-grade"}, {"--out", "--scale"}},
-         {"--map-view", 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
+         // The Studio opens a game's start map if none is named.
+         {"--map-view", IS_STUDIO ? 0 : 1, 1, {"--edit", "--edit-copy", "--person", "--play", "--guide", "--simple"},
           {"--screenshot", "--at", "--camera", "--prop", "--tile", "--state", "--bench", "--select", "--reveal", "--tool",
-           "--import"}},
+           "--import", "--form"}},
          {"--check", 0, 1, {"--full"}, {}},
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
@@ -218,11 +261,16 @@ int RunContentTool(int argc, char** argv) {
     }
     if (map.tool == "--map-view") {   // has a window, but no game
         auto flag = [&](const char* name) { return map.flags.count(name) ? map.flags.at(name) : ""; };
+        const std::string target = map.positional.empty() ? "" : map.positional[0];
+        if (target.empty() && (!IS_STUDIO || map.flags.count("--bench"))) {
+            std::cerr << "--map-view: needs a map" << std::endl;
+            return 2;
+        }
         if (map.flags.count("--bench")) {   // no window: the edit path's times, on a copy
             const auto names = ContentTools::MapNames();
-            const std::string name = ContentTools::MapTargetName(map.positional[0], names);
+            const std::string name = ContentTools::MapTargetName(target, names);
             if (name.empty()) {
-                std::cerr << "map-view: " << ContentTools::NotAMap(map.positional[0], names) << std::endl;
+                std::cerr << "map-view: " << ContentTools::NotAMap(target, names) << std::endl;
                 return 2;
             }
             const BenchResult result = EditorBench::Run(ResourcePaths::Root(), name, std::stoi(flag("--bench")));
@@ -253,19 +301,20 @@ int RunContentTool(int argc, char** argv) {
         shot.tool = flag("--tool");
         shot.simple = map.flags.count("--simple") > 0;
         shot.import = flag("--import");
+        shot.form = flag("--form");
         if ((shot.person || shot.play) && (shot.file.empty() || cell.empty())) {
             std::cerr << "--map-view: --person and --play go with --at and --screenshot" << '\n';
             return 2;
         }
-        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0 || !shot.tool.empty())) {
-            std::cerr << "--map-view: --at, --camera, --prop, --tile and --tool go with --screenshot" << '\n';
+        if (shot.file.empty() && (!cell.empty() || shot.prop != 0 || shot.tile >= 0 || !shot.tool.empty() || !shot.form.empty())) {
+            std::cerr << "--map-view: --at, --camera, --prop, --tile, --tool and --form go with --screenshot" << '\n';
             return 2;
         }
         if (!cell.empty()) std::tie(shot.x, shot.y) = ParseCell(cell);
         const bool editCopy = map.flags.count("--edit-copy") > 0;
-        return RunMapViewer(map.positional[0], shot,
+        return RunMapViewer(target, shot,
                             editCopy || map.flags.count("--edit") > 0 || shot.prop != 0 || shot.tile >= 0 || shot.person ||
-                                !shot.tool.empty() || !shot.import.empty(),
+                                !shot.tool.empty() || !shot.import.empty() || !shot.form.empty(),
                             editCopy);
     }
 
@@ -302,6 +351,228 @@ int RunContentTool(int argc, char** argv) {
     if (!error.empty()) { std::cerr << error << '\n'; return 1; }
     std::cout << text;
     return 0;
+}
+
+// The Studio and the player use only their own folder's shaders, never the source
+// tree's (as the other programs do as a last resort): a missing file must show here.
+fs::path UseOwnAssets() {
+    const fs::path own = fs::u8path(ProcessLauncher::SelfPath()).parent_path();
+    SetEnv("PTSD_ASSETS_DIR", (own / "ptsd-assets").u8string());
+    return own;
+}
+
+// Says why the game can't be played: on stderr, and in a window for somebody who has no console.
+void SayWhyNot(const std::vector<std::string>& problems, bool scripted) {
+    std::string text;
+    for (const auto& p : problems) text += p + "\n";
+    std::cerr << text;
+    if (!scripted) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "This game can't start", text.c_str(), nullptr);
+}
+
+// What stops a game without C++ from starting at all.
+std::vector<std::string> WhyCantStart() {
+    std::vector<std::string> problems;
+    std::error_code ec;
+    for (const char* shader : {"Base.vert", "Base.frag"}) {
+        const std::string file = std::string(std::getenv("PTSD_ASSETS_DIR")) + "/shaders/" + shader;
+        if (!fs::is_regular_file(fs::u8path(file), ec)) problems.push_back("A file of the program is missing: " + file);
+    }
+    const std::string& root = ResourcePaths::Root();
+    const GameFile game = GameFile::Load(root, problems);
+    if (!game.start.map.empty())
+        for (const char* layer : {"_ground.csv", "_props.csv"}) {
+            if (fs::is_regular_file(fs::u8path(root + "/maps/" + game.start.map + layer), ec)) continue;
+            problems.push_back("The map a new game starts on, " + game.start.map + ", isn't there (maps/" + game.start.map + layer + ")." +
+                               (IS_STUDIO ? " Edit the game, right-click a cell and choose \"The game starts here\"." : ""));
+            break;
+        }
+    if (!problems.empty()) problems.push_back("(in " + root + ")");
+    return problems;
+}
+
+// The Studio by itself. `args`: none, or what draws a picture of it. -1 if they are something else.
+int StartScreenCommand(const std::vector<std::string>& args, const fs::path& own) {
+    StartScreenShot shot;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string value = i + 1 < args.size() ? args[i + 1] : "";
+        if (args[i] == "--screenshot" && !value.empty()) shot.file = value;
+        else if (args[i] == "--form" && (value == "new" || value == "export")) shot.form = value;
+        else if (const auto size = ParseWindowSize(value); args[i] == "--window" && size)
+            std::tie(shot.width, shot.height) = *size;
+        else return -1;
+        ++i;
+    }
+#ifdef _WIN32
+    DWORD process = 0;   // alone on its console: Windows made it for a double click
+    if (GetConsoleProcessList(&process, 1) == 1) FreeConsole();
+#endif
+    ResourcePaths::SetUserFolder("RPGEngine Studio");
+    return RunStartScreen((own / "starter").u8string(), shot);
+}
+
+// --export FOLDER --to OUT [--anyway] [--simple], in the Studio.
+ParsedArgs ParseExport(const std::vector<std::string>& args) {
+    ParsedArgs out = ParseCommandLine(args, {{"--export", 1, 1, {"--anyway", "--simple"}, {"--to"}}});
+    if (out.error.empty() && !out.tool.empty() && out.flags.count("--to") == 0) out.error = "--export: --to FOLDER is missing: where it goes";
+    return out;
+}
+
+std::string OneLine(std::string text) {
+    std::replace_if(text.begin(), text.end(), [](char c) { return c == '\n' || c == '\r'; }, ' ');
+    return text;
+}
+
+// What --check checks, a line each on stdout: a problem, "warning: ..." or "note: ...".
+// `simple`: in plain words, as the studio's simple mode says them. Returns how many problems.
+size_t CheckForExport(bool simple) {
+    std::vector<std::string> ignored;
+    const MapCatalog catalog = MapCatalog::Load(ResourcePaths::Root(), ignored);
+    const FriendlyErrors::Words words = FriendlyErrors::WordsOf(catalog);
+    size_t problems = 0;
+    const auto print = [&](const ContentTools::Finding& f) {
+        const bool problem = f.severity == ContentTools::Finding::Severity::PROBLEM;
+        problems += problem ? 1 : 0;
+        std::string text = f.Text();
+        if (simple) {
+            // A map's file becomes the map's name.
+            const size_t layer = f.file.size() > 4 && f.file.compare(f.file.size() - 4, 4, ".csv") == 0 ? f.file.rfind('_') : std::string::npos;
+            text = FriendlyErrors::Plain(layer == std::string::npos ? text : f.message, words);
+            if (const std::string map = f.file.substr(0, layer); layer != std::string::npos && text.find(map) == std::string::npos)
+                text += " (on the map " + map + ")";
+        }
+        std::cout << (problem ? "" : "warning: ") << OneLine(text) << std::endl;   // seen at once
+    };
+    ContentTools::CheckAll(print);
+    if (problems > 0) return problems;
+    const ContentTools::StoryCheck search = ContentTools::SearchStory(StorySearch::CAP, StorySearch::CHECK_MOVES);
+    for (const auto& w : search.warnings) print(ContentTools::MakeFinding(ContentTools::Finding::Severity::WARNING, w));
+    if (!search.unchecked.empty()) {
+        std::string why;
+        for (const auto& u : search.unchecked) why += (why.empty() ? ": " : "; ") + u;
+        std::cout << "note: not every way through the story was tried" << (simple ? "" : OneLine(why)) << std::endl;
+    }
+    return 0;
+}
+
+// The game's content is checked first. Stdout has a line for each problem, then "warning: ..." and
+// "note: ..." lines, and last "exported to <folder>"; why it can't be done is one line on stderr.
+// The start screen reads all of these.
+int RunExport(const std::vector<std::string>& args) {
+    spdlog::default_logger()->sinks().clear();   // until LogToStderr puts them back: stderr is for that one line
+    const ParsedArgs asked = ParseExport(args);
+    if (const auto problems = WhyCantStart(); !problems.empty()) {
+        std::string why;
+        for (size_t i = 0; i + 1 < problems.size(); ++i) why += (i ? "; " : "") + problems[i];   // the last says where
+        std::cerr << "not exported: this game can't start: " << OneLine(why) << '\n';
+        return 1;
+    }
+    const std::string into = asked.flags.at("--to");   // looked at before the check, which can take a while
+    if (const std::string why = GameExport::WhyNotInto(ResourcePaths::Root(), into); !why.empty()) {
+        std::cerr << "not exported: " << OneLine(why) << '\n';
+        return 1;
+    }
+    if (CheckForExport(asked.flags.count("--simple") > 0) > 0 && asked.flags.count("--anyway") == 0) {
+        std::cerr << "not exported: the check found problems (--anyway exports the game with them)\n";
+        return 1;
+    }
+    const std::string self = ProcessLauncher::SelfPath();
+    const fs::path own = fs::u8path(self).parent_path();
+    const GameExport::From from{ResourcePaths::Root(), (own / ("RPGEnginePlayer" + fs::u8path(self).extension().u8string())).u8string(),
+                                (own / "ptsd-assets" / "shaders").u8string(), (own / "licences").u8string()};
+    std::vector<std::string> errors;   // none: WhyCantStart read it too
+    const GameExport::Result result = GameExport::Export(from, GameFile::Load(from.resources, errors), into);
+    if (!result.error.empty()) {
+        std::cerr << "not exported: " << OneLine(result.error) << '\n';
+        return 1;
+    }
+    for (const auto& note : result.notes) std::cout << "note: " << OneLine(note) << '\n';
+    std::cout << "exported to " << result.folder << std::endl;
+    return 0;
+}
+
+// RPGEngineStudio --new FOLDER [--title T]: a new game, copied from `starter/` beside the Studio.
+int NewGameCommand(const StudioArgs::Call& call, const fs::path& own) {
+    std::string folder, title;
+    bool titled = false;
+    for (size_t i = 0; i < call.args.size(); ++i) {
+        const std::string& arg = call.args[i];
+        std::string error;
+        if (arg == "--title" && i + 1 < call.args.size()) {
+            title = call.args[++i];
+            titled = true;
+        } else if (arg == "--title") {
+            error = "--title needs the game's title";
+        } else if (arg.rfind("--", 0) == 0 && arg != "--new") {
+            error = "--new doesn't go with " + arg;
+        } else if (arg != "--new") {
+            if (!folder.empty()) error = "--new takes one folder (a path with spaces goes between quotes)";
+            folder = arg;
+        }
+        if (!error.empty()) { std::cerr << error << '\n'; return 2; }
+    }
+    if (folder.empty() || !call.game.empty()) {
+        std::cerr << (folder.empty() ? "--new needs a folder for the new game\n" : "--new doesn't go with --game\n");
+        return 2;
+    }
+    if (!titled) title = fs::u8path(folder).filename().u8string();
+    if (const std::string problem = GameFolder::New((own / "starter").u8string(), folder, title, std::random_device{}()); !problem.empty()) {
+        std::cerr << problem << '\n';
+        return 1;
+    }
+    std::vector<std::string> errors;
+    const GameFile game = GameFile::Load(folder + "/Resources", errors);
+    std::cout << "Made \"" << title << "\" in " << folder << "\n"
+              << "Play it:  RPGEngineStudio --game \"" << folder << "\"\n"
+              << "Edit it:  RPGEngineStudio --game \"" << folder << "\" --map-view " << game.start.map << " --edit" << std::endl;
+    return 0;
+}
+
+// The Studio's --game and the player's folder, before anything reads a path. `args`: without the
+// program's name; what is left of them for the rest of main. Returns an exit code, or -1 to go on.
+int PrepareDataGame(std::vector<std::string>& args) {
+    const fs::path own = UseOwnAssets();
+    if (IS_PLAYER) {
+        static const std::set<std::string> takesValue = {"--script", "--out", "--window"};
+        for (size_t i = 0; i < args.size(); ++i)
+            if (takesValue.count(args[i]) && i + 1 < args.size()) ++i;
+            else if (args[i] != "--hidden") { Usage(); return 2; }
+        SetEnv("RPGENGINE_RESOURCE_DIR", (own / "Resources").u8string());
+        std::error_code ec;
+        if (!fs::is_directory(own / "Resources", ec)) {   // the root would be another folder
+            const bool scripted = std::find(args.begin(), args.end(), "--script") != args.end();
+            SayWhyNot({"There is no Resources folder beside the program, in " + own.u8string()}, scripted);
+            return 1;
+        }
+        return -1;
+    }
+    std::error_code ec;
+    StudioArgs::Call call = StudioArgs::Read(args, fs::current_path(ec).u8string());
+    if (!call.error.empty()) { std::cerr << call.error << '\n'; return 2; }
+    args = call.args;
+    if (!args.empty() && args[0] == "--export") {   // names its game itself
+        ParsedArgs asked = ParseExport(args);
+        if (asked.error.empty() && !call.game.empty()) asked.error = "--export FOLDER names the game: leave --game out";
+        if (!asked.error.empty()) { std::cerr << asked.error << '\n'; return 2; }
+        call.game = asked.positional[0];
+    }
+    if (std::find(args.begin(), args.end(), "--new") != args.end()) return NewGameCommand(call, own);
+    if (call.game.empty()) {
+        if (const int code = StartScreenCommand(args, own); code >= 0) return code;
+        if (!args.empty() && (args[0] == "--compare-dumps" || args[0] == "--help")) return -1;   // needs no game
+        std::cerr << args[0] << " needs a game: " << "RPGEngineStudio --game FOLDER ...\n";
+        return 2;
+    }
+    std::string error;
+    const std::string resources = StudioArgs::ResourcesOf(call.game, error);
+    if (resources.empty()) { std::cerr << error << '\n'; return 2; }
+    const fs::path folder = fs::u8path(resources).parent_path();
+    SetEnv("RPGENGINE_RESOURCE_DIR", resources);
+    // What the editor keeps (mapview/) and the author's own saves stay in the game's folder.
+    fs::current_path(folder, ec);
+    if (ec) { std::cerr << "can't work in " << folder.u8string() << ": " << ec.message() << '\n'; return 2; }
+    if (!std::getenv("RPGENGINE_USER_DIR")) SetUserDir(folder / "mapview" / "saves");
+    ProcessLauncher::SetSelfArguments({"--game", folder.u8string()});
+    return -1;
 }
 
 // Prepares the run's folders; saves and settings go to <out>/user, starting empty.
@@ -366,9 +637,22 @@ static void NextFrame(bool wait, Uint64 frameStart) {
 }
 
 int main(int argc, char** argv) {
-    {
+    std::vector<std::string> words(argv, argv + argc);
+    std::vector<char*> pointers;
+    if (IS_STUDIO || IS_PLAYER) {
+        std::vector<std::string> args(words.begin() + (words.empty() ? 0 : 1), words.end());
+        if (const int code = PrepareDataGame(args); code >= 0) return code;
+        words.resize(1);
+        words.insert(words.end(), args.begin(), args.end());
+        for (auto& word : words) pointers.push_back(word.data());
+        pointers.push_back(nullptr);
+        argc = static_cast<int>(words.size());
+        argv = pointers.data();
+    }
+    if (!IS_PLAYER) {
         // A tool's stdout is only its output (--story-script X > f.play runs).
         const LogToStderr logs;
+        if (IS_STUDIO && argc > 1 && words[1] == "--export") return RunExport({words.begin() + 1, words.end()});
         if (const int code = RunContentTool(argc, argv); code >= 0) return code;
     }
 
@@ -399,6 +683,12 @@ int main(int argc, char** argv) {
         }
         else { Usage(); return 2; }
     }
+
+    if (IS_STUDIO || IS_PLAYER)
+        if (const auto problems = WhyCantStart(); !problems.empty()) {
+            SayWhyNot(problems, !scriptPath.empty());
+            return 1;
+        }
 
     std::unique_ptr<Playtest> playtest;
     std::optional<ScriptErrors> scriptErrors;   // after playtest: gone before it

@@ -106,6 +106,13 @@ std::vector<std::string> CheckDisplay();  // display.json
 std::vector<std::string> CheckWarps(const MapCatalog& catalog);
 // Images the game can't load or draw, and NPCs without a sprite.
 std::vector<std::string> CheckImages(const MapCatalog& catalog, ImageSource& images);
+// The pictures the engine's own screens (Resources/UI) and the player (Resources/player) are drawn with: not
+// there, or the game can't load or draw them.
+std::vector<std::string> CheckScreenPictures(ImageSource& images);
+std::vector<std::string> PlayerPictures();   // Player::LoadSprites' names
+const std::vector<std::string>& ScreenPictures();   // their names; a new one in the engine's code goes there too
+// The music files bgm_mapping.json names (and what plays without a "DEFAULT") are there.
+std::vector<std::string> CheckMusic(const MapCatalog& catalog);
 // story.json against the rest of the content. Problems: a situation of any
 // quest that can never be reached, a quest none of whose ends can be, a flag
 // the content uses that "flags" doesn't list but that looks like a typo of one

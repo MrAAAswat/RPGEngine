@@ -39,6 +39,13 @@ namespace ResourcePaths {
     std::string Fallback(const std::string& path);
     std::vector<std::string> Fallback(std::vector<std::string> paths);
 
+    // The font for `kind`: "text" (conversations, lists, the title page) or "menu" (the start menu and the
+    // settings). Fonts/text.ttf and Fonts/menu.ttf, a game's own; a game with only text.ttf uses it for
+    // both. Without them "Fonts/power clear.ttf" and "Fonts/micross.ttf".
+    std::string Font(const std::string& kind);
+    // Whether that font is a game's own.
+    bool HasOwnFont(const std::string& kind);
+
     // Folder for saves and settings (created if missing), without a trailing slash.
     const std::string& UserDir();
     // Which folder that is under SDL's per-user folder: the game's. Call before UserDir.
@@ -61,6 +68,8 @@ namespace ResourcePaths {
         std::string ReadAssetsFrom(const std::string& root);
         // Get()'s path for `relative` (no leading slash) with these folders.
         std::string Resolve(const std::string& root, const std::string& from, const std::string& relative);
+        // Font()'s path with these folders.
+        std::string FontIn(const std::string& root, const std::string& from, const std::string& kind);
         // For tests that need the whole game on a copy: Root() (and AssetsFrom())
         // are `root` until the next call. Returns the root before.
         std::string UseRoot(const std::string& root);

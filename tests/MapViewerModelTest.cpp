@@ -227,12 +227,17 @@ TEST_F(MapViewerModelTest, GarbageInTheLockIsIgnored) {
 
 TEST_F(MapViewerModelTest, RequestIsConsumedOnce) {
     MapViewerModel open = Model();
-    EXPECT_EQ(open.TakeRequest(), "");
+    EXPECT_EQ(open.TakeRequest(), std::nullopt);
     MapViewerModel(f.Root(), folder.generic_u8string()).WriteRequest("W");
     EXPECT_TRUE(open.RequestPending());
     EXPECT_EQ(open.TakeRequest(), "W");
     EXPECT_FALSE(open.RequestPending());
+    EXPECT_EQ(open.TakeRequest(), std::nullopt);
+    // No map named: the window is asked for, on whatever map it shows.
+    MapViewerModel(f.Root(), folder.generic_u8string()).WriteRequest("");
     EXPECT_EQ(open.TakeRequest(), "");
+    EXPECT_FALSE(open.RequestPending());
+    EXPECT_EQ(open.TakeRequest(), std::nullopt);
 }
 
 TEST_F(MapViewerModelTest, OnlyOurProgramsCountAsAnOpenViewer) {
@@ -260,7 +265,7 @@ TEST_F(MapViewerModelTest, AViewerOfAnyOfOurGamesHoldsTheLock) {
     MapViewerModel elsewhere(otherRoot, folder.generic_u8string());
     EXPECT_TRUE(elsewhere.ClaimLock(44, "RPGEngine", alive));
     elsewhere.WriteRequest("X");
-    EXPECT_EQ(first.TakeRequest(), "");
+    EXPECT_EQ(first.TakeRequest(), std::nullopt);
     EXPECT_EQ(elsewhere.TakeRequest(), "X");
     first.ReleaseLock();   // the lock is the other viewer's by now
     EXPECT_TRUE(fs::exists(folder / "viewer.lock"));

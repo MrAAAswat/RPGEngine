@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../../../Resources/schemas/game.schema.json",
+  "title": "Behaviour",
+  "saves": "rpgengine-behaviour",
+  "start": { "map": "Kitchen", "x": 2, "y": 3 }
+}

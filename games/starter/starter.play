@@ -1,0 +1,75 @@
+# The starter from its title to its last screen: every one a new game shows at first.
+#   build/games/data/RPGEngineStudio --game games/starter --script games/starter/starter.play --hidden
+wait_until state TITLE max 60
+wait 5
+dump title
+press S                     # Settings
+wait 5
+dump settings
+press X
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+expect map Room1
+wait 5
+dump room1
+walk Up 2
+walk Left 1
+press Left
+press Z
+wait_until state DIALOGUE max 5
+expect dialogue "Hello! Come in, make yourself at home."
+dump talk
+press Z
+dump talk_keys              # the keys a player needs
+press Z
+dump talk_long
+press Z
+expect state OVERWORLD
+press I
+expect state START_MENU
+dump start_menu
+press Z                     # the bag, still empty
+expect state INVENTORY_MENU
+dump bag_empty
+press X
+wait_until state OVERWORLD max 30
+walk Right 1
+walk Down 4
+wait_until map Room2 max 60
+wait 5
+expect x 5
+expect y 2
+dump room2
+walk Down 4
+walk Right 3
+press Right
+press Z                     # the letter
+wait_until state DIALOGUE max 5
+dump letter
+press Z
+expect items.Letter 1
+expect state OVERWORLD
+press I
+press Z
+press Right                 # Key items
+wait 12
+dump bag_letter
+press X
+wait_until state OVERWORLD max 30
+walk Left 3
+walk Up 5
+wait_until map Room1 max 60
+wait 5
+expect x 7
+expect y 8
+press I
+press Down                  # Save
+wait 12
+press Z
+expect state DIALOGUE
+expect dialogue "The game is saved."
+dump saved
+press Z
+expect state OVERWORLD
+dump back_in_room1
