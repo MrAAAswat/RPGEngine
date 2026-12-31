@@ -38,6 +38,9 @@ public:
     // Whether the start menu shows them.
     virtual bool HasBag() const { return true; }
     virtual bool HasMoney() const { return true; }
+    // How high the player is drawn, as npcs.json's visualOffsetY: at 0 the feet of a picture 24 pixels high
+    // are 2 of its pixels above their cell's lower edge.
+    virtual float PlayerOffsetY() const { return -9.0f; }
     // About a save (its JSON), on the title page: the money and the bag, if the game doesn't say.
     virtual std::string AboutSave(const nlohmann::json& save) const;
 

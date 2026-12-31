@@ -13,6 +13,10 @@
       "description": "Whether the start menu shows money (true if left out).",
       "type": "boolean"
     },
+    "playerOffsetY": {
+      "description": "How high the player is drawn, as visualOffsetY in npcs.json (-9 if left out). 0: the feet of a picture 24 pixels high are 2 pixels above their cell's lower edge.",
+      "type": "number"
+    },
     "saves": {
       "description": "The name of the folder for its saves. Made once; it stays when the title changes, or old saves are lost.",
       "minLength": 1,

@@ -1,0 +1,12 @@
+{ "items": [
+    {"id": 401, "name": "Red arrow", "texture": "RedArrow.png", "shopTexture": "RedArrow.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["A hand-painted arrow on enamel. The red has hardly faded."]},
+    {"id": 402, "name": "Blue arrow", "texture": "BlueArrow.png", "shopTexture": "BlueArrow.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["An enamel arrow, blue. There's a ring on it from somebody's coffee."]},
+    {"id": 403, "name": "Green arrow", "texture": "GreenArrow.png", "shopTexture": "GreenArrow.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["Behind the last pillar, face down in the dust: an enamel sign with a green arrow, painted by hand."]},
+    {"id": 404, "name": "Gu's map", "texture": "OldMap.png", "shopTexture": "OldMap.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["Gu's map of the station as it was. There's a cross on the third shutter in the north corridor."]},
+    {"id": 405, "name": "Service key", "texture": "ServiceKey.png", "shopTexture": "ServiceKey.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["Shen's key, to a door that isn't on the plan any more."]},
+    {"id": 406, "name": "Business card", "texture": "BusinessCard.png", "shopTexture": "BusinessCard.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["IDE. HARBOUR INSURANCE. BLUE LINE OFFICE."]},
+    {"id": 407, "name": "Erhu case", "texture": "ErhuCase.png", "shopTexture": "ErhuCase.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["Hana's case. It's lighter than it looks."]},
+    {"id": 408, "name": "Player's pass", "texture": "PlayersPass.png", "shopTexture": "PlayersPass.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["A pass for the north corridor. \"ERHU\" is written where the name should be."]},
+    {"id": 409, "name": "Hot coffee", "texture": "HotCoffee.png", "shopTexture": "HotCoffee.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["A can of coffee, almost too hot to hold."]},
+    {"id": 410, "name": "Photograph", "texture": "Photo.png", "shopTexture": "Photo.png", "category": "KEY_ITEMS", "zIndex": 0.5, "found": ["The two of you under the lantern. Somebody has a thumb in the corner."]}
+] }

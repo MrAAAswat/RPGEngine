@@ -788,6 +788,7 @@ int main(int argc, char** argv) {
             GameSettings::Save();
         }
         int drawableWidth = 0, drawableHeight = 0;
+        window.KeepOffExclusive();
         window.DrawableSize(drawableWidth, drawableHeight);
         screen.Begin(drawableWidth, drawableHeight);
         if (lastFrameStart != 0) {

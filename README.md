@@ -163,6 +163,18 @@ The same tools on the command line:
 
 [`docs/CONTENT.md`](docs/CONTENT.md) has the recipes: a new room, doors between maps, invisible walls, things to examine, NPCs and clues.
 
+## A game without C++: *Exit Zero*
+
+![A boy in a yellow cap, waiting under the cat clock in the mall](ScreenShots/exit-zero.png)
+
+Your sister is waiting at Exit 0. The map of Sanchuan Main goes from 1 to 43. Eight maps of one maze of a station, a hall, a mall, three platforms and the passages between them, and three missions in any order: a sign painter's lost arrows, a boy waiting under the wrong clock, and a musician with somebody else's case. How you finish each one decides who is there at the end.
+
+```bash
+./build/games/data/RPGEngineStudio --game games/exit_zero
+```
+
+It is only JSON, CSV, pictures and music. The pictures are drawn by scripts with [Pixelbolt](https://github.com/skulitom/Pixelbolt); [`games/exit_zero/README.md`](games/exit_zero/README.md) has the maps, the missions and how to change them.
+
 ## Another game: *Lost Property*
 
 ![The waiting room: the old man has been given an afternoon, and it shows](ScreenShots/lost-property.png)
@@ -215,6 +227,7 @@ To start your own, copy that folder and follow "A new game" in [`docs/CONTENT.md
 │   ├── CaseFile          The case: suspects, proof, endings, and judging an accusation
 │   └── AccusationScreen  Pick a suspect and the clues, read the verdict
 ├── games/lost_property/  Lost Property: its rule, two screens, and all of its own data, maps, art and music
+├── games/exit_zero/      Exit Zero: a whole game without C++, with its own art, music and play scripts
 ├── games/sample/         The smallest game on the engine: start here for a new one
 ├── Resources/
 │   ├── data/             JSON game data: items, NPCs, triggers, props, tiles, music

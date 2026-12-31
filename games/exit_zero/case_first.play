@@ -1,0 +1,103 @@
+# The same story the other way round, with the other choices: nobody comes along but Lin.
+#   build/games/data/RPGEngineStudio --game games/exit_zero --script games/exit_zero/case_first.play --hidden
+wait_until state TITLE max 60
+press Z
+wait_until state DIALOGUE max 300
+settle
+# straight to the guard, and to a shutter: neither lets anybody by
+warp Concourse 17 10
+talk 109
+answer "I'm looking for Exit 0."
+settle
+expect flags.corridor_open null
+# Mr. Ide first: he needs his name
+warp BluePlatform 43 14
+talk 107
+settle
+expect items {}
+warp Mall 20 40
+talk 116
+settle
+warp BluePlatform 43 14
+talk 107
+answer "Mr. Ide? Harbour Insurance?"
+answer "I'll take it back to her."
+settle
+warp Mall 20 40
+talk 106                    # the first time she is spoken to, with her case already in hand
+settle
+expect items {"Business card": 1, "Player's pass": 1}
+# Tao before his mother: he wants the word, and it isn't on offer yet
+warp Mall 42 24
+talk 104
+wait 5
+press Z
+wait 5
+press Z
+wait 5
+press Z
+wait 5
+expect choices ["Please?", "Abracadabra?", "I'll find out."]
+answer "I'll find out."
+settle
+warp Concourse 41 23
+talk 103
+answer "Would he come with a stranger?"
+answer "I'll keep my eyes open."
+settle
+warp Mall 42 24
+talk 104
+answer "Pineapple bun."
+settle
+warp Concourse 41 23
+talk 103
+answer "The whole time."
+settle
+expect flags.kept_taos_secret true
+expect items {"Business card": 1, "Player's pass": 1, "Service key": 1}
+# a key and a pass, and no idea which shutter
+talk 109
+settle
+warp Concourse 45 10
+talk 113
+settle
+expect flags.shutter_open null
+# the arrows, the coffee before anybody asks for it
+warp Passages 35 12
+talk 118
+answer "Press the button."
+settle
+warp GreenPlatform 51 12
+interact 53 12
+settle
+warp Mall 49 27
+talk 117
+answer "It's yours, for the sign."
+settle
+warp RedPlatform 56 14
+talk 119
+answer "Peel it off."
+settle
+warp Passages 42 28
+settle
+talk 102
+answer "They're yours. Keep them."
+settle
+expect flags.arrows_hung null
+warp Concourse 45 10
+talk 113
+settle
+expect flags.shutter_open true
+warp Plaza 23 15
+settle
+talk 115
+answer "You could have said \"the big lantern\"."
+settle
+expect flags.found_lin true
+wait 5
+dump only_lin
+warp Concourse 37 26
+talk 101
+wait 5
+dump forty_four
+settle

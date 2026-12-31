@@ -1,0 +1,11 @@
+{
+  "DEFAULT": "/audio/bgm/Passages.wav",
+  "Concourse": "/audio/bgm/Concourse.wav",
+  "RedPlatform": "/audio/bgm/Passages.wav",
+  "BluePlatform": "/audio/bgm/Passages.wav",
+  "GreenPlatform": "/audio/bgm/Passages.wav",
+  "Passages": "/audio/bgm/Passages.wav",
+  "Mall": "/audio/bgm/Mall.wav",
+  "OldPassage": "/audio/bgm/ExitZero.wav",
+  "Plaza": "/audio/bgm/ExitZero.wav"
+}

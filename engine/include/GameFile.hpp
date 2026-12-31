@@ -15,6 +15,7 @@ struct GameFile {
     std::string saves;           // the name of the folder for its saves; never changes when the title does
     StartPosition start;         // of a new game
     bool bag = true, money = true;   // whether the start menu shows them
+    float playerOffsetY = -9.0f;     // GameDefinition::PlayerOffsetY
 
     // Problems go to `errors` ("game.json: title: is missing"); the rest is read all the same.
     static GameFile Parse(const nlohmann::json& file, std::vector<std::string>& errors);

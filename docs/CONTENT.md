@@ -748,7 +748,9 @@ A game needs no code. `Resources/data/game.json` is what it says about itself:
 ```
 
 `saves` names the folder for its saves (a-z, 0-9, `-`): keep it when the title changes, or players lose
-their saves. `bag` and `money` say whether the start menu shows them (true if left out). `games/sample/`
+their saves. `bag` and `money` say whether the start menu shows them (true if left out). `playerOffsetY` (-9 if left out) is how high the player is
+drawn, as `visualOffsetY` for everybody else: 0 for both puts the feet of a picture 24 pixels high just inside
+their cell. `games/sample/`
 is such a game. `RPGEngineStudio --game FOLDER` plays the one in FOLDER, and takes every tool after it:
 `RPGEngineStudio --game games/sample --check`, `--map-view Kitchen --edit`, `--script FILE.play`. Your own
 saves while you make it, and the editor's backups, are in the folder's `mapview/`.

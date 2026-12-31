@@ -1,4 +1,5 @@
 #include "App.hpp"
+#include "Doorway.hpp"
 #include "GameInput.hpp"
 #include "GameConfig.hpp"
 #include "GameSettings.hpp"
@@ -126,7 +127,7 @@ void App::InitSystems() {
         m_Character->StopMoving();
         TalkTo(npc);
     });
-    m_Character = std::make_shared<Player>(0.0f, 0.0f);
+    m_Character = std::make_shared<Player>(0.0f, 0.0f, m_Definition->PlayerOffsetY());
     m_Game = std::make_unique<GameContext>(*m_Character);
     InitRules();
     m_Map->SetPlayer(m_Character.get());
@@ -411,11 +412,11 @@ void App::HandleOverworldWarping() {
         m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
-        ArriveAt(generated.spawnX, generated.spawnY);
+        ComeThroughDoor(generated.spawnX, generated.spawnY);
     } 
     else {
         m_Map->LoadLevel(dest.levelPath); 
-        ArriveAt(dest.spawnX, dest.spawnY);
+        ComeThroughDoor(dest.spawnX, dest.spawnY);
         LOG_INFO("Warped to prop ID: {}", m_Map->GetPropType(dest.spawnX, dest.spawnY));
     }
 }
@@ -432,6 +433,17 @@ void App::ArriveAt(int x, int y) {
     m_MenuKey.Forget();
     m_SaveKey.Forget();
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
+}
+
+void App::ComeThroughDoor(int x, int y) {
+    ArriveAt(x, y);
+    using Direction = Character::Direction;
+    const Direction now = m_Character->GetFacingDirection();
+    const glm::ivec2 facing = now == Direction::UP ? glm::ivec2(0, -1) : now == Direction::DOWN ? glm::ivec2(0, 1)
+                            : now == Direction::LEFT ? glm::ivec2(-1, 0) : glm::ivec2(1, 0);
+    const glm::ivec2 way = Doorway::WayIn(
+        [&](int dx, int dy) { return m_Map->GetPropType(x + dx, y + dy) == GameConfig::PROP_INVISIBLE_DOOR; }, facing);
+    m_Character->ComeIn(way.y < 0 ? Direction::UP : way.y > 0 ? Direction::DOWN : way.x < 0 ? Direction::LEFT : Direction::RIGHT);
 }
 
 // ==========================================

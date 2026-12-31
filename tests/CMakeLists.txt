@@ -49,6 +49,10 @@ if(TARGET RPGEngineStudio)
     # What every new game starts as: no problems, and no warnings either.
     add_test(NAME StarterGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/starter --check)
     set_tests_properties(StarterGame.ContentIsValid PROPERTIES FAIL_REGULAR_EXPRESSION "warning:")
+    # Exit Zero: no problems and no warnings. Its three missions can be done in any order, more orders than the
+    # story search plays in a --check, so this looks at what it says and not at its exit code (3: INCOMPLETE).
+    add_test(NAME ExitZeroGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/exit_zero --check)
+    set_tests_properties(ExitZeroGame.ContentIsValid PROPERTIES PASS_REGULAR_EXPRESSION "no problems in" FAIL_REGULAR_EXPRESSION "warning:")
     add_test(NAME Studio.NewGame
         COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/NewGame.cmake)

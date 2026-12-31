@@ -150,6 +150,7 @@ set(INCLUDE_FILES
     ShopMenu.hpp
     ShopData.hpp
     ShopList.hpp
+    Doorway.hpp
     Sight.hpp
     ItemDatabase.hpp
     TitleScreen.hpp
@@ -295,6 +296,7 @@ set(TEST_FILES
     MapDrawListTest.cpp
     MapGroundMeshTest.cpp
     LightingTest.cpp
+    DoorwayTest.cpp
     SightTest.cpp
     ShopListTest.cpp
     SpriteAnimationTest.cpp

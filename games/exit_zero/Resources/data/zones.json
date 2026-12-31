@@ -1,0 +1,3 @@
+{ "zones": [
+    {"id": "the_crossing", "map": "Passages", "x": 38, "y": 24, "w": 8, "h": 7}
+] }

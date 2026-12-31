@@ -191,6 +191,7 @@ private:
     void HandleOverworldWarping();
     // After any map is loaded: the player stands at x,y of it, still, and its music plays.
     void ArriveAt(int x, int y);
+    void ComeThroughDoor(int x, int y);   // ArriveAt, facing into the room
     void PlacePlayer(int x, int y);   // the same without the music (check_map only looks at maps)
 
     void HandleGlobalShortcuts();

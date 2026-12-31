@@ -14,6 +14,7 @@ public:
     StartPosition Start() const override { return m_File.start; }
     bool HasBag() const override { return m_File.bag; }
     bool HasMoney() const override { return m_File.money; }
+    float PlayerOffsetY() const override { return m_File.playerOffsetY; }
 
     // No modules, no rules and no screens of its own.
     void SetUp(GameContext&, Rules&, DialogueLibrary&, std::vector<std::string>& errors) override {

@@ -1,0 +1,58 @@
+{
+  "triggers": [
+    {
+      "id": "lins_message",
+      "on": "MapEntered",
+      "map": "RedPlatform",
+      "once": true,
+      "then": [
+        {
+          "say": [
+            "Sanchuan Main. Everybody gets off, and everybody seems to know where they're going.",
+            "There's a message from your sister. \"I'm at Exit 0, under the lantern. Don't look at the map. Ask people! - Lin\"",
+            "You look at the map. The exits go from 1 to 43."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "first_crossing",
+      "on": "ZoneEntered",
+      "zone": "the_crossing",
+      "once": true,
+      "then": [
+        {
+          "say": "Three lines run together on the floor here: red, blue, green. Whoever painted them had a steady hand."
+        }
+      ]
+    },
+    {
+      "id": "first_old_part",
+      "on": "MapEntered",
+      "map": "OldPassage",
+      "once": true,
+      "then": [
+        {
+          "say": [
+            "It's quiet. You hadn't noticed how loud the station was.",
+            "The lamps are on. The tiles on the floor are worn in the middle, where people used to walk."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "first_plaza",
+      "on": "MapEntered",
+      "map": "Plaza",
+      "once": true,
+      "then": [
+        {
+          "say": [
+            "Air.",
+            "It's evening. Behind you, over the door, there's an enormous 0."
+          ]
+        }
+      ]
+    }
+  ]
+}

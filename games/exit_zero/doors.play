@@ -1,0 +1,517 @@
+# Every door of the station, both ways, by walking into it. (The shutter's needs it open.)
+#   build/games/data/RPGEngineStudio --game games/exit_zero --script games/exit_zero/doors.play --hidden
+wait_until state TITLE max 60
+press Z
+wait_until state DIALOGUE max 300
+settle
+flag shutter_open
+warp RedPlatform 12 12
+wait 3
+settle
+press Left
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 39
+expect y 35
+expect facing "Up"
+warp RedPlatform 12 13
+wait 3
+settle
+press Left
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 40
+expect y 35
+expect facing "Up"
+warp Concourse 39 35
+wait 3
+settle
+press Down
+wait_until map RedPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 12
+expect facing "Right"
+warp Concourse 40 35
+wait 3
+settle
+press Down
+wait_until map RedPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 13
+expect facing "Right"
+warp RedPlatform 45 14
+wait 3
+settle
+press Up
+wait_until map Passages max 60
+wait 3
+settle
+expect x 16
+expect y 49
+expect facing "Up"
+warp RedPlatform 46 14
+wait 3
+settle
+press Up
+wait_until map Passages max 60
+wait 3
+settle
+expect x 17
+expect y 49
+expect facing "Up"
+warp Passages 16 49
+wait 3
+settle
+press Down
+wait_until map RedPlatform max 60
+wait 3
+settle
+expect x 45
+expect y 14
+expect facing "Down"
+warp Passages 17 49
+wait 3
+settle
+press Down
+wait_until map RedPlatform max 60
+wait 3
+settle
+expect x 46
+expect y 14
+expect facing "Down"
+warp BluePlatform 12 12
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 32
+expect y 45
+expect facing "Up"
+warp BluePlatform 12 13
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 33
+expect y 45
+expect facing "Up"
+warp Mall 32 45
+wait 3
+settle
+press Down
+wait_until map BluePlatform max 60
+wait 3
+settle
+expect x 12
+expect y 12
+expect facing "Right"
+warp Mall 33 45
+wait 3
+settle
+press Down
+wait_until map BluePlatform max 60
+wait 3
+settle
+expect x 12
+expect y 13
+expect facing "Right"
+warp BluePlatform 49 12
+wait 3
+settle
+press Right
+wait_until map Passages max 60
+wait 3
+settle
+expect x 44
+expect y 49
+expect facing "Up"
+warp BluePlatform 49 13
+wait 3
+settle
+press Right
+wait_until map Passages max 60
+wait 3
+settle
+expect x 45
+expect y 49
+expect facing "Up"
+warp Passages 44 49
+wait 3
+settle
+press Down
+wait_until map BluePlatform max 60
+wait 3
+settle
+expect x 49
+expect y 12
+expect facing "Left"
+warp Passages 45 49
+wait 3
+settle
+press Down
+wait_until map BluePlatform max 60
+wait 3
+settle
+expect x 49
+expect y 13
+expect facing "Left"
+warp GreenPlatform 12 12
+wait 3
+settle
+press Left
+wait_until map Passages max 60
+wait 3
+settle
+expect x 69
+expect y 44
+expect facing "Left"
+warp GreenPlatform 12 13
+wait 3
+settle
+press Left
+wait_until map Passages max 60
+wait 3
+settle
+expect x 69
+expect y 45
+expect facing "Left"
+warp Passages 69 44
+wait 3
+settle
+press Right
+wait_until map GreenPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 12
+expect facing "Right"
+warp Passages 69 45
+wait 3
+settle
+press Right
+wait_until map GreenPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 13
+expect facing "Right"
+warp GreenPlatform 12 16
+wait 3
+settle
+press Left
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 66
+expect y 45
+expect facing "Up"
+warp GreenPlatform 12 17
+wait 3
+settle
+press Left
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 67
+expect y 45
+expect facing "Up"
+warp Concourse 66 45
+wait 3
+settle
+press Down
+wait_until map GreenPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 16
+expect facing "Right"
+warp Concourse 67 45
+wait 3
+settle
+press Down
+wait_until map GreenPlatform max 60
+wait 3
+settle
+expect x 12
+expect y 17
+expect facing "Right"
+warp Concourse 12 20
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 65
+expect y 15
+expect facing "Left"
+warp Concourse 12 21
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 65
+expect y 16
+expect facing "Left"
+warp Mall 65 15
+wait 3
+settle
+press Right
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 12
+expect y 20
+expect facing "Right"
+warp Mall 65 16
+wait 3
+settle
+press Right
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 12
+expect y 21
+expect facing "Right"
+warp Concourse 13 42
+wait 3
+settle
+press Down
+wait_until map Mall max 60
+wait 3
+settle
+expect x 65
+expect y 43
+expect facing "Left"
+warp Concourse 14 42
+wait 3
+settle
+press Down
+wait_until map Mall max 60
+wait 3
+settle
+expect x 65
+expect y 44
+expect facing "Left"
+warp Mall 65 43
+wait 3
+settle
+press Right
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 13
+expect y 42
+expect facing "Up"
+warp Mall 65 44
+wait 3
+settle
+press Right
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 14
+expect y 42
+expect facing "Up"
+warp Concourse 66 12
+wait 3
+settle
+press Up
+wait_until map Passages max 60
+wait 3
+settle
+expect x 62
+expect y 9
+expect facing "Down"
+warp Concourse 67 12
+wait 3
+settle
+press Up
+wait_until map Passages max 60
+wait 3
+settle
+expect x 63
+expect y 9
+expect facing "Down"
+warp Passages 62 9
+wait 3
+settle
+press Up
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 66
+expect y 12
+expect facing "Down"
+warp Passages 63 9
+wait 3
+settle
+press Up
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 67
+expect y 12
+expect facing "Down"
+warp Concourse 53 43
+wait 3
+settle
+press Down
+wait_until map Passages max 60
+wait 3
+settle
+expect x 18
+expect y 9
+expect facing "Down"
+warp Concourse 54 43
+wait 3
+settle
+press Down
+wait_until map Passages max 60
+wait 3
+settle
+expect x 19
+expect y 9
+expect facing "Down"
+warp Passages 18 9
+wait 3
+settle
+press Up
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 53
+expect y 43
+expect facing "Up"
+warp Passages 19 9
+wait 3
+settle
+press Up
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 54
+expect y 43
+expect facing "Up"
+warp Mall 12 32
+wait 3
+settle
+press Left
+wait_until map Passages max 60
+wait 3
+settle
+expect x 12
+expect y 22
+expect facing "Right"
+warp Mall 12 33
+wait 3
+settle
+press Left
+wait_until map Passages max 60
+wait 3
+settle
+expect x 12
+expect y 23
+expect facing "Right"
+warp Passages 12 22
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 12
+expect y 32
+expect facing "Right"
+warp Passages 12 23
+wait 3
+settle
+press Left
+wait_until map Mall max 60
+wait 3
+settle
+expect x 12
+expect y 33
+expect facing "Right"
+warp Concourse 45 9
+wait 3
+settle
+press Up
+wait_until map OldPassage max 60
+wait 3
+settle
+expect x 32
+expect y 33
+expect facing "Up"
+warp OldPassage 32 33
+wait 3
+settle
+press Down
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 45
+expect y 9
+expect facing "Down"
+warp OldPassage 33 33
+wait 3
+settle
+press Down
+wait_until map Concourse max 60
+wait 3
+settle
+expect x 45
+expect y 9
+expect facing "Down"
+warp OldPassage 47 10
+wait 3
+settle
+press Right
+wait_until map Plaza max 60
+wait 3
+settle
+expect x 22
+expect y 12
+expect facing "Down"
+warp OldPassage 47 11
+wait 3
+settle
+press Right
+wait_until map Plaza max 60
+wait 3
+settle
+expect x 23
+expect y 12
+expect facing "Down"
+warp Plaza 22 12
+wait 3
+settle
+press Up
+wait_until map OldPassage max 60
+wait 3
+settle
+expect x 47
+expect y 10
+expect facing "Left"
+warp Plaza 23 12
+wait 3
+settle
+press Up
+wait_until map OldPassage max 60
+wait 3
+settle
+expect x 47
+expect y 11
+expect facing "Left"

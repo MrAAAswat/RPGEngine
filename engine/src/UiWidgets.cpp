@@ -4,10 +4,14 @@
 #include "ResourceManager.hpp"
 #include "ResourcePaths.hpp"
 #include "TextWrap.hpp"
+#include "Util/Image.hpp"
 #include "Util/Keycode.hpp"
+#include "Util/Logger.hpp"
 
+#include <SDL_image.h>
 #include <SDL_ttf.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <sstream>
@@ -35,6 +39,105 @@ std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::s
     object->SetVisible(false);
     renderer.AddChild(object);
     return object;
+}
+
+std::vector<std::shared_ptr<Util::GameObject>> Panel(Util::Renderer& renderer, const std::string& path, float x, float y,
+                                                     float width, float height, float z, int edge) {
+    std::vector<std::shared_ptr<Util::GameObject>> pieces;
+    const float e = static_cast<float>(edge);
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            // Not the image store's: every piece shows another part of the picture.
+            auto image = std::make_shared<Util::Image>(ResourcePaths::Fallback(ResourcePath(path)));
+            const glm::vec2 full = image->GetSize();
+            const int fromX[] = {0, edge, static_cast<int>(full.x) - edge}, fromY[] = {0, edge, static_cast<int>(full.y) - edge};
+            const int wide[] = {edge, static_cast<int>(full.x) - 2 * edge, edge}, high[] = {edge, static_cast<int>(full.y) - 2 * edge, edge};
+            image->SetSrcRect(fromX[column], fromY[row], wide[column], high[row]);
+            const float w = column == 1 ? width - 2 * e : e, h = row == 1 ? height - 2 * e : e;
+            auto piece = std::make_shared<Util::GameObject>();
+            piece->SetDrawable(image);
+            piece->SetZIndex(z);
+            piece->m_Transform.scale = {w / full.x, h / full.y};
+            piece->m_Transform.translation = {x + static_cast<float>(column - 1) * (width - e) / 2.0f,
+                                              y - static_cast<float>(row - 1) * (height - e) / 2.0f};
+            piece->SetVisible(false);
+            renderer.AddChild(piece);
+            pieces.push_back(piece);
+        }
+    }
+    return pieces;
+}
+
+// ---- Fill ----
+
+namespace {
+struct FillProgram {
+    GLuint id = 0, vertices = 0;
+    GLint model = -1, projection = -1, color = -1;
+
+    static GLuint Shader(GLenum type, const char* source) {
+        const GLuint shader = glCreateShader(type);
+        glShaderSource(shader, 1, &source, nullptr);
+        glCompileShader(shader);
+        return shader;
+    }
+    FillProgram() {
+        const GLuint vertex = Shader(GL_VERTEX_SHADER, R"(#version 410 core
+uniform mat4 model, projection;
+void main() {
+    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) - 0.5;
+    gl_Position = projection * model * vec4(corner, 0, 1);
+})");
+        const GLuint fragment = Shader(GL_FRAGMENT_SHADER, R"(#version 410 core
+uniform vec4 color;
+out vec4 fragColor;
+void main() { fragColor = color; })");
+        id = glCreateProgram();
+        glAttachShader(id, vertex);
+        glAttachShader(id, fragment);
+        glLinkProgram(id);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(id, GL_LINK_STATUS, &linked);
+        if (!linked) LOG_ERROR("Ui::Fill: its shader doesn't link");
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        glGenVertexArrays(1, &vertices);
+        model = glGetUniformLocation(id, "model");
+        projection = glGetUniformLocation(id, "projection");
+        color = glGetUniformLocation(id, "color");
+    }
+};
+}  // namespace
+
+void Fill::Draw(const Core::Matrices& data) {
+    static const FillProgram program;   // until the program ends
+    glUseProgram(program.id);
+    glUniformMatrix4fv(program.model, 1, GL_FALSE, &data.m_Model[0][0]);
+    glUniformMatrix4fv(program.projection, 1, GL_FALSE, &data.m_Projection[0][0]);
+    glUniform4f(program.color, m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f);
+    glBindVertexArray(program.vertices);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+Util::Color MainColor(const std::string& path, const Util::Color& otherwise) {
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> loaded(
+        IMG_Load(ResourcePaths::Fallback(ResourcePath(path)).c_str()), SDL_FreeSurface);
+    if (!loaded) return otherwise;
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> picture(
+        SDL_ConvertSurfaceFormat(loaded.get(), SDL_PIXELFORMAT_RGBA32, 0), SDL_FreeSurface);
+    if (!picture) return otherwise;
+    std::map<std::array<Uint8, 3>, int> counts;
+    std::array<Uint8, 3> most{};
+    int best = 0;
+    for (int y = 0; y < picture->h; ++y) {
+        const Uint8* p = static_cast<const Uint8*>(picture->pixels) + y * picture->pitch;
+        for (int x = 0; x < picture->w; ++x, p += 4) {
+            if (p[3] < 128) continue;
+            const std::array<Uint8, 3> color{p[0], p[1], p[2]};
+            if (++counts[color] > best) { best = counts[color]; most = color; }
+        }
+    }
+    return best ? Util::Color(most[0], most[1], most[2]) : otherwise;
 }
 
 glm::vec2 OnPixels(float x, float y, glm::vec2 size) {
