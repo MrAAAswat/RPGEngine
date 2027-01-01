@@ -363,7 +363,7 @@ private:
             const Effect* only = nullptr;
             size_t changing = 0;
             for (const auto& e : es)
-                if (e.kind != "say" && e.kind != "shop") {
+                if (e.kind != "say" && e.kind != "shop" && e.kind != "ending") {
                     ++changing;
                     only = &e;
                 }
@@ -396,7 +396,7 @@ private:
                     Give({"map", target->mapFile}, guard);
                 continue;
             }
-            if (e.kind == "say" || e.kind == "shop") continue;   // the search buys nothing
+            if (e.kind == "say" || e.kind == "shop" || e.kind == "ending") continue;   // it buys nothing, and plays on after an ending
             const KindInfo* info = m_Rules.Info(e.kind);
             const bool says = info && !info->topic.empty() && (info->use == KindInfo::Use::SETS || info->use == KindInfo::Use::CLEARS);
             const auto names = says ? info->spec.NamesIn(e.arg, info->topic) : std::vector<std::string>{};
@@ -802,6 +802,10 @@ void Explorer::Watch() {
         };
         if (!has(StoryIndex::Use::SETS)) continue;   // nothing gives it: StoryReach's checks say so
         const auto& [topic, name] = key;
+        if (topic == "flag" && m_Story) {   // an answer that shuts out another is meant to
+            const auto flag = m_Story->Flags().find(name);
+            if (flag != m_Story->Flags().end() && flag->second.choice) continue;
+        }
         std::optional<Conditions> probe;
         if (topic == "screen") {
             if (m_S.menuScreens.count(name)) continue;
@@ -1756,9 +1760,10 @@ void Explorer::Analyse(StorySearch::Result& r) {
     if (std::any_of(m_S.index.Triggers().begin(), m_S.index.Triggers().end(), waitsForAny) ||
         (m_S.dialogues.Presentable().topic == "item" && std::any_of(m_S.index.Starts().begin(), m_S.index.Starts().end(), takesAny)))
         r.unbought = m_Screen.sold;
+    const auto onlyWords = [](const StoryIndex::Entry& e) { return e.where.kind == "ending"; };   // a page's "if" opens nothing
     for (const auto& item : m_Screen.sold)
         for (const auto& e : m_S.index.Of("item", item))
-            if (e.live && e.use != StoryIndex::Use::SETS) r.unbought.insert(item);
+            if (e.live && e.use != StoryIndex::Use::SETS && !onlyWords(e)) r.unbought.insert(item);
 
     // The other way round: the player can sell any thing somebody pays for, in any
     // shop, and then be without it. A trigger on ItemObtained doesn't need them to have it still.
@@ -1769,8 +1774,8 @@ void Explorer::Analyse(StorySearch::Result& r) {
             if (ItemDatabase::GetProperties(item).sellPrice <= 0) continue;
             const auto uses = m_S.index.Of("item", item);
             const bool given = std::any_of(uses.begin(), uses.end(), [](const auto& e) { return e.live && e.use == StoryIndex::Use::SETS; });
-            const bool asked = any || std::any_of(uses.begin(), uses.end(), [](const auto& e) {
-                return e.live && e.use != StoryIndex::Use::SETS && !(e.where.kind == "trigger" && e.where.pointer == "/item");
+            const bool asked = any || std::any_of(uses.begin(), uses.end(), [&](const auto& e) {
+                return e.live && e.use != StoryIndex::Use::SETS && !onlyWords(e) && !(e.where.kind == "trigger" && e.where.pointer == "/item");
             });
             if (given && asked) r.unsold.insert(item);
         }

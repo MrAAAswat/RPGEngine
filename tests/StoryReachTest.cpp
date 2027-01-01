@@ -1,6 +1,7 @@
 // What a player can ever get to, and the checks built on it.
 #include "Casebook.hpp"
 #include "ContentTools.hpp"
+#include "Endings.hpp"
 #include "MapFixture.hpp"
 #include "Story.hpp"
 #include "StoryIndex.hpp"
@@ -235,6 +236,40 @@ TEST_F(StoryReachTest, OutlineChecksNameWhatCantBeReached) {
     EXPECT_EQ(found.problems[6],
               "npcs.json: NPC 103 (Chief) on T then (npc:103#/then/1/set_flag): flag \"aksed\" is not in story.json's flags (strictFlags); "
               "did you mean \"asked\"?");
+}
+
+// An ending nothing leads to, or that may have only its title to show, is a warning; one whose
+// way can never be walked is a problem.
+TEST_F(StoryReachTest, EndingsAreJudgedWithTheOutline) {
+    const char* text = R"({"situations": [], "endings": [
+        {"id": "home", "title": "Home", "pages": [{"lines": ["Home."]}]},
+        {"id": "nobody", "title": "Nobody", "pages": [{"lines": ["?"]}]},
+        {"id": "far", "title": "Far", "pages": [{"lines": ["?"]}]},
+        {"id": "quiet", "title": "Quiet", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"flag": "asked"}], "lines": ["Asked."]}]},
+        {"id": "both", "title": "Both", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"not_flag": "met"}], "lines": ["Not met."]}]},
+        {"id": "not_both", "title": "Not both", "pages": [{"if": [{"not": {"flag": "met"}}], "lines": ["Not met."]},
+            {"if": [{"any": [{"flag": "met"}, {"flag": "asked"}]}], "lines": ["Met or asked."]}]},
+        {"id": "other", "title": "Other", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."], "else": ["Not met."]}]},
+        {"id": "empty", "title": "Empty"}]})";
+    f.Data("story.json", text);
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "dialogue": "ask", "then": [{"set_flag": "met"}, {"ending": "home"}, {"ending": "quiet"},
+            {"ending": "both"}, {"ending": "not_both"}, {"ending": "other"}, {"ending": "empty"}]},
+        {"id": 105, "texture": "Chief", "then": [{"ending": "far"}]}]})");
+    Story story;
+    RegisterStoryRules(rules, story);
+    RegisterEndingRules(rules, story, screen);
+    Lines errors;
+    story.ReadIds(json::parse(text));
+    story.Define(json::parse(text), rules, errors);
+    ASSERT_EQ(errors, Lines{});
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    const auto found = ContentTools::CheckStoryOutline(story, Find(), index, f.Root());
+    EXPECT_EQ(found.problems, (Lines{"story.json: ending \"far\": can never be shown: nothing that leads to it can happen (NPC 105 (Chief) on Far then)"}));
+    EXPECT_EQ(found.warnings, (Lines{"story.json: ending \"nobody\": nothing leads to it",
+                                     "story.json: ending \"quiet\": may have only its title to show: every page has an \"if\" that may not hold",
+                                     "story.json: ending \"empty\": has only its title to show: no page"}));
 }
 
 // An "after" that names no situation is an error of its own (Story::Define says it

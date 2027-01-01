@@ -178,9 +178,12 @@ void StoryIndex::ReadTriggers(const json& file) {
     }
 }
 
-void StoryIndex::ReadSituations(const json& file) {
+void StoryIndex::ReadStory(const json& file) {
     std::vector<std::string> errors;
     Story().Define(file, m_Rules, errors);
+    const auto wrong = [&](const std::string& label) {
+        return std::any_of(errors.begin(), errors.end(), [&](const std::string& e) { return e.rfind("story.json: " + label + ":", 0) == 0; });
+    };
     const json& situations = ListIn(file, "situations");
     std::set<std::string> ids;
     for (size_t i = 0; i < situations.size(); ++i) {
@@ -193,9 +196,7 @@ void StoryIndex::ReadSituations(const json& file) {
         const StoryRef ref{"situation", id, ""};
         const std::string label = "situation \"" + id + "\"";
         const bool twice = !ids.insert(id).second;
-        if (twice || std::any_of(errors.begin(), errors.end(),
-                                 [&](const std::string& e) { return e.rfind("story.json: " + label + ":", 0) == 0; }))
-            AddBroken("story.json", label, twice ? StoryRef{} : ref, s);
+        if (twice || wrong(label)) AddBroken("story.json", label, twice ? StoryRef{} : ref, s);
         Add("situation", id, Use::SETS, ref, "story.json");   // reached when its "when" holds
         const json after = s.value("after", json());
         const std::vector<std::string> before = ArgSpec::Names("situation").NamesIn(after, "situation");
@@ -204,6 +205,26 @@ void StoryIndex::ReadSituations(const json& file) {
             Add("situation", before[a], Use::READS, at, label + " after");
         }
         if (s.contains("when")) Walk(s["when"], ref.Child("when"), label + " when");
+    }
+
+    // What the endings' pages ask about.
+    const json& endings = ListIn(file, "endings");
+    ids.clear();
+    for (size_t i = 0; i < endings.size(); ++i) {
+        const json& e = endings[i];
+        const std::string id = Fields(e).Text("id", "");
+        if (id.empty()) {
+            AddBroken("story.json", Nth("endings", i), {}, e);
+            continue;
+        }
+        const StoryRef ref{"ending", id, ""};
+        const std::string label = "ending \"" + id + "\"";
+        const bool twice = !ids.insert(id).second;
+        if (twice || wrong(label)) AddBroken("story.json", label, twice ? StoryRef{} : ref, e);
+        const json& pages = ListIn(e, "pages");
+        for (size_t p = 0; p < pages.size(); ++p)
+            if (pages[p].is_object() && pages[p].contains("if"))
+                Walk(pages[p]["if"], ref.Child("pages").Child(p).Child("if"), label + " page " + std::to_string(p + 1));
     }
 }
 
@@ -249,7 +270,7 @@ void StoryIndex::Read(const std::string& root, const GameDefinition* game) {
         Walk(dialogue, ref, label);
     }
     ReadTriggers(ReadFile(root + "/data/triggers.json"));
-    ReadSituations(ReadFile(root + "/data/story.json"));
+    ReadStory(ReadFile(root + "/data/story.json"));
     if (game) game->AddStoryUses(m_Rules, *this, root);
 }
 

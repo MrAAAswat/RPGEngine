@@ -379,6 +379,26 @@ Words WordsOf(const MapCatalog& catalog) {
     return words;
 }
 
+namespace {
+
+// An ending of story.json (ContentTools::CheckStoryOutline), or "" if it isn't about one.
+std::string EndingProblem(const std::string& message) {
+    static const std::regex ENDING(R"re(story\.json: ending "([^"]*)": (.*))re");
+    std::smatch m;
+    if (!std::regex_match(message, m, ENDING)) return "";
+    const std::string ending = "The ending \"" + m[1].str() + "\" ", why = m[2].str();
+    const auto starts = [&](const char* text) { return why.rfind(text, 0) == 0; };
+    if (starts("nothing leads to it")) return ending + "never happens: nothing leads to it yet. Choose when it happens in Endings";
+    if (starts("can never be shown"))
+        return ending + "can never happen: the player can't get to what leads to it, or what it asks for never holds";
+    if (starts("may have only its title"))
+        return ending + "may have only its title to show: give a page words for \"otherwise\", or one that is always shown";
+    if (starts("has only its title")) return ending + "has only its title to show: write a page for it";
+    return "";
+}
+
+}  // namespace
+
 std::string Plain(const std::string& message, const Words& words) {
     static const std::regex FILE(R"(^([A-Za-z0-9_]+\.(json|csv|txt))(:\d+)?: )");
     static const std::regex ZONE(R"re(^zone "([^"]*)": )re");
@@ -387,6 +407,7 @@ std::string Plain(const std::string& message, const Words& words) {
     static const std::regex TRIGGER_AT(R"(^triggers\[(\d+)\]: )");
     static const std::regex SEGMENT(R"(^([A-Za-z_][A-Za-z0-9_]*(\[\d+\])?(\.[A-Za-z_]+(\[\d+\])?)*): )");
     if (const std::string file = FileProblem(message); !file.empty()) return file;
+    if (const std::string ending = EndingProblem(message); !ending.empty()) return ending;
     std::string rest = message;
     std::smatch m;
     if (const std::string game = GameProblem(message, words); !game.empty()) return game;

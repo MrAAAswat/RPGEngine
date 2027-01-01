@@ -2,6 +2,7 @@
 
 #include "Character.hpp"
 #include "ColorGrade.hpp"
+#include "Endings.hpp"
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
 #include "Fields.hpp"
@@ -383,6 +384,17 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
             out.problems.push_back(FileOf(first.where, root) + ": " + first.label + " (" + first.where.Text() + "): flag \"" +
                                    old + "\" was renamed to \"" + name + "\" (story.json: flags: \"" + name + "\": was)");
         }
+    for (const auto& e : story.GameEndings()) {
+        const std::string where = "story.json: ending \"" + e.id + "\": ";
+        std::string from;
+        for (const auto& use : index.Of("ending", e.id))
+            if (use.use == StoryIndex::Use::SETS) from += (from.empty() ? "" : ", ") + use.label;
+        if (from.empty()) out.warnings.push_back(where + "nothing leads to it");
+        else if (!reach.Got("ending", e.id)) out.problems.push_back(where + "can never be shown: nothing that leads to it can happen (" + from + ")");
+        if (e.pages.empty()) out.warnings.push_back(where + "has only its title to show: no page");
+        else if (Endings::MayBeSilent(e))
+            out.warnings.push_back(where + "may have only its title to show: every page has an \"if\" that may not hold");
+    }
     const auto& listed = story.Flags();
     if (listed.empty() && !story.StrictFlags()) return out;
     std::vector<std::string> names;
@@ -510,6 +522,7 @@ int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves) {
     if (problems == 0) {
         const StoryCheck search = SearchStory(StorySearch::CAP, args.flags.count("--full") ? 0 : maxMoves);
         for (const auto& w : search.warnings) print(MakeFinding(Finding::Severity::WARNING, w));
+        for (const auto& n : search.notes) out << "note: " << n << std::endl;
         for (const auto& u : search.unchecked) unchecked += (unchecked.empty() ? "" : "; ") + u;
     } else {
         out << "the story wasn't played to look for what one order of play loses for good: there are problems to fix first\n";
@@ -567,6 +580,13 @@ StoryCheck SearchStory(int cap, size_t maxMoves) {
         for (const auto& item : r.unsold) things += (things.empty() ? "\"" : ", \"") + item + "\"";
         check.unchecked.push_back("what the player can sell wasn't sold: " + things);
     }
+    std::string over;   // the endings something leads to that end the game
+    for (const auto& e : rules.Outline().GameEndings())
+        if (const auto uses = index.Of("ending", e.id); !e.goOn && std::any_of(uses.begin(), uses.end(), [](const auto& u) { return u.use == StoryIndex::Use::SETS; }))
+            over += (over.empty() ? "" : ", ") + e.id;
+    if (!over.empty())
+        check.notes.push_back("the story was played on after the endings that end the game (" + over +
+                              "): what one cuts off isn't noticed, and a warning may be about something that no longer matters there");
     return check;
 }
 
@@ -815,7 +835,8 @@ json StorySchema(const Rules& rules) {
                           {"situation", {{"type", "string"}, {"description", "The situation it belongs to"}}},
                           {"was", {{"type", "array"},
                                    {"items", {{"type", "string"}}},
-                                   {"description", "Names it had before: saves made then are carried over"}}}};
+                                   {"description", "Names it had before: saves made then are carried over"}}},
+                          {"choice", {{"type", "boolean"}, {"description", "It remembers an answer the player gives: --check doesn't call it missed"}}}};
     const json lines = {{"anyOf", {text, {{"type", "array"}, {"items", text}}}}};
     json page = {{"type", "object"}, {"required", {"lines"}}, {"additionalProperties", false}};
     page["properties"] = {{"if", {{"description", "Decided when the ending is shown; none = always"}, {"$ref", "#/definitions/conditions"}}},

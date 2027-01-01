@@ -271,8 +271,20 @@ and the effect `{"ending": "delivered"}` shows them, wherever effects can be: an
 - In a play script an ending is `screen.name` `ending`, with `screen.id`, `title`, `lines`, `page` and
   `over` (it ends the game). `settle` turns the pages, and stops at one that ends the game.
 
+`--check` warns about an ending nothing leads to and about one that may have only its title to show, and
+fails on one whose way nobody can walk. The story search takes an ending as it takes `say` and plays on:
+what a game over cuts off isn't noticed (a `note:` line says so).
+
 **Choices are flags.** An answer's `then` sets one (`picked_read_it`), and anything later asks for it:
-an NPC's lines, who is there, a trigger, a page.
+an NPC's lines, who is there, a trigger, a page. List it in `story.json`'s `flags` with `"choice": true`:
+
+```json
+"flags": { "picked_read_it": { "about": "Read the letter on the way", "choice": true } }
+```
+
+One answer shuts out the other, which is what a choice is for; without `choice`, `--check` warns that each
+"can be missed for good". If the question can be asked again, each answer's `then` also clears the others'
+flags, so that the last answer counts.
 
 ### The story's outline: situations and quests
 

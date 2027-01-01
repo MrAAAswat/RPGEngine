@@ -351,6 +351,10 @@
             "description": "What it means",
             "type": "string"
           },
+          "choice": {
+            "description": "It remembers an answer the player gives: --check doesn't call it missed",
+            "type": "boolean"
+          },
           "situation": {
             "description": "The situation it belongs to",
             "type": "string"

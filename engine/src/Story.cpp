@@ -282,7 +282,8 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
                     flag.was.push_back(old);
                 }
             }
-            Unexpected(f, {"about", "situation", "was"}, where, errors);
+            Bool(f, "choice", flag.choice, where, errors);
+            Unexpected(f, {"about", "situation", "was", "choice"}, where, errors);
             m_Flags[name] = std::move(flag);
         }
     Bool(file, "strictFlags", m_StrictFlags, fileName, errors);

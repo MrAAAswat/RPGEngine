@@ -123,6 +123,31 @@ TEST_F(StoryEditorTest, RenameFlagChangesEveryFileInOneStep) {
     EXPECT_FALSE(StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "two words").Ok());
 }
 
+// A page that asks about the flag is a place like any other.
+TEST_F(StoryEditorTest, RenameFlagChangesTheEndingsPages) {
+    std::string text = Bytes(Data("story.json"));
+    const size_t close = text.rfind('}');
+    const std::string page = R"({ "if": [{ "flag": "questioned_professor" }], "lines": ["questioned_professor"] })";
+    text = text.substr(0, text.find_last_not_of(" \r\n", close - 1) + 1) + ",\n  \"endings\": [{ \"id\": \"gone\", \"title\": \"Gone\", \"pages\": [" + page + "] }]\n}\n";
+    std::ofstream(fs::u8path(Data("story.json")), std::ios::binary) << text;
+    bool found = false;
+    for (const auto& use : Index().Of("flag", "questioned_professor"))
+        if (use.where.Text() == "ending:gone#/pages/0/if/0/flag") {
+            found = true;
+            EXPECT_EQ(use.label, "ending \"gone\" page 1");
+            const auto place = use.where.Resolve(Root());
+            ASSERT_TRUE(place);
+            EXPECT_EQ(place->file + place->pointer, "data/story.json/endings/0/pages/0/if/0/flag");
+        }
+    EXPECT_TRUE(found);
+
+    const auto edit = StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "heard_the_alibi");
+    ASSERT_TRUE(edit.Ok()) << edit.error;
+    ASSERT_EQ(Write(edit), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(Count(Bytes(Data("story.json")), R"({ "if": [{ "flag": "heard_the_alibi" }], "lines": ["questioned_professor"] })"), 1u);   // the words stay
+    EXPECT_EQ(Index().BrokenEntries(), std::vector<std::string>{});
+}
+
 TEST_F(StoryEditorTest, RefusesWhenAFileChangedOutside) {
     const auto edit = StoryEditor::RenameFlag(Root(), Index(), "questioned_professor", "heard_the_alibi");
     ASSERT_TRUE(edit.Ok()) << edit.error;

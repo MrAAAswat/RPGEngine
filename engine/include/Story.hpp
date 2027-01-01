@@ -27,6 +27,7 @@
 // "strictFlags": true, --check wants every flag the content uses listed there.
 // A flag's "was" lists names it had before: a save made then is carried over
 // to the new name when it loads (CarryOver), so renaming a flag is save-safe.
+// "choice": true says it remembers an answer: the story search doesn't call it missed.
 // An ending is pages of words, shown by the effect `ending` (Endings.hpp): then
 // the game is over and the title comes back, or with "goOn" the player goes on.
 // "once" (with "goOn" only) shows it the first time it is asked for; which ones
@@ -64,6 +65,7 @@ std::vector<std::pair<std::string, std::string>> DropCircles(std::vector<StorySi
 struct StoryFlag {
     std::string about, situation;   // either may be ""
     std::vector<std::string> was;   // its names before
+    bool choice = false;            // a choice the player makes: meant to be missed
 };
 
 // A page's words: `lines` if its conditions hold (none = always), else `otherwise`.

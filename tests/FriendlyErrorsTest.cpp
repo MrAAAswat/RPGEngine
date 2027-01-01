@@ -207,6 +207,17 @@ TEST(FriendlyErrorsTest, MapWarningsNameThingsAsThePaletteDoes) {
               "There is no way back from Yard to Hall: no warp in Yard leads back");
 }
 
+TEST(FriendlyErrorsTest, EndingsAreSaidInWords) {
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": nothing leads to it"),
+              "The ending \"gone\" never happens: nothing leads to it yet. Choose when it happens in Endings");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": can never be shown: nothing that leads to it can happen (NPC 105 (Chief) on Far then)"),
+              "The ending \"gone\" can never happen: the player can't get to what leads to it, or what it asks for never holds");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": may have only its title to show: every page has an \"if\" that may not hold"),
+              "The ending \"gone\" may have only its title to show: give a page words for \"otherwise\", or one that is always shown");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": has only its title to show: no page"),
+              "The ending \"gone\" has only its title to show: write a page for it");
+}
+
 TEST(FriendlyErrorsTest, TriggersArePlacesToo) {
     EXPECT_EQ(FriendlyErrors::Plain("triggers.json: trigger \"first_clue\": then[1]: add_clue: no clue \"x\" in clues.json"),
               "The trigger \"first_clue\": what it does, step 2, \"add clue\": there is no clue called \"x\"");

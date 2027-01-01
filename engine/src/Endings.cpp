@@ -4,6 +4,32 @@
 
 using json = nlohmann::json;
 
+namespace {
+
+// Each different question of these conditions, once: a kind and its "not_" are one.
+std::string Question(const Condition& c) { return (c.kind.rfind("not_", 0) == 0 ? c.kind.substr(4) : c.kind) + " " + c.arg.dump(); }
+
+bool IsGroup(const Condition& c) { return c.kind == "all" || c.kind == "any" || c.kind == "not"; }
+
+void Questions(const Conditions& conditions, std::vector<std::string>& out) {
+    for (const auto& c : conditions) {
+        if (IsGroup(c)) Questions(c.nested, out);
+        else if (const std::string q = Question(c); std::find(out.begin(), out.end(), q) == out.end()) out.push_back(q);
+    }
+}
+
+// Whether `c` holds when the questions whose bit is set in `yes` are answered with yes.
+bool HoldsWith(const Condition& c, const std::vector<std::string>& questions, unsigned yes) {
+    const auto holds = [&](const Condition& n) { return HoldsWith(n, questions, yes); };
+    if (c.kind == "all") return std::all_of(c.nested.begin(), c.nested.end(), holds);
+    if (c.kind == "any") return std::any_of(c.nested.begin(), c.nested.end(), holds);
+    if (c.kind == "not") return !c.nested.empty() && !holds(c.nested.front());
+    const auto at = std::find(questions.begin(), questions.end(), Question(c)) - questions.begin();
+    return ((yes >> at) & 1u) != (c.kind.rfind("not_", 0) == 0 ? 1u : 0u);
+}
+
+}  // namespace
+
 namespace Endings {
 
 std::vector<const StoryEnding*> ToShow(const Story& story, const std::vector<std::string>& asked) {
@@ -44,6 +70,20 @@ std::vector<EndingSheet> Sheets(const std::vector<const StoryEnding*>& endings, 
         if (sheets.size() == before) sheets.push_back({e->id, e->title, {}, !e->goOn});
     }
     return sheets;
+}
+
+bool MayBeSilent(const StoryEnding& ending) {
+    constexpr size_t MOST = 12;   // questions: 4,096 ways to answer them
+    std::vector<std::string> questions;
+    for (const auto& page : ending.pages) Questions(page.when, questions);
+    if (questions.size() > MOST) return false;
+    for (unsigned yes = 0; yes < (1u << questions.size()); ++yes)
+        if (std::all_of(ending.pages.begin(), ending.pages.end(), [&](const EndingPage& page) {
+                const bool holds = std::all_of(page.when.begin(), page.when.end(), [&](const Condition& c) { return HoldsWith(c, questions, yes); });
+                return (holds ? page.lines : page.otherwise).empty();
+            }))
+            return true;
+    return false;
 }
 
 }  // namespace Endings
