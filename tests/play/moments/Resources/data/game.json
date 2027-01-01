@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../../../Resources/schemas/game.schema.json",
+  "title": "Moments",
+  "saves": "rpgengine-moments",
+  "start": { "map": "Room", "x": 2, "y": 6 }
+}

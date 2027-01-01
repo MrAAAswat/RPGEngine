@@ -183,7 +183,11 @@ std::string Write(const std::string& root, const std::string& game, const std::s
         return s.str();
     }
     s << "# What the story search says the game holds now\n";
-    for (const auto& [key, value] : way.modules) s << "expect modules." << key << " " << value.dump() << "\n";
+    for (const auto& [key, value] : way.modules) {
+        if (key == Story().SaveKey() && value.contains("reached"))   // the search doesn't know which endings were shown
+            s << "expect modules." << key << ".reached " << value["reached"].dump() << "\n";
+        else s << "expect modules." << key << " " << value.dump() << "\n";
+    }
     for (const auto& [flag, on] : way.flags)
         if (on) s << "expect flags." << flag << " true\n";
     s << "expect items " << json(way.items).dump() << "\n";

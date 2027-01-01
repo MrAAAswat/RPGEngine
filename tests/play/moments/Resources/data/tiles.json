@@ -1,0 +1,3 @@
+{ "tiles": [
+  { "id": 19, "texture": "HouseFloor.png", "zIndex": 0.1, "yOffset": 0.0, "walkable": true }
+] }

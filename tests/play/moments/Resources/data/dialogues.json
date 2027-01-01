@@ -1,0 +1,5 @@
+{ "dialogues": [
+  { "id": "leave", "start": "ask",
+    "nodes": {
+      "ask": { "lines": ["Shall we go?"], "choices": [{ "text": "Not yet." }, { "text": "Yes.", "then": [{ "set_flag": "left" }, { "ending": "home" }] }] } } }
+] }

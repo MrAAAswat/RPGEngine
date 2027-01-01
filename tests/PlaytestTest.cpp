@@ -587,6 +587,40 @@ TEST_F(TalkTest, SettleGoesThroughEndingsUntilTheGameIsOver) {
     EXPECT_TRUE(Reported("the game is over (\"Home\")"));
 }
 
+// A page after which the player goes on can open while a script waits: as somebody walks up, say.
+TEST_F(TalkTest, WaitingGoesThroughPagesThatGoOn) {
+    game.ShowPages({false});
+    game.nextLines = {"Well?"};
+    game.nextChoices = {"No.", "Yes."};
+    game.nextIn = 2;
+    Start("answer Yes.");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.picked, std::vector<std::string>{"Yes."});
+
+    game.nextIn = 0;
+    game.walkingUp = 3;
+    game.ShowPages({false, false});
+    Start("wait_until state DIALOGUE max 60\npress Z\nexpect state OVERWORLD");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+}
+
+// Once the game is over nothing more comes: a script that waits says which ending it was.
+TEST_F(TalkTest, WaitingAtAGameOverNamesTheEnding) {
+    for (const char* text : {"answer Yes.", "wait_until state DIALOGUE max 30"}) {
+        game.ShowPages({true});
+        Start(text);
+        RunAll();
+        EXPECT_EQ(run->Failures(), 1) << text;
+        EXPECT_TRUE(Reported("the game is over (\"Home\")")) << text;
+        EXPECT_EQ(game.pages.size(), 1u) << text;   // the page is still up
+    }
+    Start("wait_until screen.over true max 30");   // it may be what the script waits for
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+}
+
 TEST_F(TalkTest, SettleStillStopsAtAScreenOfTheGames) {
     game.ShowPages({});
     Start("settle");

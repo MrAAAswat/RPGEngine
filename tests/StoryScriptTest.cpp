@@ -63,8 +63,8 @@ TEST(StoryScriptTest, SealExplainedScriptSetsItsPath) {
     EXPECT_EQ(lines[3], "# It warps and never walks, so it doesn't prove that a place can be reached on foot.");
     // A new game first; every step settles; it ends checking what the game holds.
     EXPECT_EQ(lines[4], "wait_until state TITLE max 600");
-    EXPECT_TRUE(Has(lines, "expect modules.story {\"reached\":[\"case_assigned\",\"sent_to_ntut\",\"on_campus\","
-                           "\"folder_examined\",\"clerk_questioned\",\"seal_explained\"]}"));
+    EXPECT_TRUE(Has(lines, "expect modules.story.reached [\"case_assigned\",\"sent_to_ntut\",\"on_campus\","
+                           "\"folder_examined\",\"clerk_questioned\",\"seal_explained\"]"));
     EXPECT_TRUE(Has(lines, "expect flags.questioned_exam_clerk true"));
     EXPECT_EQ(lines.back(), "dump reached");
     for (size_t i = 0; i + 1 < lines.size(); ++i)
@@ -127,6 +127,19 @@ TEST(StoryScriptTest, APlayScriptEndsWithThePlayer) {
     EXPECT_TRUE(Has(lines, "answer \"Yes \\u0023 sir\""));   // a '#' would start a comment
     EXPECT_TRUE(Has(lines, "answer \"Say \\\"no\\\"\""));
     EXPECT_EQ(StoryScript::FileName("seal_explained"), "seal_explained.play");
+}
+
+// The search doesn't keep which `once` endings were shown, so the script doesn't ask.
+TEST(StoryScriptTest, AskForWhatTheStoryReachedNotForTheEndingsShown) {
+    InitDatabasesOnce();
+    StorySearch::Way way;
+    way.modules["story"] = json::parse(R"({"reached": ["a", "b"]})");
+    way.modules["other"] = json::parse(R"({"x": 1})");
+    std::string error;
+    const auto lines = Lines(StoryScript::Write(ResourcePaths::Root(), "Test", "b", "", way, StoryScript::Ending::CHECK, error));
+    EXPECT_EQ(error, "");
+    EXPECT_TRUE(Has(lines, R"(expect modules.story.reached ["a","b"])"));
+    EXPECT_TRUE(Has(lines, R"(expect modules.other {"x":1})"));
 }
 
 TEST(StoryScriptTest, TheScriptStandsWhereAPersonReallySees) {

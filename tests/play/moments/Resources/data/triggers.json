@@ -1,0 +1,3 @@
+{ "triggers": [
+  { "id": "page_in_the_walkup", "on": "FlagChanged", "flag": "watchman_saw", "then": [{ "ending": "part_one" }] }
+] }
