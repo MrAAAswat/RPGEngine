@@ -5,6 +5,7 @@
 #include "GameFlags.hpp"
 #include "Story.hpp"
 #include "TestHelpers.hpp"
+#include "Triggers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -210,6 +211,36 @@ TEST_F(EndingTest, APageWithABrokenConditionIsLeftOut) {
     const auto sheets = Sheets({"x"});
     ASSERT_EQ(sheets.size(), 1u);
     EXPECT_EQ(sheets[0].rows, Lines{"a"});
+}
+
+// Loading a save sends MapEntered again. A trigger that asks for an ending isn't fired by it, and
+// isn't used up: it works the next time the player comes there.
+TEST_F(EndingTest, ALoadDoesntFireATriggerThatAsksForAnEnding) {
+    Define(STORY);
+    Triggers triggers;
+    Lines errors;
+    triggers.Define(json::parse(R"({ "triggers": [
+        { "id": "home", "on": "MapEntered", "once": true, "then": [{ "set_flag": "came" }, { "ending": "home" }] },
+        { "id": "inside", "on": "MapEntered", "then": [{ "if": [{ "flag": "x" }], "then": [], "else": [{ "if": [], "then": [{ "ending": "caught" }] }] }] },
+        { "id": "other", "on": "MapEntered", "once": true, "then": [{ "set_flag": "noticed" }] }
+    ]})"), rules, errors);
+    ASSERT_EQ(errors, Lines{});
+    EffectResult out;
+    const auto never = [] { return false; };
+
+    game.Emit({"MapEntered", {{"map", "Kitchen"}}});
+    game.MarkEventsLoaded();
+    triggers.HandleNext(game, rules, out, never);
+    EXPECT_EQ(screen.calls, Lines{});
+    EXPECT_FALSE(game.Flag("came"));
+    EXPECT_FALSE(triggers.HasFired("home"));
+    EXPECT_TRUE(game.Flag("noticed"));   // every other trigger works as before
+    game.TakeEvents();
+
+    game.Emit({"MapEntered", {{"map", "Kitchen"}}});
+    triggers.HandleNext(game, rules, out, never);
+    EXPECT_EQ(screen.calls, (Lines{"ShowEnding home", "ShowEnding caught"}));
+    EXPECT_TRUE(triggers.HasFired("home"));
 }
 
 TEST_F(EndingTest, TheKindIsDescribed) {

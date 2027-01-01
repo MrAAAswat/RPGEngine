@@ -10,7 +10,7 @@ flag event_enterNTUT          # the Chief met the player already: nobody walks u
 warp NTUT 14 52
 wait 2
 expect state OVERWORLD
-expect render.sceneObjects 3792   # 53 of them the Settings screen's (hidden)
+expect render.sceneObjects 3793   # 53 of them the Settings screen's and one the ending's page (hidden)
 expect render.drawCalls 4       # NTUT in four batched calls (496 before phase 36; 1 in 36, 4 since 37's ground)
 dump first
 warp StartLab 4 12
@@ -91,6 +91,6 @@ warp NTUT 14 52
 wait 2
 expect state OVERWORLD
 expect map NTUT
-expect render.sceneObjects 3792   # the same: nothing left from nineteen other loads
+expect render.sceneObjects 3793   # the same: nothing left from nineteen other loads
 expect render.drawCalls 4
 dump last                         # the same picture as first

@@ -1,0 +1,48 @@
+# An ending after which the player goes on, and one that is shown the first time only, also after
+# saving and loading.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do {"ending": "part_one"}
+wait 2
+expect screen.title "The end of part one"
+expect screen.over false
+dump page
+press Z
+wait 2
+expect state OVERWORLD
+walk Up 1
+expect y 2
+do {"ending": "part_one"}   # every time
+wait 2
+expect screen.id part_one
+settle
+expect state OVERWORLD
+do [{"ending": "dream"}, {"ending": "part_one"}, {"ending": "dream"}]
+wait 2
+expect screen.id dream
+press Z
+expect screen.id part_one
+press Z
+wait 2
+expect state OVERWORLD
+do {"ending": "dream"}      # once
+wait 5
+expect state OVERWORLD
+expect modules.story.shown ["dream"]
+press F
+wait 5
+do {"ending": "home"}
+settle
+expect screen.id home
+press Z
+press Z
+wait 5
+expect state TITLE
+press Z                     # the save
+wait_until state OVERWORLD max 300
+expect y 2
+do {"ending": "dream"}
+wait 5
+expect state OVERWORLD

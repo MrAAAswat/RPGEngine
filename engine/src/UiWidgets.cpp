@@ -20,6 +20,7 @@ namespace Ui {
 
 namespace {
 constexpr float CURSOR_GAP = 26.0f;   // from the cursor to its row's text
+}  // namespace
 
 float TextWidth(const std::string& text, int fontSize) {
     static std::map<int, TTF_Font*> fonts;   // open until the program ends
@@ -29,7 +30,6 @@ float TextWidth(const std::string& text, int fontSize) {
     if (font) TTF_SizeUTF8(font, text.c_str(), &width, nullptr);
     return static_cast<float>(width);
 }
-}  // namespace
 
 std::shared_ptr<Util::GameObject> Picture(Util::Renderer& renderer, const std::string& path, float x, float y, float z) {
     auto object = std::make_shared<Util::GameObject>();

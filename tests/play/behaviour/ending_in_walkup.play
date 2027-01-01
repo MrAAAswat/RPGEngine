@@ -1,0 +1,39 @@
+# Somebody starts to walk up as an ending is asked for. After a page that goes on they come all the
+# same; after one that ends the game they are gone, and the next game's player is free.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+warp Clear 5 4
+walk Up 1
+expect approaching true
+do {"ending": "part_one"}
+press F                     # not saved on the way to the page
+expect state SCREEN
+expect screen.id part_one
+wait 60
+press Z
+wait 1
+expect state OVERWORLD
+expect approaching true
+wait_until state DIALOGUE max 300
+expect dialogue "Hey you!"
+settle
+expect flags.walker_done true
+do {"clear_flag": "walker_spoke"}
+warp Clear 5 4
+walk Up 1
+expect approaching true
+do {"ending": "home"}
+wait 2
+expect screen.id home
+press Z
+press Z
+wait 5
+expect state TITLE
+press Z
+wait_until state OVERWORLD max 300
+expect approaching false
+expect flags.walker_spoke null
+walk Up 1
+expect y 2

@@ -44,6 +44,9 @@ Util::Color MainColor(const std::string& path, const Util::Color& otherwise);
 glm::vec2 TextAt(const std::string& font, float x, float y, glm::vec2 size);
 glm::vec2 OnPixels(float x, float y, glm::vec2 size);   // the same for any font
 
+// How wide `text` is in the font of Label and List, in screen units.
+float TextWidth(const std::string& text, int fontSize);
+
 class Label {
 public:
     // Dark text; `width` > 0 wraps it. `lineHeight` 0 = what suits the font size.

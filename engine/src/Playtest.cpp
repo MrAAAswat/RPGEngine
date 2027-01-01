@@ -202,6 +202,13 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
                 const json choices = state.value("choices", json::array());
                 if (!choices.empty()) Note(cmd, "picked " + state.value("choice", json()).dump() + " of " + choices.dump());
                 Press(Util::Keycode::Z);
+            } else if (const json over = LookupStatePath(state, "screen.over"); now == "SCREEN" && over.is_boolean()) {
+                // An ending's page. One that ends the game is as far as a script gets without leaving it.
+                if (over == true) {
+                    Note(cmd, "OK after " + std::to_string(tick) + " frames: the game is over (" + LookupStatePath(state, "screen.title").dump() + ")");
+                    return true;
+                }
+                Press(Util::Keycode::Z);
             } else if (now != "OVERWORLD") {
                 Abort(cmd, "the game is in " + now + ": settle only closes dialogues");
                 return true;

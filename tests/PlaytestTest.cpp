@@ -450,7 +450,12 @@ public:
     int walkingUp = 0;   // overworld frames until an NPC who saw the player arrives
     std::vector<int> talkedTo;
     std::vector<std::pair<int, int>> used;
+    std::vector<bool> pages;   // an ending's pages still to come, the one shown first: whether it ends the game
 
+    void ShowPages(std::vector<bool> over) {
+        pages = std::move(over);
+        state = "SCREEN";
+    }
     void Open(std::vector<std::string> l, std::vector<std::string> c = {}) {
         lines = std::move(l);
         choices = std::move(c);
@@ -458,6 +463,13 @@ public:
         state = "DIALOGUE";
     }
     void Update(const InputSource& in) {
+        if (state == "SCREEN") {
+            if (!in.IsKeyDown(Keycode::Z) || pages.empty()) return;
+            const bool over = pages.front();
+            pages.erase(pages.begin());
+            if (pages.empty()) state = over ? "TITLE" : "OVERWORLD";
+            return;
+        }
         if (state == "OVERWORLD") {
             if (walkingUp > 0 && --walkingUp == 0) Open({"I saw you."});
             else if (nextIn > 0 && --nextIn == 0) Open(nextLines, nextChoices);
@@ -479,6 +491,8 @@ public:
 
     json Snapshot() const override {
         json j = {{"state", state}, {"choices", json::array()}, {"choice", nullptr}, {"approaching", walkingUp > 0}};
+        if (state == "SCREEN" && !pages.empty()) j["screen"] = {{"name", "ending"}, {"title", "Home"}, {"over", static_cast<bool>(pages.front())}};
+        else if (state == "SCREEN") j["screen"] = {{"name", "notebook"}};   // a screen of the game's own
         if (state == "DIALOGUE" && lines.empty()) {
             j["choices"] = choices;
             if (!choices.empty()) j["choice"] = choices[static_cast<size_t>(cursor)];
@@ -554,6 +568,31 @@ TEST_F(TalkTest, SettleClosesDialoguesUntilNothingIsAboutToHappen) {
     EXPECT_EQ(run->Failures(), 0);
     EXPECT_EQ(game.walkingUp, 0);
     EXPECT_EQ(game.state, "OVERWORLD");
+}
+
+// Pages after which the player goes on are gone through as lines are; one that ends the game is
+// where the script stops pressing, with the page still up.
+TEST_F(TalkTest, SettleGoesThroughEndingsUntilTheGameIsOver) {
+    game.ShowPages({false, false});
+    Start("settle\nexpect state OVERWORLD");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.state, "OVERWORLD");
+
+    game.ShowPages({false, true, true});
+    Start("settle\nexpect state SCREEN\nexpect screen.over true");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.pages.size(), 2u);
+    EXPECT_TRUE(Reported("the game is over (\"Home\")"));
+}
+
+TEST_F(TalkTest, SettleStillStopsAtAScreenOfTheGames) {
+    game.ShowPages({});
+    Start("settle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_TRUE(Reported("the game is in SCREEN"));
 }
 
 TEST_F(TalkTest, SettlePicksTheChoiceUnderTheCursorAndSaysSo) {

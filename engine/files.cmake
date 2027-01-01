@@ -107,6 +107,7 @@ set(SRC_FILES
     Zones.cpp
     Story.cpp
     Endings.cpp
+    EndingScreen.cpp
     StoryIndex.cpp
     StoryReach.cpp
     StorySearch.cpp
@@ -243,6 +244,7 @@ set(INCLUDE_FILES
     Zones.hpp
     Story.hpp
     Endings.hpp
+    EndingScreen.hpp
     StoryIndex.hpp
     StoryReach.hpp
     StorySearch.hpp

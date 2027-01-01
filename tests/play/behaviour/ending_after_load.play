@@ -1,0 +1,31 @@
+# Loading a save comes to its map again, but neither shows nor uses up the ending that waits there.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+press Down Z                # the axe; the kitchen was entered without it
+settle
+expect items.Axe 1
+expect state OVERWORLD
+press F
+wait 5
+do {"ending": "home"}
+settle
+press Z
+expect screen.lines ["The axe stays by the door."]
+press Z
+wait 5
+expect state TITLE
+press Z                     # the save
+wait_until state OVERWORLD max 300
+wait 10
+expect state OVERWORLD
+expect items.Axe 1
+expect modules.triggers.fired []
+warp Yard 5 5
+wait 5
+expect state OVERWORLD
+warp Kitchen 2 2
+wait 2
+expect state SCREEN
+expect screen.id home

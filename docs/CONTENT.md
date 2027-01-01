@@ -233,6 +233,47 @@ interact 1 1             # what pressing Z facing cell 1,1 does: pick up, examin
 settle                   # Z until no dialogue is open and nobody is walking up
 ```
 
+### An ending
+
+Any game can end, without C++. The pages are in `story.json` (`situations` may be an empty list):
+
+```json
+{
+  "$schema": "../schemas/story.schema.json",
+  "situations": [],
+  "endings": [
+    { "id": "delivered", "title": "Delivered", "pages": [
+        { "lines": ["The old man reads it twice.", "", "He puts the kettle on."] },
+        { "if": [{ "flag": "picked_read_it" }], "lines": ["He never asks why the seal is broken."], "else": ["He thanks you for not asking."] } ] },
+    { "id": "part_one", "title": "The end of part one", "goOn": true, "once": true, "pages": [{ "lines": ["Morning comes."] }] }
+  ]
+}
+```
+
+and the effect `{"ending": "delivered"}` shows them, wherever effects can be: an answer's or an NPC's
+`then`, or a trigger (walking into a zone, coming to a map, getting an item, reaching a situation).
+
+- After the last page **the game is over** and the title comes back. With `"goOn": true` the player
+  goes on where they were. `"once": true` (only with `goOn`) shows it the first time only.
+- The effect only asks. The conversation it stands in goes on to its last words, and a `say` or a
+  `warp` beside it comes first; the pages open as soon as nothing else is open and the player stands.
+- Asked for several at once, every one with `goOn` is shown, and then the first that ends the game.
+- A page's `if` is decided when the pages open: what the same step took from the player is gone by
+  then. With `else` both sides of a choice get their words; without it the page is left out.
+- A page too long for the screen goes on on the next. An empty line (`""`) is an empty row.
+- **An ending saves nothing.** A player who hasn't saved starts again.
+- **Loading a save** comes to its map again, but a trigger that asks for an ending in its own `then`
+  isn't fired by that (none of its effects run, and a `once` isn't used up): it works the next time the
+  player comes there. An ending further on, such as in a conversation the map starts, does come: with a
+  trigger that repeats, at every load there. And a situation that an older save had already reached
+  when you added its ending sets nothing off: try it from a new game.
+- `ends` on a situation is something else: it marks the last part of its quest, and doesn't end the game.
+- In a play script an ending is `screen.name` `ending`, with `screen.id`, `title`, `lines`, `page` and
+  `over` (it ends the game). `settle` turns the pages, and stops at one that ends the game.
+
+**Choices are flags.** An answer's `then` sets one (`picked_read_it`), and anything later asks for it:
+an NPC's lines, who is there, a trigger, a page.
+
 ### The story's outline: situations and quests
 
 `Resources/data/story.json` (optional) names the moments a story goes through and groups them in
