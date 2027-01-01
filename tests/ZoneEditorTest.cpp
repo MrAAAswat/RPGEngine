@@ -152,7 +152,7 @@ TEST(ZoneEditorTest, APressHoldsAnEdgeACornerOrTheWholeZone) {
 TEST(ZoneEditorTest, RemovingNamesTheTriggersThatWaitForIt) {
     const auto e = ZoneEditor::Remove(ZONES, TRIGGERS, "back_of_the_class");
     ASSERT_EQ(e.error, "");
-    EXPECT_EQ(e.zones, "{\r\n  \"$schema\": \"../schemas/zones.schema.json\",\r\n  \"zones\": [\r\n  ]\r\n}\r\n");
+    EXPECT_EQ(e.zones, "{\r\n  \"$schema\": \"../schemas/zones.schema.json\",\r\n  \"zones\": []\r\n}\r\n");
     EXPECT_EQ(e.triggers, "");   // left as they are; --check names them
     EXPECT_EQ(e.what, "took away the zone \"back_of_the_class\"; 1 trigger in triggers.json still waits for it and won't fire "
                       "now: ink_on_the_floor");

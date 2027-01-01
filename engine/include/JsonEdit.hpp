@@ -62,4 +62,13 @@ bool RenameMember(const std::string& text, const std::string& object, const std:
 bool ReplaceString(const std::string& text, const std::string& pointer, const std::string& from, const std::string& to,
                    std::string& out, std::string& error);
 
+// The things of a list, whatever they are, by the list's pointer and their place in it
+// (0 first). One put in is written as its neighbour is: beside it, or on lines of its own.
+// Taken out again, every byte is as it was; the only one leaves [].
+bool InsertItem(const std::string& text, const std::string& list, size_t index, const nlohmann::ordered_json& value,
+                std::string& out, std::string& error);
+bool RemoveItem(const std::string& text, const std::string& list, size_t index, std::string& out, std::string& error);
+// Two of them change places; what stands between them stays.
+bool SwapItems(const std::string& text, const std::string& list, size_t a, size_t b, std::string& out, std::string& error);
+
 }  // namespace JsonEdit

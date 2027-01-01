@@ -71,7 +71,21 @@ Edit RenameFlag(const std::string& root, const StoryIndex& index, const std::str
 
 // Whether `name` can be an id: letters, digits and _.
 bool IsName(const std::string& name);
-// An id made from a title: lower case, words joined by _, not one of `taken`.
-std::string IdFrom(const std::string& title, const std::set<std::string>& taken);
+// An id made from a title: lower case, words joined by _, not one of `taken`;
+// from `otherwise` if the title has no letter an id can have.
+std::string IdFrom(const std::string& title, const std::set<std::string>& taken, const std::string& otherwise = "situation");
+
+// What every editor that makes an Edit needs (EndingEditor is another).
+namespace Detail {
+Edit Refused(std::string why);
+// One file's change, as an Edit; refused if nothing changed.
+Edit One(const std::string& what, const std::string& path, const std::string& before, const std::string& after);
+// A file's text; "" if it doesn't exist. False if it can't be read.
+bool Read(const std::string& path, std::string& text);
+// A new data file: {"$schema": ... (if the schema is there), "<list>": [], ...}.
+std::string NewFile(const std::string& root, const std::string& schema, const std::vector<std::string>& lists);
+// Why `name` can't change hands now: an entry the game leaves out names it, where the index may not see it. "" if none does.
+std::string BrokenNaming(const StoryIndex& index, const std::string& topic, const std::string& name);
+}  // namespace Detail
 
 }  // namespace StoryEditor

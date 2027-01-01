@@ -294,10 +294,8 @@ bool SetField(std::string& text, const Entry& e, const std::string& key, const o
     return true;
 }
 
-// Removes [first.from, first.to) of a comma-separated run, with the comma and
-// space that join it to its neighbour.
-// The entry [from, to) and the separator before or after it; the only one in its list from
-// just after `open` (its '['), so the list is left as "[" and the closing line's own spacing.
+// Takes [from, to) out of a comma-separated run, with the separator before or after it; the
+// only one from just after `open`.
 void Cut(std::string& text, size_t from, size_t to, size_t prevEnd, size_t nextFrom, bool hasPrev, bool hasNext, size_t open) {
     if (hasPrev) text.erase(prevEnd, to - prevEnd);
     else if (hasNext) text.erase(from, nextFrom - from);
@@ -366,8 +364,9 @@ bool ApplyOne(std::string& text, const Change& c, json& expected, std::string& e
     if (c.kind == Change::Kind::REMOVE) {
         if (c.field.empty()) {
             const bool hasPrev = index > 0, hasNext = index + 1 < list.entries.size();
-            Cut(text, e->from, e->to, hasPrev ? list.entries[index - 1].to : 0, hasNext ? list.entries[index + 1].from : 0, hasPrev,
-                hasNext, list.open);
+            if (!hasPrev && !hasNext) text.erase(list.open + 1, list.close - list.open - 1);   // [], as before it came
+            else Cut(text, e->from, e->to, hasPrev ? list.entries[index - 1].to : 0, hasNext ? list.entries[index + 1].from : 0, hasPrev,
+                     hasNext, list.open);
             parsedList.erase(parsedList.begin() + static_cast<std::ptrdiff_t>(index));
             return true;
         }
@@ -500,6 +499,39 @@ bool ObjectAt(const std::string& text, const std::string& pointer, Entry& e, std
     return true;
 }
 
+// The list at `pointer`: its brackets, and where each thing in it is; or false with `error`.
+bool ItemsAt(const std::string& text, const std::string& pointer, ListSpan& list, std::string& error) {
+    size_t at = 0, shown = 0;
+    if (!Walk(text, pointer, at, shown)) {
+        error = "nothing at \"" + pointer + "\" in this file";
+        return false;
+    }
+    if (text[at] != '[') {
+        error = "\"" + pointer + "\" isn't a list";
+        return false;
+    }
+    const Scanner scan(text);
+    list.found = true;
+    list.open = at;
+    list.close = scan.Value(at) - 1;
+    for (size_t i = scan.Ws(at + 1); i < list.close;) {
+        Entry e;
+        e.from = i;
+        e.to = scan.Value(i);
+        list.entries.push_back(e);
+        i = scan.Ws(e.to);
+        if (i < text.size() && text[i] == ',') i = scan.Ws(i + 1);
+    }
+    return true;
+}
+
+// Whether the file writes { "x": 1 } more often than {"x": 1}.
+bool MostlySpaced(const std::string& text) {
+    int more = 0;
+    for (size_t i = text.find('{'); i != std::string::npos; i = text.find('{', i + 1)) more += text.compare(i + 1, 2, " \"") == 0 ? 1 : text.compare(i + 1, 1, "\"") == 0 ? -1 : 0;
+    return more > 0;
+}
+
 // `now` is the result if it reads back as `expected`.
 bool Checked(std::string& now, const json& expected, std::string& out, std::string& error) {
     if (json::parse(now, nullptr, false) != expected) {
@@ -609,6 +641,71 @@ bool ReplaceString(const std::string& text, const std::string& pointer, const st
     }
     std::string now = text;
     for (auto it = spans.rbegin(); it != spans.rend(); ++it) now.replace(it->first, it->second - it->first, json(to).dump());
+    return Checked(now, expected, out, error);
+}
+
+bool InsertItem(const std::string& text, const std::string& list, size_t index, const ordered_json& value, std::string& out,
+                std::string& error) {
+    ListSpan l;
+    if (!ItemsAt(text, list, l, error)) return false;
+    if (index > l.entries.size()) {
+        error = "\"" + list + "\" has no place " + std::to_string(index);
+        return false;
+    }
+    json expected = json::parse(text);
+    json& items = expected[json::json_pointer(list)];
+    items.insert(items.begin() + static_cast<std::ptrdiff_t>(index), json::parse(value.dump()));
+    std::string now = text;
+    if (l.entries.empty()) {
+        now.replace(l.open, l.close + 1 - l.open, "[" + Compact(value, false, MostlySpaced(text)) + "]");
+        return Checked(now, expected, out, error);
+    }
+    const Style style = StyleOf(text);
+    const bool last = index == l.entries.size();
+    const Entry& beside = l.entries[last ? index - 1 : index];
+    const std::string indent = Spaces(text, beside.from);
+    const std::string item = OneLine(text, beside.from, beside.to) ? Compact(value, false, text[beside.from + 1] == ' ')
+                                                                   : Multi(value, indent, style.step, style.newline);
+    const std::string gap = "," + (OneLine(text, l.open, l.entries.front().from) ? " " : style.newline + indent);
+    if (last) now.insert(beside.to, gap + item);
+    else now.insert(beside.from, item + gap);
+    return Checked(now, expected, out, error);
+}
+
+bool RemoveItem(const std::string& text, const std::string& list, size_t index, std::string& out, std::string& error) {
+    ListSpan l;
+    if (!ItemsAt(text, list, l, error)) return false;
+    if (index >= l.entries.size()) {
+        error = "\"" + list + "\" has nothing at " + std::to_string(index);
+        return false;
+    }
+    json expected = json::parse(text);
+    json& items = expected[json::json_pointer(list)];
+    items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
+    std::string now = text;
+    const Entry& e = l.entries[index];
+    if (index + 1 < l.entries.size()) now.erase(e.from, l.entries[index + 1].from - e.from);
+    else if (index > 0) now.erase(l.entries[index - 1].to, e.to - l.entries[index - 1].to);
+    else now.erase(l.open + 1, l.close - l.open - 1);
+    return Checked(now, expected, out, error);
+}
+
+bool SwapItems(const std::string& text, const std::string& list, size_t a, size_t b, std::string& out, std::string& error) {
+    ListSpan l;
+    if (!ItemsAt(text, list, l, error)) return false;
+    if (a > b) std::swap(a, b);
+    if (b >= l.entries.size()) {
+        error = "\"" + list + "\" has nothing at " + std::to_string(b);
+        return false;
+    }
+    json expected = json::parse(text);
+    json& items = expected[json::json_pointer(list)];
+    if (a != b) std::swap(items[a], items[b]);
+    const Entry &first = l.entries[a], &second = l.entries[b];
+    std::string now = a == b ? text
+                             : text.substr(0, first.from) + text.substr(second.from, second.to - second.from) +
+                                   text.substr(first.to, second.from - first.to) + text.substr(first.from, first.to - first.from) +
+                                   text.substr(second.to);
     return Checked(now, expected, out, error);
 }
 

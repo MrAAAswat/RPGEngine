@@ -20,37 +20,31 @@ namespace {
 std::string StoryPath(const std::string& root) { return root + "/data/story.json"; }
 std::string TriggersPath(const std::string& root) { return root + "/data/triggers.json"; }
 
+bool Exists(const std::string& path) {
+    std::error_code ec;
+    return fs::exists(fs::u8path(path), ec);
+}
+
+}  // namespace
+
+namespace Detail {
+
 Edit Refused(std::string why) {
     Edit e;
     e.error = std::move(why);
     return e;
 }
 
-// Why `name` can't change hands now: an entry the game leaves out names it, where the index may not
-// see it. "" if there is none.
 std::string BrokenNaming(const StoryIndex& index, const std::string& topic, const std::string& name) {
     const std::string entry = index.BrokenNaming(topic, name);
     return entry.empty() ? "" : entry + " is broken and still names \"" + name + "\"; mend it first";
 }
 
-bool Exists(const std::string& path) {
-    std::error_code ec;
-    return fs::exists(fs::u8path(path), ec);
-}
-
-// A file's text; "" if it doesn't exist.
 bool Read(const std::string& path, std::string& text) {
     text.clear();
     return !Exists(path) || SafeFile::Read(path, text);
 }
 
-std::string Escaped(const std::string& key) {   // a JSON pointer's token
-    std::string out;
-    for (char c : key) out += c == '~' ? "~0" : c == '/' ? "~1" : std::string(1, c);
-    return out;
-}
-
-// A new data file: {"$schema": ... (if the schema is there), "<list>": [], ...}.
 std::string NewFile(const std::string& root, const std::string& schema, const std::vector<std::string>& lists) {
     std::string text = "{\n";
     std::vector<std::string> lines;
@@ -60,18 +54,29 @@ std::string NewFile(const std::string& root, const std::string& schema, const st
     return text + "}\n";
 }
 
-bool Empty(const ordered_json& v) {
-    return v.is_null() || (v.is_string() && v.get<std::string>().empty()) || (v.is_array() && v.empty()) ||
-           (v.is_object() && v.empty()) || (v.is_boolean() && !v.get<bool>());
-}
-
-// One file's change, as an Edit.
 Edit One(const std::string& what, const std::string& path, const std::string& before, const std::string& after) {
     Edit e;
     e.what = what;
     if (before == after) e.error = what + ": nothing to change";
     else e.files.push_back({path, before, after});
     return e;
+}
+
+}  // namespace Detail
+
+using namespace Detail;
+
+namespace {
+
+std::string Escaped(const std::string& key) {   // a JSON pointer's token
+    std::string out;
+    for (char c : key) out += c == '~' ? "~0" : c == '/' ? "~1" : std::string(1, c);
+    return out;
+}
+
+bool Empty(const ordered_json& v) {
+    return v.is_null() || (v.is_string() && v.get<std::string>().empty()) || (v.is_array() && v.empty()) ||
+           (v.is_object() && v.empty()) || (v.is_boolean() && !v.get<bool>());
 }
 
 // The situations of a parsed story.json, by id.
@@ -137,7 +142,7 @@ bool IsName(const std::string& name) {
     return !name.empty() && std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; });
 }
 
-std::string IdFrom(const std::string& title, const std::set<std::string>& taken) {
+std::string IdFrom(const std::string& title, const std::set<std::string>& taken, const std::string& otherwise) {
     std::string id;
     for (unsigned char c : title) {
         if (std::isalnum(c) && c < 128) id += static_cast<char>(std::tolower(c));
@@ -145,7 +150,7 @@ std::string IdFrom(const std::string& title, const std::set<std::string>& taken)
     }
     while (!id.empty() && id.back() == '_') id.pop_back();
     if (id.size() > 40) id = id.substr(0, id.find_last_of('_', 40) == std::string::npos ? 40 : id.find_last_of('_', 40));
-    if (id.empty()) id = "situation";
+    if (id.empty()) id = otherwise;
     if (std::isdigit(static_cast<unsigned char>(id[0]))) id = "s_" + id;
     std::string out = id;
     for (int n = 2; taken.count(out); ++n) out = id + "_" + std::to_string(n);
