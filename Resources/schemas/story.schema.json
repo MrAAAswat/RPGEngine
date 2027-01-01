@@ -119,6 +119,11 @@
         "else": {
           "$ref": "#/definitions/effects"
         },
+        "ending": {
+          "description": "shows an ending (story.json) as soon as nothing else is open; then the game is over, or goes on with \"goOn\". Argument: \"ending_id\"",
+          "minLength": 1,
+          "type": "string"
+        },
         "give_item": {
           "anyOf": [
             {
@@ -262,6 +267,81 @@
   "properties": {
     "$schema": {
       "type": "string"
+    },
+    "endings": {
+      "description": "How the game can end; the effect \"ending\" shows one",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "goOn": {
+            "description": "The player goes on after it; left out, the game is over",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "What the effect \"ending\" names",
+            "minLength": 1,
+            "type": "string"
+          },
+          "once": {
+            "description": "Only with goOn: shown the first time only",
+            "type": "boolean"
+          },
+          "pages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "else": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "description": "Shown instead if the \"if\" doesn't hold; none = the page is left out"
+                },
+                "if": {
+                  "$ref": "#/definitions/conditions",
+                  "description": "Decided when the ending is shown; none = always"
+                },
+                "lines": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "lines"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Shown at the top of each of its pages",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     },
     "flags": {
       "additionalProperties": {

@@ -106,6 +106,7 @@ set(SRC_FILES
     GameExport.cpp
     Zones.cpp
     Story.cpp
+    Endings.cpp
     StoryIndex.cpp
     StoryReach.cpp
     StorySearch.cpp
@@ -241,6 +242,7 @@ set(INCLUDE_FILES
     GameExport.hpp
     Zones.hpp
     Story.hpp
+    Endings.hpp
     StoryIndex.hpp
     StoryReach.hpp
     StorySearch.hpp
@@ -324,6 +326,7 @@ set(TEST_FILES
     CaseTest.cpp
     ZonesTest.cpp
     StoryTest.cpp
+    EndingTest.cpp
     StoryIndexTest.cpp
     StoryReachTest.cpp
     StorySearchTest.cpp

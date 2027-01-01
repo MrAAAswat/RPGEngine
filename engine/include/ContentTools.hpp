@@ -59,6 +59,9 @@ private:
         void OpenScreen(const std::string& name) override {
             if (to) to->OpenScreen(name);
         }
+        void ShowEnding(const std::string& id) override {
+            if (to) to->ShowEnding(id);
+        }
     };
     NoScreen m_Screen;
     std::unique_ptr<Character> m_Player;

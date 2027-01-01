@@ -58,6 +58,7 @@ public:
     void Warp(const std::string& map, int, int) override { warps.push_back(map); }
     void StartDialogue(const std::string& id) override { dialogue = id; }
     void OpenScreen(const std::string& name) override { screens.push_back(name); }
+    void ShowEnding(const std::string&) override {}   // the search plays on after it
     void Clear() {
         warps.clear();
         screens.clear();

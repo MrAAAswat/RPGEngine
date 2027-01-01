@@ -155,7 +155,7 @@ TEST_F(StoryTest, ErrorsNameFileAndField) {
       "chapters": []
     })"),
               (Lines{
-                  "story.json: unexpected \"chapters\" ($schema, quests, situations, flags, strictFlags)",
+                  "story.json: unexpected \"chapters\" ($schema, quests, situations, flags, strictFlags, endings)",
                   "story.json: quest \"main\": the id is used twice",
                   "story.json: quests[2]: needs an \"id\"",
                   "story.json: quest \"q\": main: expected true or false",

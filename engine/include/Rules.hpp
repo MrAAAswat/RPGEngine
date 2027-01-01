@@ -56,6 +56,7 @@ public:
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
     virtual void StartDialogue(const std::string& id) = 0;   // dialogues.json
     virtual void OpenScreen(const std::string& name) = 0;     // one of the game's screens
+    virtual void ShowEnding(const std::string& id) = 0;       // story.json; only asks: it opens when nothing else is open
 };
 
 // The shape of a kind's argument (or of an event's field), for tools: the

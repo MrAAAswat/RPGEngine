@@ -35,16 +35,54 @@ void Bool(const json& entry, const char* key, bool& into, const std::string& whe
     else errors.push_back(where + ": " + key + ": expected true or false");
 }
 
+// The ids of the entries of a top-level list, each once.
+std::vector<std::string> IdsIn(const json& file, const char* list) {
+    std::vector<std::string> ids;
+    if (!file.is_object() || !file.contains(list) || !file[list].is_array()) return ids;
+    for (const auto& entry : file[list])
+        if (entry.is_object() && entry.contains("id") && IsName(entry["id"])) {
+            const std::string id = entry["id"].get<std::string>();
+            if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+        }
+    return ids;
+}
+
+// A page's words: a text, or a list of them.
+void Texts(const json& page, const char* key, std::vector<std::string>& into, const std::string& where, std::vector<std::string>& errors) {
+    if (!page.contains(key)) return;
+    const json& words = page[key];
+    if (words.is_string()) {
+        into.push_back(words.get<std::string>());
+        return;
+    }
+    if (!words.is_array()) {
+        errors.push_back(where + ": " + key + ": expected text or a list of texts");
+        return;
+    }
+    for (size_t i = 0; i < words.size(); ++i)
+        if (words[i].is_string()) into.push_back(words[i].get<std::string>());
+        else errors.push_back(where + ": " + key + "[" + std::to_string(i) + "]: expected text");
+}
+
 }  // namespace
 
 void Story::ReadIds(const json& file) {
-    m_Ids.clear();
-    if (!file.is_object() || !file.contains("situations") || !file["situations"].is_array()) return;
-    for (const auto& s : file["situations"])
-        if (s.is_object() && s.contains("id") && IsName(s["id"])) {
-            const std::string id = s["id"].get<std::string>();
-            if (!Knows(id)) m_Ids.push_back(id);
-        }
+    m_Ids = IdsIn(file, "situations");
+    m_EndingIds = IdsIn(file, "endings");
+}
+
+bool Story::KnowsEnding(const std::string& ending) const {
+    return std::find(m_EndingIds.begin(), m_EndingIds.end(), ending) != m_EndingIds.end();
+}
+
+const StoryEnding* Story::FindEnding(const std::string& id) const {
+    for (const auto& e : m_Endings)
+        if (e.id == id) return &e;
+    return nullptr;
+}
+
+void Story::MarkShown(const std::string& ending) {
+    if (const StoryEnding* e = FindEnding(ending); e && e->once) m_Shown.insert(ending);
 }
 
 bool Story::Knows(const std::string& situation) const {
@@ -96,14 +134,16 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
     m_Quests.clear();
     m_Situations.clear();
     m_Flags.clear();
+    m_Endings.clear();
     m_StrictFlags = false;
     m_Reached.clear();
+    m_Shown.clear();
     if (file.is_null()) return;
     if (!file.is_object()) {
         errors.push_back(fileName + ": expected an object with \"situations\"");
         return;
     }
-    Unexpected(file, {"$schema", "quests", "situations", "flags", "strictFlags"}, fileName, errors);
+    Unexpected(file, {"$schema", "quests", "situations", "flags", "strictFlags", "endings"}, fileName, errors);
 
     if (file.contains("quests")) {
         const json& quests = file["quests"];
@@ -246,6 +286,65 @@ void Story::Define(const json& file, const Rules& rules, std::vector<std::string
             m_Flags[name] = std::move(flag);
         }
     Bool(file, "strictFlags", m_StrictFlags, fileName, errors);
+    if (file.contains("endings")) DefineEndings(file["endings"], rules, errors, fileName);
+}
+
+void Story::DefineEndings(const json& list, const Rules& rules, std::vector<std::string>& errors, const std::string& fileName) {
+    if (!list.is_array()) {
+        errors.push_back(fileName + ": endings: expected a list");
+        return;
+    }
+    for (size_t i = 0; i < list.size(); ++i) {
+        const json& e = list[i];
+        std::string where = fileName + ": endings[" + std::to_string(i) + "]";
+        if (!e.is_object()) {
+            errors.push_back(where + ": expected an object");
+            continue;
+        }
+        if (!e.contains("id") || !IsName(e["id"])) {
+            errors.push_back(where + ": needs an \"id\"");
+            continue;
+        }
+        StoryEnding ending;
+        ending.id = e["id"].get<std::string>();
+        where = fileName + ": ending \"" + ending.id + "\"";
+        if (FindEnding(ending.id)) {
+            errors.push_back(where + ": the id is used twice");
+            continue;
+        }
+        Text(e, "title", ending.title, where, errors);
+        if (!e.contains("title") || e["title"] == "") errors.push_back(where + ": needs a \"title\"");
+        Bool(e, "goOn", ending.goOn, where, errors);
+        Bool(e, "once", ending.once, where, errors);
+        if (ending.once && !ending.goOn) {
+            errors.push_back(where + ": once: only with \"goOn\": after a game over the next game starts from nothing");
+            ending.once = false;
+        }
+        if (e.contains("pages") && !e["pages"].is_array()) errors.push_back(where + ": pages: expected a list");
+        for (size_t k = 0; e.contains("pages") && e["pages"].is_array() && k < e["pages"].size(); ++k) {
+            const json& p = e["pages"][k];
+            const std::string at = where + ": pages[" + std::to_string(k) + "]";
+            if (!p.is_object()) {
+                errors.push_back(at + ": expected an object with \"lines\"");
+                continue;
+            }
+            EndingPage page;
+            Unexpected(p, {"if", "lines", "else"}, at, errors);
+            if (!p.contains("lines")) errors.push_back(at + ": needs \"lines\"");
+            Texts(p, "lines", page.lines, at, errors);
+            Texts(p, "else", page.otherwise, at, errors);
+            if (p.contains("else") && !p.contains("if")) errors.push_back(at + ": else: only with an \"if\"");
+            if (p.contains("if")) {
+                const size_t before = errors.size();
+                page.when = rules.ParseConditions(p["if"], at + ": if", errors);
+                page.whenWritten = p["if"];
+                if (errors.size() != before) continue;   // it would be shown always, or never
+            }
+            ending.pages.push_back(std::move(page));
+        }
+        Unexpected(e, {"id", "title", "goOn", "once", "pages"}, where, errors);
+        m_Endings.push_back(std::move(ending));
+    }
 }
 
 bool Story::Ready(const StorySituation& s, const GameContext& game, const Rules& rules) const {
@@ -288,12 +387,20 @@ std::vector<std::string> Story::ReachedInOrder() const {
     return ids;
 }
 
-json Story::Save() const { return {{"reached", ReachedInOrder()}}; }
+json Story::Save() const {
+    json saved = {{"reached", ReachedInOrder()}};
+    for (const auto& e : m_Endings)
+        if (Shown(e.id)) saved["shown"].push_back(e.id);
+    return saved;
+}
 
 void Story::Load(const json& data) {
     m_Reached.clear();
+    m_Shown.clear();
     for (const auto& id : data.at("reached").get<std::vector<std::string>>())   // throws unless a list of names
         if (Find(id)) m_Reached.insert(id);                                       // a renamed one starts again
+    if (data.contains("shown"))   // not in saves made before there were endings
+        for (const auto& id : data["shown"].get<std::vector<std::string>>()) MarkShown(id);
 }
 
 void RegisterStoryRules(Rules& rules, const Story& story) {

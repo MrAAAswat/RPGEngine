@@ -114,6 +114,7 @@ private:
     std::unique_ptr<DialogueRunner> m_Dialogue;
     std::unique_ptr<DialogueScreen> m_DialogueScreen;
     std::string m_NextDialogue;   // asked for by an effect that is still running
+    std::vector<std::string> m_EndingsAsked;   // by the effect `ending`, in order
 
     // Submenus
     std::shared_ptr<InventoryMenu> m_InventoryMenu;
@@ -153,6 +154,7 @@ private:
     void Warp(const std::string& mapFile, int x, int y) override;
     void OpenScreen(const std::string& name) override;
     void StartDialogue(const std::string& id) override { m_NextDialogue = id; }   // opened when the effects are done
+    void ShowEnding(const std::string& id) override { m_EndingsAsked.push_back(id); }   // opened when nothing else is
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
     bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;

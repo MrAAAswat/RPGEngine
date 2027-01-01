@@ -1,6 +1,7 @@
 #include "GameDefinition.hpp"
 
 #include "ResourcePaths.hpp"
+#include "Endings.hpp"
 #include "Story.hpp"
 
 #include <filesystem>
@@ -51,10 +52,11 @@ void SetUpGame(GameDefinition& definition, GameContext& game, Rules& rules, Dial
     dialogues.ReadIds(dialogueFile);   // before anything that can name one is parsed
     const nlohmann::json storyFile = LoadOwnDataFile("story.json", errors);
     Story& story = game.AddModule(std::make_unique<Story>());
-    story.ReadIds(storyFile);   // the same for situations
+    story.ReadIds(storyFile);   // the same for situations and endings
     RegisterEngineRules(rules, screen);
     RegisterDialogueRules(rules, dialogues, screen);
     RegisterStoryRules(rules, story);
+    RegisterEndingRules(rules, story, screen);
     std::vector<std::string> screens;
     for (const auto& s : definition.Screens()) screens.push_back(s.name);
     RegisterScreenRules(rules, screen, screens);

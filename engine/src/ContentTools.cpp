@@ -816,6 +816,19 @@ json StorySchema(const Rules& rules) {
                           {"was", {{"type", "array"},
                                    {"items", {{"type", "string"}}},
                                    {"description", "Names it had before: saves made then are carried over"}}}};
+    const json lines = {{"anyOf", {text, {{"type", "array"}, {"items", text}}}}};
+    json page = {{"type", "object"}, {"required", {"lines"}}, {"additionalProperties", false}};
+    page["properties"] = {{"if", {{"description", "Decided when the ending is shown; none = always"}, {"$ref", "#/definitions/conditions"}}},
+                          {"lines", lines},
+                          {"else", lines}};
+    page["properties"]["else"]["description"] = "Shown instead if the \"if\" doesn't hold; none = the page is left out";
+    json ending = {{"type", "object"}, {"required", {"id", "title"}}, {"additionalProperties", false}};
+    ending["properties"] = {
+        {"id", {{"type", "string"}, {"minLength", 1}, {"description", "What the effect \"ending\" names"}}},
+        {"title", {{"type", "string"}, {"minLength", 1}, {"description", "Shown at the top of each of its pages"}}},
+        {"goOn", {{"type", "boolean"}, {"description", "The player goes on after it; left out, the game is over"}}},
+        {"once", {{"type", "boolean"}, {"description", "Only with goOn: shown the first time only"}}},
+        {"pages", {{"type", "array"}, {"items", page}}}};
     json schema = {
         {"$schema", "http://json-schema.org/draft-07/schema#"},
         {"title", "story.json"},
@@ -826,6 +839,7 @@ json StorySchema(const Rules& rules) {
          {{"$schema", text},
           {"quests", {{"type", "array"}, {"items", quest}}},
           {"situations", {{"type", "array"}, {"items", situation}}},
+          {"endings", {{"type", "array"}, {"items", ending}, {"description", "How the game can end; the effect \"ending\" shows one"}}},
           {"flags", {{"type", "object"}, {"additionalProperties", flag}, {"description", "What each flag means: name -> about it"}}},
           {"strictFlags", {{"type", "boolean"}, {"description", "--check wants every flag the content uses listed in \"flags\""}}}}}};
     schema["definitions"] = Definitions(rules);
