@@ -3,6 +3,7 @@
 #include "Fields.hpp"
 #include "FriendlyErrors.hpp"
 #include "ItemDatabase.hpp"
+#include "LiveRules.hpp"
 #include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
 #include "RuleFormWidget.hpp"
@@ -207,18 +208,17 @@ void StoryPanel::LoadFont() {
     }
 }
 
-void StoryPanel::Reload(bool first) {
+bool StoryPanel::Reload(bool first) {
+    m_Stamps = StampsOf(m_Root);
+    if (!first)   // half typed, most likely; the files no block comes from don't matter
+        if (const std::string broken = LiveRules::Broken(m_Root, {"props.json", "tiles.json", "bgm_mapping.json", "display.json"}); !broken.empty()) {
+            m_Status = broken + "; showing the story as it was.";
+            return false;
+        }
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     auto game = std::make_unique<ContentTools::GameRuleSet>();
     auto model = std::make_unique<StoryViewerModel>();
     model->Load(*game, m_Root);
-    m_Stamps = StampsOf(m_Root);
-    if (!first && m_Model && !m_Model->Derived() && model->Derived())
-        for (const auto& e : game->Errors())
-            if (e.rfind("story.json:", 0) == 0) {   // half-typed, most likely
-                m_Status = e + " (showing the story as it was)";
-                return;
-            }
     if (m_Model && !m_Model->Selected().empty()) model->Select(m_Model->Selected());
     m_Title = game->Definition().Title();
     m_Model = std::move(model);   // before the rules it points into go
@@ -237,6 +237,7 @@ void StoryPanel::Reload(bool first) {
     m_DialogueText = dialogues ? std::string((std::istreambuf_iterator<char>(dialogues)), std::istreambuf_iterator<char>()) : "";
     m_Trees = DialogueGraph::Trees(m_DialogueText);
     ++m_Generation;
+    return true;
 }
 
 bool StoryPanel::Poll() {
@@ -310,7 +311,7 @@ void StoryPanel::Draw(EditorContext& context) {
         std::string status;
         const auto result = m_Step < 0 ? m_Journal.Undo(status) : m_Journal.Redo(status);
         m_Step = 0;
-        if (result == SafeFile::Result::DONE) Reload(false);
+        if (result == SafeFile::Result::DONE && !Reload(false)) status += " " + m_Status;
         m_Status = status;
     }
 }
@@ -346,25 +347,26 @@ void StoryPanel::PlaySituation(const std::string& id) {
                              : "Play this situation: " + error;
 }
 
+std::string StoryPanel::About() const {
+    const StoryGraph& graph = m_Model->Graph();
+    if (graph.derived)
+        return std::string(m_StoryFile.is_object() ? "no situations in story.json" : "no story.json") +
+               ": its flags, items and conversations, joined where one leads to another";
+    size_t quests = 0;
+    for (const auto& l : graph.lanes) quests += l.id.empty() ? 0 : 1;
+    return "story.json: " + std::to_string(graph.nodes.size()) + " situations in " + std::to_string(quests) + (quests == 1 ? " quest" : " quests");
+}
+
 void StoryPanel::DrawToolbar() {
     const auto& graph = m_Model->Graph();
     using ToolWindow::SameLineIfFits;
     ImGui::TextUnformatted(m_Title.c_str());
-    if (graph.derived) {
-        const char* about = "no story.json: its flags, items and conversations, joined where one leads to another";
-        SameLineIfFits(ImGui::CalcTextSize(about).x);
-        ImGui::TextDisabled("%s", about);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("An arrow from A to B: one person, trigger or conversation reads A and sets B.\n"
-                              "Outline the story in data/story.json to see its situations here (docs/CONTENT.md).");
-    } else {
-        size_t quests = 0;
-        for (const auto& l : graph.lanes) quests += l.id.empty() ? 0 : 1;
-        const std::string about = "story.json: " + std::to_string(graph.nodes.size()) + " situations in " +
-                                  std::to_string(quests) + (quests == 1 ? " quest" : " quests");
-        SameLineIfFits(ImGui::CalcTextSize(about.c_str()).x);
-        ImGui::TextDisabled("%s", about.c_str());
-    }
+    const std::string about = About();
+    SameLineIfFits(ImGui::CalcTextSize(about.c_str()).x);
+    ImGui::TextDisabled("%s", about.c_str());
+    if (graph.derived && ImGui::IsItemHovered())
+        ImGui::SetTooltip("An arrow from A to B: one person, trigger or conversation reads A and sets B.\n"
+                          "Outline the story in data/story.json to see its situations here (docs/CONTENT.md).");
     SameLineIfFits(ToolWindow::ButtonWidth("fit"), 24);
     if (ImGui::Button("fit")) m_Fit = true;
     SameLineIfFits(220);
@@ -821,7 +823,7 @@ void StoryPanel::WriteQueued() {
             nodeChosen = true;
         }
     }
-    if (wrote) Reload(false);
+    if (wrote && !Reload(false)) status += " " + m_Status;
     m_Status = status;
     if (!select.empty()) Choose(select);
     if (nodeChosen && !m_Tree.empty()) m_Node = node;

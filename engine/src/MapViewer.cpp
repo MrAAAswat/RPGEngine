@@ -63,9 +63,8 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
         return 1;
     }
 
-    ItemDatabase::Load(ResourcePath("/data/items.json"));   // item names, for the forms' pickers and checks
-    m_Game = std::make_unique<ContentTools::GameRuleSet>();
-    m_Panel.UseGame(m_Game.get());
+    m_Rules = std::make_unique<LiveRules>(ResourcePaths::Root());
+    UseRules();
     const auto context = Core::Context::GetInstance();
     SDL_Window* window = ToolWindow::Prepare(hidden);
     if (!window) {
@@ -77,7 +76,6 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     glGenTextures(1, &m_Texture);
     m_Context.root = ResourcePaths::Root();
     m_Context.model = &m_Model;
-    m_Context.game = m_Game.get();
     m_Context.show = [this](const MapPlace& place) { ShowPlace(place); };
     m_Context.play = [this](const std::string& where, glm::ivec2 cell) {
         if (where != m_Map) Show(where);
@@ -184,6 +182,10 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
 
         if (SDL_GetTicks() - lastPoll >= POLL_MS) {
             lastPoll = SDL_GetTicks();
+            if (m_Rules->Poll()) {
+                UseRules();
+                framesToDraw = 4;
+            }
             if (const auto requested = m_Model.TakeRequest()) {
                 if (!requested->empty()) Show(*requested);
                 if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
@@ -293,8 +295,14 @@ void MapViewer::AddPanels() {
     m_Shell.Add(std::make_unique<FunctionPanel>("History", Dock::BOTTOM, [this](EditorContext&) { DrawHistory(); }));
 }
 
+void MapViewer::UseRules() {
+    m_Panel.UseGame(&m_Rules->Get());
+    m_Context.game = &m_Rules->Get();
+    if (m_State) SetStory(m_State->Flags());   // the same moment
+}
+
 void MapViewer::SetStory(std::optional<std::set<std::string>> flags) {
-    m_State = flags && m_Game ? std::make_unique<StoryState>(m_Game->Get(), *flags) : nullptr;
+    m_State = flags && m_Rules ? std::make_unique<StoryState>(m_Rules->Get().Get(), *flags) : nullptr;
     StoryState* state = m_State.get();
     m_Model.SetStory(state ? MapPreview::StoryHolds([state](const nlohmann::json& c) { return state->Holds(c); })
                            : MapPreview::StoryHolds());

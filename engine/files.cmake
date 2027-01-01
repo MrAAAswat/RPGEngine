@@ -61,6 +61,7 @@ set(SRC_FILES
     SpriteBatch.cpp
     MapRenderer.cpp
     Lighting.cpp
+    LiveRules.cpp
     ParticleSystem.cpp
     MapEffectsPass.cpp
     SpriteAnimation.cpp
@@ -198,6 +199,7 @@ set(INCLUDE_FILES
     SpriteBatch.hpp
     MapRenderer.hpp
     Lighting.hpp
+    LiveRules.hpp
     ParticleSystem.hpp
     MapEffectsPass.hpp
     MapObject.hpp
@@ -300,6 +302,7 @@ set(TEST_FILES
     MapDrawListTest.cpp
     MapGroundMeshTest.cpp
     LightingTest.cpp
+    LiveRulesTest.cpp
     DoorwayTest.cpp
     SightTest.cpp
     ShopListTest.cpp

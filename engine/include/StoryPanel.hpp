@@ -59,6 +59,7 @@ public:
     const std::string& OpenTree() const { return m_Tree; }
     const std::string& OpenNode() const { return m_Node; }
     const std::string& GameTitle() const { return m_Title; }
+    std::string About() const;   // the toolbar's line: what the blocks are
     const std::string& Status() const { return m_Status; }   // the line under the panel
     std::string Selected() const { return m_Model->Selected(); }
     bool Editing() const { return m_Editing; }
@@ -78,8 +79,9 @@ private:
     static Stamps StampsOf(const std::string& root);
 
     void LoadFont();
-    // Reads the files again. While story.json can't be read, keeps what it showed.
-    void Reload(bool first);
+    // Reads the files again. While one of them isn't whole JSON, keeps what it showed.
+    // False then, with the status line saying so.
+    bool Reload(bool first);
     void DrawToolbar();
     void DrawCanvas(float width, float height);
     void DrawDetails(EditorContext& context, float width, float height);

@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -194,6 +195,43 @@ TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
 }
 
 namespace {
+// A file saved half typed changes nothing on the panel until it is whole again: the
+// conversation stays open, and so does a story that has only endings.
+class StoryPanelHalfTypedTest : public StoryPanelTest {
+protected:
+    void Prepare() override {
+        dir = fs::u8path(Root());
+        std::ofstream(dir / "data" / "story.json", std::ios::binary)
+            << R"({ "situations": [], "endings": [{ "id": "gone", "title": "Gone", "pages": [{ "lines": ["Gone."] }] }] })";
+    }
+    void Write(const std::string& file, const std::string& text) {
+        std::ofstream(dir / "data" / file, std::ios::binary) << text;
+        std::this_thread::sleep_for(std::chrono::milliseconds(550));   // it looks every half second
+        EXPECT_TRUE(panel->Poll());
+        Frames(2);
+    }
+    fs::path dir;
+};
+
+TEST_F(StoryPanelHalfTypedTest, KeepsWhatItShowed) {
+    EXPECT_EQ(panel->About(), "no situations in story.json: its flags, items and conversations, joined where one leads to another");
+    ASSERT_TRUE(panel->Select("dialogue:exam_clerk#/nodes/ask"));
+    Frames(2);
+    for (const char* file : {"dialogues.json", "story.json", "items.json", "npcs.json"}) {
+        SCOPED_TRACE(file);
+        const std::string whole = before.at(file);
+        Write(file, whole.substr(0, whole.size() - 20));
+        EXPECT_EQ(panel->Status().rfind(std::string(file) + " isn't valid JSON (line ", 0), 0u) << panel->Status();
+        EXPECT_NE(panel->Status().find("showing the story as it was"), std::string::npos);
+        EXPECT_EQ(panel->OpenTree(), "exam_clerk");
+        EXPECT_EQ(panel->OpenNode(), "ask");
+        EXPECT_NE(panel->About().find("no situations in story.json"), std::string::npos) << panel->About();
+        Write(file, whole);
+        EXPECT_EQ(panel->Status(), "Read the story's files again.");
+        EXPECT_EQ(panel->OpenNode(), "ask");
+    }
+}
+
 class StoryPanelOnABuildCopyTest : public StoryPanelTest {
 protected:
     void Prepare() override { std::ofstream(fs::u8path(Root()) / ".copied-by-build") << "copied\n"; }

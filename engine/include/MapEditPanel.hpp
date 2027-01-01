@@ -104,8 +104,14 @@ public:
     void ForgetTextures();
 
     // The game's rules, for the person window's rule forms and the story moments; null: neither.
-    void UseGame(const ContentTools::GameRuleSet* game) { m_Game = game; }
+    // The game's rules, for the forms. New ones (LiveRules) are taken at once: what was kept of the last goes.
+    void UseGame(const ContentTools::GameRuleSet* game) {
+        m_Game = game;
+        m_FlagsGeneration = -1;
+        m_PersonWindow.ReadAgain();
+    }
     const ContentTools::GameRuleSet* Game() const { return m_Game; }
+    const PersonWindow& Person() const { return m_PersonWindow; }
     // Every flag the story names (StoryIndex), read again when the files change.
     const std::vector<std::string>& Flags(const MapViewerModel& model);
     void OpenPerson(int id) { m_PersonWindow.Open(id); }

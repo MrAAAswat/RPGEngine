@@ -16,6 +16,8 @@ public:
     void Open(int id);
     void Close() { m_Open = false; }
     int Shown() const { return m_Open ? m_Id : 0; }
+    void ReadAgain() { m_Generation = -1; }   // what it says hangs on rules that are new now
+    const std::vector<std::string>& Problems() const { return m_Problems; }   // what the game refuses in the entry, as it says them
     // `flags`: every flag the story names, for the pickers. True if a file changed.
     bool Draw(MapViewerModel& model, const Rules& rules, const std::vector<std::string>& flags);
 
