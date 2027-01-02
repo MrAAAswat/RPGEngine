@@ -254,6 +254,26 @@ TEST_F(StoryEditorTest, FlagsAreAddedToTheRegistry) {
     EXPECT_FALSE(StoryEditor::SetFlag(Root(), "seal_noted", "", "nowhere").Ok());
 }
 
+// The form changes what a flag means and its moment; whatever else its entry says stays, in its place.
+TEST_F(StoryEditorTest, ChangingAFlagKeepsTheRestOfItsEntry) {
+    std::string text = Bytes(Data("story.json")), error;
+    const auto put = [&](const char* entry) {
+        ASSERT_TRUE(JsonEdit::SetMember(text, "/flags", "seal_noted", ordered_json::parse(entry), text, error)) << error;
+        std::ofstream(fs::u8path(Data("story.json")), std::ios::binary) << text;
+        journal.Sync();
+    };
+    const auto entry = [&] { return ordered_json::parse(Bytes(Data("story.json")))["flags"]["seal_noted"].dump(); };
+    put(R"({"choice": true, "about": "Noted", "was": ["seal_seen"], "situation": "seal_explained"})");
+    ASSERT_EQ(Write(StoryEditor::SetFlag(Root(), "seal_noted", "Noted who sealed it", "seal_explained")), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(entry(), R"({"choice":true,"about":"Noted who sealed it","was":["seal_seen"],"situation":"seal_explained"})");
+    ASSERT_EQ(Write(StoryEditor::SetFlag(Root(), "seal_noted", "", "")), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(entry(), R"({"choice":true,"was":["seal_seen"]})");
+    EXPECT_TRUE(JsonEdit::RemoveMember(Bytes(Data("story.json")), "/flags", "seal_noted", text, error));
+    put(R"("Noted")");   // no entry at all: it becomes one
+    ASSERT_EQ(Write(StoryEditor::SetFlag(Root(), "seal_noted", "Noted", "")), SafeFile::Result::DONE) << status;
+    EXPECT_EQ(entry(), R"({"about":"Noted"})");
+}
+
 TEST_F(StoryEditorTest, AGameWithoutStoryJsonGetsOneAndUndoTakesItAway) {
     fs::remove(fs::u8path(Data("story.json")));
     std::string id;

@@ -341,10 +341,13 @@ Edit SetFlag(const std::string& root, const std::string& name, const std::string
         return Refused("story.json has no situation \"" + situation + "\"");
     const json& flags = story["flags"];
     const bool known = flags.contains(name);
-    ordered_json entry = ordered_json::object();
-    if (!about.empty()) entry["about"] = about;
-    if (!situation.empty()) entry["situation"] = situation;
-    if (known && flags[name].is_object() && flags[name].contains("was")) entry["was"] = ordered_json::parse(flags[name]["was"].dump());
+    ordered_json entry = known && flags[name].is_object() ? ordered_json::parse(text)["flags"][name] : ordered_json::object();
+    const auto set = [&](const char* field, const std::string& value) {   // whatever else it says stays
+        if (value.empty()) entry.erase(field);
+        else entry[field] = value;
+    };
+    set("about", about);
+    set("situation", situation);
     if (!JsonEdit::SetMember(text, "/flags", name, entry, text, error)) return Refused("story.json: " + error);
     return One((known ? "changed the flag \"" : "new flag \"") + name + "\"", StoryPath(root), before, text);
 }

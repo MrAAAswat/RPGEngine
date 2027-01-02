@@ -106,6 +106,7 @@ private:
     void Copy(const StoryRef& ref);        // "path:line:col" to the clipboard
     std::string NameOf(const std::string& id) const;   // a block's title and name, for lists
     void DrawUses(EditorContext& context, const std::vector<StoryViewerModel::Use>& uses);
+    void DrawUse(EditorContext& context, const StoryViewerModel::Use& use);
 
     // ---- The dialogue canvas ----
     bool OpenDialogue(const std::string& tree, const std::string& node = "");
@@ -114,7 +115,8 @@ private:
     void DrawDialogueCanvas(float width, float height);
     void DrawDialogueDetails(EditorContext& context, float width, float height);
     void DrawStartForm();
-    void DrawNodeForm(const DialogueGraph::Node& node);
+    void DrawNodeForm(EditorContext& context, const DialogueGraph::Node& node);
+    void DrawRemembered(EditorContext& context, const std::string& node, size_t choice);
     void DrawNodeText(const DialogueGraph::Node& node);   // what it says and does, in words
     // A dialogue edit, queued; `node` is selected once it is written.
     void QueueTree(const DialogueEditor::Result& result, const std::string& node = "");

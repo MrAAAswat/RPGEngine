@@ -203,6 +203,25 @@ TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
     EXPECT_EQ(panel->OpenTree(), "");
 }
 
+// "remember this choice" on an answer of a conversation, and off again.
+TEST_F(StoryPanelTest, AnAnswerIsRememberedWithATick) {
+    ASSERT_TRUE(panel->Select("dialogue:exam_clerk#/nodes/ask"));
+    panel->SetEditing(true);
+    Frames(2);
+    ASSERT_TRUE(Click("/tree details_", {0, "remember this choice"}));
+    EXPECT_EQ(panel->Status(), "Saved: the answer \"Who has a key to this room?\" is remembered (picked_who_has_a_key_to_this_room).");
+    EXPECT_EQ(panel->OpenNode(), "ask");
+    EXPECT_EQ(Read("story.json")["flags"]["picked_who_has_a_key_to_this_room"]["choice"], true);
+    EXPECT_EQ(ContentTools::Texts(ContentTools::CheckAll()), std::vector<std::string>{});
+    const auto ticked = Data();
+    Frames(2);
+    ASSERT_TRUE(Click("/tree details_", {0, "picked_who_has_a_key_to_this_room", "###remember"}));
+    EXPECT_EQ(Data(), before);
+    Frames(2);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), ticked);
+}
+
 namespace {
 // The endings view, as somebody uses it: an ending made, its page written, what comes after it,
 // three places that lead to it, one shown and one taken away; and every step undone.

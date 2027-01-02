@@ -961,7 +961,9 @@ TEST_F(MapViewerModelTest, LettingThePlayerChooseIsOneStepOverBothFiles) {
         EXPECT_FALSE(m.CanUndo());
         EXPECT_EQ(Bytes(npcs), before);
         EXPECT_EQ(std::filesystem::exists(std::filesystem::u8path(dialogues)), !had.empty());
-        if (!had.empty()) EXPECT_EQ(Bytes(dialogues), had);
+        if (!had.empty()) {
+            EXPECT_EQ(Bytes(dialogues), had);
+        }
     }
 }
 

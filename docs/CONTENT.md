@@ -307,6 +307,12 @@ One answer shuts out the other, which is what a choice is for; without `choice`,
 "can be missed for good". If the question can be asked again, each answer's `then` also clears the others'
 flags, so that the last answer counts.
 
+**Without JSON:** tick **remember this choice** on the answer, in its conversation (EDIT on). It does all of the
+above: the flag, its entry and, once a second answer has a tick, what clears the other. Under it, *Later* names
+everybody and everything that asks about it. Where you can pick a flag (an ending's *and only if the player*
+*picked a remembered choice*, a person's lines, a page), it is there from then on. The tick comes off once nothing
+asks.
+
 ### The story's outline: situations and quests
 
 `Resources/data/story.json` (optional) names the moments a story goes through and groups them in

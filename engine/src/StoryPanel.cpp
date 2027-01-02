@@ -6,6 +6,7 @@
 #include "LiveRules.hpp"
 #include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
+#include "RememberedChoices.hpp"
 #include "RuleFormWidget.hpp"
 #include "ToolWindow.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
@@ -750,32 +751,35 @@ void StoryPanel::Copy(const StoryRef& ref) {
 void StoryPanel::DrawUses(EditorContext& context, const std::vector<StoryViewerModel::Use>& uses) {
     ImGui::SeparatorText("Where it is used");
     for (size_t i = 0; i < uses.size(); ++i) {
-        const auto& u = uses[i];
         ImGui::PushID(static_cast<int>(i));
-        if (context.model && EditorContext::MayHavePlace(u.where)) {   // in the studio: show it on the map
-            if (ImGui::SmallButton("map")) {
-                std::string why;
-                m_Status = context.Reveal(u.where, why) ? "Shown on the map: " + u.label + "."
-                                                        : "Not on a map: " + why + ".";
-            }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("show where it is on the map");
-            ImGui::SameLine();
-        }
-        if (u.where.kind == "dialogue" && std::find(m_Trees.begin(), m_Trees.end(), u.where.id) != m_Trees.end()) {
-            if (ImGui::SmallButton("open")) OpenDialogue(u.where.id, NodeInPointer(u.where.pointer));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("show this conversation on the canvas");
-            ImGui::SameLine();
-        }
-        const std::string text = u.verb + " " + u.label + (u.live ? "" : " (stands on no map)");
-        if (!u.live) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        if (m_Simple) ImGui::TextWrapped("%s", text.c_str());   // no files in simple mode
-        else if (ImGui::Selectable(text.c_str())) Open(u.where);
-        if (!u.live) ImGui::PopStyleColor();
-        if (!m_Simple && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s\nclick: open in VS Code; right-click: copy the place", u.where.Text().c_str());
-        if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
+        DrawUse(context, uses[i]);
         ImGui::PopID();
     }
+}
+
+void StoryPanel::DrawUse(EditorContext& context, const StoryViewerModel::Use& u) {
+    if (context.model && EditorContext::MayHavePlace(u.where)) {   // in the studio: show it on the map
+        if (ImGui::SmallButton("map")) {
+            std::string why;
+            m_Status = context.Reveal(u.where, why) ? "Shown on the map: " + u.label + "."
+                                                    : "Not on a map: " + why + ".";
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("show where it is on the map");
+        ImGui::SameLine();
+    }
+    if (u.where.kind == "dialogue" && std::find(m_Trees.begin(), m_Trees.end(), u.where.id) != m_Trees.end()) {
+        if (ImGui::SmallButton("open")) OpenDialogue(u.where.id, NodeInPointer(u.where.pointer));
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("show this conversation on the canvas");
+        ImGui::SameLine();
+    }
+    const std::string text = (u.verb.empty() ? "" : u.verb + " ") + u.label + (u.live ? "" : " (stands on no map)");
+    if (!u.live) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    if (m_Simple) ImGui::TextWrapped("%s", text.c_str());   // no files in simple mode
+    else if (ImGui::Selectable(text.c_str())) Open(u.where);
+    if (!u.live) ImGui::PopStyleColor();
+    if (!m_Simple && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s\nclick: open in VS Code; right-click: copy the place", u.where.Text().c_str());
+    if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
 }
 
 std::string StoryPanel::NameOf(const std::string& id) const {
@@ -1578,7 +1582,7 @@ void StoryPanel::DrawDialogueDetails(EditorContext& context, float width, float 
             if (ImGui::Button("+ new node...")) OpenForm("node");
         }
     } else {
-        if (m_Editing) DrawNodeForm(*node);
+        if (m_Editing) DrawNodeForm(context, *node);
         else DrawNodeText(*node);
         const auto leading = graph.LeadingTo(node->name);
         ImGui::SeparatorText("Led to by");
@@ -1661,7 +1665,48 @@ void StoryPanel::DrawStartForm() {
         QueueTree(DialogueEditor::AddStart(m_DialogueText, m_Tree, to));
 }
 
-void StoryPanel::DrawNodeForm(const DialogueGraph::Node& node) {
+// What remembers an answer: a tick for each flag its own steps set, or where else it is set; and
+// under each, what asks about it.
+void StoryPanel::DrawRemembered(EditorContext& context, const std::string& node, size_t choice) {
+    const StoryIndex* index = m_Model->Index();
+    if (!index) return;
+    const auto memories = RememberedChoices::Of(m_TreeGraph, node, choice);
+    if (memories.empty()) {
+        bool on = false;
+        if (ImGui::Checkbox("remember this choice", &on)) Queue(RememberedChoices::Remember(m_Root, *index, m_Tree, node, choice));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("so that people, endings and other answers can ask about it later.\n"
+                              "Asked again and answered differently, the last answer counts.");
+    }
+    for (const auto& m : memories) {
+        ImGui::PushID(m.flag.c_str());
+        if (m.own) {
+            bool on = true;
+            const std::string what = memories.size() > 1 ? ": " + FlagText(m.flag) : "";
+            if (ImGui::Checkbox(("remember this choice" + what + "###remember").c_str(), &on))
+                Queue(RememberedChoices::Forget(m_Root, *index, m_Tree, node, choice, m.flag));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", FlagText(m.flag).c_str());
+        } else if (m.node.empty()) {
+            ImGui::TextWrapped("It is remembered under a condition, in what picking it does: %s", FlagText(m.flag).c_str());
+        } else {
+            if (ImGui::SmallButton("show")) m_Node = m.node;
+            ImGui::SameLine();
+            ImGui::TextWrapped("It is remembered where it leads, at \"%s\": %s", m.node.c_str(), FlagText(m.flag).c_str());
+        }
+        ImGui::Indent();
+        const auto asking = RememberedChoices::Asking(*index, m.flag);
+        ImGui::TextDisabled(asking.empty() ? "Later: nothing asks about it yet." : "Later, these ask about it directly:");
+        for (size_t i = 0; i < asking.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            DrawUse(context, {"", asking[i].label, asking[i].where, asking[i].live});
+            ImGui::PopID();
+        }
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
+}
+
+void StoryPanel::DrawNodeForm(EditorContext& context, const DialogueGraph::Node& node) {
     const DialogueGraph& g = m_TreeGraph;
     const ordered_json& w = g.written["nodes"][node.name];
     const Rules& rules = m_Game->Get();
@@ -1713,6 +1758,7 @@ void StoryPanel::DrawNodeForm(const DialogueGraph::Node& node) {
         ImGui::TextDisabled("picking it does:");
         RuleForm does(rules, RuleForm::Mode::EFFECTS, ListOrEmpty(choices[i], "then"), where + ": choices[" + std::to_string(i) + "].then");
         if (RuleFormWidget::Draw(does, catalog)) QueueTree(DialogueEditor::SetChoice(text, m_Tree, node.name, i, "then", does.Value()));
+        DrawRemembered(context, node.name, i);
         ImGui::Separator();
         ImGui::PopID();
     }
