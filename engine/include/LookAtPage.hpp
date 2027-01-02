@@ -28,11 +28,12 @@ enum class End {
     PLAY,    // `play`: the player has the game, with the page up
     CHECK,   // expect the page and what was ticked, and dump: for a script CI runs
 };
-std::string Script(const StoryEnding& ending, const Ticks& ticks, End end = End::PLAY);
+// `atStart`: a new game comes to this ending by itself (OverAtStart), so nothing can be done before its page.
+std::string Script(const StoryEnding& ending, const Ticks& ticks, End end = End::PLAY, bool atStart = false);
 std::string FileName(const std::string& ending);   // "ending_home.play"
 
 // The ending a new game comes to as it starts and that ends it, or "": no other page can be
-// looked at then. It plays the triggers that arriving on the first map sets off (of the game
+// looked at then. It plays the triggers that standing there on the first map sets off (of the game
 // in ResourcePaths::Root(), from its files).
 std::string OverAtStart();
 

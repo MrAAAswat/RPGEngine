@@ -121,7 +121,10 @@ void StoryPanel::DrawLookAtPage(const std::string& id) {
     for (const auto& other : asked.others) ImGui::TextDisabled("It also asks \"%s\", which can't be ticked: it is as in a new game.", other.c_str());
     if (!m_Now.over.empty())
         ImGui::TextColored(YELLOW, "The game is over as it starts here (\"%s\" comes at once), so only that page can be seen.", TitleOf(m_Now.over).c_str());
-    if (ImGui::Button("Look at the page")) {
+    ImGui::BeginDisabled(!m_Now.over.empty() && m_Now.over != id);
+    const bool look = ImGui::Button("Look at the page");
+    ImGui::EndDisabled();
+    if (look) {
         const std::string error = StartGame(LookAtPage::FileName(id), LookScript());
         m_Status = error.empty() ? "The page opens in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
                                  : "Look at the page: " + error;
@@ -131,7 +134,8 @@ void StoryPanel::DrawLookAtPage(const std::string& id) {
 std::string StoryPanel::LookScript() {
     RefreshEndings();
     const StoryEnding* ending = m_Game->Outline().FindEnding(m_Ending);
-    return ending ? LookAtPage::Script(*ending, m_Ticks) : "";
+    if (!ending || (!m_Now.over.empty() && m_Now.over != m_Ending)) return "";   // (the game never gets as far)
+    return LookAtPage::Script(*ending, m_Ticks, LookAtPage::End::PLAY, !m_Now.over.empty());
 }
 
 void StoryPanel::RefreshEndings() {
@@ -211,9 +215,11 @@ std::string StoryPanel::PlaceText(const EndingEditor::Found& found) const {
         for (int kind = 1; kind <= 4; ++kind)
             for (const auto& name : {Text(c, "has_item"), c.contains("not") ? Text(c["not"], "has_item") : "", Text(c, "flag"), Text(c, "not_flag")})
                 if (!name.empty() && c == OneCondition(kind, name))
-                    one = kind == 1 ? "they have " + name : kind == 2 ? "they don't have " + name : (kind == 3 ? "" : "not: ") + FlagText(name);
+                    one = kind == 1 ? "they have " + name : kind == 2 ? "they don't have " + name : (kind == 3 ? "it is so: " : "it isn't so: ") + FlagText(name);
         only += (only.empty() ? ", only if " : " and ") + one;
     }
+    if (!found.endedBy.empty()) only += ", but it never comes: " + Quoted(TitleOf(found.endedBy)) + " always ends the game first there";
+    else if (found.warpedAway) only += ", but it never comes: their conversation always takes the player to another map";
     return text + only + (found.live ? "" : " (stands on no map)");
 }
 
@@ -421,7 +427,10 @@ void StoryPanel::DrawEndingPlaces(EditorContext& context, const std::string& id,
             for (const auto& p : m_Now.people)
                 if (p.id == place.npc && !p.tree.empty()) {
                     ImGui::TextDisabled("It comes after the conversation, whatever they answer. For one answer only, take \"picks an answer in a conversation\".");
-                    if (EndingEditor::CanWarp(DialogueGraph::Of(m_DialogueText, p.tree).written))
+                    const DialogueGraph talk = DialogueGraph::Of(m_DialogueText, p.tree);
+                    if (EndingEditor::AlwaysWarps(talk))
+                        ImGui::TextColored(YELLOW, "Every answer there takes the player to another map, so the ending never comes.");
+                    else if (EndingEditor::CanWarp(talk.written))
                         ImGui::TextColored(YELLOW, "An answer there takes the player to another map: the ending doesn't come after that one.");
                 }
         }
@@ -486,7 +495,10 @@ void StoryPanel::DrawEndingPlaces(EditorContext& context, const std::string& id,
             }
         }
         ImGui::SameLine();
+        const bool never = !found.endedBy.empty() || found.warpedAway;
+        ImGui::PushStyleColor(ImGuiCol_Text, never ? YELLOW : ImGui::GetStyleColorVec4(ImGuiCol_Text));
         ImGui::TextUnformatted(PlaceText(found).c_str());
+        ImGui::PopStyleColor();
         if (!m_Simple && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", found.where.Text().c_str());
         ImGui::PopID();
     }

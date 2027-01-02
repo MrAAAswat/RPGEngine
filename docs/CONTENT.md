@@ -276,8 +276,10 @@ and the effect `{"ending": "delivered"}` shows them, wherever effects can be: an
 - In a play script an ending is `screen.name` `ending`, with `screen.id`, `title`, `lines`, `page` and
   `over` (it ends the game). `settle` turns the pages, and stops at one that ends the game.
 
-`--check` warns about an ending nothing leads to and about one that may have only its title to show, and
-fails on one whose way nobody can walk. The story search takes an ending as it takes `say` and plays on:
+`--check` warns about an ending nothing leads to, a page without words, one that may have only its title to
+show, and a place an ending can never come from: another that ends the game always stands before it in the
+same steps, or the person's conversation always takes the player to another map (a person's `then` is run
+after the conversation, and they are gone by then). It fails on an ending whose way nobody can walk. The story search takes an ending as it takes `say` and plays on:
 what a game over cuts off isn't noticed (a `note:` line says so).
 
 **Without JSON:** **Endings...** in the story view (the studio's Story tab; **Game > Endings...** opens it there).
@@ -294,6 +296,7 @@ what a game over cuts off isn't noticed (a `note:` line says so).
   answer only, take *picks an answer in a conversation*.
 - **Look at the page** starts the game on it: a new game, so no save is touched. What the pages ask about has a
   tick each: tick what is so. What the game says because of these (a trigger on that flag, say) comes first.
+  In a game that is over as it starts only that page can be looked at.
 - If several endings stand on one person, they are asked from the top: put the one with an *only if* first.
 
 Two endings in a new game, from the first click (`tests/play/endings` is what comes out):
@@ -320,7 +323,9 @@ flags, so that the last answer counts.
 above: the flag, its entry and, once a second answer has a tick, what clears the other. Under it, *Later* names
 everybody and everything that asks about it. Where you can pick a flag (an ending's *and only if the player*
 *picked a remembered choice*, a person's lines, a page), it is there from then on. The tick comes off once nothing
-asks. In the forms, the steps and conditions you need for this have plain words: *is remembered* (`flag`),
+asks, and so does the answer itself (**x**), which takes its flag with it. Write the answer or its question anew,
+and what the flag is said to mean follows, unless you wrote that yourself. `--check` warns about a listed flag
+that something asks about and nothing sets. In the forms, the steps and conditions you need for this have plain words: *is remembered* (`flag`),
 *isn't remembered* (`not_flag`), *has item* (`has_item`), *remember* (`set_flag`), *give item*, *take item*,
 *say* and *show the ending*. In simple mode only the words are shown.
 

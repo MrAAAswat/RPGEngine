@@ -2,6 +2,7 @@
 
 #include "Character.hpp"
 #include "ColorGrade.hpp"
+#include "EndingEditor.hpp"
 #include "Endings.hpp"
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
@@ -391,8 +392,22 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
             if (use.use == StoryIndex::Use::SETS) from += (from.empty() ? "" : ", ") + use.label;
         if (from.empty()) out.warnings.push_back(where + "nothing leads to it");
         else if (!reach.Got("ending", e.id)) out.problems.push_back(where + "can never be shown: nothing that leads to it can happen (" + from + ")");
+        if (reach.Got("ending", e.id))
+            for (const auto& place : EndingEditor::Places(root, index, e.id)) {
+                if (!place.live || (place.endedBy.empty() && !place.warpedAway)) continue;
+                const std::string never = where + "never comes from " + place.label + ": " +
+                                          (place.warpedAway ? "their conversation always takes the player to another map first"
+                                                            : "\"" + place.endedBy + "\" always ends the game before it there");
+                if (out.warnings.empty() || out.warnings.back() != never) out.warnings.push_back(never);   // two steps of one person's
+            }
+        bool unwritten = false;
+        for (size_t i = 0; i < e.pages.size(); ++i) {
+            if (!e.pages[i].lines.empty() || !e.pages[i].otherwise.empty()) continue;
+            unwritten = true;
+            out.warnings.push_back(where + "page " + std::to_string(i + 1) + " has no words yet");
+        }
         if (e.pages.empty()) out.warnings.push_back(where + "has only its title to show: no page");
-        else if (Endings::MayBeSilent(e))
+        else if (!unwritten && Endings::MayBeSilent(e))
             out.warnings.push_back(where + "may have only its title to show: every page has an \"if\" that may not hold");
     }
     const auto& listed = story.Flags();
@@ -400,7 +415,11 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
     std::vector<std::string> names;
     for (const auto& [name, about] : listed) {
         names.push_back(name);
-        if (index.Of("flag", name).empty()) out.warnings.push_back("story.json: flags: \"" + name + "\" is never set or read");
+        const auto uses = index.Of("flag", name);
+        if (uses.empty()) out.warnings.push_back("story.json: flags: \"" + name + "\" is never set or read");
+        const auto asked = std::find_if(uses.begin(), uses.end(), [](const StoryIndex::Entry& u) { return u.use == StoryIndex::Use::READS; });
+        if (asked != uses.end() && std::none_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& u) { return u.use == StoryIndex::Use::SETS; }))
+            out.warnings.push_back("story.json: flags: \"" + name + "\" is asked about but never set (" + asked->label + ")");
     }
     for (const auto& name : index.Names("flag")) {
         if (listed.count(name)) continue;

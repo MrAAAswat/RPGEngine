@@ -4,6 +4,7 @@
 #include "GameContext.hpp"
 #include "RuleForm.hpp"
 #include "Triggers.hpp"
+#include "Zones.hpp"
 
 #include <algorithm>
 
@@ -57,7 +58,7 @@ Asked AskedBy(const StoryEnding& ending) {
     return asked;
 }
 
-std::string Script(const StoryEnding& ending, const Ticks& ticks, End end) {
+std::string Script(const StoryEnding& ending, const Ticks& ticks, End end, bool atStart) {
     const Asked asked = AskedBy(ending);
     json steps = json::array();
     std::string expect;
@@ -80,10 +81,11 @@ std::string Script(const StoryEnding& ending, const Ticks& ticks, End end) {
     std::string s = "# Look at the page of the ending " + ending.id + ".\n"
                     "# Written by the story view (LookAtPage::Script); a new game, so no save is touched.\n"
                     "wait_until state TITLE max 600\n"
-                    "press Z                     # New game (the run's user folder has no saves)\n"
-                    "wait_until state OVERWORLD max 600\n"
-                    "settle                      # what the game says as it starts\n"
-                    "do " + steps.dump() + "\n";
+                    "press Z                     # New game (the run's user folder has no saves)\n";
+    if (atStart) s += "settle                      # what the game says as it starts, up to this page: it is over then\n";
+    else s += "wait_until state OVERWORLD max 600\n"
+              "settle                      # what the game says as it starts\n"
+              "do " + steps.dump() + "\n";
     if (end == End::PLAY) return s + "play\n";
     return s + "wait_until screen.id " + ending.id + " max 600\n" + expect + "dump page\n";
 }
@@ -100,8 +102,12 @@ std::string OverAtStart() {
     std::vector<std::string> ignored;
     Triggers triggers;
     triggers.Define(LoadDataFile("triggers.json", ignored), game.Get(), ignored);
+    Zones zones;
+    zones.Define(LoadDataFile("zones.json", ignored), ignored);
     Story* story = now.GetModule<Story>();
-    now.Emit({"MapEntered", {{"map", game.Definition().Start().map}}});
+    const StartPosition start = game.Definition().Start();
+    now.Emit({"MapEntered", {{"map", start.map}}});
+    for (const auto& entered : zones.Enter(start.map, start.x, start.y)) now.Emit(entered);
     for (int i = 0; i < MAX_EVENTS; ++i) {
         story->Update(now, game.Get());
         if (now.Events().empty()) break;

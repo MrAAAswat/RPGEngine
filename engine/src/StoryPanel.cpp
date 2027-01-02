@@ -212,11 +212,12 @@ void StoryPanel::LoadFont() {
 
 bool StoryPanel::Reload(bool first) {
     m_Stamps = StampsOf(m_Root);
-    if (!first)   // half typed, most likely; the files no block comes from don't matter
-        if (const std::string broken = LiveRules::Broken(m_Root, {"props.json", "tiles.json", "bgm_mapping.json", "display.json"}); !broken.empty()) {
-            m_Status = broken + "; showing the story as it was.";
-            return false;
-        }
+    // Half typed, most likely; the files no block comes from don't matter.
+    m_HalfTyped = LiveRules::Broken(m_Root, {"props.json", "tiles.json", "bgm_mapping.json", "display.json"});
+    if (!first && !m_HalfTyped.empty()) {
+        m_Status = m_HalfTyped + "; showing the story as it was.";
+        return false;
+    }
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     auto game = std::make_unique<ContentTools::GameRuleSet>();
     auto model = std::make_unique<StoryViewerModel>();
@@ -866,6 +867,8 @@ std::string StoryPanel::WhyNotEditable() const {
     if (m_BuildCopy && !m_EditCopy)
         return "this is the build folder's copy of Resources, which the next build overwrites: point "
                "RPGENGINE_RESOURCE_DIR at the game's own Resources folder to edit it (or pass --edit-copy)";
+    // What is shown is from before, or without that file: a page's or an answer's place may be another's now.
+    if (!m_HalfTyped.empty()) return m_HalfTyped + ": put that right first";
     return "";
 }
 
@@ -1309,7 +1312,7 @@ void StoryPanel::RefreshTree() {
 }
 
 void StoryPanel::QueueTree(const DialogueEditor::Result& result, const std::string& node) {
-    StoryEditor::Edit edit = DialogueEditor::AsEdit(DialoguesPath(), m_DialogueText, result);
+    StoryEditor::Edit edit = RememberedChoices::KeepWords(m_Root, DialogueEditor::AsEdit(DialoguesPath(), m_DialogueText, result), m_Tree);
     if (!edit.Ok()) {
         m_Status = "Not changed: " + edit.error + ".";
         return;
@@ -1749,7 +1752,7 @@ void StoryPanel::DrawNodeForm(EditorContext& context, const DialogueGraph::Node&
         if (ImGui::SmallButton("v")) QueueTree(DialogueEditor::MoveChoice(text, m_Tree, node.name, i, 1));
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::SmallButton("x")) QueueTree(DialogueEditor::RemoveChoice(text, m_Tree, node.name, i));
+        if (ImGui::SmallButton("x") && m_Model->Index()) Queue(RememberedChoices::RemoveAnswer(m_Root, *m_Model->Index(), m_Tree, node.name, i));
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("take this choice away");
         if (PickNode("##to", g, c.to, "(the conversation ends)", room, to))
             QueueTree(DialogueEditor::SetChoice(text, m_Tree, node.name, i, "goto", to.empty() ? ordered_json() : ordered_json(to)));

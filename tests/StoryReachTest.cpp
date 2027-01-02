@@ -242,19 +242,21 @@ TEST_F(StoryReachTest, OutlineChecksNameWhatCantBeReached) {
 // way can never be walked is a problem.
 TEST_F(StoryReachTest, EndingsAreJudgedWithTheOutline) {
     const char* text = R"({"situations": [], "endings": [
-        {"id": "home", "title": "Home", "pages": [{"lines": ["Home."]}]},
-        {"id": "nobody", "title": "Nobody", "pages": [{"lines": ["?"]}]},
-        {"id": "far", "title": "Far", "pages": [{"lines": ["?"]}]},
-        {"id": "quiet", "title": "Quiet", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"flag": "asked"}], "lines": ["Asked."]}]},
-        {"id": "both", "title": "Both", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"not_flag": "met"}], "lines": ["Not met."]}]},
-        {"id": "not_both", "title": "Not both", "pages": [{"if": [{"not": {"flag": "met"}}], "lines": ["Not met."]},
+        {"id": "home", "title": "Home", "goOn": true, "pages": [{"lines": ["Home."]}]},
+        {"id": "nobody", "title": "Nobody", "goOn": true, "pages": [{"lines": ["?"]}]},
+        {"id": "far", "title": "Far", "goOn": true, "pages": [{"lines": ["?"]}]},
+        {"id": "quiet", "title": "Quiet", "goOn": true, "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"flag": "asked"}], "lines": ["Asked."]}]},
+        {"id": "both", "title": "Both", "goOn": true, "pages": [{"if": [{"flag": "met"}], "lines": ["Met."]}, {"if": [{"not_flag": "met"}], "lines": ["Not met."]}]},
+        {"id": "not_both", "title": "Not both", "goOn": true, "pages": [{"if": [{"not": {"flag": "met"}}], "lines": ["Not met."]},
             {"if": [{"any": [{"flag": "met"}, {"flag": "asked"}]}], "lines": ["Met or asked."]}]},
-        {"id": "other", "title": "Other", "pages": [{"if": [{"flag": "met"}], "lines": ["Met."], "else": ["Not met."]}]},
-        {"id": "empty", "title": "Empty"}]})";
+        {"id": "other", "title": "Other", "goOn": true, "pages": [{"if": [{"flag": "met"}], "lines": ["Met."], "else": ["Not met."]}]},
+        {"id": "empty", "title": "Empty", "goOn": true},
+        {"id": "new", "title": "New", "goOn": true, "pages": [{"lines": []}]},
+        {"id": "half", "title": "Half", "goOn": true, "pages": [{"lines": ["Yes."]}, {"if": [{"flag": "met"}], "lines": [], "else": []}]}]})";
     f.Data("story.json", text);
     f.Data("npcs.json", R"({"npcs": [
         {"id": 103, "texture": "Chief", "dialogue": "ask", "then": [{"set_flag": "met"}, {"ending": "home"}, {"ending": "quiet"},
-            {"ending": "both"}, {"ending": "not_both"}, {"ending": "other"}, {"ending": "empty"}]},
+            {"ending": "both"}, {"ending": "not_both"}, {"ending": "other"}, {"ending": "empty"}, {"ending": "new"}, {"ending": "half"}]},
         {"id": 105, "texture": "Chief", "then": [{"ending": "far"}]}]})");
     Story story;
     RegisterStoryRules(rules, story);
@@ -269,7 +271,70 @@ TEST_F(StoryReachTest, EndingsAreJudgedWithTheOutline) {
     EXPECT_EQ(found.problems, (Lines{"story.json: ending \"far\": can never be shown: nothing that leads to it can happen (NPC 105 (Chief) on Far then)"}));
     EXPECT_EQ(found.warnings, (Lines{"story.json: ending \"nobody\": nothing leads to it",
                                      "story.json: ending \"quiet\": may have only its title to show: every page has an \"if\" that may not hold",
-                                     "story.json: ending \"empty\": has only its title to show: no page"}));
+                                     "story.json: ending \"empty\": has only its title to show: no page",
+                                     "story.json: ending \"new\": page 1 has no words yet",
+                                     "story.json: ending \"half\": page 2 has no words yet"}));
+}
+
+// A place an ending can never come from, whoever gets there: another one ends the game first
+// among those steps, or the conversation before them always leaves the map.
+TEST_F(StoryReachTest, AnEndingThatNeverComesFromAPlaceIsAWarning) {
+    const char* text = R"({"situations": [], "endings": [
+        {"id": "a", "title": "A", "pages": [{"lines": ["A."]}]}, {"id": "b", "title": "B", "pages": [{"lines": ["B."]}]},
+        {"id": "on", "title": "On", "goOn": true, "pages": [{"lines": ["On."]}]}]})";
+    f.Data("story.json", text);
+    Story story;
+    RegisterStoryRules(rules, story);
+    RegisterEndingRules(rules, story, screen);
+    Lines errors;
+    story.ReadIds(json::parse(text));
+    story.Define(json::parse(text), rules, errors);
+    ASSERT_EQ(errors, Lines{});
+    const auto said = [&](const std::string& then, const std::string& nodes = R"("q": {"lines": ["?"]})") {
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "ask", "then": )" + then + "}]}");
+        f.Data("dialogues.json", R"({"dialogues": [{"id": "ask", "start": "q", "nodes": {)" + nodes + "}}]}");
+        StoryIndex index(rules, "clue");
+        index.Read(f.Root(), nullptr);
+        Lines out;
+        for (const auto& w : ContentTools::CheckStoryOutline(story, Find(), index, f.Root()).warnings)
+            if (w.find("nothing leads to it") == std::string::npos) out.push_back(w);
+        return out;
+    };
+    const Lines second = {"story.json: ending \"b\": never comes from NPC 103 (Chief) on T then: \"a\" always ends the game before it there"};
+    EXPECT_EQ(said(R"([{"ending": "a"}, {"ending": "b"}])"), second);
+    EXPECT_EQ(said(R"([{"ending": "a"}, {"set_flag": "met"}, {"if": [{"flag": "met"}], "then": [{"ending": "b"}]}])"), second);
+    EXPECT_EQ(said(R"([{"ending": "a"}, {"if": [{"flag": "met"}], "then": [{"ending": "b"}]}, {"ending": "b"}])"), second);   // said once
+    EXPECT_EQ(said(R"([{"if": [{"flag": "met"}], "then": [{"ending": "a"}]}, {"ending": "b"}])"), Lines{});
+    EXPECT_EQ(said(R"([{"ending": "a"}, {"ending": "on"}])"), Lines{});   // shown first, wherever it stands
+    EXPECT_EQ(said(R"([{"ending": "on"}, {"ending": "b"}])"), Lines{});
+    EXPECT_EQ(said(R"([{"ending": "b"}, {"ending": "b"}])"), Lines{});
+
+    const Lines away = {"story.json: ending \"b\": never comes from NPC 103 (Chief) on T then: their conversation always takes the player to another map first"};
+    const std::string b = R"([{"ending": "b"}])";
+    EXPECT_EQ(said(b, R"("q": {"lines": ["?"], "choices": [{"text": "1", "then": [{"warp": "X 0 0"}]}, {"text": "2", "goto": "r"}]},
+                         "r": {"lines": ["."], "then": {"warp": "X 0 0"}})"), away);
+    EXPECT_EQ(said(b, R"("q": {"lines": ["?"], "choices": [{"text": "1", "then": [{"warp": "X 0 0"}]}, {"text": "2"}]})"), Lines{});
+    // None of them may be offered, and then it just ends.
+    EXPECT_EQ(said(b, R"("q": {"lines": ["?"], "choices": [{"text": "1", "if": [{"flag": "met"}], "then": [{"warp": "X 0 0"}]}]})"), Lines{});
+    EXPECT_EQ(said(b, R"("q": {"lines": ["?"], "then": [{"if": [{"flag": "met"}], "then": [{"warp": "X 0 0"}]}]})"), Lines{});
+    EXPECT_EQ(said(b, R"("q": {"lines": ["?"], "goto": "r"}, "r": {"lines": ["."], "goto": "q"})"), Lines{});   // for ever, but on no other map
+}
+
+// A listed flag that something waits for and nothing sets: they wait for good.
+TEST_F(StoryReachTest, AListedFlagNothingSetsIsAWarning) {
+    const char* text = R"({"situations": [{"id": "x", "when": [{"flag": "met"}]}], "flags": {"met": {}, "burnt": {}, "kept": {}}})";
+    f.Data("story.json", text);
+    f.Data("npcs.json", R"({"npcs": [
+        {"id": 103, "texture": "Chief", "dialogue": [{"if": [{"flag": "burnt"}], "lines": ["Ash."]}, {"lines": ["."]}], "then": [{"set_flag": "met"}, {"clear_flag": ["burnt", "kept"]}]}]})");
+    Story story;
+    RegisterStoryRules(rules, story);
+    Lines errors;
+    story.ReadIds(json::parse(text));
+    story.Define(json::parse(text), rules, errors);
+    StoryIndex index(rules, "clue");
+    index.Read(f.Root(), nullptr);
+    EXPECT_EQ(ContentTools::CheckStoryOutline(story, Find(), index, f.Root()).warnings,
+              Lines{"story.json: flags: \"burnt\" is asked about but never set (NPC 103 (Chief) on T dialogue)"});
 }
 
 // An "after" that names no situation is an error of its own (Story::Define says it

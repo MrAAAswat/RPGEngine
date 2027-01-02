@@ -156,8 +156,7 @@ std::string Write(const std::string& root, const std::string& game, const std::s
       << "# It warps and never walks, so it doesn't prove that a place can be reached on foot.\n";
     s << "wait_until state TITLE max 600\n";
     s << "press Z                     # New game (the run's user folder has no saves)\n";
-    s << "wait_until state OVERWORLD max 600\n";
-    s << "settle\n";
+    s << "settle                      # what the game says as it starts; done too if it is over at once\n";
     int n = 0;
     for (const Action& a : way.actions) {
         s << "# " << ++n << ". " << a.text << "\n";

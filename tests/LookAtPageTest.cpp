@@ -116,6 +116,15 @@ TEST(LookAtPageTest, AGameThatIsOverAsItStartsIsNamed) {
     EXPECT_EQ(with(here + R"("then": [{"set_flag": "late"}]}, {"id": "u", "on": "FlagChanged", "flag": "late", "then": [{"ending": "gone"}]})"), "gone");
     EXPECT_EQ(with(here + R"("then": [{"set_flag": "late"}]}, {"id": "u", "on": "FlagChanged", "flag": "late", "then": [{"clear_flag": "late"}, {"set_flag": "late"}]})"), "");
     EXPECT_FALSE(ContentTools::GameRuleSet().Context().Flag("late"));   // it was only tried
+
+    const StartPosition start = ContentTools::GameRuleSet().Definition().Start();   // a zone they stand in at once
+    const auto zone = [&](int x) {
+        std::ofstream(dir / "data" / "zones.json", std::ios::binary)
+            << R"({"zones": [{"id": "here", "map": ")" << map << "\", \"x\": " << x << ", \"y\": " << start.y << "}]}";
+        return with(R"({"id": "t", "on": "ZoneEntered", "zone": "here", "then": [{"ending": "gone"}]})");
+    };
+    EXPECT_EQ(zone(start.x), "gone");
+    EXPECT_EQ(zone(start.x + 1), "");
     ResourcePaths::Detail::UseRoot(real);
     fs::remove_all(dir);
 }

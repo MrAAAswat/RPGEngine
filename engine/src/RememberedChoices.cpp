@@ -5,6 +5,7 @@
 #include "RuleForm.hpp"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 using json = nlohmann::json;
@@ -18,6 +19,11 @@ using StoryEditor::Detail::Read;
 using StoryEditor::Detail::Refused;
 
 std::string Quoted(const std::string& s) { return "\"" + s + "\""; }
+
+// Whether a use stands at `place` or in it.
+bool Within(const StoryRef& use, const StoryRef& place) {
+    return use.kind == place.kind && use.id == place.id && (use.pointer == place.pointer || use.pointer.rfind(place.pointer + "/", 0) == 0);
+}
 
 ordered_json AsList(const ordered_json& steps) {
     return steps.is_array() ? steps : steps.is_null() ? ordered_json::array() : ordered_json::array({steps});
@@ -169,6 +175,10 @@ bool ShutOut(Question& q, const std::set<std::string>& marked) {
     return true;
 }
 
+std::string Words(const ordered_json& answer) {
+    return answer.contains("text") && answer["text"].is_string() ? answer["text"].get<std::string>() : "";
+}
+
 // Words for the flag's entry: cut, if they are long, never inside a letter.
 std::string Short(const std::string& words) {
     constexpr size_t LONGEST = 60;
@@ -176,6 +186,12 @@ std::string Short(const std::string& words) {
     size_t end = LONGEST;
     while (end > 0 && (static_cast<unsigned char>(words[end]) & 0xC0) == 0x80) --end;
     return words.substr(0, end) + "...";
+}
+
+// What story.json says about the flag of an answer to what a node asks.
+std::string About(const ordered_json& node, const ordered_json& answer) {
+    const auto lines = ArgValue::List(node.contains("lines") ? node["lines"] : ordered_json());
+    return "Answered " + Quoted(Short(Words(answer))) + (lines.empty() ? "" : " to " + Quoted(Short(lines.back())));
 }
 
 // A name nothing has, and that the check doesn't take a flag that isn't listed for a typo of.
@@ -236,12 +252,10 @@ Edit Remember(const std::string& root, const StoryIndex& index, const std::strin
     const json file = json::parse(story, nullptr, false);
     const json listed = file.is_object() && file.contains("flags") && file["flags"].is_object() ? file["flags"] : json::object();
     const ordered_json written = q.Tree(), answer = Answers(written, node)[choice];
-    const std::string words = answer.contains("text") && answer["text"].is_string() ? answer["text"].get<std::string>() : "";
-    const ordered_json& asks = *NodeIn(written, node);
-    const auto lines = ArgValue::List(asks.contains("lines") ? asks["lines"] : ordered_json());
+    const std::string words = Words(answer);
     const std::string name = FreeName(index, listed, words, tree);
 
-    Edit edit = StoryEditor::SetFlag(root, name, "Answered " + Quoted(Short(words)) + (lines.empty() ? "" : " to " + Quoted(Short(lines.back()))), "");
+    Edit edit = StoryEditor::SetFlag(root, name, About(*NodeIn(written, node), answer), "");
     if (!edit.Ok()) return edit;
     std::string& after = edit.files[0].after;
     std::string error;
@@ -253,22 +267,26 @@ Edit Remember(const std::string& root, const StoryIndex& index, const std::strin
     return edit;
 }
 
-Edit Forget(const std::string& root, const StoryIndex& index, const std::string& tree, const std::string& node, size_t choice,
-            const std::string& flag) {
-    Question q = Find(root, tree, node, choice);
-    if (!q.error.empty()) return Refused(q.error);
+namespace {
+
+// What asks about a flag, in words; not what stands at `except` or in it.
+std::string AskingInWords(const StoryIndex& index, const std::string& flag, const StoryRef& except = {}) {
     std::string asking;
-    for (const auto& use : Asking(index, flag)) asking += (asking.empty() ? "" : ", ") + use.label;
-    if (!asking.empty()) return Refused("this asks about it: " + asking + ". Take that away first");
-    if (const std::string broken = StoryEditor::Detail::BrokenNaming(index, "flag", flag); !broken.empty()) return Refused(broken);
-    std::string story;
-    if (!Read(root + "/data/story.json", story)) return Refused("can't read story.json");
+    for (const auto& use : Asking(index, flag))
+        if (!Within(use.where, except)) asking += (asking.empty() ? "" : ", ") + use.label;
+    return asking;
+}
+
+// The answer no longer sets the flag; gone for good, if this question made it: out of story.json's
+// text too. What is wrong, or "".
+std::string Unremember(Question& q, std::string& story, const StoryIndex& index, size_t choice, const std::string& flag) {
+    const std::string &tree = q.tree, &node = q.node;
     // Made for this, if it is marked; and something else may set or clear it too.
     const std::set<std::string> marked = Marked(story);
     const StoryRef here = StoryRef{"dialogue", tree, ""}.Child("nodes").Child(node).Child("choices");
     const auto uses = index.Of("flag", flag);
     const bool ours = marked.count(flag) && std::all_of(uses.begin(), uses.end(), [&](const StoryIndex::Entry& u) {
-        return u.where.kind == here.kind && u.where.id == here.id && u.where.pointer.rfind(here.pointer + "/", 0) == 0;
+        return Within(u.where, here);
     });
 
     bool done = Drop(q, choice, "set_flag", flag);
@@ -284,12 +302,84 @@ Edit Forget(const std::string& root, const StoryIndex& index, const std::string&
             for (const auto& others : remember)
                 for (const auto& f : others) done = done && Drop(q, i, "clear_flag", f);
     }
-    if (!done) return Refused("dialogues.json: " + q.error);
+    if (!done) return "dialogues.json: " + q.error;
+    std::string error;
+    return !ours || !gone || JsonEdit::RemoveMember(story, "/flags", flag, story, error) ? "" : "story.json: " + error;
+}
+
+}  // namespace
+
+Edit Forget(const std::string& root, const StoryIndex& index, const std::string& tree, const std::string& node, size_t choice,
+            const std::string& flag) {
+    Question q = Find(root, tree, node, choice);
+    if (!q.error.empty()) return Refused(q.error);
+    if (const std::string asking = AskingInWords(index, flag); !asking.empty()) return Refused("this asks about it: " + asking + ". Take that away first");
+    if (const std::string broken = StoryEditor::Detail::BrokenNaming(index, "flag", flag); !broken.empty()) return Refused(broken);
+    std::string before;
+    if (!Read(root + "/data/story.json", before)) return Refused("can't read story.json");
+    std::string story = before;
+    if (const std::string wrong = Unremember(q, story, index, choice, flag); !wrong.empty()) return Refused(wrong);
     Edit edit = StoryEditor::Detail::One("the answer isn't remembered any more (" + flag + ")", q.path, q.before, q.text);
-    if (!edit.Ok() || !ours || !gone) return edit;
-    std::string after, error;
-    if (!JsonEdit::RemoveMember(story, "/flags", flag, after, error)) return Refused("story.json: " + error);
-    edit.files.push_back({root + "/data/story.json", story, after});
+    if (edit.Ok() && story != before) edit.files.push_back({root + "/data/story.json", before, story});
+    return edit;
+}
+
+Edit RemoveAnswer(const std::string& root, const StoryIndex& index, const std::string& tree, const std::string& node, size_t choice) {
+    Question q = Find(root, tree, node, choice);
+    if (!q.error.empty()) return Refused(q.error);
+    std::string before;
+    if (!Read(root + "/data/story.json", before)) return Refused("can't read story.json");
+    std::string story = before;
+    const std::set<std::string> marked = Marked(before);
+    const StoryRef here = StoryRef{"dialogue", tree, ""}.Child("nodes").Child(node).Child("choices").Child(choice);
+    std::vector<Memory> own;
+    const ordered_json answer = Answers(q.Tree(), node)[choice];
+    Collect(Steps(answer), true, "", own);
+    for (const auto& m : own) {
+        const auto uses = index.Of("flag", m.flag);
+        if (!marked.count(m.flag) || std::any_of(uses.begin(), uses.end(), [&](const StoryIndex::Entry& u) {
+                return u.use == StoryIndex::Use::SETS && !Within(u.where, here);
+            }))
+            continue;   // something else sets it as well
+        if (const std::string asking = AskingInWords(index, m.flag, here); !asking.empty())
+            return Refused("the answer " + Quoted(Words(answer)) + " is remembered, and this asks about it: " + asking + ". Take that away first");
+        if (const std::string broken = StoryEditor::Detail::BrokenNaming(index, "flag", m.flag); !broken.empty()) return Refused(broken);
+        if (const std::string wrong = Unremember(q, story, index, choice, m.flag); !wrong.empty()) return Refused(wrong);
+    }
+    Edit edit = DialogueEditor::AsEdit(q.path, q.before, DialogueEditor::RemoveChoice(q.text, tree, node, choice));
+    if (edit.Ok() && story != before) edit.files.push_back({root + "/data/story.json", before, story});
+    return edit;
+}
+
+Edit KeepWords(const std::string& root, Edit edit, const std::string& tree) {
+    if (!edit.Ok() || edit.files.size() != 1) return edit;
+    // What Remember would say about each flag an answer sets, wherever the answer stands.
+    const auto abouts = [&](const std::string& text) {
+        std::map<std::string, std::string> out;
+        const ordered_json written = DialogueGraph::Of(text, tree).written;
+        if (!written.is_object() || !written.contains("nodes") || !written["nodes"].is_object()) return out;
+        for (const auto& [name, node] : written["nodes"].items())
+            for (const auto& answer : Answers(written, name)) {
+                std::vector<Memory> own;
+                if (answer.is_object()) Collect(Steps(answer), true, "", own);
+                for (const auto& m : own) out.emplace(m.flag, About(node, answer));
+            }
+        return out;
+    };
+    const auto was = abouts(edit.files[0].before), now = abouts(edit.files[0].after);
+    std::string before, error;
+    if (was == now || !Read(root + "/data/story.json", before)) return edit;
+    const json file = json::parse(before, nullptr, false);
+    if (!file.is_object() || !file.contains("flags") || !file["flags"].is_object()) return edit;
+    std::string story = before;
+    for (const auto& [flag, about] : was) {
+        const auto next = now.find(flag);
+        if (next == now.end() || next->second == about || !file["flags"].contains(flag)) continue;
+        const json& entry = file["flags"][flag];
+        if (!entry.is_object() || !entry.contains("about") || entry["about"] != about) continue;
+        if (!JsonEdit::SetMember(story, "/flags/" + flag, "about", next->second, story, error)) return Refused("story.json: " + error);
+    }
+    if (story != before) edit.files.push_back({root + "/data/story.json", before, story});
     return edit;
 }
 

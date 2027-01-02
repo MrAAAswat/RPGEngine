@@ -1,8 +1,11 @@
 // Play scripts and the runner, against a fake game (no window).
 #include "GameInput.hpp"
+#include "LookAtPage.hpp"
 #include "MapViewerModel.hpp"
 #include "PlayScript.hpp"
 #include "Playtest.hpp"
+#include "ResourcePaths.hpp"
+#include "StoryScript.hpp"
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -451,6 +454,7 @@ public:
     std::vector<int> talkedTo;
     std::vector<std::pair<int, int>> used;
     std::vector<bool> pages;   // an ending's pages still to come, the one shown first: whether it ends the game
+    std::vector<bool> first;   // those a new game starts with
 
     void ShowPages(std::vector<bool> over) {
         pages = std::move(over);
@@ -463,6 +467,12 @@ public:
         state = "DIALOGUE";
     }
     void Update(const InputSource& in) {
+        if (state == "TITLE") {
+            if (!in.IsKeyDown(Keycode::Z)) return;
+            state = "OVERWORLD";
+            if (!first.empty()) ShowPages(first);
+            return;
+        }
         if (state == "SCREEN") {
             if (!in.IsKeyDown(Keycode::Z) || pages.empty()) return;
             const bool over = pages.front();
@@ -550,6 +560,32 @@ protected:
 };
 
 }  // namespace
+
+// The scripts the Studio writes start a new game, which may be over at once: they stop with its page up.
+TEST_F(TalkTest, TheStudiosScriptsCanStartOnAGameOver) {
+    StoryEnding gone;
+    gone.id = "gone";
+    std::string error;
+    const std::string situation = StoryScript::Write(ResourcePaths::Root(), "Test", "x", "", StorySearch::Way(), StoryScript::Ending::PLAY, error);
+    for (const std::string& script : {situation, LookAtPage::Script(gone, {}, LookAtPage::End::PLAY, true)}) {
+        SCOPED_TRACE(script);
+        for (const std::vector<bool>& first : {std::vector<bool>{true}, {false, true}}) {
+            game = TalkingGame();
+            game.state = "TITLE";
+            game.first = first;
+            Start(script);
+            RunAll();
+            EXPECT_EQ(run->Failures(), 0) << run->Report().back();
+            EXPECT_EQ(game.pages, std::vector<bool>{true});   // the one that ends it is up
+        }
+    }
+    game = TalkingGame();   // and on one that isn't
+    game.state = "TITLE";
+    Start(situation);
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0) << run->Report().back();
+    EXPECT_EQ(game.state, "OVERWORLD");
+}
 
 TEST_F(TalkTest, SettleClosesDialoguesUntilNothingIsAboutToHappen) {
     game.Open({"One.", "Two."});

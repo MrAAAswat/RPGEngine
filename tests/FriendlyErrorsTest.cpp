@@ -216,6 +216,12 @@ TEST(FriendlyErrorsTest, EndingsAreSaidInWords) {
               "The ending \"gone\" may have only its title to show: give a page words for \"otherwise\", or one that is always shown");
     EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": has only its title to show: no page"),
               "The ending \"gone\" has only its title to show: write a page for it");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": page 2 has no words yet"),
+              "The ending \"gone\" has nothing on page 2 yet: write what the player reads there");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": never comes from NPC 103 (Chief) on T then: \"a\" always ends the game before it there"),
+              "The ending \"gone\" never comes from one of its places: another ending always ends the game first there. Look at \"Where it happens\" in Endings");
+    EXPECT_EQ(FriendlyErrors::Plain("story.json: ending \"gone\": never comes from NPC 103 (Chief) on T then: their conversation always takes the player to another map first"),
+              "The ending \"gone\" never comes from one of its places: the conversation there always takes the player to another map first. Look at \"Where it happens\" in Endings");
 }
 
 TEST(FriendlyErrorsTest, TriggersArePlacesToo) {

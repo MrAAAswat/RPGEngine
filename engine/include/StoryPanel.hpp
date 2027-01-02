@@ -169,6 +169,7 @@ private:
     Stamps m_Stamps;
     std::uint32_t m_LastPoll = 0;
     std::string m_Title, m_Status;
+    std::string m_HalfTyped;   // the data file that isn't whole now ("npcs.json isn't valid JSON (line 3)"), or ""
     std::vector<std::string> m_Back;   // what was selected before
     ImFont* m_Font = nullptr;          // the blocks' words; null: ImGui's own font
     char m_Find[64] = "";

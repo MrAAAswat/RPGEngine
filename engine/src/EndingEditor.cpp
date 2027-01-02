@@ -89,6 +89,8 @@ std::vector<std::string> Parts(const std::string& pointer) {
     return parts;
 }
 
+bool IsNumber(const std::string& s) { return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return c >= '0' && c <= '9'; }); }
+
 // The list of steps (the "then" of a person, an answer, a node or a trigger) a use stands
 // in, and which step of it: of npc:104#/then/2/if/..., the person and 2.
 struct Spot {
@@ -108,7 +110,7 @@ std::optional<Spot> SpotOf(const StoryRef& where) {
     for (const auto& p : spot.parts) ref = ref.Child(p);
     spot.owner = ref.pointer;
     const std::string& next = parts[owner + 1];   // the step's place; one step written without a list has none
-    if (!next.empty() && std::all_of(next.begin(), next.end(), [](unsigned char c) { return c >= '0' && c <= '9'; })) spot.step = std::stoul(next);
+    if (IsNumber(next)) spot.step = std::stoul(next);
     return spot;
 }
 
@@ -117,6 +119,33 @@ ordered_json StepsIn(const ordered_json& entry, const std::string& owner) {
     const ordered_json::json_pointer at(owner);
     if (!entry.contains(at) || !entry[at].is_object() || !entry[at].contains("then")) return ordered_json::array();
     return AsList(entry[at]["then"]);
+}
+
+// The ending that always ends the game before the step at `where` of an entry is come to, or "":
+// it stands before it, under no "if", in the same list of steps or in one around it.
+std::string EndedBefore(const ordered_json& entry, const std::string& where, const std::string& id, const std::set<std::string>& over) {
+    if (!over.count(id)) return "";   // one the player goes on after is shown first, wherever it stands
+    const auto parts = Parts(where);
+    StoryRef at;
+    for (size_t i = 0; i + 1 < parts.size(); ++i) {
+        at = at.Child(parts[i]);
+        const ordered_json::json_pointer list(at.pointer);
+        if ((parts[i] != "then" && parts[i] != "else") || !IsNumber(parts[i + 1]) || !entry.contains(list) || !entry[list].is_array()) continue;
+        for (size_t k = 0; k < std::min<size_t>(std::stoul(parts[i + 1]), entry[list].size()); ++k)
+            if (const auto step = StepOf(entry[list][k]); step && step->onlyIf.is_null() && step->ending != id && over.count(step->ending)) return step->ending;
+    }
+    return "";
+}
+
+// The endings of story.json after which the game is over.
+std::set<std::string> GameOvers(const std::string& root) {
+    std::set<std::string> out;
+    std::string text;
+    const json story = Read(root + "/data/story.json", text) ? json::parse(text, nullptr, false) : json();
+    if (story.is_object() && story.contains("endings") && story["endings"].is_array())
+        for (const auto& e : story["endings"])
+            if (e.is_object() && e.contains("id") && e["id"].is_string() && !(e.contains("goOn") && e["goOn"] == true)) out.insert(e["id"].get<std::string>());
+    return out;
 }
 
 // Puts `step` first among the steps of `owner`, after the endings that come before it.
@@ -346,6 +375,7 @@ Edit AddPlace(const std::string& root, const std::string& id, const Place& asked
 
 std::vector<Found> Places(const std::string& root, const StoryIndex& index, const std::string& id) {
     std::vector<Found> places;
+    const std::set<std::string> over = GameOvers(root);
     for (const auto& use : index.Of("ending", id)) {
         Found f;
         f.where = use.where;
@@ -356,6 +386,11 @@ std::vector<Found> Places(const std::string& root, const StoryIndex& index, cons
         if (!spot || !t.error.empty()) {
             places.push_back(f);
             continue;
+        }
+        f.endedBy = EndedBefore(t.entry, use.where.pointer, id, over);
+        if (use.where.kind == "npc" && t.entry.contains("dialogue") && t.entry["dialogue"].is_string()) {
+            std::string talks;
+            f.warpedAway = Read(root + "/data/dialogues.json", talks) && AlwaysWarps(DialogueGraph::Of(talks, t.entry["dialogue"].get<std::string>()));
         }
         const ordered_json steps = StepsIn(t.entry, spot->owner);
         const auto step = spot->step < steps.size() ? StepOf(steps[spot->step]) : std::nullopt;
@@ -408,6 +443,43 @@ Edit RemovePlace(const std::string& root, const std::string& id, const StoryRef&
 bool CanWarp(const ordered_json& conversation) {
     if (conversation.is_object() && conversation.contains("warp") && conversation["warp"].is_string()) return true;
     return conversation.is_structured() && std::any_of(conversation.begin(), conversation.end(), [](const ordered_json& c) { return CanWarp(c); });
+}
+
+bool AlwaysWarps(const DialogueGraph& conversation) {
+    const auto warps = [](const ordered_json& j) {   // a step under no "if"
+        const ordered_json steps = j.is_object() && j.contains("then") ? AsList(j["then"]) : ordered_json::array();
+        return std::any_of(steps.begin(), steps.end(), [](const ordered_json& s) { return s.is_object() && s.contains("warp"); });
+    };
+    std::vector<std::string> todo;
+    for (const auto& a : conversation.arrows)
+        if (a.kind == DialogueGraph::Arrow::Kind::START) todo.push_back(a.to);
+    std::set<std::string> seen;
+    bool warped = false;
+    while (!todo.empty()) {
+        const std::string name = todo.back();
+        todo.pop_back();
+        if (!seen.insert(name).second) continue;
+        const DialogueGraph::Node* node = conversation.Find(name);
+        if (!node) return false;
+        const ordered_json& written = conversation.written["nodes"][name];
+        if (warps(written)) {
+            warped = true;
+            continue;
+        }
+        bool asks = false;   // there is always an answer to pick
+        for (size_t i = 0; i < node->choices.size(); ++i) {
+            const DialogueGraph::Choice& c = node->choices[i];
+            asks = asks || !c.when;
+            if (warps(written["choices"][i])) warped = true;
+            else if (c.to.empty()) return false;
+            else todo.push_back(c.to);
+        }
+        for (const auto& [thing, to] : node->present) todo.push_back(to);
+        if (asks) continue;
+        if (node->to.empty()) return false;
+        todo.push_back(node->to);
+    }
+    return warped;
 }
 
 Edit MovePlace(const std::string& root, const std::string& id, const StoryRef& where, int by) {

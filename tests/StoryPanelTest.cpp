@@ -416,7 +416,7 @@ protected:
     void Prepare() override {
         dir = fs::u8path(Root());
         std::ofstream(dir / "data" / "story.json", std::ios::binary)
-            << R"({ "situations": [], "endings": [{ "id": "gone", "title": "Gone", "pages": [{ "lines": ["Gone."] }] }] })";
+            << R"({ "situations": [], "endings": [{ "id": "gone", "title": "Gone", "pages": [{ "lines": ["Gone."] }, { "lines": ["Far."] }, { "lines": ["Away."] }] }] })";
     }
     void Write(const std::string& file, const std::string& text) {
         std::ofstream(dir / "data" / file, std::ios::binary) << text;
@@ -444,6 +444,185 @@ TEST_F(StoryPanelHalfTypedTest, KeepsWhatItShowed) {
         EXPECT_EQ(panel->Status(), "Read the story's files again.");
         EXPECT_EQ(panel->OpenNode(), "ask");
     }
+}
+
+// What is shown meanwhile is from before: a page's or an answer's place in it may be another's now.
+TEST_F(StoryPanelHalfTypedTest, NothingIsChangedMeanwhile) {
+    const auto pages = [&] { return Read("story.json")["endings"][0]["pages"].size(); };
+    ASSERT_TRUE(panel->OpenEndings("gone"));
+    Frames(2);
+    ASSERT_TRUE(Click("/ending_", {"pages", 0, "take this page away"}));
+    ASSERT_EQ(pages(), 2u) << panel->Status();
+    const std::string whole = before.at("npcs.json");
+    Write("npcs.json", whole.substr(0, whole.size() - 20));
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_TRUE(Click("/ending_", {"pages", 0, "take this page away"}));
+        EXPECT_EQ(pages(), 2u);
+        EXPECT_EQ(panel->Status().rfind("Not changed: npcs.json isn't valid JSON (line ", 0), 0u) << panel->Status();
+    }
+    EXPECT_FALSE(panel->OpenForm("ending"));   // what is typed there would be lost
+    Press(ImGuiKey_Z, true);   // what was done before can be taken back
+    EXPECT_EQ(pages(), 3u) << panel->Status();
+    Write("npcs.json", whole);
+    ASSERT_TRUE(Click("/ending_", {"pages", 0, "take this page away"}));
+    EXPECT_EQ(pages(), 2u) << panel->Status();
+}
+
+// A conversation with two remembered answers, and somebody who asks about the first.
+class StoryPanelAnswersTest : public StoryPanelTest {
+protected:
+    void Prepare() override {
+        const fs::path data = fs::u8path(Root()) / "data";
+        const auto write = [&](const char* file, const char* text) { std::ofstream(data / file, std::ios::binary) << text; };
+        write("story.json", R"({ "situations": [], "flags": {
+  "picked_burn_it": { "about": "Answered \"Burn it.\" to \"What about it?\"", "choice": true },
+  "picked_keep_it": { "about": "They still have it", "choice": true }
+} }
+)");
+        write("dialogues.json", R"({ "dialogues": [
+  { "id": "letter", "start": "q", "nodes": {
+    "q": { "lines": ["A letter.", "What about it?"], "choices": [
+      { "text": "Burn it.", "if": [{ "not_flag": "picked_burn_it" }], "then": [{ "set_flag": "picked_burn_it" }, { "clear_flag": "picked_keep_it" }] },
+      { "text": "Keep it.", "then": [{ "set_flag": "picked_keep_it" }, { "clear_flag": "picked_burn_it" }] },
+      { "text": "Not yet." }
+    ] }
+  } }
+] }
+)");
+        write("npcs.json", R"({ "npcs": [
+  { "id": 101, "name": "Old man", "texture": "TA0", "dialogue": "letter" },
+  { "id": 102, "name": "Woman", "texture": "TA0", "dialogue": [{"if": [{"flag": "picked_keep_it"}], "lines": ["Careful."]}, {"lines": ["Hello."]}] }
+] }
+)");
+        write("triggers.json", "{ \"triggers\": [] }\n");
+        write("zones.json", "{ \"zones\": [] }\n");
+    }
+    void Open() {
+        ASSERT_TRUE(panel->Select("dialogue:letter#/nodes/q"));
+        panel->SetEditing(true);
+        Frames(2);
+    }
+    nlohmann::json Answers() const { return Read("dialogues.json")["dialogues"][0]["nodes"]["q"]["choices"]; }
+    nlohmann::json Flags() const { return Read("story.json")["flags"]; }
+};
+
+// An answer taken away goes with what only it remembered, unless somebody asks about that: they
+// would wait for good.
+TEST_F(StoryPanelAnswersTest, AnAnswerTakenAwayIsntRememberedEither) {
+    Open();
+    ASSERT_TRUE(Click("/tree details_", {1, "x"}));
+    EXPECT_EQ(panel->Status().rfind("Not changed: the answer \"Keep it.\" is remembered, and this asks about it: NPC 102 Woman (TA0)", 0), 0u) << panel->Status();
+    EXPECT_EQ(Data(), before);
+    ASSERT_TRUE(Click("/tree details_", {0, "x"}));   // only it asks whether it was picked
+    EXPECT_EQ(panel->Status().rfind("Saved: took the choice \"Burn it.\" away", 0), 0u) << panel->Status();
+    EXPECT_EQ(Flags(), nlohmann::json::parse(R"({"picked_keep_it": {"about": "They still have it", "choice": true}})"));
+    EXPECT_EQ(Answers(), nlohmann::json::parse(R"([{"text": "Keep it.", "then": [{"set_flag": "picked_keep_it"}]}, {"text": "Not yet."}])"));
+    Frames(2);
+    ASSERT_TRUE(Click("/tree details_", {1, "x"}));   // one that isn't remembered
+    EXPECT_EQ(Answers().size(), 1u) << panel->Status();
+    Press(ImGuiKey_Z, true);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), before);
+}
+
+// What a flag means is written with the answer's words and its question's: it follows them, as
+// long as nobody wrote something else there.
+TEST_F(StoryPanelAnswersTest, WhatIsRememberedFollowsTheWords) {
+    Open();
+    const auto about = [&](const char* flag) { return Flags()[flag]["about"].get<std::string>(); };
+    const auto words = [&](int answer, const char* text) {
+        ASSERT_TRUE(Click("/tree details_", {answer, "##text"}));
+        Type(text);
+        Press(ImGuiKey_Enter);
+        Frames(2);
+    };
+    words(0, "Into the stove.");
+    EXPECT_EQ(about("picked_burn_it"), "Answered \"Into the stove.\" to \"What about it?\"") << panel->Status();
+    words(1, "It is mine.");
+    EXPECT_EQ(about("picked_keep_it"), "They still have it");
+    ASSERT_TRUE(Click("/tree details_", {"##lines", "##shown"}));
+    Frames(2);
+    Type("What now?");
+    Press(ImGuiKey_Enter, true);
+    EXPECT_EQ(Read("dialogues.json")["dialogues"][0]["nodes"]["q"]["lines"], nlohmann::json({"What now?"})) << panel->Status();
+    EXPECT_EQ(about("picked_burn_it"), "Answered \"Into the stove.\" to \"What now?\"");
+    for (int i = 0; i < 3; ++i) Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), before);
+}
+
+// The places of an ending in words: what they ask, and those it can never come from.
+class StoryPanelPlacesTest : public StoryPanelAnswersTest {
+protected:
+    void Prepare() override {
+        StoryPanelAnswersTest::Prepare();
+        const fs::path data = fs::u8path(Root()) / "data";
+        std::ofstream(data / "story.json", std::ios::binary) << R"({ "situations": [], "endings": [
+  { "id": "ashes", "title": "Ashes", "pages": [{ "lines": ["Ashes."] }] },
+  { "id": "sent", "title": "Delivered", "pages": [{ "lines": ["It is there."] }] },
+  { "id": "dawn", "title": "Dawn", "goOn": true, "pages": [{ "lines": ["Dawn."] }] }
+], "flags": { "picked_burn_it": { "about": "Answered \"Burn it.\"", "choice": true }, "picked_keep_it": { "choice": true } } }
+)";
+        std::ofstream(data / "npcs.json", std::ios::binary) << R"({ "npcs": [
+  { "id": 101, "name": "Old man", "texture": "TA0", "dialogue": "letter", "then": [
+    { "if": [{ "flag": "picked_burn_it" }], "then": [{ "ending": "sent" }] }, { "if": [{ "not_flag": "picked_burn_it" }], "then": [{ "ending": "sent" }] },
+    { "ending": "ashes" }, { "ending": "dawn" }, { "ending": "sent" }] },
+  { "id": 102, "name": "Driver", "texture": "TA0", "dialogue": "bus", "then": [{ "ending": "ashes" }] }
+] }
+)";
+        std::ofstream(data / "dialogues.json", std::ios::binary) << R"({ "dialogues": [
+  { "id": "letter", "start": "q", "nodes": { "q": { "lines": ["Well?"], "choices": [
+    { "text": "Burn it.", "then": [{ "set_flag": "picked_burn_it" }] }, { "text": "Not yet.", "then": [{ "warp": "NTUT 5 5" }] }] } } },
+  { "id": "bus", "start": "q", "nodes": { "q": { "lines": ["Where to?"], "choices": [
+    { "text": "The campus.", "then": [{ "warp": "NTUT 5 5" }] }, { "text": "The wood.", "goto": "wood" }] },
+    "wood": { "lines": ["As you like."], "then": [{ "warp": "wood 5 5" }] } } }
+] }
+)";
+    }
+};
+
+TEST_F(StoryPanelPlacesTest, APlaceItNeverComesFromSaysWhy) {
+    ASSERT_TRUE(panel->OpenEndings("sent"));
+    const std::string nowhere = " (stands on no map)";   // (this game's maps are The Finals')
+    auto places = panel->EndingPlaces();
+    for (auto& p : places) p = p.substr(0, p.find(nowhere));
+    EXPECT_EQ(places, (std::vector<std::string>{
+                          "talks to Old man, only if it is so: Answered \"Burn it.\"  (picked_burn_it)",
+                          "talks to Old man, only if it isn't so: Answered \"Burn it.\"  (picked_burn_it)",
+                          "talks to Old man, but it never comes: \"Ashes\" always ends the game first there",
+                      }));
+    ASSERT_TRUE(panel->OpenEndings("ashes"));
+    places = panel->EndingPlaces();
+    for (auto& p : places) p = p.substr(0, p.find(nowhere));
+    EXPECT_EQ(places, (std::vector<std::string>{
+                          "talks to Old man",
+                          "talks to Driver, but it never comes: their conversation always takes the player to another map",
+                      }));
+    ASSERT_TRUE(panel->OpenEndings("dawn"));   // one the player goes on after is shown before the game is over
+    EXPECT_EQ(panel->EndingPlaces()[0].substr(0, 17), "talks to Old man");
+    EXPECT_EQ(panel->EndingPlaces()[0].find("never"), std::string::npos);
+}
+
+// A new game that is over as it starts: its page is looked at by starting it, no other can be.
+class StoryPanelOverAtStartTest : public StoryPanelTest {
+protected:
+    void Prepare() override {
+        const fs::path data = fs::u8path(Root()) / "data";
+        std::ofstream(data / "story.json", std::ios::binary) << R"({ "situations": [], "endings": [
+  { "id": "gone", "title": "Gone", "pages": [{ "lines": ["Gone."] }] }, { "id": "home", "title": "Home", "pages": [{ "lines": ["Home."] }] }] })";
+        const std::string map = ContentTools::GameRuleSet().Definition().Start().map;
+        std::ofstream(data / "triggers.json", std::ios::binary)
+            << R"({"triggers": [{"id": "t", "on": "MapEntered", "map": ")" << map << R"(", "then": [{"say": "Oh no."}, {"ending": "gone"}]}]})";
+    }
+};
+
+TEST_F(StoryPanelOverAtStartTest, OnlyThatPageIsLookedAt) {
+    ASSERT_TRUE(panel->OpenEndings("gone"));
+    const std::string script = panel->LookScript();
+    EXPECT_EQ(script.find("\ndo "), std::string::npos) << script;   // nothing can be done after it
+    EXPECT_NE(script.find("\nsettle"), std::string::npos) << script;
+    EXPECT_EQ(script.substr(script.size() - 6), "\nplay\n") << script;
+    ASSERT_TRUE(panel->OpenEndings("home"));
+    EXPECT_EQ(panel->LookScript(), "");
 }
 
 class StoryPanelOnABuildCopyTest : public StoryPanelTest {

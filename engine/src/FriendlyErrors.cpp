@@ -393,6 +393,13 @@ std::string EndingProblem(const std::string& message) {
         return ending + "can never happen: the player can't get to what leads to it, or what it asks for never holds";
     if (starts("may have only its title"))
         return ending + "may have only its title to show: give a page words for \"otherwise\", or one that is always shown";
+    static const std::regex UNWRITTEN("page ([0-9]+) has no words yet");
+    if (std::regex_match(why, m, UNWRITTEN)) return ending + "has nothing on page " + m[1].str() + " yet: write what the player reads there";
+    if (starts("never comes from"))
+        return ending + "never comes from one of its places: " +
+               (why.find(": their conversation always takes") != std::string::npos ? "the conversation there always takes the player to another map first"
+                                                                                   : "another ending always ends the game first there") +
+               ". Look at \"Where it happens\" in Endings";
     if (starts("has only its title")) return ending + "has only its title to show: write a page for it";
     return "";
 }

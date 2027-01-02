@@ -33,6 +33,13 @@ Edit Remember(const std::string& root, const StoryIndex& index, const std::strin
 Edit Forget(const std::string& root, const StoryIndex& index, const std::string& tree, const std::string& node, size_t choice,
             const std::string& flag);
 
+// The answer taken away, and with it what only it remembered: the flag's entry, and the others'
+// clearing of it. Refused while something else asks about that, naming what: it would wait for good.
+Edit RemoveAnswer(const std::string& root, const StoryIndex& index, const std::string& tree, const std::string& node, size_t choice);
+// An edit of a conversation that may change an answer's words or its question's: what Remember
+// wrote about its flags follows them, as long as nobody wrote something else there.
+Edit KeepWords(const std::string& root, Edit edit, const std::string& tree);
+
 // What asks about a flag itself (not what that leads to in turn).
 std::vector<StoryIndex::Entry> Asking(const StoryIndex& index, const std::string& flag);
 

@@ -3,6 +3,7 @@
 // pages, and the places that lead to it: a step {"ending": ID} in what talking to somebody
 // does, in an answer of a conversation, or in a trigger. Pure, as StoryEditor: each function
 // reads the files under `root` and says what they would become, as one undo step.
+#include "DialogueEditor.hpp"
 #include "StoryEditor.hpp"
 
 #include <nlohmann/json.hpp>
@@ -55,6 +56,9 @@ struct Found {
     Place place;
     bool removable = false;   // RemovePlace can take it away
     bool movable = false;     // others stand beside it, on the same person: MovePlace
+    // Why it never comes from there, whoever gets there:
+    std::string endedBy;       // an ending that always ends the game first, among the steps before it
+    bool warpedAway = false;   // it stands on a person whose conversation AlwaysWarps
 };
 std::vector<Found> Places(const std::string& root, const StoryIndex& index, const std::string& id);
 
@@ -64,6 +68,8 @@ Edit RemovePlace(const std::string& root, const std::string& id, const StoryRef&
 // Whether something in a conversation (its entry in dialogues.json) takes the player to another
 // map: what talking to that person does then doesn't happen, an ending neither.
 bool CanWarp(const nlohmann::ordered_json& conversation);
+// Whether every way through it does.
+bool AlwaysWarps(const DialogueGraph& conversation);
 
 // Of several endings on one person, puts this one before the one before it (by -1) or after the next (1).
 Edit MovePlace(const std::string& root, const std::string& id, const StoryRef& where, int by);
