@@ -1,0 +1,13 @@
+{ "tiles": [
+  { "id": 10, "texture": "WoodFloor.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": true },
+  { "id": 11, "texture": "CheckedFloor.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": true },
+  { "id": 3, "texture": "WallTop.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 4, "texture": "Wall.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 5, "texture": "WallWindow.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 6, "texture": "Doorway.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 7, "texture": "Grass.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": true },
+  { "id": 8, "texture": "Stone.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": true },
+  { "id": 13, "texture": "BrickTop.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 14, "texture": "Brick.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
+  { "id": 17, "texture": "BrickWindow.png", "zIndex": 0.0, "yOffset": 0.0, "walkable": false }
+] }

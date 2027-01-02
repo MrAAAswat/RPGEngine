@@ -296,6 +296,15 @@ what a game over cuts off isn't noticed (a `note:` line says so).
   tick each: tick what is so. What the game says because of these (a trigger on that flag, say) comes first.
 - If several endings stand on one person, they are asked from the top: put the one with an *only if* first.
 
+Two endings in a new game, from the first click (`tests/play/endings` is what comes out):
+
+1. On the map, EDIT on: put somebody down. **Edit this person...**, write what they ask, then **Let the player choose...**
+2. In their conversation, write both answers. Under the one that can only be given with something, **+ condition**,
+   *has item*; if it takes the thing, **+ effect**, *take item*. Tick **remember this choice**.
+3. **Endings...**: **+ new ending...** twice. Each: its words, then *talks to somebody*, who, and *and only if the
+   player* *has an item* for the one, *picked a remembered choice* for the other. **Add**.
+4. **Look at the page** shows each; **Play** plays to them.
+
 **Choices are flags.** An answer's `then` sets one (`picked_read_it`), and anything later asks for it:
 an NPC's lines, who is there, a trigger, a page. List it in `story.json`'s `flags` with `"choice": true`:
 

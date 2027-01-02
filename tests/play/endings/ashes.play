@@ -1,0 +1,30 @@
+# The game TwoEndingsTest makes in the Studio's forms, to its bad ending: the letter is burnt.
+#   build/games/data/RPGEngineStudio --game tests/play/endings --script tests/play/endings/ashes.play --hidden
+wait_until state TITLE max 600
+press Z
+wait_until state OVERWORLD max 600
+settle
+warp Room2 8 6
+interact 9 6
+settle
+warp Room2 4 5
+talk 102
+answer "Burn it."
+settle
+expect items {}
+expect flags {"picked_burn_it": true}
+# Asked again: the letter is gone, and an answer that isn't remembered changes nothing.
+talk 102
+answer "Not yet."
+settle
+expect flags {"picked_burn_it": true}
+warp Room1 5 6
+talk 101
+settle
+expect screen.id ashes
+expect screen.title Ashes
+expect screen.lines ["\"You didn't see a letter, did you?\" says the old man.", "You say no. He goes on waiting for it."]
+expect screen.over true
+dump page_ashes
+press Z
+wait_until state TITLE max 120

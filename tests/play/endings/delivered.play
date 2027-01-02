@@ -1,0 +1,44 @@
+# The game TwoEndingsTest makes in the Studio's forms, to its good ending: the letter is taken to the old man.
+#   build/games/data/RPGEngineStudio --game tests/play/endings --script tests/play/endings/delivered.play --hidden
+wait_until state TITLE max 600
+press Z
+wait_until state OVERWORLD max 600
+settle
+# Without the letter he only talks, and there is nothing to burn.
+talk 101
+settle
+expect state OVERWORLD
+warp Room2 4 5
+talk 102
+press Z
+wait 5
+expect choices ["Not yet."]
+answer "Not yet."
+settle
+expect state OVERWORLD
+# With it she asks about it, and "Not yet." ends nothing.
+warp Room2 8 6
+interact 9 6
+settle
+expect items {"Letter": 1}
+warp Room2 4 5
+talk 102
+press Z
+wait 5
+expect choices ["Burn it.", "Not yet."]
+dump woman_asks
+answer "Not yet."
+settle
+expect state OVERWORLD
+expect items {"Letter": 1}
+expect flags {}
+warp Room1 5 6
+talk 101
+settle
+expect screen.id delivered
+expect screen.title Delivered
+expect screen.lines ["He reads it twice, and then he reads it to you.", "It was for him. It was only late."]
+expect screen.over true
+dump page_delivered
+press Z
+wait_until state TITLE max 120

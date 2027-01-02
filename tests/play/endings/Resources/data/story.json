@@ -1,0 +1,24 @@
+{
+  "situations": [],
+  "flags": { "picked_burn_it": {"about": "Answered \"Burn it.\" to \"What will you do with it?\"", "choice": true} },
+  "endings": [
+    {
+      "id": "delivered",
+      "title": "Delivered",
+      "pages": [
+        {
+          "lines": ["He reads it twice, and then he reads it to you.", "It was for him. It was only late."]
+        }
+      ]
+    },
+    {
+      "id": "ashes",
+      "title": "Ashes",
+      "pages": [
+        {
+          "lines": ["\"You didn't see a letter, did you?\" says the old man.", "You say no. He goes on waiting for it."]
+        }
+      ]
+    }
+  ]
+}
