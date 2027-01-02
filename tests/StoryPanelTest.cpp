@@ -7,6 +7,7 @@
 #include "ImGuiClick.hpp"
 #include "MapViewerModel.hpp"
 #include "ResourcePaths.hpp"
+#include "RuleFormWidget.hpp"
 #include "StoryPanel.hpp"
 #include "TestHelpers.hpp"
 
@@ -201,6 +202,38 @@ TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
     EXPECT_FALSE(panel->Select("dialogue:no_such_talk"));
     Press(ImGuiKey_Escape);   // the conversation closes
     EXPECT_EQ(panel->OpenTree(), "");
+}
+
+// The side panel is narrow: a step's boxes and buttons go on the next line there, never out of sight.
+TEST_F(StoryPanelTest, AStepFoldsToTheWidthThereIs) {
+    const ContentTools::GameRuleSet game;
+    KindCatalog catalog(game.Get());
+    const auto drawn = [&](const char* kind, float width) {   // the room the row took, and the room there is
+        const auto mode = game.Get().HasCondition(kind) ? RuleForm::Mode::CONDITIONS : RuleForm::Mode::EFFECTS;
+        RuleForm form(game.Get(), mode, nlohmann::ordered_json::array(), "a test");
+        EXPECT_TRUE(form.Add("", kind));
+        ImVec2 took;
+        for (int i = 0; i < 3; ++i) {
+            ImGui::GetIO().DeltaTime = 1.0f / 60;
+            ImGui::NewFrame();
+            ImGui::SetNextWindowSize(ImVec2(width, 600));
+            ImGui::Begin("fold", nullptr, ImGuiWindowFlags_NoSavedSettings);
+            RuleFormWidget::Draw(form, catalog);
+            took = ImVec2(ImGui::GetCurrentWindow()->DC.CursorMaxPos.x - ImGui::GetWindowContentRegionMax().x - ImGui::GetWindowPos().x,
+                          ImGui::GetCursorPosY());
+            ImGui::End();
+            ImGui::Render();
+        }
+        return took;
+    };
+    for (const bool simple : {false, true})
+        for (const char* kind : {"flag", "not_flag", "has_item", "set_flag", "give_item", "take_item", "say", "ending"}) {
+            catalog.simple = simple;
+            const ImVec2 narrow = drawn(kind, 340), wide = drawn(kind, 900);
+            EXPECT_LE(narrow.x, 0) << kind << (simple ? ", simple" : "");
+            EXPECT_LE(wide.x, 0) << kind;
+            EXPECT_LT(wide.y, narrow.y) << kind;   // one line, where there is room
+        }
 }
 
 // "remember this choice" on an answer of a conversation, and off again.

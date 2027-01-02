@@ -10,7 +10,7 @@ using nlohmann::ordered_json;
 namespace {
 
 const ImVec4 RED(1.0f, 0.45f, 0.4f, 1.0f), DIM(0.65f, 0.65f, 0.65f, 1.0f);
-constexpr float INDENT = 18.0f, KIND_WIDTH = 120.0f, NAME_WIDTH = 170.0f;
+constexpr float INDENT = 18.0f, KIND_WIDTH = 120.0f, NAME_WIDTH = 170.0f, LINES_WIDTH = 360.0f;
 
 // The text of the box being typed in, kept until it loses focus.
 ImGuiID s_Typing = 0;
@@ -117,7 +117,7 @@ bool EditCell(const ArgSpec& spec, ordered_json& arg, const KindCatalog& catalog
 bool EditLines(ordered_json& arg) {
     auto list = ArgValue::List(arg);
     std::string text = ArgValue::Join(list, "\n");
-    if (!TextField("##lines", text, 360, true)) return false;
+    if (!TextField("##lines", text, std::min(LINES_WIDTH, ImGui::GetContentRegionAvail().x), true)) return false;
     arg = ArgValue::FromList(ArgValue::Split(text, '\n'), arg);
     return true;
 }
@@ -223,6 +223,25 @@ bool EditArg(const ArgSpec& spec, ordered_json& arg, const KindCatalog& catalog)
     }
 }
 
+// How wide EditArg draws it (a guess for what has parts of its own).
+float ArgWidth(const ArgSpec& spec) {
+    const float space = ImGui::GetStyle().ItemSpacing.x, name = NAME_WIDTH + ImGui::GetFrameHeight();
+    switch (spec.type) {
+    case ArgSpec::Type::NAME:
+    case ArgSpec::Type::NAMES: return name;
+    case ArgSpec::Type::ITEM: return name + space + 80;
+    case ArgSpec::Type::MAP_CELL: return name + 2 * (space + 80 + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("x").x);
+    case ArgSpec::Type::LINES: return LINES_WIDTH;
+    default: return NAME_WIDTH;
+    }
+}
+
+float SmallButtons(std::initializer_list<const char*> labels) {   // side by side
+    float width = -ImGui::GetStyle().ItemSpacing.x;
+    for (const char* l : labels) width += ImGui::CalcTextSize(l).x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+    return width;
+}
+
 // The "+" button's menu: the kinds that fit `container`. True if one was added.
 bool AddMenu(RuleForm& form, const KindCatalog& catalog, const std::string& container, const char* label) {
     const auto mode = form.ContainerMode(container);
@@ -231,7 +250,7 @@ bool AddMenu(RuleForm& form, const KindCatalog& catalog, const std::string& cont
     if (ImGui::SmallButton(label)) ImGui::OpenPopup("add");
     if (ImGui::BeginPopup("add")) {
         for (const auto& kind : catalog.Kinds(*mode)) {
-            if (ImGui::Selectable(kind.c_str())) added = form.Add(container, kind).has_value();
+            if (ImGui::Selectable((catalog.Label(kind) + "###" + kind).c_str())) added = form.Add(container, kind).has_value();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", catalog.Summary(kind).c_str());
         }
         ImGui::EndPopup();
@@ -266,18 +285,46 @@ bool RuleFormWidget::Draw(RuleForm& form, const KindCatalog& catalog) {
         } else {
             // The kind, as a list of the kinds that fit here.
             const auto mode = row.condition ? RuleForm::Mode::CONDITIONS : RuleForm::Mode::EFFECTS;
-            ImGui::SetNextItemWidth(KIND_WIDTH);
-            if (ImGui::BeginCombo("##kind", row.kind.c_str(), ImGuiComboFlags_HeightLarge)) {
+            const std::string label = catalog.Label(row.kind);
+            const float room = ImGui::GetContentRegionAvail().x, space = ImGui::GetStyle().ItemSpacing.x;
+            const float kindWidth =
+                std::max(KIND_WIDTH, ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + 2 * ImGui::GetStyle().FramePadding.x);
+            ImGui::SetNextItemWidth(kindWidth);
+            if (ImGui::BeginCombo("##kind", label.c_str(), ImGuiComboFlags_HeightLarge)) {
                 for (const auto& kind : catalog.Kinds(mode)) {
-                    if (ImGui::Selectable(kind.c_str(), kind == row.kind) && kind != row.kind) changed |= form.SetKind(row.path, kind);
+                    if (ImGui::Selectable((catalog.Label(kind) + "###" + kind).c_str(), kind == row.kind) && kind != row.kind)
+                        changed |= form.SetKind(row.path, kind);
                     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", catalog.Summary(kind).c_str());
                 }
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", catalog.Summary(row.kind).c_str());
-            ImGui::SameLine();
             const bool group = row.condition ? (row.kind == "all" || row.kind == "any" || row.kind == "not") : row.kind == "if";
-            if (group) {
+            const KindInfo* info = catalog.Info(row.kind);
+            // All on one line; or what it is about on the next, the buttons where there is room for them.
+            const float argWidth = group ? SmallButtons({"+", "+ else"}) : ArgWidth(info ? info->spec : ArgSpec{});
+            const float buttonsWidth = SmallButtons({"^", "v", "wrap", "x"});
+            const auto buttons = [&] {   // move, wrap, remove
+                if (ImGui::SmallButton("^")) changed |= form.Move(row.path, -1);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("v")) changed |= form.Move(row.path, 1);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("wrap")) ImGui::OpenPopup("wrap");
+                if (ImGui::BeginPopup("wrap")) {
+                    for (const char* g : row.condition ? std::vector<const char*>{"not", "any", "all"} : std::vector<const char*>{"if"})
+                        if (ImGui::Selectable(g)) changed |= form.Wrap(row.path, g);
+                    ImGui::EndPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) changed |= form.Remove(row.path);
+            };
+            const bool oneLine = kindWidth + space + argWidth + space + buttonsWidth <= room;
+            const bool buttonsFirst = !oneLine && kindWidth + space + buttonsWidth <= room;
+            if (oneLine || buttonsFirst) ImGui::SameLine();
+            if (buttonsFirst) buttons();
+            if (changed) {
+                // the row isn't as it was drawn any more
+            } else if (group) {
                 const std::string inside = row.path + "/" + row.kind;   // an if's conditions are under "if" too
                 auto has = [&](const std::string& path) {
                     return std::any_of(rows.begin(), rows.end(), [&](const RuleForm::Row& r) { return r.path == path; });
@@ -289,27 +336,17 @@ bool RuleFormWidget::Draw(RuleForm& form, const KindCatalog& catalog) {
                     changed |= AddMenu(form, catalog, row.path + "/else", "+ else");
                     ImGui::PopID();
                 }
-            } else if (const KindInfo* info = catalog.Info(row.kind)) {
+            } else if (info) {
                 ordered_json arg = row.arg;
                 if (EditArg(info->spec, arg, catalog)) changed |= form.SetArg(row.path, arg);
             } else {
                 ordered_json arg = row.arg;
                 if (EditArg(ArgSpec{}, arg, catalog)) changed |= form.SetArg(row.path, arg);
             }
-            // Move, wrap, remove.
-            ImGui::SameLine();
-            if (ImGui::SmallButton("^")) changed |= form.Move(row.path, -1);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("v")) changed |= form.Move(row.path, 1);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("wrap")) ImGui::OpenPopup("wrap");
-            if (ImGui::BeginPopup("wrap")) {
-                for (const char* g : row.condition ? std::vector<const char*>{"not", "any", "all"} : std::vector<const char*>{"if"})
-                    if (ImGui::Selectable(g)) changed |= form.Wrap(row.path, g);
-                ImGui::EndPopup();
+            if (!buttonsFirst) {
+                if (oneLine || argWidth + space + buttonsWidth <= room) ImGui::SameLine();
+                buttons();
             }
-            ImGui::SameLine();
-            if (ImGui::SmallButton("x")) changed |= form.Remove(row.path);
             if (!row.error.empty()) ImGui::TextColored(RED, "%s", row.error.c_str());
         }
         if (indent > 0) ImGui::Unindent(indent);

@@ -511,14 +511,14 @@ void RegisterEngineRules(Rules& rules, ActionScreen& screen) {
     using Use = KindInfo::Use;
     const std::string name = "\"name\" or [\"name\", ...]";
     const std::string item = "\"Item\" or {\"item\": \"Item\", \"count\": N}";
-    rules.Describe("flag", {"true if the flag is set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag")});
-    rules.Describe("not_flag", {"true if the flag is not set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag")});
-    rules.Describe("has_item", {"true if the player has the item (count, default 1)", item, "item", Use::READS, ArgSpec::Item()});
-    rules.Describe("set_flag", {"sets one or more flags", name, "flag", Use::SETS, ArgSpec::Names("flag")});
+    rules.Describe("flag", {"true if the flag is set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag"), "is remembered"});
+    rules.Describe("not_flag", {"true if the flag is not set", "\"flag_name\"", "flag", Use::READS, ArgSpec::Name("flag"), "isn't remembered"});
+    rules.Describe("has_item", {"true if the player has the item (count, default 1)", item, "item", Use::READS, ArgSpec::Item(), "has item"});
+    rules.Describe("set_flag", {"sets one or more flags", name, "flag", Use::SETS, ArgSpec::Names("flag"), "remember"});
     rules.Describe("clear_flag", {"clears one or more flags", name, "flag", Use::CLEARS, ArgSpec::Names("flag")});
-    rules.Describe("give_item", {"gives the player an item from items.json", item, "item", Use::SETS, ArgSpec::Item()});
-    rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS, ArgSpec::Item()});
-    rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE, ArgSpec::Lines()});
+    rules.Describe("give_item", {"gives the player an item from items.json", item, "item", Use::SETS, ArgSpec::Item(), "give item"});
+    rules.Describe("take_item", {"takes an item, only if the player has enough", item, "item", Use::CLEARS, ArgSpec::Item(), "take item"});
+    rules.Describe("say", {"shows lines after the effects run", "\"line\" or [\"line\", ...]", "", Use::NONE, ArgSpec::Lines(), "say"});
     rules.Describe("warp", {"moves the player to a map", "\"MapName X Y\"", "", Use::NONE, ArgSpec::MapCell()});
     rules.Describe("shop", {"opens a shop", "[{\"itemName\": \"Item\", \"quantity\": N}, ...]", "item", Use::SETS,   // what it sells can be had
                             ArgSpec::List(ArgSpec::Object({ArgSpec::Name("item").Key("itemName"), ArgSpec::Integer(-1).Key("quantity").Optional()}))});

@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+
 #include <fstream>
 
 using nlohmann::ordered_json;
@@ -220,6 +222,25 @@ TEST_F(RuleFormTest, CatalogListsKnownClues) {
     catalog.AddNames("flag", {"met_ta1", "met_ta1", "case_assigned"});
     EXPECT_EQ(catalog.Names("flag"), (std::vector<std::string>{"case_assigned", "met_ta1"}));
     EXPECT_NE(catalog.Summary("not"), "");
+}
+
+// The kinds an ending or a choice needs have words; the others keep their names.
+TEST_F(RuleFormTest, KindsHavePlainWords) {
+    KindCatalog catalog(rules);
+    EXPECT_EQ(catalog.Label("set_flag"), "remember (set_flag)");
+    EXPECT_EQ(catalog.Label("has_clue"), "has_clue");
+    EXPECT_EQ(catalog.Label("any"), "any");
+    EXPECT_EQ(catalog.Label("no_such_kind"), "no_such_kind");
+    catalog.simple = true;
+    EXPECT_EQ(catalog.Label("has_clue"), "has_clue");
+    std::set<std::string> words;
+    for (const char* kind : {"flag", "not_flag", "has_item", "set_flag", "give_item", "take_item", "say", "ending"}) {
+        ASSERT_TRUE(catalog.Info(kind)) << kind;
+        EXPECT_EQ(catalog.Label(kind), catalog.Info(kind)->plain);
+        EXPECT_NE(catalog.Label(kind), "") << kind;
+        EXPECT_EQ(catalog.Label(kind) == kind, std::string(kind) == "say") << kind;
+        EXPECT_TRUE(words.insert(catalog.Label(kind)).second) << "two kinds are called " << catalog.Label(kind);
+    }
 }
 
 // What the form's boxes show of an argument gives the argument back, for every rule of the game.

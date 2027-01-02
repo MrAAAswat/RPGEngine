@@ -96,6 +96,6 @@ void RegisterEndingRules(Rules& rules, const Story& story, ActionScreen& screen)
             return story.KnowsEnding(a.get<std::string>()) ? "" : "no ending " + a.dump() + " in story.json";
         });
     rules.Describe("ending", {"shows an ending (story.json) as soon as nothing else is open; then the game is over, or goes on with \"goOn\"",
-                              "\"ending_id\"", "ending", KindInfo::Use::SETS, ArgSpec::Name("ending")});
+                              "\"ending_id\"", "ending", KindInfo::Use::SETS, ArgSpec::Name("ending"), "show the ending"});
     rules.AddNames("ending", [&story] { return story.EndingIds(); });
 }

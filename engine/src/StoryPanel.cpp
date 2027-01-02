@@ -778,7 +778,7 @@ void StoryPanel::DrawUse(EditorContext& context, const StoryViewerModel::Use& u)
     else if (ImGui::Selectable(text.c_str())) Open(u.where);
     if (!u.live) ImGui::PopStyleColor();
     if (!m_Simple && ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s\nclick: open in VS Code; right-click: copy the place", u.where.Text().c_str());
+        ImGui::SetTooltip("%s\n%s\nclick: open in VS Code; right-click: copy the place", text.c_str(), u.where.Text().c_str());
     if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
 }
 
@@ -796,6 +796,7 @@ std::string StoryPanel::NameOf(const std::string& id) const {
 
 KindCatalog StoryPanel::Catalog() const {
     KindCatalog catalog(m_Game->Get());
+    catalog.simple = m_Simple;
     catalog.AddNames("flag", m_Flags);
     catalog.AddNames("map", m_Maps);
     return catalog;

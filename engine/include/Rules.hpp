@@ -111,6 +111,7 @@ struct KindInfo {
     std::string topic;      // what its argument names: "flag", "clue", "item", or ""
     Use use = Use::NONE;    // what it does with that
     ArgSpec spec;           // the argument's shape, typed
+    std::string plain = "";   // what the Studio's forms call it ("remember"); "": its real name
 };
 
 // What an event is, for people and tools.

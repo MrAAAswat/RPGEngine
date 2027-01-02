@@ -311,7 +311,9 @@ flags, so that the last answer counts.
 above: the flag, its entry and, once a second answer has a tick, what clears the other. Under it, *Later* names
 everybody and everything that asks about it. Where you can pick a flag (an ending's *and only if the player*
 *picked a remembered choice*, a person's lines, a page), it is there from then on. The tick comes off once nothing
-asks.
+asks. In the forms, the steps and conditions you need for this have plain words: *is remembered* (`flag`),
+*isn't remembered* (`not_flag`), *has item* (`has_item`), *remember* (`set_flag`), *give item*, *take item*,
+*say* and *show the ending*. In simple mode only the words are shown.
 
 ### The story's outline: situations and quests
 

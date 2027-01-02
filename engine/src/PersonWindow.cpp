@@ -106,6 +106,7 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         return false;
     }
     KindCatalog catalog(rules);
+    catalog.simple = model.simple;
     catalog.AddNames("flag", flags);
     catalog.AddNames("map", m_Maps);
     const std::string where = "npcs.json: NPC " + std::to_string(m_Id);
