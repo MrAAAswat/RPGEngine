@@ -127,3 +127,29 @@ settle
 talk 143
 settle
 expect state OVERWORLD
+# noodles, when you're ready: what became of everybody
+talk 115
+answer "In a minute."
+settle
+expect state OVERWORLD
+talk 115
+answer "Noodles."
+wait_until screen.id noodles max 60
+expect screen.title "Exit 0"
+expect screen.pages 5
+press Z
+wait 5
+expect screen.lines ["Old Gu's arrows hang in the old passage, red, blue and green.", "On Sundays he goes up the ladder and wipes them.", "People ask him the way. He points at the wall."]
+dump gu_hung
+press Z
+wait 5
+expect screen.lines ["Shen and Tao have agreed on a clock.", "On Saturdays they go to see the green trains. She brings the buns."]
+press Z
+wait 5
+expect screen.lines ["Mr. Ide takes the two o'clock from the Blue Line stairs, by telephone.", "If it goes quiet, they've learned to wait. It's only the erhu."]
+press Z
+wait 5
+expect screen.over true
+dump the_end
+press Z
+wait_until state TITLE max 120

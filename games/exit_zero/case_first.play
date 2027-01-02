@@ -101,3 +101,24 @@ talk 101
 wait 5
 dump forty_four
 settle
+# the same noodles, and the other side of everything
+warp Plaza 23 15
+talk 115
+answer "Noodles."
+wait_until screen.id noodles max 60
+dump noodles
+press Z
+wait 5
+expect screen.lines ["Old Gu has his arrows at home, over the kitchen table.", "They agree with each other, and they point at the fridge.", "In the old passage, people still stop and look for an arrow."]
+press Z
+wait 5
+expect screen.lines ["Tao is never late any more. Shen thinks it was the clock.", "The time of every green train is in the back of his maths book, very small.", "You've said nothing."]
+dump tao_kept
+press Z
+wait 5
+expect screen.lines ["Mr. Ide has written his name on his case, and is asleep beside it.", "Two floors up, Hana is playing. He's going to miss it."]
+press Z
+wait 5
+expect screen.over true
+press Z
+wait_until state TITLE max 120

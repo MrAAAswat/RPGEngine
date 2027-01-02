@@ -173,8 +173,9 @@ export const dialogues = [
     hello: node(["\"You took your time,\" says Lin. She's under the lantern, exactly where she said she'd be."], { choices: [ch("There is no Exit 0. Everybody said so.", 'said'), ch("You could have said \"the big lantern\".", 'lantern')] }),
     said: node(["\"And here you are,\" says Lin."], { goto: 'home' }),
     lantern: node(["\"I said Exit 0,\" says Lin. \"It's written on it.\" It is written on it."], { goto: 'home' }),
-    home: node(["\"Grandpa used to meet me here. I come in by the side gate, over there. I thought you'd be ten minutes.\"", "She looks past you, at the open door, and the warm light in it. \"How did you get that open?\"", "So you tell her. About the arrows, and the two clocks, and the wrong case. It gets dark while you're telling it, and the lantern comes on, and people start to come up the stairs."], { then: [set('found_lin'), give('Photograph'), { warp: 'Plaza 23 15' }, { say: ["EXIT ZERO", "Thank you for getting lost. The station is still open, if you'd like to walk around in it."] }] }),
-    after: node(["\"Forty-four exits,\" says Lin. \"I've counted. You only ever need the one.\"", "\"Noodles?\" she says."]),
+    home: node(["\"Grandpa used to meet me here. I come in by the side gate, over there. I thought you'd be ten minutes.\"", "She looks past you, at the open door, and the warm light in it. \"How did you get that open?\"", "So you tell her. About the arrows, and the two clocks, and the wrong case. It gets dark while you're telling it, and the lantern comes on, and people start to come up the stairs."], { then: [set('found_lin'), give('Photograph'), { warp: 'Plaza 23 15' }, { say: ["EXIT ZERO", "Thank you for getting lost. The station is still open, if you'd like to walk around in it. Talk to Lin when you're hungry."] }] }),
+    after: node(["\"Forty-four exits,\" says Lin. \"I've counted. You only ever need the one.\"", "\"Noodles?\" she says."], { choices: [{ text: 'Noodles.', then: [{ ending: 'noodles' }] }, ch('In a minute.', 'minute')] }),
+    minute: node(["\"I'll be under the lantern,\" says Lin."]),
   }),
 ];
 
@@ -185,6 +186,9 @@ export const triggers = [
   { id: 'first_plaza', on: 'MapEntered', map: 'Plaza', once: true, then: [{ say: ["Air.", "It's evening. Behind you, over the door, there's an enormous 0."] }] },
 ];
 export const zones = [{ id: 'the_crossing', map: 'Passages', x: 30, y: 20, w: 8, h: 7 }];
+// A page that says one thing if the player chose something, and another if not.
+const either = (chose, lines, others) => ({ if: [flag(chose)], lines, else: others });
+const CHOICES = ['kept_taos_secret', 'told_shen', 'ide_invited', 'arrows_hung'];   // one side of each is meant to be missed
 const s = (id, quest, title, about, when, after = [], ends) => ({ id, quest, title, about, ...(after.length ? { after } : {}), when, ...(ends ? { ends: true } : {}) });
 export const story = { quests: [{ id: 'exit_zero', title: 'Exit 0', main: true }, { id: 'the_painters_arrows', title: "The painter's arrows" }, { id: 'two_clocks', title: 'Two clocks' }, { id: 'the_wrong_case', title: 'The wrong case' }],
   situations: [
@@ -199,4 +203,14 @@ export const story = { quests: [{ id: 'exit_zero', title: 'Exit 0', main: true }
     s('ide_named', 'the_wrong_case', 'Forty cards and a tie', 'The wrong case has a name in it.', [has('Business card')]),
     s('erhu_returned', 'the_wrong_case', 'Two strings', 'Hana has her erhu back and lends her pass.', [flag('erhu_back')], ['ide_named'], true),
   ],
-  flags: Object.fromEntries([['met_clerk', 'Has spoken to the information clerk'], ['met_gu', 'Old Gu has asked for his arrows', 'gu_met'], ['met_shen', 'Shen has asked about Tao', 'shen_met'], ['met_tao', 'Has spoken to Tao under the cat clock'], ['met_hana', 'Hana has told about her case'], ['knows_the_word', 'Shen has said the family word'], ['tao_found', 'Tao is back with his mother', 'tao_sent_back'], ['kept_taos_secret', "Didn't tell Shen about the green trains"], ['told_shen', 'Told Shen about the green trains; they come to Exit 0'], ['erhu_found', 'Mr. Ide has given up the case'], ['ide_invited', 'Mr. Ide comes to hear Hana, and to Exit 0'], ['erhu_back', 'Hana has her erhu back', 'erhu_returned'], ['red_arrow_found', 'The poster on the red platform is off'], ['kiosk_wants_coffee', 'The kiosk man has offered the swap'], ['arrows_hung', 'Gu hangs his arrows in the old passage, and comes to Exit 0'], ['corridor_open', 'The guard has stepped aside', 'past_the_guard'], ['shutter_open', 'The third shutter is up', 'the_third_shutter'], ['found_lin', 'The end: Lin is found', 'under_the_lantern']].map(([k, about, situation]) => [k, { about, ...(situation ? { situation } : {}) }])) };
+  flags: Object.fromEntries([['met_clerk', 'Has spoken to the information clerk'], ['met_gu', 'Old Gu has asked for his arrows', 'gu_met'], ['met_shen', 'Shen has asked about Tao', 'shen_met'], ['met_tao', 'Has spoken to Tao under the cat clock'], ['met_hana', 'Hana has told about her case'], ['knows_the_word', 'Shen has said the family word'], ['tao_found', 'Tao is back with his mother', 'tao_sent_back'], ['kept_taos_secret', "Didn't tell Shen about the green trains"], ['told_shen', 'Told Shen about the green trains; they come to Exit 0'], ['erhu_found', 'Mr. Ide has given up the case'], ['ide_invited', 'Mr. Ide comes to hear Hana, and to Exit 0'], ['erhu_back', 'Hana has her erhu back', 'erhu_returned'], ['red_arrow_found', 'The poster on the red platform is off'], ['kiosk_wants_coffee', 'The kiosk man has offered the swap'], ['arrows_hung', 'Gu hangs his arrows in the old passage, and comes to Exit 0'], ['corridor_open', 'The guard has stepped aside', 'past_the_guard'], ['shutter_open', 'The third shutter is up', 'the_third_shutter'], ['found_lin', 'The end: Lin is found', 'under_the_lantern']].map(([k, about, situation]) => [k, { about, ...(situation ? { situation } : {}), ...(CHOICES.includes(k) ? { choice: true } : {}) }])),
+  endings: [{ id: 'noodles', title: 'Exit 0', pages: [
+    { lines: ["Auntie Bao has kept two stools. Lin has what you're having.", "She wants to hear it all again, from the beginning, and then what happened to everybody."] },
+    either('arrows_hung', ["Old Gu's arrows hang in the old passage, red, blue and green.", "On Sundays he goes up the ladder and wipes them.", "People ask him the way. He points at the wall."],
+      ["Old Gu has his arrows at home, over the kitchen table.", "They agree with each other, and they point at the fridge.", "In the old passage, people still stop and look for an arrow."]),
+    either('told_shen', ["Shen and Tao have agreed on a clock.", "On Saturdays they go to see the green trains. She brings the buns."],
+      ["Tao is never late any more. Shen thinks it was the clock.", "The time of every green train is in the back of his maths book, very small.", "You've said nothing."]),
+    either('ide_invited', ["Mr. Ide takes the two o'clock from the Blue Line stairs, by telephone.", "If it goes quiet, they've learned to wait. It's only the erhu."],
+      ["Mr. Ide has written his name on his case, and is asleep beside it.", "Two floors up, Hana is playing. He's going to miss it."]),
+    { lines: ["Lin finishes her bowl, and then yours.", "\"Right,\" she says. \"Which way is out?\""] },
+  ] }] };

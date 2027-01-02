@@ -33,6 +33,9 @@ Each gives one thing that the third shutter needs, and each has a choice that sh
 | Two clocks | Shen under the clock in the hall, Tao under the one in the mall, and a word | the key | if she hears about the green trains, they both come |
 | The wrong case | Hana in `Mall`, Mr. Ide asleep on `BluePlatform` | a pass: by the guard | he can be asked along |
 
+**The end.** Once Lin is found she asks "Noodles?". "In a minute." leaves the station open to walk around in; "Noodles." is the ending, whose
+pages say what became of Gu, of Shen and Tao, and of Mr. Ide, each one way or the other (`noodles` in `story.json`).
+
 Nothing can be lost for good but the other side of a choice. `--check` says `INCOMPLETE` (exit code 3), because three missions
 in any order are more orders than its story search plays; with two of them already done, the search plays each to its end, and the
 ending can be reached from everywhere.

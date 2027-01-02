@@ -180,16 +180,19 @@
       "situation": "tao_sent_back"
     },
     "kept_taos_secret": {
-      "about": "Didn't tell Shen about the green trains"
+      "about": "Didn't tell Shen about the green trains",
+      "choice": true
     },
     "told_shen": {
-      "about": "Told Shen about the green trains; they come to Exit 0"
+      "about": "Told Shen about the green trains; they come to Exit 0",
+      "choice": true
     },
     "erhu_found": {
       "about": "Mr. Ide has given up the case"
     },
     "ide_invited": {
-      "about": "Mr. Ide comes to hear Hana, and to Exit 0"
+      "about": "Mr. Ide comes to hear Hana, and to Exit 0",
+      "choice": true
     },
     "erhu_back": {
       "about": "Hana has her erhu back",
@@ -202,7 +205,8 @@
       "about": "The kiosk man has offered the swap"
     },
     "arrows_hung": {
-      "about": "Gu hangs his arrows in the old passage, and comes to Exit 0"
+      "about": "Gu hangs his arrows in the old passage, and comes to Exit 0",
+      "choice": true
     },
     "corridor_open": {
       "about": "The guard has stepped aside",
@@ -216,5 +220,73 @@
       "about": "The end: Lin is found",
       "situation": "under_the_lantern"
     }
-  }
+  },
+  "endings": [
+    {
+      "id": "noodles",
+      "title": "Exit 0",
+      "pages": [
+        {
+          "lines": [
+            "Auntie Bao has kept two stools. Lin has what you're having.",
+            "She wants to hear it all again, from the beginning, and then what happened to everybody."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "arrows_hung"
+            }
+          ],
+          "lines": [
+            "Old Gu's arrows hang in the old passage, red, blue and green.",
+            "On Sundays he goes up the ladder and wipes them.",
+            "People ask him the way. He points at the wall."
+          ],
+          "else": [
+            "Old Gu has his arrows at home, over the kitchen table.",
+            "They agree with each other, and they point at the fridge.",
+            "In the old passage, people still stop and look for an arrow."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "told_shen"
+            }
+          ],
+          "lines": [
+            "Shen and Tao have agreed on a clock.",
+            "On Saturdays they go to see the green trains. She brings the buns."
+          ],
+          "else": [
+            "Tao is never late any more. Shen thinks it was the clock.",
+            "The time of every green train is in the back of his maths book, very small.",
+            "You've said nothing."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "ide_invited"
+            }
+          ],
+          "lines": [
+            "Mr. Ide takes the two o'clock from the Blue Line stairs, by telephone.",
+            "If it goes quiet, they've learned to wait. It's only the erhu."
+          ],
+          "else": [
+            "Mr. Ide has written his name on his case, and is asleep beside it.",
+            "Two floors up, Hana is playing. He's going to miss it."
+          ]
+        },
+        {
+          "lines": [
+            "Lin finishes her bowl, and then yours.",
+            "\"Right,\" she says. \"Which way is out?\""
+          ]
+        }
+      ]
+    }
+  ]
 }

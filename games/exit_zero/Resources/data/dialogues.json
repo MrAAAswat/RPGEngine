@@ -1180,7 +1180,7 @@
             {
               "say": [
                 "EXIT ZERO",
-                "Thank you for getting lost. The station is still open, if you'd like to walk around in it."
+                "Thank you for getting lost. The station is still open, if you'd like to walk around in it. Talk to Lin when you're hungry."
               ]
             }
           ]
@@ -1189,6 +1189,25 @@
           "lines": [
             "\"Forty-four exits,\" says Lin. \"I've counted. You only ever need the one.\"",
             "\"Noodles?\" she says."
+          ],
+          "choices": [
+            {
+              "text": "Noodles.",
+              "then": [
+                {
+                  "ending": "noodles"
+                }
+              ]
+            },
+            {
+              "text": "In a minute.",
+              "goto": "minute"
+            }
+          ]
+        },
+        "minute": {
+          "lines": [
+            "\"I'll be under the lantern,\" says Lin."
           ]
         }
       }
