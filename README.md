@@ -86,6 +86,7 @@ The roadmap is in [`docs/DETECTIVE_PLAN.md`](docs/DETECTIVE_PLAN.md):
 | 42 | Tools that tell the truth: `--check` names every wrong value instead of stopping, finds what can't be walked to, and says so when it didn't check everything; a play script fails when the game logs an error; the editor keeps typed lines and refuses a rename that a broken entry would miss |
 | 43 | The game behaves: the world waits while a menu or a conversation is open; people don't see through walls, and always reach you or speak up; a warp changes the music; a shop can always be closed, and buying something counts as getting it |
 | 44 | RPGEngine Studio: a program for making games without programming, with a first page (New game, Open a folder, Edit, Play, Export), a starter game with its own pictures, and exported games that run by themselves |
+| 45 | Endings, and choices the game remembers: the Studio's forms write an ending's pages, say what leads to it and show the page; a tick makes an answer one that people, pages and endings can ask about later; a person's first conversation in one click; plain words for the steps these need |
 
 Phases 0 to 10 are merged, and the case can be played from start to finish. Phases 11 and up follow the plan for a friendlier editor, a story graph and faster drawing (`docs/DETECTIVE_PLAN.md`). Next: play-testing by people, and original art for the old sprites, tiles and audio before any public release.
 
@@ -167,7 +168,7 @@ The same tools on the command line:
 
 ![A boy in a yellow cap, waiting under the cat clock in the mall](ScreenShots/exit-zero.png)
 
-Your sister is waiting at Exit 0. The map of Sanchuan Main goes from 1 to 43. Eight maps of one maze of a station, a hall, a mall, three platforms and the passages between them, and three missions in any order: a sign painter's lost arrows, a boy waiting under the wrong clock, and a musician with somebody else's case. How you finish each one decides who is there at the end.
+Your sister is waiting at Exit 0. The map of Sanchuan Main goes from 1 to 43. Eight maps of one maze of a station, a hall, a mall, three platforms and the passages between them, and three missions in any order: a sign painter's lost arrows, a boy waiting under the wrong clock, and a musician with somebody else's case. How you finish each one decides who is there at the end, and what becomes of them.
 
 ```bash
 ./build/games/data/RPGEngineStudio --game games/exit_zero
