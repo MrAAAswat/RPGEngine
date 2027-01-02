@@ -2,6 +2,7 @@
 // good, where the story can end, and the real case.
 #include "Casebook.hpp"
 #include "ContentTools.hpp"
+#include "Endings.hpp"
 #include "GameFlags.hpp"
 #include "MapFixture.hpp"
 #include "ResourcePaths.hpp"
@@ -697,6 +698,98 @@ const ContentTools::StoryCheck& Finals() {
 }
 
 }  // namespace
+
+// A story.json with endings and remembered choices, and somebody with a letter: bring it, or
+// burn it. Once answered there is nothing more to choose.
+class EndingSearchTest : public StorySearchTest {
+protected:
+    void SetUp() override {
+        StorySearchTest::SetUp();
+        RegisterStoryRules(rules, story);
+        RegisterEndingRules(rules, story, screen);
+    }
+    void Outline(const std::string& text) {
+        f.Data("story.json", text);
+        std::vector<std::string> errors;
+        story.ReadIds(json::parse(text));
+        story.Define(json::parse(text), rules, errors);
+        EXPECT_EQ(errors, std::vector<std::string>{});
+    }
+    void Letter() {
+        f.Map("T", "0,0,0,0\n", "103,-1,-1,-1\n");
+        f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "letter"}]})");
+        f.Data("dialogues.json", R"({"dialogues": [{"id": "letter",
+            "start": [{"if": [{"any": [{"flag": "picked_bring"}, {"flag": "picked_burn"}]}], "node": "done"}, {"node": "ask"}],
+            "nodes": {"done": {"lines": ["Well."]}, "ask": {"lines": ["The letter?"], "choices": [
+                {"text": "Bring it.", "then": [{"set_flag": "picked_bring"}, {"clear_flag": "picked_burn"}, {"ending": "home"}]},
+                {"text": "Burn it.", "then": [{"set_flag": "picked_burn"}, {"clear_flag": "picked_bring"}, {"ending": "ashes"}]}]}}}]})");
+    }
+
+    Story& story = game.AddModule(std::make_unique<Story>());
+};
+
+constexpr const char* LETTER_STORY = R"({"situations": [],
+    "flags": {"picked_bring": {"about": "Brought the letter"CHOICE}, "picked_burn": {"about": "Burned it"CHOICE}},
+    "endings": [{"id": "home", "title": "Home", "pages": [{"lines": ["Home."]}]},
+                {"id": "ashes", "title": "Ashes", "pages": [{"if": [{"flag": "picked_burn"}], "lines": ["Smoke."], "else": ["Nothing."]}]}]})";
+
+std::string LetterStory(bool choice) {
+    std::string text = LETTER_STORY;
+    for (size_t at; (at = text.find("CHOICE")) != std::string::npos;) text.replace(at, 6, choice ? R"(, "choice": true)" : "");
+    return text;
+}
+
+// One answer shuts out the other: that is what a choice is for. A flag story.json calls one isn't missed.
+TEST_F(EndingSearchTest, ARememberedChoiceIsMeantToBeMissed) {
+    Letter();
+    Outline(LetterStory(false));
+    EXPECT_EQ(Missed(Search()), (std::set<Key>{{"flag", "picked_bring"}, {"flag", "picked_burn"}}));
+    Outline(LetterStory(true));
+    const StorySearch::Result r = Search();
+    EXPECT_EQ(Missed(r), std::set<Key>{});
+    EXPECT_TRUE(r.reduced) << r.whyEveryOrder;   // the quick search stays on with endings
+}
+
+// What else is lost beside it still is.
+TEST_F(EndingSearchTest, ALockoutBesideAChoiceIsStillFound) {
+    Letter();
+    f.Map("T", "0,0,0,0\n", "103,-1,104,105\n");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "letter"},
+        {"id": 104, "texture": "Chief", "then": [{"if": [{"not_flag": "got_key"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
+    Outline(LetterStory(true));
+    EXPECT_EQ(SameBothWays(), std::set<Key>({{"clue", "early"}}));
+}
+
+// An ending costs the search nothing: it plays on, in as many moves as without.
+TEST_F(EndingSearchTest, PlaysOnAfterAnEnding) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"if": [{"not_flag": "got_key"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 105, "texture": "Chief", "then": [{"set_flag": "got_key"}]}]})");
+    Outline(LetterStory(true));
+    const StorySearch::Result without = Search();
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "then": [{"ending": "ashes"}, {"if": [{"not_flag": "got_key"}], "then": [{"add_clue": "early"}]}]},
+        {"id": 105, "texture": "Chief", "then": [{"ending": "home"}, {"set_flag": "got_key"}]}]})");
+    const StorySearch::Result with = Search();
+    EXPECT_TRUE(with.reduced) << with.whyEveryOrder;
+    EXPECT_EQ(with.moves, without.moves);
+    EXPECT_EQ(with.states, without.states);
+    EXPECT_EQ(with.sensitive, without.sensitive);
+    EXPECT_EQ(Missed(with), Missed(without));
+}
+
+// A page that asks about a thing only chooses its words: buying or selling the thing opens nothing.
+TEST_F(EndingSearchTest, APageThatAsksAboutAThingOnSaleWaitsForNothing) {
+    Letter();
+    f.Map("T", "0,0,0,0\n", "103,-1,105,-1\n");
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "texture": "Chief", "dialogue": "letter"},
+        {"id": 105, "texture": "Chief", "then": [{"shop": [{"itemName": "Axe_Item", "quantity": 1}]}]}]})");
+    json outline = json::parse(LetterStory(true));
+    outline["endings"][0]["pages"].push_back({{"if", {{{"has_item", "Axe_Item"}}}}, {"lines", {"An axe."}}});
+    Outline(outline.dump());
+    const StorySearch::Result r = Search();
+    EXPECT_EQ(r.unbought, std::set<std::string>{});
+    EXPECT_EQ(r.unsold, std::set<std::string>{});
+}
 
 TEST(StorySearchFinals, ProofIsReachableInEveryEnd) {
     const ContentTools::StoryCheck& check = Finals();

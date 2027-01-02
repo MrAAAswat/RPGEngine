@@ -24,6 +24,7 @@ struct GameEvent {
     std::string type;
     std::map<std::string, std::string> fields;
     size_t from = 0;   // of the triggers, in file order, the first that hasn't had it (Triggers::HandleNext)
+    bool loaded = false;   // from loading a save: the player was there already (Triggers::Fire)
     bool operator==(const GameEvent& o) const { return type == o.type && fields == o.fields; }
 };
 
@@ -82,6 +83,10 @@ public:
     GameEvent& NextEvent() { return m_Events.front(); }
     void DropEvent() { m_Events.erase(m_Events.begin()); }
     bool HasEvents() const { return !m_Events.empty(); }
+    // Marks every event waiting as one that loading a save sent.
+    void MarkEventsLoaded() {
+        for (auto& e : m_Events) e.loaded = true;
+    }
     // The events waiting, oldest first, without taking them.
     const std::vector<GameEvent>& Events() const { return m_Events; }
     // Keeps the last `count` events emitted (0, the default: none), for a tool

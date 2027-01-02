@@ -236,3 +236,47 @@ TEST(JsonEditTest, NewValuesFollowHowTheListWritesThatField) {
               std::string::npos)
         << out;
 }
+
+// The things of a list anywhere in the file: put in and taken out again leaves every byte.
+TEST(JsonEditTest, ItemsOfAListKeepEveryOtherByte) {
+    const auto insert = [](const std::string& text, const std::string& at, size_t index, const char* value) {
+        std::string out, error;
+        EXPECT_TRUE(JsonEdit::InsertItem(text, at, index, ordered_json::parse(value), out, error)) << error;
+        return out;
+    };
+    const auto remove = [](const std::string& text, const std::string& at, size_t index) {
+        std::string out, error;
+        EXPECT_TRUE(JsonEdit::RemoveItem(text, at, index, out, error)) << error;
+        return out;
+    };
+    const std::string line = R"({ "a": [{ "then": [{ "x": 1 },  {"y": [2, "]"]} ] }] })";
+    EXPECT_EQ(insert(line, "/a/0/then", 0, R"({"z": 3})"), R"({ "a": [{ "then": [{ "z": 3 }, { "x": 1 },  {"y": [2, "]"]} ] }] })");
+    EXPECT_EQ(insert(line, "/a/0/then", 2, R"({"z": 3})"), R"({ "a": [{ "then": [{ "x": 1 },  {"y": [2, "]"]}, {"z": 3} ] }] })");
+    for (size_t i = 0; i < 3; ++i) EXPECT_EQ(remove(insert(line, "/a/0/then", i, R"({"z": 3})"), "/a/0/then", i), line) << i;
+
+    const std::string rows = "{\r\n  \"a\": [\r\n    {\r\n      \"x\": 1\r\n    },\r\n    { \"y\": 2 }\r\n  ]\r\n}\r\n";
+    EXPECT_EQ(insert(rows, "/a", 0, R"({"z": 3})"),
+              "{\r\n  \"a\": [\r\n    {\r\n      \"z\": 3\r\n    },\r\n    {\r\n      \"x\": 1\r\n    },\r\n    { \"y\": 2 }\r\n  ]\r\n}\r\n");
+    EXPECT_EQ(insert(rows, "/a", 2, R"({"z": 3})"),
+              "{\r\n  \"a\": [\r\n    {\r\n      \"x\": 1\r\n    },\r\n    { \"y\": 2 },\r\n    { \"z\": 3 }\r\n  ]\r\n}\r\n");
+    for (size_t i = 0; i < 3; ++i) EXPECT_EQ(remove(insert(rows, "/a", i, R"({"z": 3})"), "/a", i), rows) << i;
+
+    const std::string empty = R"({ "a": [] })";
+    EXPECT_EQ(insert(empty, "/a", 0, R"({"z": 3})"), R"({ "a": [{ "z": 3 }] })");
+    EXPECT_EQ(remove(insert(empty, "/a", 0, R"({"z": 3})"), "/a", 0), empty);
+
+    std::string out, error;
+    ASSERT_TRUE(JsonEdit::SwapItems(line, "/a/0/then", 1, 0, out, error)) << error;
+    EXPECT_EQ(out, R"({ "a": [{ "then": [{"y": [2, "]"]},  { "x": 1 } ] }] })");
+    EXPECT_FALSE(JsonEdit::InsertItem(line, "/a/0/then", 3, 1, out, error));
+    EXPECT_FALSE(JsonEdit::RemoveItem(line, "/a/0/then", 2, out, error));
+    EXPECT_FALSE(JsonEdit::RemoveItem(line, "/a/0", 0, out, error));   // not a list
+}
+
+// A list's only entry taken away leaves [], as it was before the entry came.
+TEST(JsonEditTest, TheOnlyEntryLeavesAnEmptyList) {
+    for (const std::string text : {"{ \"zones\": [] }\n", "{\n  \"zones\": []\n}\n"}) {
+        const std::string one = Apply(text, {Change::Insert("zones", ordered_json::parse(R"({"id": "a", "map": "M"})"))});
+        EXPECT_EQ(Apply(one, {Change::Remove("zones", "a")}), text);
+    }
+}

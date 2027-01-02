@@ -1,0 +1,12 @@
+{
+  "title": "Exit Zero",
+  "saves": "exit-zero",
+  "start": {
+    "map": "RedPlatform",
+    "x": 34,
+    "y": 13
+  },
+  "bag": true,
+  "money": false,
+  "playerOffsetY": 0
+}

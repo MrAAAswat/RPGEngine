@@ -338,6 +338,22 @@ TEST_F(CheckCommandTest, FindingsHaveASeverityAFileAndALine) {
     EXPECT_EQ(ContentTools::Texts(problems), ContentTools::Texts(found));
 }
 
+// The search plays on after an ending that ends the game, so what one cuts off isn't noticed: that is said.
+TEST_F(CheckCommandTest, SaysThatItPlayedOnAfterAGameOver) {
+    json story;
+    std::ifstream(dir / "data" / "story.json") >> story;
+    Append("triggers.json", "triggers", R"({"id": "over", "on": "MapEntered", "map": "NTUT", "once": true, "then": [{"ending": "gone"}]})");
+    for (const bool goOn : {false, true}) {
+        SCOPED_TRACE(goOn);
+        story["endings"] = {{{"id", "gone"}, {"title", "Gone"}, {"goOn", goOn}, {"pages", {{{"lines", {"Gone."}}}}}}};
+        std::ofstream(dir / "data" / "story.json") << story.dump(1);
+        shown.str("");
+        EXPECT_EQ(Check(StorySearch::CHECK_MOVES), 0) << shown.str();
+        EXPECT_EQ(shown.str().find("\nnote: the story was played on after the endings that end the game (gone): ") != std::string::npos, !goOn) << shown.str();
+        EXPECT_EQ(LastLine().rfind("OK: no problems", 0), 0u) << LastLine();
+    }
+}
+
 // The search buys nothing. Where a rule asks for what a shop sells or takes it,
 // the last line says so, with who sells it; other goods change nothing.
 TEST_F(CheckCommandTest, OnlyAShopWhoseGoodsARuleAsksForIsntOk) {

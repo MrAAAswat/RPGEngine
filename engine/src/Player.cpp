@@ -5,12 +5,36 @@
 #include "Util/Keycode.hpp"
 #include "Map.hpp"
 
-Player::Player(float x, float y) : Character(x, y) {
+namespace {
+bool Held(Character::Direction way) {
+    using Util::Keycode;
+    switch (way) {
+        case Character::Direction::UP:    return GameInput::IsKeyPressed(Keycode::W) || GameInput::IsKeyPressed(Keycode::UP);
+        case Character::Direction::DOWN:  return GameInput::IsKeyPressed(Keycode::S) || GameInput::IsKeyPressed(Keycode::DOWN);
+        case Character::Direction::LEFT:  return GameInput::IsKeyPressed(Keycode::A) || GameInput::IsKeyPressed(Keycode::LEFT);
+        case Character::Direction::RIGHT: return GameInput::IsKeyPressed(Keycode::D) || GameInput::IsKeyPressed(Keycode::RIGHT);
+    }
+    return false;
+}
+constexpr Character::Direction WAYS[] = {Character::Direction::DOWN, Character::Direction::UP, Character::Direction::LEFT,
+                                         Character::Direction::RIGHT};
+}  // namespace
+
+bool Player::Asks(Direction way) const { return !m_Ignored[static_cast<int>(way)] && Held(way); }
+
+void Player::ComeIn(Direction way) {
+    for (const Direction other : WAYS) m_Ignored[static_cast<int>(other)] = other != way && Held(other);
+    SetDirection(way);
+    Stand();
+}
+
+Player::Player(float x, float y, float offsetY)
+    : Character(x, y), m_VisualOffsetY(offsetY * GameConfig::SCALE / 3.0f) {
     // 1. Load our specific Red sprites
     m_BaseZIndex = 0.8f;
     LoadSprites();
     //m_FootOffsetY += 8.0f;
-    m_Transform.translation.y -= 12.0f;
+    m_Transform.translation.y += m_VisualOffsetY;
     // 2. Snap to the first frame
     UpdateSprite(); 
     
@@ -99,10 +123,10 @@ void Player::HandleInput(std::shared_ptr<Map> map) {
 
     int dx = 0, dy = 0;
 
-    if      (GameInput::IsKeyPressed(Util::Keycode::W)   || GameInput::IsKeyPressed(Util::Keycode::UP))    { dy = -1; m_Direction = Direction::UP; }
-    else if (GameInput::IsKeyPressed(Util::Keycode::S)   || GameInput::IsKeyPressed(Util::Keycode::DOWN))  { dy =  1; m_Direction = Direction::DOWN; }
-    else if (GameInput::IsKeyPressed(Util::Keycode::A)   || GameInput::IsKeyPressed(Util::Keycode::LEFT))  { dx = -1; m_Direction = Direction::LEFT; }
-    else if (GameInput::IsKeyPressed(Util::Keycode::D)   || GameInput::IsKeyPressed(Util::Keycode::RIGHT)) { dx =  1; m_Direction = Direction::RIGHT; }
+    if      (Asks(Direction::UP))    { dy = -1; m_Direction = Direction::UP; }
+    else if (Asks(Direction::DOWN))  { dy =  1; m_Direction = Direction::DOWN; }
+    else if (Asks(Direction::LEFT))  { dx = -1; m_Direction = Direction::LEFT; }
+    else if (Asks(Direction::RIGHT)) { dx =  1; m_Direction = Direction::RIGHT; }
 
     if (dx != 0 || dy != 0) {
         int targetX = m_GridX + dx;
@@ -127,6 +151,8 @@ void Player::HandleInput(std::shared_ptr<Map> map) {
 }
 
 glm::vec2 Player::Update(std::shared_ptr<Map> map) {
+    for (const Direction way : WAYS)
+        if (!Held(way)) m_Ignored[static_cast<int>(way)] = false;
     if (m_Locked) {
         if (m_IsMoving) {
             bool wasMoving = m_IsMoving;
@@ -168,8 +194,15 @@ void Player::UpdateSprite() {
 
     // Preserve the exact play/pause logic from the base class
     if (m_State == State::MOVING) {
+        // Off with a stride, not with the picture of standing (a short step would only glide), the other foot each time.
+        if (!m_Walking) {
+            m_CurrentAnimation->SetCurrentFrame(m_LeftFoot ? 1 : 3);
+            m_LeftFoot = !m_LeftFoot;
+        }
+        m_Walking = true;
         m_CurrentAnimation->Play();
     } else {
+        m_Walking = false;
         m_CurrentAnimation->Pause();
         m_CurrentAnimation->SetCurrentFrame(0);
     }

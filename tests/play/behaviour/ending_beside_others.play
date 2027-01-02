@@ -1,0 +1,18 @@
+# Beside an ending, what is said and where the player is taken come first.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do {"set_flag": "leaving"}
+wait 2
+expect state DIALOGUE
+expect dialogue "Time to go."
+expect map Yard
+press Z
+expect state SCREEN
+expect screen.id part_one
+press Z
+wait 2
+expect state OVERWORLD
+expect map Yard
+expect x 5

@@ -1,0 +1,6 @@
+{ "npcs": [
+  { "id": 101, "name": "Old man", "texture": "OldMan", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["Hello! Come in, make yourself at home.", "Walk with the arrow keys. Press Z to talk to people and to pick things up. Press I for the menu, with your bag in it, and X to go back.", "The door at the bottom of this room leads to another one. I think somebody left a letter there."]}], "then": [{"if": [{"has_item": "Letter"}], "then": [{"ending": "delivered"}]}, {"if": [{"flag": "picked_burn_it"}], "then": [{"ending": "ashes"}]}] },
+  { "id": 102, "name": "Woman", "texture": "Woman", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": "woman" },
+  { "id": 103, "name": "Boy", "texture": "Boy", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["Do you want to play?"]}] },
+  { "id": 104, "name": "Guard", "texture": "Guard", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down", "movement": {"type": "STILL"}, "dialogue": [{"lines": ["All quiet today."]}] }
+] }

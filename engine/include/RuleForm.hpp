@@ -94,6 +94,9 @@ public:
     std::vector<std::string> Kinds(RuleForm::Mode mode) const;
     const KindInfo* Info(const std::string& kind) const;
     std::string Summary(const std::string& kind) const;   // for a tooltip; the built-ins' too
+    // What a form calls a kind: "remember (set_flag)", in simple mode "remember"; its real name if it has no plain words.
+    std::string Label(const std::string& kind) const;
+    bool simple = false;   // simple mode: no real names beside plain words
     std::vector<std::string> Names(const std::string& source) const;   // Rules::Names plus AddNames, sorted
     void AddNames(const std::string& source, const std::vector<std::string>& extra);
     // The names a value of `spec` can take (NAME, NAMES, ITEM: its source; ENUM: its values; MAP_CELL: "map").

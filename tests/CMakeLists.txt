@@ -49,6 +49,27 @@ if(TARGET RPGEngineStudio)
     # What every new game starts as: no problems, and no warnings either.
     add_test(NAME StarterGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/starter --check)
     set_tests_properties(StarterGame.ContentIsValid PROPERTIES FAIL_REGULAR_EXPRESSION "warning:")
+    # Exit Zero: no problems and no warnings. Its three missions can be done in any order, more orders than the
+    # story search plays in a --check, so this looks at what it says and not at its exit code (3: INCOMPLETE).
+    add_test(NAME ExitZeroGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/games/exit_zero --check)
+    set_tests_properties(ExitZeroGame.ContentIsValid PROPERTIES PASS_REGULAR_EXPRESSION "no problems in" FAIL_REGULAR_EXPRESSION "warning:")
+    # Two endings made in the Studio's forms, with the Studio's own game: a program of its own, as each links one
+    # game. What they make is tests/play/endings: no problems, no warnings.
+    add_executable(StudioGameTests TwoEndingsTest.cpp)
+    target_link_libraries(StudioGameTests PRIVATE DataGame RPGEngineCore GTest::gtest_main)
+    rpgengine_utf8(StudioGameTests)
+    target_compile_definitions(StudioGameTests PRIVATE RPGENGINE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    if(MSVC)
+        target_compile_options(StudioGameTests PRIVATE /W4)
+    else()
+        target_compile_options(StudioGameTests PRIVATE -Wall -Wextra -pedantic)
+    endif()
+    if(MINGW)
+        target_link_options(StudioGameTests PRIVATE -static)
+    endif()
+    gtest_discover_tests(StudioGameTests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
+    add_test(NAME TwoEndingsGame.ContentIsValid COMMAND RPGEngineStudio --game ${PROJECT_SOURCE_DIR}/tests/play/endings --check)
+    set_tests_properties(TwoEndingsGame.ContentIsValid PROPERTIES FAIL_REGULAR_EXPRESSION "warning:")
     add_test(NAME Studio.NewGame
         COMMAND ${CMAKE_COMMAND} -DSTUDIO=$<TARGET_FILE:RPGEngineStudio> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/NewGame.cmake)

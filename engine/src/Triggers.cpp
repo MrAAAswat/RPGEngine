@@ -27,6 +27,12 @@ std::string WrongValue(const json& value, const EventInfo* event, const std::str
     return value.is_string() || value.is_number_integer() || value.is_boolean() ? "" : "must be text or a whole number";
 }
 
+bool AsksForEnding(const Effects& effects) {
+    return std::any_of(effects.begin(), effects.end(), [](const Effect& e) {
+        return e.kind == "ending" || AsksForEnding(e.then) || AsksForEnding(e.otherwise);
+    });
+}
+
 }  // namespace
 
 void Triggers::Define(const json& file, const Rules& rules, std::vector<std::string>& errors,
@@ -87,6 +93,7 @@ void Triggers::Define(const json& file, const Rules& rules, std::vector<std::str
         if (t.contains("if")) trigger.when = rules.ParseConditions(t["if"], where + ": if", errors);
         if (!t.contains("then")) errors.push_back(where + ": needs \"then\": the effects");
         else trigger.then = rules.ParseEffects(t["then"], where + ": then", errors);
+        trigger.ends = AsksForEnding(trigger.then);
 
         if (errors.size() == before) m_Triggers.push_back(std::move(trigger));
     }
@@ -103,6 +110,7 @@ std::vector<size_t> Triggers::Kept(const json& file, const Rules& rules) {
 
 bool Triggers::Fire(const Trigger& t, const GameEvent& event, GameContext& game, const Rules& rules, EffectResult& out) {
     if (t.on != event.type) return false;
+    if (event.loaded && t.ends) return false;   // or a save would end as it loads; it waits for the next time
     if (t.once && m_Fired.count(t.id)) return false;
     for (const auto& [field, value] : t.match) {
         const auto it = event.fields.find(field);

@@ -331,6 +331,26 @@ Result RenameNode(const std::string& text, const std::string& tree, const std::s
                     std::to_string(places.size()) + (places.size() == 1 ? " arrow to it)" : " arrows to it)"));
 }
 
+Result NewChoice(const std::string& text, const std::string& name, const std::vector<std::string>& lines, std::string* id) {
+    const ordered_json file = ordered_json::parse(text, nullptr, false);
+    if (!file.is_object() || !file.contains("dialogues") || !file["dialogues"].is_array())
+        return Refused("dialogues.json has no list of dialogues: mend it first");
+    std::vector<std::string> asks;
+    std::copy_if(lines.begin(), lines.end(), std::back_inserter(asks), [](const std::string& s) { return !s.empty(); });
+    if (asks.empty()) return Refused("they say nothing yet, so there is no question");
+    const auto trees = DialogueGraph::Trees(text);
+    const std::string made = StoryEditor::IdFrom(name, {trees.begin(), trees.end()}, "talk");
+    const auto says = [](const char* line) { return ordered_json{{"lines", ordered_json::array({line})}}; };
+    const ordered_json answers = ordered_json::array({{{"text", "Yes."}, {"goto", "yes"}}, {{"text", "No."}, {"goto", "no"}}});
+    const ordered_json tree = {{"id", made},
+                               {"start", "ask"},
+                               {"nodes", {{"ask", {{"lines", asks}, {"choices", answers}}}, {"yes", says("Good.")}, {"no", says("Another time, then.")}}}};
+    std::string out, error;
+    if (!JsonEdit::InsertItem(text, "/dialogues", file["dialogues"].size(), tree, out, error)) return Refused("dialogues.json: " + error);
+    if (id) *id = made;
+    return Done(text, out, made, "a first conversation, " + Quoted(made));
+}
+
 Result AddNode(const std::string& text, const std::string& tree, const std::string& name, const std::vector<std::string>& lines,
                const std::string& from, const std::string& choice) {
     const Located l = Locate(text, tree);

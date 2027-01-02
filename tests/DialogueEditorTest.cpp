@@ -4,6 +4,7 @@
 #include "ContentTools.hpp"
 #include "Dialogue.hpp"
 #include "DialogueEditor.hpp"
+#include "JsonEdit.hpp"
 #include "StoryLayout.hpp"
 #include "TestHelpers.hpp"
 
@@ -207,6 +208,40 @@ TEST(DialogueEditorTest, NewNodesAreLinkedInTheSameStep) {
     EXPECT_EQ(FreeName(text, "exam_clerk", "ask"), "ask2");
     // The rest of the file keeps its bytes: only the lines around the change differ.
     EXPECT_EQ(after.text.substr(0, after.text.find("\"key\": {")), text.substr(0, text.find("\"key\": {")));
+}
+
+// "Let the player choose...": what somebody says becomes a question with two answers.
+TEST(DialogueEditorTest, AFirstConversationIsMadeOfWhatSomebodySays) {
+    InitDatabasesOnce();
+    for (const std::string& text : {Finals(), std::string("{ \"dialogues\": [] }\n")}) {
+        std::string id, out, error;
+        const auto r = DialogueEditor::NewChoice(text, "Old man", {"Good evening.", "", "Tea?"}, &id);
+        ASSERT_TRUE(r.Ok()) << r.error;
+        EXPECT_EQ(id, "old_man");
+        EXPECT_EQ(Errors(r.text), std::vector<std::string>{});
+        const DialogueGraph g = DialogueGraph::Of(r.text, id);
+        ASSERT_TRUE(g.Find("ask"));
+        EXPECT_EQ(g.Find("ask")->lines, (std::vector<std::string>{"Good evening.", "Tea?"}));   // an empty line can't be said
+        ASSERT_EQ(g.Find("ask")->choices.size(), 2u);
+        EXPECT_EQ(g.Find("ask")->choices[0].text, "Yes.");
+        EXPECT_EQ(g.Find("ask")->choices[1].text, "No.");
+        for (const auto& c : g.Find("ask")->choices) {
+            ASSERT_TRUE(g.Find(c.to)) << c.to;
+            EXPECT_EQ(g.Find(c.to)->lines.size(), 1u);
+            EXPECT_TRUE(g.Find(c.to)->ends);
+        }
+        EXPECT_TRUE(g.Unreached().empty());
+        EXPECT_EQ(DialogueGraph::Trees(r.text).back(), "old_man");
+        ASSERT_TRUE(JsonEdit::RemoveItem(r.text, "/dialogues", DialogueGraph::Trees(text).size(), out, error)) << error;
+        EXPECT_EQ(out, text);   // every other byte as it was
+
+        ASSERT_TRUE(DialogueEditor::NewChoice(r.text, "Old man", {"Again?"}, &id).Ok());   // somebody else of that name
+        EXPECT_EQ(id, "old_man_2");
+        ASSERT_TRUE(DialogueEditor::NewChoice(text, "\xE8\x80\x81\xE4\xBA\xBA", {"Tea?"}, &id).Ok());   // no letters an id can have
+        EXPECT_EQ(id, "talk");
+        EXPECT_FALSE(DialogueEditor::NewChoice(text, "Old man", {""}).Ok());   // nothing to ask
+    }
+    EXPECT_FALSE(DialogueEditor::NewChoice("{", "Old man", {"Tea?"}).Ok());
 }
 
 TEST(DialogueEditorTest, ChoicesAndPresentChange) {

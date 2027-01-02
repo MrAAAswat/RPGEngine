@@ -121,6 +121,9 @@ public:
     std::string Plain(const Diagnostic& problem) const;   // one of Problems()
     // Changes one field of NPC `id` in npcs.json (null removes it): one undo step.
     bool SetNpcField(int id, const std::string& field, const nlohmann::ordered_json& value);
+    // What the person always says becomes the question of a conversation with two answers
+    // (DialogueEditor::NewChoice), which they have from now on: both files in one undo step.
+    bool LetThemChoose(int id, std::string* conversation = nullptr);
 
     // ---- The game itself (game.json): only for a game made without C++ ----
 

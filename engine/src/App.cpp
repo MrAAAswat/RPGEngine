@@ -1,4 +1,5 @@
 #include "App.hpp"
+#include "Doorway.hpp"
 #include "GameInput.hpp"
 #include "GameConfig.hpp"
 #include "GameSettings.hpp"
@@ -96,6 +97,7 @@ void App::Draw() {
 }
 
 void App::ShowTitle() {
+    m_EndingsAsked.clear();
     m_Map->ClearMap();
     if (!m_TitleScreen) m_TitleScreen = std::make_shared<TitleScreen>(m_Renderer, *m_Definition);
     m_TitleScreen->Load();
@@ -126,7 +128,7 @@ void App::InitSystems() {
         m_Character->StopMoving();
         TalkTo(npc);
     });
-    m_Character = std::make_shared<Player>(0.0f, 0.0f);
+    m_Character = std::make_shared<Player>(0.0f, 0.0f, m_Definition->PlayerOffsetY());
     m_Game = std::make_unique<GameContext>(*m_Character);
     InitRules();
     m_Map->SetPlayer(m_Character.get());
@@ -147,6 +149,7 @@ void App::InitGameLoad(int slot) {
     // Start from a clean slate; LoadGame fills these back in from the save.
     m_Game->ClearFlags();
     m_Game->TakeEvents();
+    m_EndingsAsked.clear();
     m_Zones.Leave();
     m_CameFrom.reset();
     m_Character->SetInventory({});
@@ -191,6 +194,7 @@ void App::InitGameLoad(int slot) {
         m_Story->CarryOver(*m_Game);           // flags saved under a name they had before
         m_Story->CatchUp(*m_Game, m_Rules);   // situations the save's flags reach, without their events
         m_Zones.Place(m_Map->Name(), loadedState.gridX, loadedState.gridY);   // walked in before saving
+        m_Game->MarkEventsLoaded();   // the player was on this map already
         m_ActiveSaveSlot  = slot;   // remember which file to overwrite on save
     } else {
         // New Game defaults
@@ -207,6 +211,9 @@ void App::InitUI() {
     m_DialogueScreen = std::make_unique<DialogueScreen>(m_Renderer);
     m_StartMenu = std::make_shared<StartMenu>(m_Renderer, *m_Definition);
     for (const auto& s : m_Definition->Screens()) m_Screens[s.name] = m_Definition->MakeScreen(s.name, m_Renderer, m_Rules, *m_Game);
+    auto endings = std::make_unique<EndingScreen>(m_Renderer, *m_Story, m_Rules, *m_Game);
+    m_Endings = endings.get();
+    m_Screens[ENDING_SCREEN] = std::move(endings);   // not one open_screen can name
     
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
 }
@@ -308,7 +315,15 @@ void App::ProcessStartMenuState() {
 
 bool App::HandleWaitingEvents() {
     ProcessEvents();
+    OpenAskedEndings();
     return m_CurrentState != State::UPDATE;
+}
+
+// Once nothing else is open and the player stands: what was said and where a warp led came first,
+// and nothing can be saved in between (Step handles the keys after this).
+void App::OpenAskedEndings() {
+    if (m_EndingsAsked.empty() || m_CurrentState != State::UPDATE || m_Character->IsMoving()) return;
+    if (m_Endings->Prepare(std::exchange(m_EndingsAsked, {}))) OpenScreen(ENDING_SCREEN);
 }
 
 void App::ProcessOverworldUpdateState() {
@@ -411,11 +426,11 @@ void App::HandleOverworldWarping() {
         m_CameFrom = GameConfig::DoorRouting[exitKey];
         
         m_Map->LoadGeneratedLevel("GENERATED_CAVE", generated.ground, generated.props);
-        ArriveAt(generated.spawnX, generated.spawnY);
+        ComeThroughDoor(generated.spawnX, generated.spawnY);
     } 
     else {
         m_Map->LoadLevel(dest.levelPath); 
-        ArriveAt(dest.spawnX, dest.spawnY);
+        ComeThroughDoor(dest.spawnX, dest.spawnY);
         LOG_INFO("Warped to prop ID: {}", m_Map->GetPropType(dest.spawnX, dest.spawnY));
     }
 }
@@ -432,6 +447,17 @@ void App::ArriveAt(int x, int y) {
     m_MenuKey.Forget();
     m_SaveKey.Forget();
     PlayBGM(GetMapBGM(m_Map->GetCurrentLevelPath()));
+}
+
+void App::ComeThroughDoor(int x, int y) {
+    ArriveAt(x, y);
+    using Direction = Character::Direction;
+    const Direction now = m_Character->GetFacingDirection();
+    const glm::ivec2 facing = now == Direction::UP ? glm::ivec2(0, -1) : now == Direction::DOWN ? glm::ivec2(0, 1)
+                            : now == Direction::LEFT ? glm::ivec2(-1, 0) : glm::ivec2(1, 0);
+    const glm::ivec2 way = Doorway::WayIn(
+        [&](int dx, int dy) { return m_Map->GetPropType(x + dx, y + dy) == GameConfig::PROP_INVISIBLE_DOOR; }, facing);
+    m_Character->ComeIn(way.y < 0 ? Direction::UP : way.y > 0 ? Direction::DOWN : way.x < 0 ? Direction::LEFT : Direction::RIGHT);
 }
 
 // ==========================================

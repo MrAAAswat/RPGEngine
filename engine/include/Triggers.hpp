@@ -25,6 +25,7 @@ struct Trigger {
     Conditions when;
     Effects then;
     bool once = false;
+    bool ends = false;   // its effects ask for an ending: loading a save doesn't fire it
     size_t at = 0;   // its place in the file's list
 };
 

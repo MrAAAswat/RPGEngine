@@ -9,5 +9,9 @@
   { "id": "shop_opens", "on": "FlagChanged", "flag": "shop_opens", "once": true, "then": [{ "shop": [{ "itemName": "Bell" }] }] },
   { "id": "both_lamp", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "start_dialogue": "lamp_talk" }] },
   { "id": "both_rope", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "start_dialogue": "rope_talk" }] },
-  { "id": "both_after", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "set_flag": "both_after" }] }
+  { "id": "both_after", "on": "FlagChanged", "flag": "both", "once": true, "then": [{ "set_flag": "both_after" }] },
+  { "id": "noon", "on": "SituationReached", "situation": "noon", "then": [{ "ending": "home" }] },
+  { "id": "noon_too", "on": "SituationReached", "situation": "noon_too", "then": [{ "ending": "part_one" }] },
+  { "id": "leaving", "on": "FlagChanged", "flag": "leaving", "then": [{ "ending": "part_one" }, { "say": "Time to go." }, { "warp": "Yard 5 4" }] },
+  { "id": "axe_in_the_kitchen", "on": "MapEntered", "map": "Kitchen", "if": [{ "has_item": "Axe" }], "once": true, "then": [{ "ending": "home" }] }
 ] }

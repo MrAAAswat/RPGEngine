@@ -8,6 +8,7 @@
 #include "ScreenTarget.hpp"
 #include "Dialogue.hpp"
 #include "DialogueScreen.hpp"
+#include "EndingScreen.hpp"
 #include "Story.hpp"
 #include "Triggers.hpp"
 #include "GameConfig.hpp"
@@ -105,6 +106,7 @@ private:
     // What the game adds to the engine, and its screens by name.
     std::unique_ptr<GameDefinition> m_Definition = MakeGame();
     std::map<std::string, std::unique_ptr<GameScreen>> m_Screens;
+    static constexpr const char* ENDING_SCREEN = "ending";   // the engine's own among them
     std::string m_Screen;             // the open one
     bool m_ScreenFromMenu = false;    // closing it goes back to the start menu
     Zones m_Zones;   // zones.json
@@ -114,6 +116,8 @@ private:
     std::unique_ptr<DialogueRunner> m_Dialogue;
     std::unique_ptr<DialogueScreen> m_DialogueScreen;
     std::string m_NextDialogue;   // asked for by an effect that is still running
+    std::vector<std::string> m_EndingsAsked;   // by the effect `ending`, in order
+    EndingScreen* m_Endings = nullptr;         // one of m_Screens, for OpenAskedEndings
 
     // Submenus
     std::shared_ptr<InventoryMenu> m_InventoryMenu;
@@ -153,6 +157,7 @@ private:
     void Warp(const std::string& mapFile, int x, int y) override;
     void OpenScreen(const std::string& name) override;
     void StartDialogue(const std::string& id) override { m_NextDialogue = id; }   // opened when the effects are done
+    void ShowEnding(const std::string& id) override { m_EndingsAsked.push_back(id); }   // opened when nothing else is
     // PlaytestHost (src/AppPlaytest.cpp)
     nlohmann::json Snapshot() const override;
     bool SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) override;
@@ -182,6 +187,8 @@ private:
     void EndDialogue(const std::string& tree);
     // ProcessEvents, in the overworld at the start of a step. True if a trigger opened something.
     bool HandleWaitingEvents();
+    void OpenAskedEndings();
+    std::string WhyNotInOverworld() const;   // for the script's commands; "" in the overworld
     void ProcessOverworldUpdateState();
     void ProcessShopState();
     std::map<std::string, int> BagCounts() const;   // how many of each item the player has
@@ -191,6 +198,7 @@ private:
     void HandleOverworldWarping();
     // After any map is loaded: the player stands at x,y of it, still, and its music plays.
     void ArriveAt(int x, int y);
+    void ComeThroughDoor(int x, int y);   // ArriveAt, facing into the room
     void PlacePlayer(int x, int y);   // the same without the music (check_map only looks at maps)
 
     void HandleGlobalShortcuts();

@@ -143,9 +143,15 @@ bool App::SaveScreenshot(const std::string& pngPath, int& missingTexturePixels) 
     return ok;
 }
 
+std::string App::WhyNotInOverworld() const {
+    if (m_CurrentState == State::UPDATE) return "";
+    std::string now = StateName(m_CurrentState);
+    if (m_CurrentState == State::SCREEN && m_Screen == ENDING_SCREEN) now = "the ending " + m_Endings->State().value("id", json()).dump();
+    return "only in the overworld (now " + now + ")";
+}
+
 std::string App::Do(const json& effects) {
-    if (m_CurrentState != State::UPDATE)
-        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (const std::string why = WhyNotInOverworld(); !why.empty()) return why;
     std::vector<std::string> errors;
     const Effects parsed = m_Rules.ParseEffects(effects, "do", errors);
     if (!errors.empty()) return errors.front();
@@ -154,8 +160,7 @@ std::string App::Do(const json& effects) {
 }
 
 std::string App::Talk(int npc) {
-    if (m_CurrentState != State::UPDATE)
-        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (const std::string why = WhyNotInOverworld(); !why.empty()) return why;
     if (m_Character->IsLocked()) return "somebody is walking up to the player";   // as Z does nothing then
     const auto who = m_Map->FindNPC(npc);
     if (!who)
@@ -166,8 +171,7 @@ std::string App::Talk(int npc) {
 }
 
 std::string App::Interact(int x, int y) {
-    if (m_CurrentState != State::UPDATE)
-        return std::string("only in the overworld (now ") + StateName(m_CurrentState) + ")";
+    if (const std::string why = WhyNotInOverworld(); !why.empty()) return why;
     if (m_Character->IsLocked()) return "somebody is walking up to the player";
     if (!m_Map->GetNPCAt(x, y) && m_Map->GetPropType(x, y) <= 0)
         return "nothing at " + std::to_string(x) + "," + std::to_string(y) + " on " +

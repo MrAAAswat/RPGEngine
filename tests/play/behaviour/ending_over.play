@@ -1,0 +1,32 @@
+# An ending that ends the game: its pages, then the title, and a new game starts from nothing.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do [{"set_flag": "mark"}, {"ending": "home"}]
+wait 2
+expect state SCREEN
+expect screen.name ending
+expect screen.id home
+expect screen.title Home
+expect screen.page 0
+expect screen.over true
+dump page_one
+press F                     # nothing is saved behind it
+press I
+expect state SCREEN
+press Z
+expect screen.page 1
+expect screen.lines ["Your hands are empty."]
+expect screen.over true
+dump page_two
+press Z
+wait 2
+expect state TITLE
+wait 5
+press Z                     # no save: the cursor is on New game
+wait_until state OVERWORLD max 300
+expect map Kitchen
+expect flags.mark null
+walk Up 1
+expect y 2

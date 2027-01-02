@@ -30,7 +30,9 @@
 //                           and pick it; TEXT may be a JSON string ("Yes.")
 //   settle [max N]          press Z until no dialogue is open and nothing is about
 //                           to happen (no NPC walking up), at most N frames (600);
-//                           a choice is answered with the one under the cursor
+//                           a choice is answered with the one under the cursor. Pages
+//                           of endings are turned too, as by `answer` and `wait_until`;
+//                           one that ends the game stays up and settle is done (screen.over)
 //   quit                    end the run (also at the end of the file)
 //   play                    end the script and give the game to the player: the
 //                           keyboard and the clock are real again and the window

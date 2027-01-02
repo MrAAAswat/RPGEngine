@@ -1,0 +1,292 @@
+{
+  "quests": [
+    {
+      "id": "exit_zero",
+      "title": "Exit 0",
+      "main": true
+    },
+    {
+      "id": "the_painters_arrows",
+      "title": "The painter's arrows"
+    },
+    {
+      "id": "two_clocks",
+      "title": "Two clocks"
+    },
+    {
+      "id": "the_wrong_case",
+      "title": "The wrong case"
+    }
+  ],
+  "situations": [
+    {
+      "id": "past_the_guard",
+      "quest": "exit_zero",
+      "title": "Past the guard",
+      "about": "The guard lets the player into the north corridor with Hana's pass.",
+      "after": [
+        "erhu_returned"
+      ],
+      "when": [
+        {
+          "flag": "corridor_open"
+        }
+      ]
+    },
+    {
+      "id": "the_third_shutter",
+      "quest": "exit_zero",
+      "title": "The third shutter",
+      "about": "Gu's map says which shutter, Shen's key opens it.",
+      "after": [
+        "past_the_guard",
+        "map_drawn",
+        "key_given"
+      ],
+      "when": [
+        {
+          "flag": "shutter_open"
+        }
+      ]
+    },
+    {
+      "id": "under_the_lantern",
+      "quest": "exit_zero",
+      "title": "Under the lantern",
+      "about": "The player finds Lin at Exit 0.",
+      "after": [
+        "the_third_shutter"
+      ],
+      "when": [
+        {
+          "flag": "found_lin"
+        }
+      ],
+      "ends": true
+    },
+    {
+      "id": "gu_met",
+      "quest": "the_painters_arrows",
+      "title": "The ladder with nobody on it",
+      "about": "Old Gu asks for his three arrows.",
+      "when": [
+        {
+          "flag": "met_gu"
+        }
+      ]
+    },
+    {
+      "id": "map_drawn",
+      "quest": "the_painters_arrows",
+      "title": "A map with a cross",
+      "about": "The three arrows are back with Gu. They can be found before he asks for them.",
+      "when": [
+        {
+          "has_item": "Gu's map"
+        }
+      ],
+      "ends": true
+    },
+    {
+      "id": "shen_met",
+      "quest": "two_clocks",
+      "title": "Under the clock",
+      "about": "Shen is waiting for Tao under the clock in the hall.",
+      "when": [
+        {
+          "flag": "met_shen"
+        }
+      ]
+    },
+    {
+      "id": "tao_sent_back",
+      "quest": "two_clocks",
+      "title": "Pineapple bun",
+      "about": "Tao hears the word and runs back to the other clock.",
+      "after": [
+        "shen_met"
+      ],
+      "when": [
+        {
+          "flag": "tao_found"
+        }
+      ]
+    },
+    {
+      "id": "key_given",
+      "quest": "two_clocks",
+      "title": "A key without a door",
+      "about": "Shen gives the player her key to the old shutters.",
+      "after": [
+        "tao_sent_back"
+      ],
+      "when": [
+        {
+          "has_item": "Service key"
+        }
+      ],
+      "ends": true
+    },
+    {
+      "id": "ide_named",
+      "quest": "the_wrong_case",
+      "title": "Forty cards and a tie",
+      "about": "The wrong case has a name in it.",
+      "when": [
+        {
+          "has_item": "Business card"
+        }
+      ]
+    },
+    {
+      "id": "erhu_returned",
+      "quest": "the_wrong_case",
+      "title": "Two strings",
+      "about": "Hana has her erhu back and lends her pass.",
+      "after": [
+        "ide_named"
+      ],
+      "when": [
+        {
+          "flag": "erhu_back"
+        }
+      ],
+      "ends": true
+    }
+  ],
+  "flags": {
+    "met_clerk": {
+      "about": "Has spoken to the information clerk"
+    },
+    "met_gu": {
+      "about": "Old Gu has asked for his arrows",
+      "situation": "gu_met"
+    },
+    "met_shen": {
+      "about": "Shen has asked about Tao",
+      "situation": "shen_met"
+    },
+    "met_tao": {
+      "about": "Has spoken to Tao under the cat clock"
+    },
+    "met_hana": {
+      "about": "Hana has told about her case"
+    },
+    "knows_the_word": {
+      "about": "Shen has said the family word"
+    },
+    "tao_found": {
+      "about": "Tao is back with his mother",
+      "situation": "tao_sent_back"
+    },
+    "kept_taos_secret": {
+      "about": "Didn't tell Shen about the green trains",
+      "choice": true
+    },
+    "told_shen": {
+      "about": "Told Shen about the green trains; they come to Exit 0",
+      "choice": true
+    },
+    "erhu_found": {
+      "about": "Mr. Ide has given up the case"
+    },
+    "ide_invited": {
+      "about": "Mr. Ide comes to hear Hana, and to Exit 0",
+      "choice": true
+    },
+    "erhu_back": {
+      "about": "Hana has her erhu back",
+      "situation": "erhu_returned"
+    },
+    "red_arrow_found": {
+      "about": "The poster on the red platform is off"
+    },
+    "kiosk_wants_coffee": {
+      "about": "The kiosk man has offered the swap"
+    },
+    "arrows_hung": {
+      "about": "Gu hangs his arrows in the old passage, and comes to Exit 0",
+      "choice": true
+    },
+    "corridor_open": {
+      "about": "The guard has stepped aside",
+      "situation": "past_the_guard"
+    },
+    "shutter_open": {
+      "about": "The third shutter is up",
+      "situation": "the_third_shutter"
+    },
+    "found_lin": {
+      "about": "The end: Lin is found",
+      "situation": "under_the_lantern"
+    }
+  },
+  "endings": [
+    {
+      "id": "noodles",
+      "title": "Exit 0",
+      "pages": [
+        {
+          "lines": [
+            "Auntie Bao has kept two stools. Lin has what you're having.",
+            "She wants to hear it all again, from the beginning, and then what happened to everybody."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "arrows_hung"
+            }
+          ],
+          "lines": [
+            "Old Gu's arrows hang in the old passage, red, blue and green.",
+            "On Sundays he goes up the ladder and wipes them.",
+            "People ask him the way. He points at the wall."
+          ],
+          "else": [
+            "Old Gu has his arrows at home, over the kitchen table.",
+            "They agree with each other, and they point at the fridge.",
+            "In the old passage, people still stop and look for an arrow."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "told_shen"
+            }
+          ],
+          "lines": [
+            "Shen and Tao have agreed on a clock.",
+            "On Saturdays they go to see the green trains. She brings the buns."
+          ],
+          "else": [
+            "Tao is never late any more. Shen thinks it was the clock.",
+            "The time of every green train is in the back of his maths book, very small.",
+            "You've said nothing."
+          ]
+        },
+        {
+          "if": [
+            {
+              "flag": "ide_invited"
+            }
+          ],
+          "lines": [
+            "Mr. Ide takes the two o'clock from the Blue Line stairs, by telephone.",
+            "If it goes quiet, they've learned to wait. It's only the erhu."
+          ],
+          "else": [
+            "Mr. Ide has written his name on his case, and is asleep beside it.",
+            "Two floors up, Hana is playing. He's going to miss it."
+          ]
+        },
+        {
+          "lines": [
+            "Lin finishes her bowl, and then yours.",
+            "\"Right,\" she says. \"Which way is out?\""
+          ]
+        }
+      ]
+    }
+  ]
+}

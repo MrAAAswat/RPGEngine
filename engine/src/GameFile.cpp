@@ -53,6 +53,7 @@ GameFile GameFile::Parse(const nlohmann::json& file, std::vector<std::string>& e
     }
     game.bag = fields.Bool("bag", true);
     game.money = fields.Bool("money", true);
+    game.playerOffsetY = fields.Number("playerOffsetY", game.playerOffsetY);
     return game;
 }
 
@@ -104,5 +105,9 @@ nlohmann::json GameFile::Schema() {
                 {"additionalProperties", false},
                 {"properties", {{"map", text("A map of maps/.")}, {"x", cell}, {"y", cell}}}}},
               {"bag", flag("Whether the start menu has a bag (true if left out).")},
-              {"money", flag("Whether the start menu shows money (true if left out).")}}}};
+              {"money", flag("Whether the start menu shows money (true if left out).")},
+              {"playerOffsetY",
+               {{"type", "number"},
+                {"description", "How high the player is drawn, as visualOffsetY in npcs.json (-9 if left out). 0: the feet of a "
+                                "picture 24 pixels high are 2 pixels above their cell's lower edge."}}}}}};
 }

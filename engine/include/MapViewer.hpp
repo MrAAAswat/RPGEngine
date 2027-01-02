@@ -7,6 +7,7 @@
 // panel's EDIT switch turns it into the map editor (MapEditPanel).
 #include "ContentTools.hpp"
 #include "EditorShell.hpp"
+#include "LiveRules.hpp"
 #include "MapEditPanel.hpp"
 #include "MapViewerModel.hpp"
 #include "StoryState.hpp"
@@ -103,7 +104,8 @@ private:
     class StoryPanel* m_Story = nullptr;   // in m_Shell
     bool m_Changed = false;                // a panel changed the map this frame: upload it
     std::vector<glm::ivec2> m_Revealed;    // cells a panel asked to see (Reveal), outlined
-    std::unique_ptr<ContentTools::GameRuleSet> m_Game;   // the game's rules, for forms and story moments
+    std::unique_ptr<LiveRules> m_Rules;   // the game's rules, for forms and story moments; made again as files change
+    void UseRules();                      // gives them to whatever points into them
     std::unique_ptr<StoryState> m_State;                 // the moment shown; null: every NPC, as their texture
     bool m_Editing = false;
     std::vector<std::string> m_DroppedFiles;   // files dropped on the window this frame

@@ -19,11 +19,16 @@ public:
     void SetSize(int width, int height);
     void SetFullscreen(bool on);
     bool IsFullscreen() const;
+    // Windows gives an OpenGL window exactly as large as the screen the screen itself ("exclusive"),
+    // and showing a frame then takes up to two seconds, at the switch and now and then after it; keys
+    // tapped meanwhile are lost. A window a row taller (above the screen, where nobody sees it) stays an
+    // ordinary one. Each frame, since SDL makes it exact again when it comes back from being minimised.
+    void KeepOffExclusive();
     // Swap interval 1, else adaptive (-1); false if neither works (then main
     // waits out each 1/60 s itself). Off: swap interval 0, false.
     bool SetVsync(bool on);
     bool VsyncActive() const { return m_Vsync; }
-    // The size to draw at, in pixels.
+    // The size to draw at, in pixels (the part on the screen, when fullscreen).
     void DrawableSize(int& width, int& height) const;
     // The window's size as settings.json keeps it; false while fullscreen or
     // maximised (that size isn't one to come back to).

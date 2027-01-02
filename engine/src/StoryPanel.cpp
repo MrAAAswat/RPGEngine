@@ -3,8 +3,10 @@
 #include "Fields.hpp"
 #include "FriendlyErrors.hpp"
 #include "ItemDatabase.hpp"
+#include "LiveRules.hpp"
 #include "ProcessLauncher.hpp"
 #include "ResourcePaths.hpp"
+#include "RememberedChoices.hpp"
 #include "RuleFormWidget.hpp"
 #include "ToolWindow.hpp"
 #include "pch.hpp"   // SDL, GLEW, ImGui
@@ -94,6 +96,7 @@ const char* FormTitle(const std::string& form) {
     if (form == "flag") return "New flag";
     if (form == "rename") return "Rename a flag";
     if (form == "node") return "New node";
+    if (form == "ending") return "New ending";
     return "Take a situation away";
 }
 
@@ -207,18 +210,18 @@ void StoryPanel::LoadFont() {
     }
 }
 
-void StoryPanel::Reload(bool first) {
+bool StoryPanel::Reload(bool first) {
+    m_Stamps = StampsOf(m_Root);
+    // Half typed, most likely; the files no block comes from don't matter.
+    m_HalfTyped = LiveRules::Broken(m_Root, {"props.json", "tiles.json", "bgm_mapping.json", "display.json"});
+    if (!first && !m_HalfTyped.empty()) {
+        m_Status = m_HalfTyped + "; showing the story as it was.";
+        return false;
+    }
     ItemDatabase::Load(ResourcePath("/data/items.json"));
     auto game = std::make_unique<ContentTools::GameRuleSet>();
     auto model = std::make_unique<StoryViewerModel>();
     model->Load(*game, m_Root);
-    m_Stamps = StampsOf(m_Root);
-    if (!first && m_Model && !m_Model->Derived() && model->Derived())
-        for (const auto& e : game->Errors())
-            if (e.rfind("story.json:", 0) == 0) {   // half-typed, most likely
-                m_Status = e + " (showing the story as it was)";
-                return;
-            }
     if (m_Model && !m_Model->Selected().empty()) model->Select(m_Model->Selected());
     m_Title = game->Definition().Title();
     m_Model = std::move(model);   // before the rules it points into go
@@ -237,14 +240,26 @@ void StoryPanel::Reload(bool first) {
     m_DialogueText = dialogues ? std::string((std::istreambuf_iterator<char>(dialogues)), std::istreambuf_iterator<char>()) : "";
     m_Trees = DialogueGraph::Trees(m_DialogueText);
     ++m_Generation;
+    return true;
 }
 
-bool StoryPanel::Poll() {
-    if (SDL_GetTicks() - m_LastPoll < POLL_MS) return false;
+bool StoryPanel::OpenConversation(const std::string& tree) {
+    Poll(true);
+    const DialogueGraph graph = DialogueGraph::Of(m_DialogueText, tree);
+    if (!OpenDialogue(tree, graph.arrows.empty() ? "" : graph.arrows[0].to)) return false;
+    SetEditing(true);
+    return true;
+}
+
+bool StoryPanel::Poll(bool now) {
+    if (!now && SDL_GetTicks() - m_LastPoll < POLL_MS) return false;
     m_LastPoll = SDL_GetTicks();
     if (StampsOf(m_Root) == m_Stamps) return false;
-    m_Journal.Sync();   // steps over a file saved outside end
+    const size_t steps = m_Journal.History().size();
+    m_Journal.Sync();   // steps over a file saved outside (by the map window too) end
+    const bool lost = m_Journal.History().size() < steps;
     Reload(false);
+    if (lost) m_Status = "A file this panel had changed was saved elsewhere; the undo steps from before that are gone.";
     return true;
 }
 
@@ -253,8 +268,10 @@ bool StoryPanel::Select(const std::string& id) {
         const auto ref = StoryRef::Parse(id);
         if (ref && OpenDialogue(ref->id, NodeInPointer(ref->pointer))) return true;
     }
+    if (id.rfind("ending:", 0) == 0) return OpenEndings(id.substr(7));
     if (!m_Model->Select(id)) return false;
     CloseDialogue();
+    m_EndingsOpen = false;
     m_CentreOn = m_Model->Selected();
     return true;
 }
@@ -267,7 +284,9 @@ void StoryPanel::Draw(EditorContext& context) {
         std::min(static_cast<float>(std::max<size_t>(m_Model->Findings().size(), 1)), 4.0f) * line + 16.0f;
     const ImVec2 room = ImGui::GetContentRegionAvail();
     const float height = std::max(room.y - findings - line - 12.0f, 100.0f);
-    if (!m_Tree.empty()) {   // a conversation, its node beside it
+    if (m_EndingsOpen) {
+        DrawEndings(context, room.x, height);
+    } else if (!m_Tree.empty()) {   // a conversation, its node beside it
         RefreshTree();
         if (room.x >= 2.6f * DETAILS_W) {
             DrawDialogueCanvas(room.x - DETAILS_W - ImGui::GetStyle().ItemSpacing.x, height);
@@ -294,7 +313,8 @@ void StoryPanel::Draw(EditorContext& context) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool keys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput;
     if (keys && ImGui::IsKeyPressed(ImGuiKey_Escape) && m_Form.empty()) {
-        if (!m_Tree.empty() && !m_Node.empty()) m_Node.clear();
+        if (m_EndingsOpen) m_EndingsOpen = false;
+        else if (!m_Tree.empty() && !m_Node.empty()) m_Node.clear();
         else if (!m_Tree.empty()) CloseDialogue();
         else m_Model->ClearSelection();
     }
@@ -310,13 +330,12 @@ void StoryPanel::Draw(EditorContext& context) {
         std::string status;
         const auto result = m_Step < 0 ? m_Journal.Undo(status) : m_Journal.Redo(status);
         m_Step = 0;
-        if (result == SafeFile::Result::DONE) Reload(false);
+        if (result == SafeFile::Result::DONE && !Reload(false)) status += " " + m_Status;
         m_Status = status;
     }
 }
 
 void StoryPanel::PlaySituation(const std::string& id) {
-    namespace fs = std::filesystem;
     if (!m_Plays || m_PlaysStamps != m_Stamps) {   // the files changed since the last search
         m_Plays = std::make_unique<StoryScript::Written>(StoryScript::ForGame(StoryScript::Ending::PLAY));
         m_PlaysStamps = m_Stamps;
@@ -328,43 +347,45 @@ void StoryPanel::PlaySituation(const std::string& id) {
                    (why != m_Plays->missing.end() ? "no way to \"" + id + "\": " + why->second : "no situation \"" + id + "\"") + ".";
         return;
     }
+    const std::string error = StartGame(StoryScript::FileName(id), it->second);
+    m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
+                             : "Play this situation: " + error;
+}
+
+std::string StoryPanel::StartGame(const std::string& file, const std::string& text) {
+    namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path dir = fs::absolute(fs::u8path("mapview") / "play", ec);
     fs::create_directories(dir, ec);
-    const fs::path script = dir / fs::u8path(StoryScript::FileName(id));
+    const fs::path script = dir / fs::u8path(file);
     {
         std::ofstream f(script, std::ios::binary);
-        f << it->second;
-        if (!f) {
-            m_Status = "Play this situation: cannot write " + script.u8string();
-            return;
-        }
+        f << text;
+        if (!f) return "cannot write " + script.u8string();
     }
-    const std::string error =
-        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
-    m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
-                             : "Play this situation: " + error;
+    return ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
+}
+
+std::string StoryPanel::About() const {
+    const StoryGraph& graph = m_Model->Graph();
+    if (graph.derived)
+        return std::string(m_StoryFile.is_object() ? "no situations in story.json" : "no story.json") +
+               ": its flags, items and conversations, joined where one leads to another";
+    size_t quests = 0;
+    for (const auto& l : graph.lanes) quests += l.id.empty() ? 0 : 1;
+    return "story.json: " + std::to_string(graph.nodes.size()) + " situations in " + std::to_string(quests) + (quests == 1 ? " quest" : " quests");
 }
 
 void StoryPanel::DrawToolbar() {
     const auto& graph = m_Model->Graph();
     using ToolWindow::SameLineIfFits;
     ImGui::TextUnformatted(m_Title.c_str());
-    if (graph.derived) {
-        const char* about = "no story.json: its flags, items and conversations, joined where one leads to another";
-        SameLineIfFits(ImGui::CalcTextSize(about).x);
-        ImGui::TextDisabled("%s", about);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("An arrow from A to B: one person, trigger or conversation reads A and sets B.\n"
-                              "Outline the story in data/story.json to see its situations here (docs/CONTENT.md).");
-    } else {
-        size_t quests = 0;
-        for (const auto& l : graph.lanes) quests += l.id.empty() ? 0 : 1;
-        const std::string about = "story.json: " + std::to_string(graph.nodes.size()) + " situations in " +
-                                  std::to_string(quests) + (quests == 1 ? " quest" : " quests");
-        SameLineIfFits(ImGui::CalcTextSize(about.c_str()).x);
-        ImGui::TextDisabled("%s", about.c_str());
-    }
+    const std::string about = About();
+    SameLineIfFits(ImGui::CalcTextSize(about.c_str()).x);
+    ImGui::TextDisabled("%s", about.c_str());
+    if (graph.derived && ImGui::IsItemHovered())
+        ImGui::SetTooltip("An arrow from A to B: one person, trigger or conversation reads A and sets B.\n"
+                          "Outline the story in data/story.json to see its situations here (docs/CONTENT.md).");
     SameLineIfFits(ToolWindow::ButtonWidth("fit"), 24);
     if (ImGui::Button("fit")) m_Fit = true;
     SameLineIfFits(220);
@@ -387,11 +408,17 @@ void StoryPanel::DrawToolbar() {
             ImGui::EndCombo();
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("show a conversation of dialogues.json on the canvas: its nodes and choices");
-        if (!m_Tree.empty()) {
-            SameLineIfFits(ToolWindow::ButtonWidth("< the story"));
-            if (ImGui::Button("< the story")) CloseDialogue();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("back to the story's blocks (Esc)");
+    }
+    SameLineIfFits(ToolWindow::ButtonWidth("Endings..."));
+    if (ImGui::Button("Endings...")) OpenEndings();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("how the game can end: what the player reads, and what leads there");
+    if (!m_Tree.empty() || m_EndingsOpen) {
+        SameLineIfFits(ToolWindow::ButtonWidth("< the story"));
+        if (ImGui::Button("< the story")) {
+            CloseDialogue();
+            m_EndingsOpen = false;
         }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("back to the story's blocks (Esc)");
     }
     SameLineIfFits(ToolWindow::CheckWidth("EDIT"), 24);
     const std::string why = WhyNotEditable();
@@ -688,11 +715,16 @@ void StoryPanel::DrawFindings(float height) {
 }
 
 void StoryPanel::Choose(const std::string& id) {
+    if (id.rfind("ending:", 0) == 0) {
+        OpenEndings(id.substr(7));
+        return;
+    }
     const std::string before = m_Model->Selected();
     if (!m_Model->Select(id)) {
         m_Status = "Nothing in the story is called " + id + ".";
         return;
     }
+    m_EndingsOpen = false;
     if (!before.empty() && before != m_Model->Selected()) m_Back.push_back(before);
     if (m_Back.size() > 50) m_Back.erase(m_Back.begin());
     m_CentreOn = m_Model->Selected();
@@ -720,32 +752,35 @@ void StoryPanel::Copy(const StoryRef& ref) {
 void StoryPanel::DrawUses(EditorContext& context, const std::vector<StoryViewerModel::Use>& uses) {
     ImGui::SeparatorText("Where it is used");
     for (size_t i = 0; i < uses.size(); ++i) {
-        const auto& u = uses[i];
         ImGui::PushID(static_cast<int>(i));
-        if (context.model && EditorContext::MayHavePlace(u.where)) {   // in the studio: show it on the map
-            if (ImGui::SmallButton("map")) {
-                std::string why;
-                m_Status = context.Reveal(u.where, why) ? "Shown on the map: " + u.label + "."
-                                                        : "Not on a map: " + why + ".";
-            }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("show where it is on the map");
-            ImGui::SameLine();
-        }
-        if (u.where.kind == "dialogue" && std::find(m_Trees.begin(), m_Trees.end(), u.where.id) != m_Trees.end()) {
-            if (ImGui::SmallButton("open")) OpenDialogue(u.where.id, NodeInPointer(u.where.pointer));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("show this conversation on the canvas");
-            ImGui::SameLine();
-        }
-        const std::string text = u.verb + " " + u.label + (u.live ? "" : " (stands on no map)");
-        if (!u.live) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        if (m_Simple) ImGui::TextWrapped("%s", text.c_str());   // no files in simple mode
-        else if (ImGui::Selectable(text.c_str())) Open(u.where);
-        if (!u.live) ImGui::PopStyleColor();
-        if (!m_Simple && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s\nclick: open in VS Code; right-click: copy the place", u.where.Text().c_str());
-        if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
+        DrawUse(context, uses[i]);
         ImGui::PopID();
     }
+}
+
+void StoryPanel::DrawUse(EditorContext& context, const StoryViewerModel::Use& u) {
+    if (context.model && EditorContext::MayHavePlace(u.where)) {   // in the studio: show it on the map
+        if (ImGui::SmallButton("map")) {
+            std::string why;
+            m_Status = context.Reveal(u.where, why) ? "Shown on the map: " + u.label + "."
+                                                    : "Not on a map: " + why + ".";
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("show where it is on the map");
+        ImGui::SameLine();
+    }
+    if (u.where.kind == "dialogue" && std::find(m_Trees.begin(), m_Trees.end(), u.where.id) != m_Trees.end()) {
+        if (ImGui::SmallButton("open")) OpenDialogue(u.where.id, NodeInPointer(u.where.pointer));
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("show this conversation on the canvas");
+        ImGui::SameLine();
+    }
+    const std::string text = (u.verb.empty() ? "" : u.verb + " ") + u.label + (u.live ? "" : " (stands on no map)");
+    if (!u.live) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    if (m_Simple) ImGui::TextWrapped("%s", text.c_str());   // no files in simple mode
+    else if (ImGui::Selectable(text.c_str())) Open(u.where);
+    if (!u.live) ImGui::PopStyleColor();
+    if (!m_Simple && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s\n%s\nclick: open in VS Code; right-click: copy the place", text.c_str(), u.where.Text().c_str());
+    if (!m_Simple && ImGui::IsItemClicked(ImGuiMouseButton_Right)) Copy(u.where);
 }
 
 std::string StoryPanel::NameOf(const std::string& id) const {
@@ -762,6 +797,7 @@ std::string StoryPanel::NameOf(const std::string& id) const {
 
 KindCatalog StoryPanel::Catalog() const {
     KindCatalog catalog(m_Game->Get());
+    catalog.simple = m_Simple;
     catalog.AddNames("flag", m_Flags);
     catalog.AddNames("map", m_Maps);
     return catalog;
@@ -821,7 +857,7 @@ void StoryPanel::WriteQueued() {
             nodeChosen = true;
         }
     }
-    if (wrote) Reload(false);
+    if (wrote && !Reload(false)) status += " " + m_Status;
     m_Status = status;
     if (!select.empty()) Choose(select);
     if (nodeChosen && !m_Tree.empty()) m_Node = node;
@@ -831,6 +867,8 @@ std::string StoryPanel::WhyNotEditable() const {
     if (m_BuildCopy && !m_EditCopy)
         return "this is the build folder's copy of Resources, which the next build overwrites: point "
                "RPGENGINE_RESOURCE_DIR at the game's own Resources folder to edit it (or pass --edit-copy)";
+    // What is shown is from before, or without that file: a page's or an answer's place may be another's now.
+    if (!m_HalfTyped.empty()) return m_HalfTyped + ": put that right first";
     return "";
 }
 
@@ -859,6 +897,8 @@ bool StoryPanel::OpenForm(const std::string& form) {
         else
             for (const auto& q : story.Quests())
                 if (q.main) m_FormQuest = q.id;
+    } else if (form == "ending") {
+        // only its title
     } else if (form == "flag") {
         m_FormSituation = topic == "situation" && story.Find(name) ? name : "";
         m_FirstUse = static_cast<int>(m_FormSituation.empty() ? StoryEditor::FirstUse::NONE
@@ -911,7 +951,8 @@ void StoryPanel::DrawSituationForm(const std::string& id, std::string& pick) {
         ImGui::EndCombo();
     }
     bool ends = s.contains("ends") && s["ends"].is_boolean() && s["ends"].get<bool>();
-    if (ImGui::Checkbox("it ends its quest", &ends)) set("ends", ends);
+    if (ImGui::Checkbox("the last part of its quest", &ends)) set("ends", ends);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("the quest is done then; the game goes on (Endings... is where a game ends)");
     ImGui::TextDisabled("about it, for people:");
     std::string about = Text(s, "about");
     if (Paragraph("##about", about, room)) set("about", about);
@@ -1071,6 +1112,9 @@ void StoryPanel::DrawForms() {
         }
         ImGui::TextUnformatted("It comes after:");
         situations("##after", m_FormAfter, "(nothing: it can happen from the start)");
+    } else if (m_Form == "ending") {
+        ImGui::TextUnformatted("Its title, which the player reads above its page:");
+        go |= typed("##title", m_TypedName, sizeof m_TypedName, true);
     } else if (m_Form == "flag") {
         ImGui::TextUnformatted("Its name (letters, digits and _):");
         go |= typed("##name", m_TypedName, sizeof m_TypedName, true);
@@ -1139,6 +1183,10 @@ void StoryPanel::DrawForms() {
             std::string id;
             edit = StoryEditor::NewSituation(m_Root, m_TypedName, m_FormQuest, m_FormAfter, &id);
             select = "situation:" + id;
+        } else if (m_Form == "ending") {
+            std::string id;
+            edit = EndingEditor::New(m_Root, m_TypedName, &id);
+            select = "ending:" + id;
         } else if (m_Form == "flag") {
             edit = StoryEditor::NewFlag(m_Root, *index, m_TypedName, m_TypedAbout, m_FormSituation,
                                         static_cast<StoryEditor::FirstUse>(m_FirstUse));
@@ -1240,6 +1288,7 @@ bool StoryPanel::OpenDialogue(const std::string& tree, const std::string& node) 
         return false;
     }
     if (tree != m_Tree) m_TreeFit = true;
+    m_EndingsOpen = false;
     m_Tree = tree;
     RefreshTree();
     m_Node = node == DialogueGraph::START || m_TreeGraph.Find(node) ? node : "";
@@ -1263,7 +1312,7 @@ void StoryPanel::RefreshTree() {
 }
 
 void StoryPanel::QueueTree(const DialogueEditor::Result& result, const std::string& node) {
-    StoryEditor::Edit edit = DialogueEditor::AsEdit(DialoguesPath(), m_DialogueText, result);
+    StoryEditor::Edit edit = RememberedChoices::KeepWords(m_Root, DialogueEditor::AsEdit(DialoguesPath(), m_DialogueText, result), m_Tree);
     if (!edit.Ok()) {
         m_Status = "Not changed: " + edit.error + ".";
         return;
@@ -1537,7 +1586,7 @@ void StoryPanel::DrawDialogueDetails(EditorContext& context, float width, float 
             if (ImGui::Button("+ new node...")) OpenForm("node");
         }
     } else {
-        if (m_Editing) DrawNodeForm(*node);
+        if (m_Editing) DrawNodeForm(context, *node);
         else DrawNodeText(*node);
         const auto leading = graph.LeadingTo(node->name);
         ImGui::SeparatorText("Led to by");
@@ -1620,7 +1669,48 @@ void StoryPanel::DrawStartForm() {
         QueueTree(DialogueEditor::AddStart(m_DialogueText, m_Tree, to));
 }
 
-void StoryPanel::DrawNodeForm(const DialogueGraph::Node& node) {
+// What remembers an answer: a tick for each flag its own steps set, or where else it is set; and
+// under each, what asks about it.
+void StoryPanel::DrawRemembered(EditorContext& context, const std::string& node, size_t choice) {
+    const StoryIndex* index = m_Model->Index();
+    if (!index) return;
+    const auto memories = RememberedChoices::Of(m_TreeGraph, node, choice);
+    if (memories.empty()) {
+        bool on = false;
+        if (ImGui::Checkbox("remember this choice", &on)) Queue(RememberedChoices::Remember(m_Root, *index, m_Tree, node, choice));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("so that people, endings and other answers can ask about it later.\n"
+                              "Asked again and answered differently, the last answer counts.");
+    }
+    for (const auto& m : memories) {
+        ImGui::PushID(m.flag.c_str());
+        if (m.own) {
+            bool on = true;
+            const std::string what = memories.size() > 1 ? ": " + FlagText(m.flag) : "";
+            if (ImGui::Checkbox(("remember this choice" + what + "###remember").c_str(), &on))
+                Queue(RememberedChoices::Forget(m_Root, *index, m_Tree, node, choice, m.flag));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", FlagText(m.flag).c_str());
+        } else if (m.node.empty()) {
+            ImGui::TextWrapped("It is remembered under a condition, in what picking it does: %s", FlagText(m.flag).c_str());
+        } else {
+            if (ImGui::SmallButton("show")) m_Node = m.node;
+            ImGui::SameLine();
+            ImGui::TextWrapped("It is remembered where it leads, at \"%s\": %s", m.node.c_str(), FlagText(m.flag).c_str());
+        }
+        ImGui::Indent();
+        const auto asking = RememberedChoices::Asking(*index, m.flag);
+        ImGui::TextDisabled(asking.empty() ? "Later: nothing asks about it yet." : "Later, these ask about it directly:");
+        for (size_t i = 0; i < asking.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            DrawUse(context, {"", asking[i].label, asking[i].where, asking[i].live});
+            ImGui::PopID();
+        }
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
+}
+
+void StoryPanel::DrawNodeForm(EditorContext& context, const DialogueGraph::Node& node) {
     const DialogueGraph& g = m_TreeGraph;
     const ordered_json& w = g.written["nodes"][node.name];
     const Rules& rules = m_Game->Get();
@@ -1662,7 +1752,7 @@ void StoryPanel::DrawNodeForm(const DialogueGraph::Node& node) {
         if (ImGui::SmallButton("v")) QueueTree(DialogueEditor::MoveChoice(text, m_Tree, node.name, i, 1));
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::SmallButton("x")) QueueTree(DialogueEditor::RemoveChoice(text, m_Tree, node.name, i));
+        if (ImGui::SmallButton("x") && m_Model->Index()) Queue(RememberedChoices::RemoveAnswer(m_Root, *m_Model->Index(), m_Tree, node.name, i));
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("take this choice away");
         if (PickNode("##to", g, c.to, "(the conversation ends)", room, to))
             QueueTree(DialogueEditor::SetChoice(text, m_Tree, node.name, i, "goto", to.empty() ? ordered_json() : ordered_json(to)));
@@ -1672,6 +1762,7 @@ void StoryPanel::DrawNodeForm(const DialogueGraph::Node& node) {
         ImGui::TextDisabled("picking it does:");
         RuleForm does(rules, RuleForm::Mode::EFFECTS, ListOrEmpty(choices[i], "then"), where + ": choices[" + std::to_string(i) + "].then");
         if (RuleFormWidget::Draw(does, catalog)) QueueTree(DialogueEditor::SetChoice(text, m_Tree, node.name, i, "then", does.Value()));
+        DrawRemembered(context, node.name, i);
         ImGui::Separator();
         ImGui::PopID();
     }

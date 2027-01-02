@@ -1,0 +1,19 @@
+# Two moments of the story in one step, the first asks for a game over and the second for a page
+# after which the player goes on: that page first, then the game is over. Neither is lost.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do {"set_flag": "both_moments"}
+wait 2
+expect state SCREEN
+expect screen.id part_one
+expect screen.over false
+press Z
+expect state SCREEN
+expect screen.id home
+expect screen.over true
+press Z
+press Z
+wait 5
+expect state TITLE

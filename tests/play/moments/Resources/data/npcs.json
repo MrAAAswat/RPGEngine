@@ -1,0 +1,11 @@
+{ "npcs": [
+  { "id": 201, "name": "The watchman", "texture": "Security1", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Right",
+    "movement": { "type": "STILL" }, "sightRange": 5, "sightDirection": "Right", "flagOnInteract": "watchman_saw",
+    "dialogue": [{ "lines": ["Who is there?"] }], "then": [{ "set_flag": "watchman_done" }] },
+  { "id": 202, "name": "The dreamer", "texture": "Bill", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down",
+    "movement": { "type": "STILL" }, "dialogue": [{ "lines": ["Sleep."] }], "then": [{ "ending": "dream" }, { "set_flag": "dreamt" }] },
+  { "id": 203, "name": "The driver", "texture": "ShopKeeper", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down",
+    "movement": { "type": "STILL" }, "dialogue": "leave" },
+  { "id": 204, "name": "The friend", "texture": "Nurse", "visualOffsetY": -12.0, "zIndex": 0.8, "dynamicZ": true, "facing": "Down",
+    "movement": { "type": "STILL" }, "dialogue": [{ "lines": ["You again."] }], "then": [{ "if": [{ "flag": "left" }], "then": [{ "set_flag": "met_after" }] }] }
+] }

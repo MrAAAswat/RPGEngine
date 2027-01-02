@@ -1,0 +1,155 @@
+# Exit Zero from the title to the lantern: the painter, the two clocks, the wrong case; everybody is asked along.
+#   build/games/data/RPGEngineStudio --game games/exit_zero --script games/exit_zero/arrows_first.play --hidden
+wait_until state TITLE max 60
+wait 5
+dump title
+press Z
+wait_until state DIALOGUE max 300
+expect map RedPlatform
+dump message
+settle
+expect state OVERWORLD
+dump red_platform
+# the painter's arrows: the red one is under a poster
+warp RedPlatform 56 14
+talk 119
+answer "Peel it off."
+settle
+expect items {"Red arrow": 1}
+expect flags.red_arrow_found true
+# the blue one is a change tray, and costs a hot coffee
+warp Mall 49 27
+talk 117
+answer "Could I have that sign?"
+settle
+warp Passages 35 12
+talk 118
+answer "Press the button."
+settle
+expect items {"Red arrow": 1, "Hot coffee": 1}
+warp Mall 49 27
+talk 117
+answer "It's yours, for the sign."
+settle
+expect items {"Red arrow": 1, "Blue arrow": 1}
+# the green one lies at the end of the platform
+warp GreenPlatform 51 12
+interact 53 12
+settle
+expect items {"Red arrow": 1, "Blue arrow": 1, "Green arrow": 1}
+warp Passages 42 28
+settle                      # the first time at the crossing
+dump crossing
+talk 102
+answer "They should go back up."
+settle
+expect items {"Gu's map": 1}
+expect flags.arrows_hung true
+# the third shutter needs a key as well
+warp Concourse 45 11
+talk 113
+settle
+expect map Concourse
+dump shutters
+# the two clocks
+warp Concourse 41 23
+talk 103
+answer "Would he come with a stranger?"
+answer "I'll keep my eyes open."
+settle
+warp Mall 42 24
+dump cat_clock
+talk 104
+answer "Please?"
+answer "Pineapple bun."
+settle
+expect flags.tao_found true
+warp Concourse 41 23
+dump tao_is_back
+talk 103
+answer "He went to see the green trains first."
+settle
+expect items {"Gu's map": 1, "Service key": 1}
+# the wrong case
+warp Mall 20 40
+talk 116
+settle
+expect items {"Gu's map": 1, "Service key": 1, "Business card": 1}
+talk 106
+answer "I'll find it."
+settle
+warp BluePlatform 43 14
+talk 107
+dump ide
+answer "Mr. Ide? Harbour Insurance?"
+answer "Come and hear it now."
+settle
+expect items {"Gu's map": 1, "Service key": 1, "Business card": 1, "Erhu case": 1}
+warp Mall 20 40
+talk 106
+settle
+expect items {"Gu's map": 1, "Service key": 1, "Business card": 1, "Player's pass": 1}
+wait 5
+dump hana_plays
+# in: past the guard, through the shutter, on foot from there
+warp Concourse 17 10
+talk 109
+settle
+expect flags.corridor_open true
+warp Concourse 45 10
+talk 113
+settle
+expect flags.shutter_open true
+walk Up 1
+press Up
+wait_until map OldPassage max 90
+settle
+wait 5
+dump old_passage
+warp OldPassage 46 10
+hold Right 30
+wait_until map Plaza max 90
+settle
+wait 5
+dump plaza
+talk 115
+answer "There is no Exit 0. Everybody said so."
+settle
+expect map Plaza
+expect flags.found_lin true
+expect items {"Gu's map": 1, "Service key": 1, "Business card": 1, "Player's pass": 1, "Photograph": 1}
+wait 5
+dump everybody
+talk 140
+settle
+talk 141
+settle
+talk 143
+settle
+expect state OVERWORLD
+# noodles, when you're ready: what became of everybody
+talk 115
+answer "In a minute."
+settle
+expect state OVERWORLD
+talk 115
+answer "Noodles."
+wait_until screen.id noodles max 60
+expect screen.title "Exit 0"
+expect screen.pages 5
+press Z
+wait 5
+expect screen.lines ["Old Gu's arrows hang in the old passage, red, blue and green.", "On Sundays he goes up the ladder and wipes them.", "People ask him the way. He points at the wall."]
+dump gu_hung
+press Z
+wait 5
+expect screen.lines ["Shen and Tao have agreed on a clock.", "On Saturdays they go to see the green trains. She brings the buns."]
+press Z
+wait 5
+expect screen.lines ["Mr. Ide takes the two o'clock from the Blue Line stairs, by telephone.", "If it goes quiet, they've learned to wait. It's only the erhu."]
+press Z
+wait 5
+expect screen.over true
+dump the_end
+press Z
+wait_until state TITLE max 120

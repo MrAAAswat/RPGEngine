@@ -59,6 +59,9 @@ private:
         void OpenScreen(const std::string& name) override {
             if (to) to->OpenScreen(name);
         }
+        void ShowEnding(const std::string& id) override {
+            if (to) to->ShowEnding(id);
+        }
     };
     NoScreen m_Screen;
     std::unique_ptr<Character> m_Player;
@@ -116,8 +119,9 @@ std::vector<std::string> CheckMusic(const MapCatalog& catalog);
 // story.json against the rest of the content. Problems: a situation of any
 // quest that can never be reached, a quest none of whose ends can be, a flag
 // the content uses that "flags" doesn't list but that looks like a typo of one
-// that is, and with "strictFlags" every flag that isn't listed. Warnings: a
-// listed flag nothing uses.
+// that is, with "strictFlags" every flag that isn't listed, and an ending whose
+// way can't be walked. Warnings: a listed flag nothing uses, an ending nothing
+// leads to, and one that may have only its title to show.
 struct StoryFindings {
     std::vector<std::string> problems, warnings;
 };
@@ -152,6 +156,7 @@ std::vector<Finding> CheckAll(const Found& found = nullptr);
 struct StoryCheck {
     StorySearch::Result result;
     std::vector<std::string> warnings, unchecked;
+    std::vector<std::string> notes;   // what it doesn't look for
 };
 StoryCheck SearchStory(int cap = StorySearch::CAP, size_t maxMoves = 0);
 // The search's setup on the game's rules (`rules` made with `screen`, `index` its Story()).

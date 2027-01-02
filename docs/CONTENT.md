@@ -16,7 +16,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-view MAP` | Opens the studio: a window with the same picture, redrawn when you save the map or its data, and panels around it (the story, a palette, an inspector, problems, the history of your changes) that you can move, close and open again from **View**. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. `--select ID` opens it on the Story panel with that selected, `--reveal npc:101` (or `zone:`, `trigger:`, `dialogue:`, `map:NAME#/row/col`) shows where that is on the map. |
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
 | `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own, and Lost Property's no fonts: their `assets-from.txt` lets the viewer, and the game run on that folder (**Play from here**), take them from the main game's `Resources/`. |
-| `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. **EDIT** (or `--edit`) changes the story there: see "Editing the story without JSON". `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits (`--form situation|flag|rename|remove` with a form open). |
+| `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. **EDIT** (or `--edit`) changes the story there: see "Editing the story without JSON". `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits (`--form situation|ending|flag|rename|remove` with a form open; an ending: `--select ending:ID`, `--window 1280x1000` for a taller picture). |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
@@ -112,7 +112,12 @@ The conversation is in `Resources/data/dialogues.json`:
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
 `expect choices [...]` and `expect choice "..."` see the menu (`tests/play/exam_office.play`).
 
-**Without JSON:** `RPGEngine --story-view --edit` (or the studio's Story tab with EDIT on), then pick the
+**Without JSON:** in the map editor, **Edit this person...** and press **Let the player choose...**: what they
+say becomes the question, with the answers "Yes." and "No." and a line for each, and the conversation opens for
+you to change. It works for somebody who always says the same; for somebody who has a conversation, **open it**
+goes there. Ctrl+Z in the map takes the whole thing back.
+
+Any conversation: `RPGEngine --story-view --edit` (or the studio's Story tab with EDIT on), then pick the
 conversation in the toolbar's list (or `--select dialogue:porter`). Each node is a box, each arrow a
 `goto`, a choice (its words on it) or a thing shown (dashed). Click a box to change what it says (a line
 each), what it does, where it goes, its choices and what showing each clue leads to; type a new name and
@@ -233,6 +238,97 @@ interact 1 1             # what pressing Z facing cell 1,1 does: pick up, examin
 settle                   # Z until no dialogue is open and nobody is walking up
 ```
 
+### An ending
+
+Any game can end, without C++. The pages are in `story.json` (`situations` may be an empty list):
+
+```json
+{
+  "$schema": "../schemas/story.schema.json",
+  "situations": [],
+  "endings": [
+    { "id": "delivered", "title": "Delivered", "pages": [
+        { "lines": ["The old man reads it twice.", "", "He puts the kettle on."] },
+        { "if": [{ "flag": "picked_read_it" }], "lines": ["He never asks why the seal is broken."], "else": ["He thanks you for not asking."] } ] },
+    { "id": "part_one", "title": "The end of part one", "goOn": true, "once": true, "pages": [{ "lines": ["Morning comes."] }] }
+  ]
+}
+```
+
+and the effect `{"ending": "delivered"}` shows them, wherever effects can be: an answer's or an NPC's
+`then`, or a trigger (walking into a zone, coming to a map, getting an item, reaching a situation).
+
+- After the last page **the game is over** and the title comes back. With `"goOn": true` the player
+  goes on where they were. `"once": true` (only with `goOn`) shows it the first time only.
+- The effect only asks. The conversation it stands in goes on to its last words, and a `say` or a
+  `warp` beside it comes first; the pages open as soon as nothing else is open and the player stands.
+- Asked for several at once, every one with `goOn` is shown, and then the first that ends the game.
+- A page's `if` is decided when the pages open: what the same step took from the player is gone by
+  then. With `else` both sides of a choice get their words; without it the page is left out.
+- A page too long for the screen goes on on the next. An empty line (`""`) is an empty row.
+- **An ending saves nothing.** A player who hasn't saved starts again.
+- **Loading a save** comes to its map again, but a trigger that asks for an ending in its own `then`
+  isn't fired by that (none of its effects run, and a `once` isn't used up): it works the next time the
+  player comes there. An ending further on, such as in a conversation the map starts, does come: with a
+  trigger that repeats, at every load there. And a situation that an older save had already reached
+  when you added its ending sets nothing off: try it from a new game.
+- `ends` on a situation is something else: it marks the last part of its quest, and doesn't end the game.
+- In a play script an ending is `screen.name` `ending`, with `screen.id`, `title`, `lines`, `page` and
+  `over` (it ends the game). `settle` turns the pages, and stops at one that ends the game.
+
+`--check` warns about an ending nothing leads to, a page without words, one that may have only its title to
+show, and a place an ending can never come from: another that ends the game always stands before it in the
+same steps, or the person's conversation always takes the player to another map (a person's `then` is run
+after the conversation, and they are gone by then). It fails on an ending whose way nobody can walk. The story search takes an ending as it takes `say` and plays on:
+what a game over cuts off isn't noticed (a `note:` line says so).
+
+**Without JSON:** **Endings...** in the story view (the studio's Story tab; **Game > Endings...** opens it there).
+
+- **+ new ending...** asks for its title. Then write its pages: what each says, *only if* something holds,
+  and what it says *otherwise*. **^** and **v** change their order.
+- **Then**: the game is over, or the player goes on (*only the first time*, if you like).
+- **It happens when the player...** talks to somebody, picks an answer in a conversation, walks into a
+  zone, comes to a map, gets an item or reaches a moment of the story; *and only if* they have an item or
+  picked a remembered choice, or not. **Add** writes it where it belongs, and **Where it happens** lists every
+  place that leads there, also those written by hand: **show** goes to it, **x** takes it away. One that stands
+  among other steps has no **x**: change it there.
+- On somebody who has a conversation, *talks to* comes after it, whatever the player answered. For one
+  answer only, take *picks an answer in a conversation*.
+- **Look at the page** starts the game on it: a new game, so no save is touched. What the pages ask about has a
+  tick each: tick what is so. What the game says because of these (a trigger on that flag, say) comes first.
+  In a game that is over as it starts only that page can be looked at.
+- If several endings stand on one person, they are asked from the top: put the one with an *only if* first.
+
+Two endings in a new game, from the first click (`tests/play/endings` is what comes out):
+
+1. On the map, EDIT on: put somebody down. **Edit this person...**, write what they ask, then **Let the player choose...**
+2. In their conversation, write both answers. Under the one that can only be given with something, **+ condition**,
+   *has item*; if it takes the thing, **+ effect**, *take item*. Tick **remember this choice**.
+3. **Endings...**: **+ new ending...** twice. Each: its words, then *talks to somebody*, who, and *and only if the
+   player* *has an item* for the one, *picked a remembered choice* for the other. **Add**.
+4. **Look at the page** shows each; **Play** plays to them.
+
+**Choices are flags.** An answer's `then` sets one (`picked_read_it`), and anything later asks for it:
+an NPC's lines, who is there, a trigger, a page. List it in `story.json`'s `flags` with `"choice": true`:
+
+```json
+"flags": { "picked_read_it": { "about": "Read the letter on the way", "choice": true } }
+```
+
+One answer shuts out the other, which is what a choice is for; without `choice`, `--check` warns that each
+"can be missed for good". If the question can be asked again, each answer's `then` also clears the others'
+flags, so that the last answer counts.
+
+**Without JSON:** tick **remember this choice** on the answer, in its conversation (EDIT on). It does all of the
+above: the flag, its entry and, once a second answer has a tick, what clears the other. Under it, *Later* names
+everybody and everything that asks about it. Where you can pick a flag (an ending's *and only if the player*
+*picked a remembered choice*, a person's lines, a page), it is there from then on. The tick comes off once nothing
+asks, and so does the answer itself (**x**), which takes its flag with it. Write the answer or its question anew,
+and what the flag is said to mean follows, unless you wrote that yourself. `--check` warns about a listed flag
+that something asks about and nothing sets. In the forms, the steps and conditions you need for this have plain words: *is remembered* (`flag`),
+*isn't remembered* (`not_flag`), *has item* (`has_item`), *remember* (`set_flag`), *give item*, *take item*,
+*say* and *show the ending*. In simple mode only the words are shown.
+
 ### The story's outline: situations and quests
 
 `Resources/data/story.json` (optional) names the moments a story goes through and groups them in
@@ -287,7 +383,7 @@ before its first change.
 - **+ situation**: its title (the id is made from it), its quest, and what it comes after (the
   selected situation, to start with). It goes into story.json after that one; a game without a
   story.json gets one.
-- Select a situation to change its title, quest, *it ends its quest*, what it is about, what it comes
+- Select a situation to change its title, quest, *the last part of its quest*, what it is about, what it comes
   after (**x** takes one away; **+ comes after...** lists only those that wouldn't make a circle) and
   **When**, the conditions, picked from lists as in the person window.
 - **When it is reached**: **+ do something when it is reached** adds a `SituationReached` trigger to
@@ -524,7 +620,8 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    move (standing, wandering, a patrol's cells, looking around), how far they see, **Appears when**,
    **After talking** (the quest flags they set, items they give: pick a kind, then its name from the list,
    or type a new flag), **Says** (lines for each moment, the first whose conditions hold is said; or a
-   conversation from `dialogues.json`) and **Looks different when**. Each change is saved in `npcs.json`
+   conversation from `dialogues.json`; lines below some that are always said are marked *never said*) and
+   **Looks different when**. Each change is saved in `npcs.json`
    at once, as one Ctrl+Z, and a mistake shows in red under its row in the words `--check` uses.
    **Wall green**
    blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which
@@ -748,7 +845,9 @@ A game needs no code. `Resources/data/game.json` is what it says about itself:
 ```
 
 `saves` names the folder for its saves (a-z, 0-9, `-`): keep it when the title changes, or players lose
-their saves. `bag` and `money` say whether the start menu shows them (true if left out). `games/sample/`
+their saves. `bag` and `money` say whether the start menu shows them (true if left out). `playerOffsetY` (-9 if left out) is how high the player is
+drawn, as `visualOffsetY` for everybody else: 0 for both puts the feet of a picture 24 pixels high just inside
+their cell. `games/sample/`
 is such a game. `RPGEngineStudio --game FOLDER` plays the one in FOLDER, and takes every tool after it:
 `RPGEngineStudio --game games/sample --check`, `--map-view Kitchen --edit`, `--script FILE.play`. Your own
 saves while you make it, and the editor's backups, are in the folder's `mapview/`.

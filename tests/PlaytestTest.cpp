@@ -1,8 +1,11 @@
 // Play scripts and the runner, against a fake game (no window).
 #include "GameInput.hpp"
+#include "LookAtPage.hpp"
 #include "MapViewerModel.hpp"
 #include "PlayScript.hpp"
 #include "Playtest.hpp"
+#include "ResourcePaths.hpp"
+#include "StoryScript.hpp"
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -450,7 +453,13 @@ public:
     int walkingUp = 0;   // overworld frames until an NPC who saw the player arrives
     std::vector<int> talkedTo;
     std::vector<std::pair<int, int>> used;
+    std::vector<bool> pages;   // an ending's pages still to come, the one shown first: whether it ends the game
+    std::vector<bool> first;   // those a new game starts with
 
+    void ShowPages(std::vector<bool> over) {
+        pages = std::move(over);
+        state = "SCREEN";
+    }
     void Open(std::vector<std::string> l, std::vector<std::string> c = {}) {
         lines = std::move(l);
         choices = std::move(c);
@@ -458,6 +467,19 @@ public:
         state = "DIALOGUE";
     }
     void Update(const InputSource& in) {
+        if (state == "TITLE") {
+            if (!in.IsKeyDown(Keycode::Z)) return;
+            state = "OVERWORLD";
+            if (!first.empty()) ShowPages(first);
+            return;
+        }
+        if (state == "SCREEN") {
+            if (!in.IsKeyDown(Keycode::Z) || pages.empty()) return;
+            const bool over = pages.front();
+            pages.erase(pages.begin());
+            if (pages.empty()) state = over ? "TITLE" : "OVERWORLD";
+            return;
+        }
         if (state == "OVERWORLD") {
             if (walkingUp > 0 && --walkingUp == 0) Open({"I saw you."});
             else if (nextIn > 0 && --nextIn == 0) Open(nextLines, nextChoices);
@@ -479,6 +501,8 @@ public:
 
     json Snapshot() const override {
         json j = {{"state", state}, {"choices", json::array()}, {"choice", nullptr}, {"approaching", walkingUp > 0}};
+        if (state == "SCREEN" && !pages.empty()) j["screen"] = {{"name", "ending"}, {"title", "Home"}, {"over", static_cast<bool>(pages.front())}};
+        else if (state == "SCREEN") j["screen"] = {{"name", "notebook"}};   // a screen of the game's own
         if (state == "DIALOGUE" && lines.empty()) {
             j["choices"] = choices;
             if (!choices.empty()) j["choice"] = choices[static_cast<size_t>(cursor)];
@@ -537,6 +561,32 @@ protected:
 
 }  // namespace
 
+// The scripts the Studio writes start a new game, which may be over at once: they stop with its page up.
+TEST_F(TalkTest, TheStudiosScriptsCanStartOnAGameOver) {
+    StoryEnding gone;
+    gone.id = "gone";
+    std::string error;
+    const std::string situation = StoryScript::Write(ResourcePaths::Root(), "Test", "x", "", StorySearch::Way(), StoryScript::Ending::PLAY, error);
+    for (const std::string& script : {situation, LookAtPage::Script(gone, {}, LookAtPage::End::PLAY, true)}) {
+        SCOPED_TRACE(script);
+        for (const std::vector<bool>& first : {std::vector<bool>{true}, {false, true}}) {
+            game = TalkingGame();
+            game.state = "TITLE";
+            game.first = first;
+            Start(script);
+            RunAll();
+            EXPECT_EQ(run->Failures(), 0) << run->Report().back();
+            EXPECT_EQ(game.pages, std::vector<bool>{true});   // the one that ends it is up
+        }
+    }
+    game = TalkingGame();   // and on one that isn't
+    game.state = "TITLE";
+    Start(situation);
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0) << run->Report().back();
+    EXPECT_EQ(game.state, "OVERWORLD");
+}
+
 TEST_F(TalkTest, SettleClosesDialoguesUntilNothingIsAboutToHappen) {
     game.Open({"One.", "Two."});
     game.nextLines = {"A trigger speaks."};
@@ -554,6 +604,65 @@ TEST_F(TalkTest, SettleClosesDialoguesUntilNothingIsAboutToHappen) {
     EXPECT_EQ(run->Failures(), 0);
     EXPECT_EQ(game.walkingUp, 0);
     EXPECT_EQ(game.state, "OVERWORLD");
+}
+
+// Pages after which the player goes on are gone through as lines are; one that ends the game is
+// where the script stops pressing, with the page still up.
+TEST_F(TalkTest, SettleGoesThroughEndingsUntilTheGameIsOver) {
+    game.ShowPages({false, false});
+    Start("settle\nexpect state OVERWORLD");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.state, "OVERWORLD");
+
+    game.ShowPages({false, true, true});
+    Start("settle\nexpect state SCREEN\nexpect screen.over true");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.pages.size(), 2u);
+    EXPECT_TRUE(Reported("the game is over (\"Home\")"));
+}
+
+// A page after which the player goes on can open while a script waits: as somebody walks up, say.
+TEST_F(TalkTest, WaitingGoesThroughPagesThatGoOn) {
+    game.ShowPages({false});
+    game.nextLines = {"Well?"};
+    game.nextChoices = {"No.", "Yes."};
+    game.nextIn = 2;
+    Start("answer Yes.");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+    EXPECT_EQ(game.picked, std::vector<std::string>{"Yes."});
+
+    game.nextIn = 0;
+    game.walkingUp = 3;
+    game.ShowPages({false, false});
+    Start("wait_until state DIALOGUE max 60\npress Z\nexpect state OVERWORLD");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+}
+
+// Once the game is over nothing more comes: a script that waits says which ending it was.
+TEST_F(TalkTest, WaitingAtAGameOverNamesTheEnding) {
+    for (const char* text : {"answer Yes.", "wait_until state DIALOGUE max 30"}) {
+        game.ShowPages({true});
+        Start(text);
+        RunAll();
+        EXPECT_EQ(run->Failures(), 1) << text;
+        EXPECT_TRUE(Reported("the game is over (\"Home\")")) << text;
+        EXPECT_EQ(game.pages.size(), 1u) << text;   // the page is still up
+    }
+    Start("wait_until screen.over true max 30");   // it may be what the script waits for
+    RunAll();
+    EXPECT_EQ(run->Failures(), 0);
+}
+
+TEST_F(TalkTest, SettleStillStopsAtAScreenOfTheGames) {
+    game.ShowPages({});
+    Start("settle");
+    RunAll();
+    EXPECT_EQ(run->Failures(), 1);
+    EXPECT_TRUE(Reported("the game is in SCREEN"));
 }
 
 TEST_F(TalkTest, SettlePicksTheChoiceUnderTheCursorAndSaysSo) {

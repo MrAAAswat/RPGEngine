@@ -1,0 +1,30 @@
+# An answer that ends the game: the conversation goes on to its last words, then the page comes,
+# before anything can be saved or opened.
+wait_until state TITLE max 60
+wait 5
+press Z
+wait_until state OVERWORLD max 300
+do [{"set_flag": "mark"}, {"start_dialogue": "last_words"}]
+answer "Not yet."
+settle
+expect state OVERWORLD
+do {"start_dialogue": "last_words"}
+answer Yes.
+wait 2
+expect state DIALOGUE
+expect dialogue "Mind the step."
+press Z
+expect dialogue Goodbye.
+press Z F I
+expect state SCREEN
+expect screen.id home
+press F
+settle
+expect screen.over true
+press Z
+press Z
+wait 5
+expect state TITLE
+press Z                     # no save was made: a new game
+wait_until state OVERWORLD max 300
+expect flags.mark null

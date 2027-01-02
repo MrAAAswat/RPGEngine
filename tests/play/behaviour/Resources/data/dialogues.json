@@ -7,5 +7,9 @@
       "here": { "lines": ["Now there is."], "then": [{ "clear_flag": "in_the_way" }], "goto": "gone" },
       "gone": { "lines": ["And gone again."] } } },
   { "id": "lamp_talk", "start": "a", "nodes": { "a": { "lines": ["About the lamp."], "then": [{ "set_flag": "lamp_done" }] } } },
-  { "id": "rope_talk", "start": "a", "nodes": { "a": { "lines": ["About the rope."], "then": [{ "set_flag": "rope_done" }] } } }
+  { "id": "rope_talk", "start": "a", "nodes": { "a": { "lines": ["About the rope."], "then": [{ "set_flag": "rope_done" }] } } },
+  { "id": "last_words", "start": "ask",
+    "nodes": {
+      "ask": { "lines": ["Are you going?"], "choices": [{ "text": "Yes.", "then": [{ "ending": "home" }], "goto": "bye" }, { "text": "Not yet." }] },
+      "bye": { "lines": ["Mind the step.", "Goodbye."] } } }
 ] }

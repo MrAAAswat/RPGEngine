@@ -106,6 +106,7 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         return false;
     }
     KindCatalog catalog(rules);
+    catalog.simple = model.simple;
     catalog.AddNames("flag", flags);
     catalog.AddNames("map", m_Maps);
     const std::string where = "npcs.json: NPC " + std::to_string(m_Id);
@@ -201,6 +202,9 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
         std::string id = entry["dialogue"].get<std::string>();
         if (Choose(model.simple ? "a conversation" : "a conversation (dialogues.json)", id, catalog.Names("dialogue"), 200))
             set("dialogue", id);
+        if (ImGui::SmallButton("open it")) m_Conversation = id;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("its lines and answers, in the Story panel");
+        ImGui::SameLine();
         if (ImGui::SmallButton("lines instead")) set("dialogue", ordered_json::array({{{"lines", ordered_json::array()}}}));
     } else {
         ordered_json said = entry.contains("dialogue") && entry["dialogue"].is_array() ? entry["dialogue"] : ordered_json::array();
@@ -236,6 +240,7 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
                 break;
             }
             ImGui::Indent();
+            if (NpcEditor::NeverSaid(said, i)) ImGui::TextColored(YELLOW, "never said: the lines above always are");
             ImGui::TextColored(DIM, "when:");
             ordered_json when;
             if (!saidChanged && EditRules(rules, catalog, RuleForm::Mode::CONDITIONS, one.contains("if") ? one["if"] : ordered_json(),
@@ -255,6 +260,15 @@ bool PersonWindow::Draw(MapViewerModel& model, const Rules& rules, const std::ve
             said.push_back({{"lines", ordered_json::array()}});
             set("dialogue", said);
         }
+        const std::string why = NpcEditor::ChoiceBlocked(said);
+        ImGui::BeginDisabled(!why.empty());
+        if (ImGui::SmallButton("Let the player choose...") && model.LetThemChoose(m_Id, &m_Conversation)) {
+            changed = true;
+            m_Open = false;   // the conversation opens in the Story panel, which this would cover
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", why.empty() ? "What they say becomes a question, with two answers to start from" : why.c_str());
         const auto ids = catalog.Names("dialogue");
         if (!ids.empty()) {
             ImGui::SameLine();

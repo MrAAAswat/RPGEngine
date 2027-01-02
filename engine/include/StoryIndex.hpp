@@ -82,7 +82,7 @@ public:
 private:
     void ReadNpcs(const nlohmann::json& file, const std::map<int, std::vector<std::string>>& placed);
     void ReadTriggers(const nlohmann::json& file);
-    void ReadSituations(const nlohmann::json& file);   // story.json
+    void ReadStory(const nlohmann::json& file);   // story.json: situations, and what endings' pages ask
 
     struct Broken {
         std::string label;

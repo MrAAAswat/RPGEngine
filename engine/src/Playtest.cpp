@@ -9,6 +9,19 @@ using json = nlohmann::json;
 namespace fs = std::filesystem;
 using Kind = PlayCommand::Kind;
 
+namespace {
+
+// Whether a page of an ending is up (the snapshot's screen.over: whether it ends the game).
+bool OnPage(const json& state) { return state.value("state", "") == "SCREEN" && LookupStatePath(state, "screen.over").is_boolean(); }
+
+// Which ending the game is over with, its page still up; "" if it isn't over.
+std::string GameOver(const json& state) {
+    if (!OnPage(state) || LookupStatePath(state, "screen.over") != true) return "";
+    return "the game is over (" + LookupStatePath(state, "screen.title").dump() + ")";
+}
+
+}  // namespace
+
 Playtest::Playtest(PlayScript script, std::string outDir)
     : m_Script(std::move(script)), m_OutDir(std::move(outDir)) {}
 
@@ -109,15 +122,22 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
         }
 
         case Kind::WAIT_UNTIL: {
-            const json actual = LookupStatePath(host.Snapshot(), cmd.path);
+            if (tick == 0) m_Pressed = false;
+            if (m_Pressed) {   // a frame without keys after each press
+                m_Pressed = false;
+                return false;
+            }
+            const json state = host.Snapshot(), actual = LookupStatePath(state, cmd.path);
             if (actual == cmd.value) {
                 Note(cmd, "OK after " + std::to_string(tick) + " frames");
                 return true;
             }
+            const std::string over = GameOver(state);
             if (tick >= cmd.count) {
-                Abort(cmd, "still " + actual.dump() + " after " + std::to_string(cmd.count) + " frames");
+                Abort(cmd, "still " + actual.dump() + " after " + std::to_string(cmd.count) + " frames" + (over.empty() ? "" : ": " + over));
                 return true;
             }
+            if (OnPage(state) && over.empty()) Press(Util::Keycode::Z);   // the game goes on after it
             return false;
         }
 
@@ -151,6 +171,11 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
                                state.value("state", "?") + ")");
                 return true;
             }
+            if (const std::string over = GameOver(state); !over.empty()) {
+                Abort(cmd, "no choice \"" + cmd.name + "\": " + over);
+                return true;
+            }
+            if (OnPage(state)) Press(Util::Keycode::Z);
             if (state.value("state", "") != "DIALOGUE") return false;   // one may be about to open
             const json choices = state.value("choices", json::array());
             if (choices.empty()) {
@@ -201,6 +226,13 @@ bool Playtest::Tick(const PlayCommand& cmd, PlaytestHost& host) {
             if (now == "DIALOGUE") {
                 const json choices = state.value("choices", json::array());
                 if (!choices.empty()) Note(cmd, "picked " + state.value("choice", json()).dump() + " of " + choices.dump());
+                Press(Util::Keycode::Z);
+            } else if (OnPage(state)) {
+                // One that ends the game is as far as a script gets without leaving it.
+                if (const std::string over = GameOver(state); !over.empty()) {
+                    Note(cmd, "OK after " + std::to_string(tick) + " frames: " + over);
+                    return true;
+                }
                 Press(Util::Keycode::Z);
             } else if (now != "OVERWORLD") {
                 Abort(cmd, "the game is in " + now + ": settle only closes dialogues");

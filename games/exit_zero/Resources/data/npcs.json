@@ -1,0 +1,1253 @@
+{
+  "npcs": [
+    {
+      "id": 100,
+      "name": "Help point",
+      "texture": "HelpPoint",
+      "visualOffsetY": 6,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "helppoint"
+    },
+    {
+      "id": 101,
+      "name": "Information clerk",
+      "texture": "Clerk",
+      "visualOffsetY": -12,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "clerk"
+    },
+    {
+      "id": 102,
+      "name": "Old Gu",
+      "texture": "Gu",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not": {
+            "all": [
+              {
+                "flag": "found_lin"
+              },
+              {
+                "flag": "arrows_hung"
+              }
+            ]
+          }
+        }
+      ],
+      "dialogue": "gu"
+    },
+    {
+      "id": 103,
+      "name": "Shen",
+      "texture": "Shen",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "LOOK_AROUND",
+        "moveInterval": 2.5
+      },
+      "visibleIf": [
+        {
+          "not": {
+            "all": [
+              {
+                "flag": "found_lin"
+              },
+              {
+                "flag": "told_shen"
+              }
+            ]
+          }
+        }
+      ],
+      "dialogue": "shen"
+    },
+    {
+      "id": 104,
+      "name": "Tao under the cat clock",
+      "texture": "Tao",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "tao_found"
+        }
+      ],
+      "dialogue": "tao"
+    },
+    {
+      "id": 105,
+      "name": "Tao with his mother",
+      "texture": "Tao",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "tao_found"
+        },
+        {
+          "not": {
+            "all": [
+              {
+                "flag": "found_lin"
+              },
+              {
+                "flag": "told_shen"
+              }
+            ]
+          }
+        }
+      ],
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "kept_taos_secret"
+            }
+          ],
+          "lines": [
+            "Tao looks both ways.",
+            "\"Three trains,\" he whispers. \"It was only three. Thanks.\""
+          ]
+        },
+        {
+          "lines": [
+            "\"The 14:06 was a new one,\" says Tao. \"It had the round lights.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "name": "Hana",
+      "texture": "Hana",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "looks": [
+        {
+          "if": [
+            {
+              "flag": "erhu_back"
+            }
+          ],
+          "texture": "Hana_Play"
+        }
+      ],
+      "dialogue": "hana"
+    },
+    {
+      "id": 107,
+      "name": "Mr. Ide, asleep",
+      "texture": "IdeAsleep",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "erhu_found"
+        }
+      ],
+      "dialogue": "ide"
+    },
+    {
+      "id": 108,
+      "name": "Mr. Ide, listening",
+      "texture": "Ide",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Right",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "ide_invited"
+        },
+        {
+          "flag": "erhu_back"
+        },
+        {
+          "not_flag": "found_lin"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "\"I've missed the two o'clock,\" says Mr. Ide. \"And the three o'clock.\"",
+            "\"There's one at four. I'm looking forward to missing it.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "name": "Guard in the way",
+      "texture": "Guard",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "corridor_open"
+        }
+      ],
+      "dialogue": "guard"
+    },
+    {
+      "id": 110,
+      "name": "Guard aside",
+      "texture": "Guard",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "corridor_open"
+        }
+      ],
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "lines": [
+            "\"My father was right, then,\" says the guard.",
+            "He looks along the corridor for a while. \"I'm off at eight,\" he says."
+          ]
+        },
+        {
+          "lines": [
+            "\"Mind the lamps,\" says the guard. \"Nobody's changed them, but they're still on.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "name": "First shutter",
+      "texture": "Shutter",
+      "visualOffsetY": 6,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "lines": [
+            "There's a cross on Gu's map, on one of the shutters. It isn't this one."
+          ]
+        },
+        {
+          "lines": [
+            "A steel shutter. There are four of them along here, all alike.",
+            "You'd need to know which."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "name": "Second shutter",
+      "texture": "Shutter",
+      "visualOffsetY": 6,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "lines": [
+            "There's a cross on Gu's map, on one of the shutters. It isn't this one."
+          ]
+        },
+        {
+          "lines": [
+            "A steel shutter. There are four of them along here, all alike.",
+            "You'd need to know which."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "name": "Third shutter",
+      "texture": "Shutter",
+      "visualOffsetY": 54,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "shutter_open"
+        }
+      ],
+      "then": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            },
+            {
+              "has_item": "Service key"
+            }
+          ],
+          "then": [
+            {
+              "set_flag": "shutter_open"
+            }
+          ]
+        }
+      ],
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            },
+            {
+              "has_item": "Service key"
+            }
+          ],
+          "lines": [
+            "The third from the left. This is the one with the cross.",
+            "The key turns as if somebody had turned it yesterday. The shutter goes up on its own weight.",
+            "Behind it there are bricks, and warm lamps, and a floor nobody has swept for thirty years."
+          ]
+        },
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "lines": [
+            "The third from the left. This is the one with the cross.",
+            "It's locked. Somebody in this station must still have a key."
+          ]
+        },
+        {
+          "if": [
+            {
+              "has_item": "Service key"
+            }
+          ],
+          "lines": [
+            "A steel shutter. There are four of them along here, all alike, and Shen's key says nothing about which.",
+            "Whoever painted the signs would know."
+          ]
+        },
+        {
+          "lines": [
+            "A steel shutter. There are four of them along here, all alike.",
+            "You'd need to know which. And you'd need a key."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 114,
+      "name": "Fourth shutter",
+      "texture": "Shutter",
+      "visualOffsetY": 6,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "lines": [
+            "There's a cross on Gu's map, on one of the shutters. It isn't this one."
+          ]
+        },
+        {
+          "lines": [
+            "A steel shutter. There are four of them along here, all alike.",
+            "You'd need to know which."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "name": "Lin",
+      "texture": "Lin",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "lin"
+    },
+    {
+      "id": 116,
+      "name": "The wrong case",
+      "texture": "OpenCase",
+      "visualOffsetY": -12,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "erhu_back"
+        }
+      ],
+      "then": [
+        {
+          "if": [
+            {
+              "not": {
+                "has_item": "Business card"
+              }
+            }
+          ],
+          "then": [
+            {
+              "give_item": "Business card"
+            }
+          ]
+        }
+      ],
+      "dialogue": [
+        {
+          "if": [
+            {
+              "has_item": "Business card"
+            }
+          ],
+          "lines": [
+            "A blue tie, folded by somebody who irons."
+          ]
+        },
+        {
+          "lines": [
+            "Forty business cards, very neat, and a blue tie.",
+            "You take one of the cards. IDE. HARBOUR INSURANCE. BLUE LINE OFFICE."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "name": "Kiosk man",
+      "texture": "Kiosk",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "kiosk"
+    },
+    {
+      "id": 118,
+      "name": "Coffee machine",
+      "texture": "VendingCoffee",
+      "visualOffsetY": 6,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": "coffee"
+    },
+    {
+      "id": 119,
+      "name": "Poster over a sign",
+      "texture": "TapedPoster",
+      "visualOffsetY": -12,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "not_flag": "red_arrow_found"
+        }
+      ],
+      "dialogue": "poster"
+    },
+    {
+      "id": 120,
+      "name": "Train-spotter",
+      "texture": "Spotter",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Up",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "tao_found"
+            }
+          ],
+          "lines": [
+            "\"He got back to his mum? Good.\"",
+            "\"He knew the bogies on the 14:06 by the sound. I had to look them up.\""
+          ]
+        },
+        {
+          "lines": [
+            "\"Shh. 14:06.\" The train-spotter writes something down.",
+            "\"There was a boy here before, in a yellow cap. Watched three trains and said he had to get back under the clock.\"",
+            "\"He went down through the mall. There's a clock there with ears.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "name": "Cleaner",
+      "texture": "Cleaner",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 1,
+        "moveInterval": 3
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "erhu_found"
+            }
+          ],
+          "lines": [
+            "\"So it was his tie she had,\" says the cleaner. \"I thought it was a very plain sort of costume.\""
+          ]
+        },
+        {
+          "lines": [
+            "\"I do the lockers. I see everything, and I say nothing.\" She leans on her trolley.",
+            "\"A man in gray put down his black case next to a girl's black case. Then his train was called, and he picked one up and ran.\"",
+            "\"Blue Line. He was asleep before he'd sat down.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "Auntie Bao",
+      "texture": "Bao",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "lines": [
+            "\"Two bowls,\" says Auntie Bao, before you've opened your mouth. \"I heard. Everybody's heard. Sit.\""
+          ]
+        },
+        {
+          "lines": [
+            "\"Lost? Sit. Everybody finds their way here. It's the smell.\"",
+            "\"The Blue Line stairs are straight down from me. The hall is east, past the cat. The passages are west, and God help you.\"",
+            "\"When I started, people came in at the front, with rain on them. There was a big red lantern.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "name": "Student",
+      "texture": "Student",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Left",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"I've come through here every day for two years,\" says the student.",
+            "\"I know one way. If they close it I'll have to live here.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "name": "Man on his phone",
+      "texture": "Commuter",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 3,
+        "moveInterval": 1.8
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"I'm at the exit,\" says the man on his phone. \"No, I'm at the exit.\"",
+            "\"...Which one are you at?\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 125,
+      "name": "Office worker",
+      "texture": "Office",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 3,
+        "moveInterval": 2
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"Don't look at the ceiling signs,\" she says. \"Look at the stripe on the wall.\"",
+            "\"Red wall, Red Line. Orange wall, back to the hall. It took me a year to notice.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 126,
+      "name": "Grandmother",
+      "texture": "Grandma",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "lines": [
+            "\"They've opened the front?\" She's already looking for her good shoes in her bag."
+          ]
+        },
+        {
+          "lines": [
+            "\"My husband used to wait for me at the front door,\" says the old woman. \"With an umbrella, whatever the weather.\"",
+            "\"It's a wall now. I still slow down when I go past.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "name": "Tourist",
+      "texture": "Tourist",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 2,
+        "moveInterval": 2.2
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"I have been to the cat clock four times,\" says the tourist.",
+            "\"The first time it was on purpose.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "name": "Girl with headphones",
+      "texture": "Listener",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "She takes one side off. \"There's usually someone playing down here. By the Blue Line stairs.\"",
+            "\"I only wear these so nobody talks to me about it.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "name": "Late man",
+      "texture": "Commuter",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 2,
+        "moveInterval": 2
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"Is this Red?\" He looks at the red train. He looks at the red pillar.",
+            "\"I just like somebody to say it.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 130,
+      "name": "Red arrow, hung",
+      "texture": "RedArrowLeft",
+      "visualOffsetY": -18,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "arrows_hung"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "Gu's red arrow, back on a wall. He's wiped it with his sleeve."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 131,
+      "name": "Blue arrow, hung",
+      "texture": "BlueArrow",
+      "visualOffsetY": -18,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "arrows_hung"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "Gu's blue arrow. The ring from the coffee is still on it. It suits it."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "name": "Green arrow, hung",
+      "texture": "GreenArrow",
+      "visualOffsetY": -18,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "arrows_hung"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "Gu's green arrow. The paint on the nail is still wet."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "name": "Exit 12",
+      "texture": "ExitStairs",
+      "visualOffsetY": 6,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "EXIT 12. City Library, Tax Office.",
+            "It's raining up there, and there's nobody you know."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 134,
+      "name": "Exit 31",
+      "texture": "ExitStairs",
+      "visualOffsetY": 6,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "EXIT 31. Harbour Tower, Night Market.",
+            "Two hundred people are holding up their phones. None of them is Lin."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 135,
+      "name": "Exit 7",
+      "texture": "ExitStairs",
+      "visualOffsetY": 6,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "EXIT 7. Exits 8 to 11.",
+            "You read it again. That's what it says."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 136,
+      "name": "Notice in the hall",
+      "texture": "NoticeBoard",
+      "visualOffsetY": -12,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "SANCHUAN MAIN. YOU ARE HERE.",
+            "West: the mall, and the Blue Line. South: the Red Line. East: the passages, and the Green Line.",
+            "North corridor: staff only."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 137,
+      "name": "Notice in the mall",
+      "texture": "NoticeBoard",
+      "visualOffsetY": -12,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "LOWER MALL. East: the hall. South: the Blue Line. West: the passages.",
+            "Under it somebody has written: \"Meet at the clock\", and somebody else: \"WHICH\"."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 138,
+      "name": "Notice in the passages",
+      "texture": "NoticeBoard",
+      "visualOffsetY": -12,
+      "zIndex": 0.2,
+      "dynamicZ": false,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "TRANSFER PASSAGES. Follow the line on the floor: red, blue, green.",
+            "Orange goes to the hall. No line goes nowhere."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 139,
+      "name": "Lucky cat",
+      "texture": "CatLucky",
+      "visualOffsetY": -12,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "The cat waves. It has waved at everybody, and it has meant it every time."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 140,
+      "name": "Gu at Exit 0",
+      "texture": "Gu",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Up",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "found_lin"
+        },
+        {
+          "flag": "arrows_hung"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "Old Gu is looking at the big 0 over the door.",
+            "\"I did that one on a rope,\" he says. \"In the wind. Look at the edge on it.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 141,
+      "name": "Shen at Exit 0",
+      "texture": "Shen",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "found_lin"
+        },
+        {
+          "flag": "told_shen"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "\"Eleven years of keys,\" says Shen, \"and I never once tried that one.\"",
+            "\"He's asking if trains used to stop up here. I said we'd find out.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 142,
+      "name": "Tao at Exit 0",
+      "texture": "Tao",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Up",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "found_lin"
+        },
+        {
+          "flag": "told_shen"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "\"This is a much better clock,\" says Tao. He's looking at the 0."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 143,
+      "name": "Mr. Ide at Exit 0",
+      "texture": "Ide",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "visibleIf": [
+        {
+          "flag": "found_lin"
+        },
+        {
+          "flag": "ide_invited"
+        }
+      ],
+      "dialogue": [
+        {
+          "lines": [
+            "\"I've never been outside at this time,\" says Mr. Ide. \"It goes orange. Did you know?\"",
+            "He has bought a balloon-shaped cake, and doesn't seem sure how it happened."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "name": "Woman in a hurry",
+      "texture": "Office",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 4,
+        "moveInterval": 0.9
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"Sorry. Sorry. Sorry,\" she says, to you, a pillar, and you again."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 146,
+      "name": "Man with a mask",
+      "texture": "Commuter",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 3,
+        "moveInterval": 1.6
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"There used to be music down here,\" he says. \"I thought it came out of the ceiling.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 147,
+      "name": "Schoolgirl",
+      "texture": "Student",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 2,
+        "moveInterval": 2
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"We've got a test on the station map,\" she says. \"It isn't a joke. Forty-three exits. It's most of geography.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 148,
+      "name": "Shopper",
+      "texture": "Grandma",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 2,
+        "moveInterval": 2.6
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"I came in for batteries,\" says the shopper. She has four bags, and no batteries."
+          ]
+        }
+      ]
+    },
+    {
+      "id": 149,
+      "name": "Boy listening",
+      "texture": "Listener",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "WANDER",
+        "wanderRadius": 2,
+        "moveInterval": 3
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"If you stand by the shutters up north you can feel a draught,\" he says. \"From where, though? It's all concrete behind there.\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": 144,
+      "name": "Woman on the platform",
+      "texture": "Office",
+      "visualOffsetY": 0,
+      "zIndex": 0.8,
+      "dynamicZ": true,
+      "facing": "Down",
+      "movement": {
+        "type": "STILL"
+      },
+      "dialogue": [
+        {
+          "lines": [
+            "\"If you've lost something, look on the last bench,\" she says. \"Everything on this line ends up asleep on the last bench.\""
+          ]
+        }
+      ]
+    }
+  ]
+}

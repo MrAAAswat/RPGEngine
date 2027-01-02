@@ -53,6 +53,10 @@ TEST(GameFileTest, TheBagAndTheMoneyMayBeLeftOut) {
     EXPECT_EQ(errors, Texts{});
     EXPECT_TRUE(game.bag);
     EXPECT_TRUE(game.money);
+    EXPECT_EQ(game.playerOffsetY, -9.0f);
+    file["playerOffsetY"] = 0;
+    EXPECT_EQ(GameFile::Parse(file, errors).playerOffsetY, 0.0f);
+    EXPECT_EQ(With("/playerOffsetY", "high").size(), 1u);
 }
 
 TEST(GameFileTest, WhatIsMissingIsNamed) {

@@ -118,6 +118,11 @@
         "else": {
           "$ref": "#/definitions/effects"
         },
+        "ending": {
+          "description": "shows an ending (story.json) as soon as nothing else is open; then the game is over, or goes on with \"goOn\". Argument: \"ending_id\"",
+          "minLength": 1,
+          "type": "string"
+        },
         "give_item": {
           "anyOf": [
             {

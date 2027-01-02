@@ -1,0 +1,7 @@
+{
+  "title": "The Letter",
+  "saves": "the-letter-7000",
+  "start": { "map": "Room1", "x": 7, "y": 7 },
+  "bag": true,
+  "money": false
+}

@@ -403,6 +403,12 @@ bool RuleForm::Wrap(const std::string& path, const std::string& group) {
 
 // ---- KindCatalog ----
 
+std::string KindCatalog::Label(const std::string& kind) const {
+    const KindInfo* info = Info(kind);
+    if (!info || info->plain.empty() || info->plain == kind) return kind;
+    return simple ? info->plain : info->plain + " (" + kind + ")";
+}
+
 KindCatalog::KindCatalog(const Rules& rules) : m_Rules(rules) {}
 
 std::vector<std::string> KindCatalog::Kinds(RuleForm::Mode mode) const {

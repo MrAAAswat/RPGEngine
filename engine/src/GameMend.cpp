@@ -75,11 +75,12 @@ std::string Mend(const std::string& folder, const std::string& newSaves) {
     if (game.saves.empty()) game.saves = newSaves;
     game.start = Place(resources, game.start);
     if (game.start.map.empty()) return "it has no map a new game could start on";
-    const nlohmann::ordered_json file = {{"title", game.title},
+    nlohmann::ordered_json file = {{"title", game.title},
                                          {"saves", game.saves},
                                          {"start", {{"map", game.start.map}, {"x", game.start.x}, {"y", game.start.y}}},
                                          {"bag", game.bag},
                                          {"money", game.money}};
+    if (game.playerOffsetY != GameFile().playerOffsetY) file["playerOffsetY"] = game.playerOffsetY;
     return Put(folder, before, file.dump(2) + "\n");
 }
 

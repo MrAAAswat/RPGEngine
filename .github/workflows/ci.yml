@@ -71,11 +71,21 @@ jobs:
           s=games/starter/starter.play   # what every new game is copied from
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/starter --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           ./build/games/data/RPGEngineStudio --game games/starter --check || { echo "::error::the starter's --check failed (exit $?)"; status=1; }
+          for s in games/exit_zero/*.play; do   # three missions, in two orders, and every door
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/exit_zero --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          done
           s=games/lost_property/night.play
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/lost_property/LostProperty --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           # How people and maps behave, on small test maps with the Studio.
           for s in tests/play/behaviour/*.play; do
             xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/behaviour --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          done
+          # The Studio's Look at the page, and scripts to the moments of a small game with endings.
+          s=tests/play/moments/look_at_page.play
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/moments --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
+          xvfb-run -a -s "-screen 0 1280x720x24" cmake -DSTUDIO=build/games/data/RPGEngineStudio -DSOURCE=. -DOUT=playtest/moments -P tests/StoryEndings.cmake || { echo "::error::the scripts to moments with endings failed"; status=1; }
+          for s in tests/play/endings/*.play; do   # the game TwoEndingsTest makes in the Studio's forms, to both its endings
+            xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/endings --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
           # The player with a game beside it, in a folder named with letters of any kind.
           xvfb-run -a -s "-screen 0 1280x720x24" cmake -DPLAYER=build/games/data/RPGEnginePlayer -DSOURCE=. -DOUT=player-folder -P tests/PlayerFolder.cmake || { echo "::error::the player with a game beside it failed"; status=1; }
@@ -164,8 +174,8 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view maze --edit --guide --screenshot mapview/studio-guide.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view Class12F --edit --tool zone --at 1,3 --screenshot mapview/studio-zone.png
 
-      # The story view: The Finals' situations, one selected, and the sample
-      # game's view derived from its data (it has no story.json).
+      # The story view: The Finals' situations, one selected, the sample
+      # game's view derived from its data (it has no story.json), and an ending.
       - name: Story view
         env:
           SDL_AUDIODRIVER: dummy
@@ -178,6 +188,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select dialogue:exam_clerk --screenshot storyview/exam_clerk.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --edit --select "dialogue:exam_clerk#/nodes/ask" --screenshot storyview/exam_clerk_ask.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --story-view --screenshot storyview/sample.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/moments --story-view --edit --select ending:home --screenshot storyview/endings.png
 
       - name: Upload story view
         if: always()

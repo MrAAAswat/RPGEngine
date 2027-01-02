@@ -61,6 +61,7 @@ set(SRC_FILES
     SpriteBatch.cpp
     MapRenderer.cpp
     Lighting.cpp
+    LiveRules.cpp
     ParticleSystem.cpp
     MapEffectsPass.cpp
     SpriteAnimation.cpp
@@ -106,6 +107,11 @@ set(SRC_FILES
     GameExport.cpp
     Zones.cpp
     Story.cpp
+    EndingEditor.cpp
+    Endings.cpp
+    LookAtPage.cpp
+    RememberedChoices.cpp
+    EndingScreen.cpp
     StoryIndex.cpp
     StoryReach.cpp
     StorySearch.cpp
@@ -119,6 +125,7 @@ set(SRC_FILES
     EditorContext.cpp
     EditorShell.cpp
     StoryPanel.cpp
+    StoryPanelEndings.cpp
     StoryEditor.cpp
     DialogueEditor.cpp
     TextWrap.cpp
@@ -150,6 +157,7 @@ set(INCLUDE_FILES
     ShopMenu.hpp
     ShopData.hpp
     ShopList.hpp
+    Doorway.hpp
     Sight.hpp
     ItemDatabase.hpp
     TitleScreen.hpp
@@ -195,6 +203,7 @@ set(INCLUDE_FILES
     SpriteBatch.hpp
     MapRenderer.hpp
     Lighting.hpp
+    LiveRules.hpp
     ParticleSystem.hpp
     MapEffectsPass.hpp
     MapObject.hpp
@@ -240,6 +249,11 @@ set(INCLUDE_FILES
     GameExport.hpp
     Zones.hpp
     Story.hpp
+    EndingEditor.hpp
+    Endings.hpp
+    LookAtPage.hpp
+    RememberedChoices.hpp
+    EndingScreen.hpp
     StoryIndex.hpp
     StoryReach.hpp
     StorySearch.hpp
@@ -295,6 +309,8 @@ set(TEST_FILES
     MapDrawListTest.cpp
     MapGroundMeshTest.cpp
     LightingTest.cpp
+    LiveRulesTest.cpp
+    DoorwayTest.cpp
     SightTest.cpp
     ShopListTest.cpp
     SpriteAnimationTest.cpp
@@ -322,6 +338,10 @@ set(TEST_FILES
     CaseTest.cpp
     ZonesTest.cpp
     StoryTest.cpp
+    EndingEditorTest.cpp
+    EndingTest.cpp
+    LookAtPageTest.cpp
+    RememberedChoicesTest.cpp
     StoryIndexTest.cpp
     StoryReachTest.cpp
     StorySearchTest.cpp

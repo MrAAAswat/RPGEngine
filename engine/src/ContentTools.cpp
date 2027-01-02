@@ -2,6 +2,8 @@
 
 #include "Character.hpp"
 #include "ColorGrade.hpp"
+#include "EndingEditor.hpp"
+#include "Endings.hpp"
 #include "Lighting.hpp"
 #include "FallbackImages.hpp"
 #include "Fields.hpp"
@@ -383,12 +385,41 @@ StoryFindings CheckStoryOutline(const Story& story, const StoryReach& reach, con
             out.problems.push_back(FileOf(first.where, root) + ": " + first.label + " (" + first.where.Text() + "): flag \"" +
                                    old + "\" was renamed to \"" + name + "\" (story.json: flags: \"" + name + "\": was)");
         }
+    for (const auto& e : story.GameEndings()) {
+        const std::string where = "story.json: ending \"" + e.id + "\": ";
+        std::string from;
+        for (const auto& use : index.Of("ending", e.id))
+            if (use.use == StoryIndex::Use::SETS) from += (from.empty() ? "" : ", ") + use.label;
+        if (from.empty()) out.warnings.push_back(where + "nothing leads to it");
+        else if (!reach.Got("ending", e.id)) out.problems.push_back(where + "can never be shown: nothing that leads to it can happen (" + from + ")");
+        if (reach.Got("ending", e.id))
+            for (const auto& place : EndingEditor::Places(root, index, e.id)) {
+                if (!place.live || (place.endedBy.empty() && !place.warpedAway)) continue;
+                const std::string never = where + "never comes from " + place.label + ": " +
+                                          (place.warpedAway ? "their conversation always takes the player to another map first"
+                                                            : "\"" + place.endedBy + "\" always ends the game before it there");
+                if (out.warnings.empty() || out.warnings.back() != never) out.warnings.push_back(never);   // two steps of one person's
+            }
+        bool unwritten = false;
+        for (size_t i = 0; i < e.pages.size(); ++i) {
+            if (!e.pages[i].lines.empty() || !e.pages[i].otherwise.empty()) continue;
+            unwritten = true;
+            out.warnings.push_back(where + "page " + std::to_string(i + 1) + " has no words yet");
+        }
+        if (e.pages.empty()) out.warnings.push_back(where + "has only its title to show: no page");
+        else if (!unwritten && Endings::MayBeSilent(e))
+            out.warnings.push_back(where + "may have only its title to show: every page has an \"if\" that may not hold");
+    }
     const auto& listed = story.Flags();
     if (listed.empty() && !story.StrictFlags()) return out;
     std::vector<std::string> names;
     for (const auto& [name, about] : listed) {
         names.push_back(name);
-        if (index.Of("flag", name).empty()) out.warnings.push_back("story.json: flags: \"" + name + "\" is never set or read");
+        const auto uses = index.Of("flag", name);
+        if (uses.empty()) out.warnings.push_back("story.json: flags: \"" + name + "\" is never set or read");
+        const auto asked = std::find_if(uses.begin(), uses.end(), [](const StoryIndex::Entry& u) { return u.use == StoryIndex::Use::READS; });
+        if (asked != uses.end() && std::none_of(uses.begin(), uses.end(), [](const StoryIndex::Entry& u) { return u.use == StoryIndex::Use::SETS; }))
+            out.warnings.push_back("story.json: flags: \"" + name + "\" is asked about but never set (" + asked->label + ")");
     }
     for (const auto& name : index.Names("flag")) {
         if (listed.count(name)) continue;
@@ -510,6 +541,7 @@ int CheckCommand(const ParsedArgs& args, std::ostream& out, size_t maxMoves) {
     if (problems == 0) {
         const StoryCheck search = SearchStory(StorySearch::CAP, args.flags.count("--full") ? 0 : maxMoves);
         for (const auto& w : search.warnings) print(MakeFinding(Finding::Severity::WARNING, w));
+        for (const auto& n : search.notes) out << "note: " << n << std::endl;
         for (const auto& u : search.unchecked) unchecked += (unchecked.empty() ? "" : "; ") + u;
     } else {
         out << "the story wasn't played to look for what one order of play loses for good: there are problems to fix first\n";
@@ -567,6 +599,13 @@ StoryCheck SearchStory(int cap, size_t maxMoves) {
         for (const auto& item : r.unsold) things += (things.empty() ? "\"" : ", \"") + item + "\"";
         check.unchecked.push_back("what the player can sell wasn't sold: " + things);
     }
+    std::string over;   // the endings something leads to that end the game
+    for (const auto& e : rules.Outline().GameEndings())
+        if (const auto uses = index.Of("ending", e.id); !e.goOn && std::any_of(uses.begin(), uses.end(), [](const auto& u) { return u.use == StoryIndex::Use::SETS; }))
+            over += (over.empty() ? "" : ", ") + e.id;
+    if (!over.empty())
+        check.notes.push_back("the story was played on after the endings that end the game (" + over +
+                              "): what one cuts off isn't noticed, and a warning may be about something that no longer matters there");
     return check;
 }
 
@@ -815,7 +854,21 @@ json StorySchema(const Rules& rules) {
                           {"situation", {{"type", "string"}, {"description", "The situation it belongs to"}}},
                           {"was", {{"type", "array"},
                                    {"items", {{"type", "string"}}},
-                                   {"description", "Names it had before: saves made then are carried over"}}}};
+                                   {"description", "Names it had before: saves made then are carried over"}}},
+                          {"choice", {{"type", "boolean"}, {"description", "It remembers an answer the player gives: --check doesn't call it missed"}}}};
+    const json lines = {{"anyOf", {text, {{"type", "array"}, {"items", text}}}}};
+    json page = {{"type", "object"}, {"required", {"lines"}}, {"additionalProperties", false}};
+    page["properties"] = {{"if", {{"description", "Decided when the ending is shown; none = always"}, {"$ref", "#/definitions/conditions"}}},
+                          {"lines", lines},
+                          {"else", lines}};
+    page["properties"]["else"]["description"] = "Shown instead if the \"if\" doesn't hold; none = the page is left out";
+    json ending = {{"type", "object"}, {"required", {"id", "title"}}, {"additionalProperties", false}};
+    ending["properties"] = {
+        {"id", {{"type", "string"}, {"minLength", 1}, {"description", "What the effect \"ending\" names"}}},
+        {"title", {{"type", "string"}, {"minLength", 1}, {"description", "Shown at the top of each of its pages"}}},
+        {"goOn", {{"type", "boolean"}, {"description", "The player goes on after it; left out, the game is over"}}},
+        {"once", {{"type", "boolean"}, {"description", "Only with goOn: shown the first time only"}}},
+        {"pages", {{"type", "array"}, {"items", page}}}};
     json schema = {
         {"$schema", "http://json-schema.org/draft-07/schema#"},
         {"title", "story.json"},
@@ -826,6 +879,7 @@ json StorySchema(const Rules& rules) {
          {{"$schema", text},
           {"quests", {{"type", "array"}, {"items", quest}}},
           {"situations", {{"type", "array"}, {"items", situation}}},
+          {"endings", {{"type", "array"}, {"items", ending}, {"description", "How the game can end; the effect \"ending\" shows one"}}},
           {"flags", {{"type", "object"}, {"additionalProperties", flag}, {"description", "What each flag means: name -> about it"}}},
           {"strictFlags", {{"type", "boolean"}, {"description", "--check wants every flag the content uses listed in \"flags\""}}}}}};
     schema["definitions"] = Definitions(rules);

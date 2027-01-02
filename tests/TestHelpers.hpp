@@ -44,6 +44,7 @@ public:
     }
     void StartDialogue(const std::string& id) override { calls.push_back("StartDialogue " + id); }
     void OpenScreen(const std::string& name) override { calls.push_back("OpenScreen " + name); }
+    void ShowEnding(const std::string& id) override { calls.push_back("ShowEnding " + id); }
 };
 
 // The errors logged while it lives, a line each: what makes a play script fail.

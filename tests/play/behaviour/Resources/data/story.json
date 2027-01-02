@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../../Resources/schemas/story.schema.json",
+  "situations": [
+    { "id": "noon", "when": [{ "flag": "both_moments" }] },
+    { "id": "noon_too", "when": [{ "flag": "both_moments" }] }
+  ],
+  "endings": [
+    { "id": "home", "title": "Home", "pages": [
+        { "lines": ["You walk home along the river, and nobody asks where you have been. The light in the kitchen is still on.", "", "It is late."] },
+        { "if": [{ "has_item": "Axe" }], "lines": ["The axe stays by the door."], "else": ["Your hands are empty."] } ] },
+    { "id": "part_one", "title": "The end of part one", "goOn": true, "pages": [{ "lines": ["Morning comes."] }] },
+    { "id": "dream", "title": "A dream", "goOn": true, "once": true, "pages": [{ "lines": ["Water, and a bell."] }] }
+  ]
+}

@@ -150,12 +150,12 @@ TEST_F(StoryTest, ErrorsNameFileAndField) {
         "c",
         { "id": "d", "wen": [], "title": 4 }
       ],
-      "flags": { "x": { "about": "x", "situation": "e" }, "y": "the y flag", "z": { "note": "" } },
+      "flags": { "x": { "about": "x", "situation": "e" }, "y": "the y flag", "z": { "note": "", "choice": 1 } },
       "strictFlags": "no",
       "chapters": []
     })"),
               (Lines{
-                  "story.json: unexpected \"chapters\" ($schema, quests, situations, flags, strictFlags)",
+                  "story.json: unexpected \"chapters\" ($schema, quests, situations, flags, strictFlags, endings)",
                   "story.json: quest \"main\": the id is used twice",
                   "story.json: quests[2]: needs an \"id\"",
                   "story.json: quest \"q\": main: expected true or false",
@@ -174,7 +174,8 @@ TEST_F(StoryTest, ErrorsNameFileAndField) {
                   "story.json: situation \"d\": unexpected \"wen\" (id, quest, title, about, after, when, ends)",
                   "story.json: flags: \"x\": situation: no situation \"e\"",
                   "story.json: flags: \"y\": expected an object with \"about\" and/or \"situation\"",
-                  "story.json: flags: \"z\": unexpected \"note\" (about, situation, was)",
+                  "story.json: flags: \"z\": choice: expected true or false",
+                  "story.json: flags: \"z\": unexpected \"note\" (about, situation, was, choice)",
                   "story.json: strictFlags: expected true or false",
               }));
     // What was fine is kept.

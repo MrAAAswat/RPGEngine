@@ -1,0 +1,1216 @@
+{
+  "dialogues": [
+    {
+      "id": "clerk",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "node": "after"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_clerk"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"Welcome to Sanchuan Main. Three lines, two hundred and six shops, forty-three exits.\"",
+            "Exit 0? She runs a finger down her list. \"It starts at 1,\" she says. \"It's always started at 1.\"",
+            "\"But you're the third person this year to ask me that. And there are people down here who go back further than my list.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_clerk"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "\"Still down here?\" says the clerk. \"So am I. What do you need?\""
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "She folds her hands on the counter."
+          ],
+          "choices": [
+            {
+              "text": "Who remembers the old station?",
+              "goto": "gu"
+            },
+            {
+              "text": "Who has keys?",
+              "goto": "shen"
+            },
+            {
+              "text": "What's past the guard?",
+              "goto": "hana"
+            },
+            {
+              "text": "How does anybody find their way?",
+              "goto": "signs"
+            },
+            {
+              "text": "That's all. Thanks."
+            }
+          ]
+        },
+        "gu": {
+          "lines": [
+            "\"Old Gu. He painted every sign in this place, before they were printed.\"",
+            "\"Go down to the passages, on the east side, and find where the three colours cross. Look for the ladder.\""
+          ],
+          "goto": "ask"
+        },
+        "shen": {
+          "lines": [
+            "\"Shen, the night engineer. She's right there under the clock, and it isn't night.\"",
+            "\"I think she's waiting for somebody. I think she's been waiting a while.\""
+          ],
+          "goto": "ask"
+        },
+        "hana": {
+          "lines": [
+            "\"The north corridor. Staff only, and players with a pass. Hana has one. The echo's good, apparently.\"",
+            "\"She plays in the mall, by the Blue Line stairs. I can usually hear her from here. Not today.\""
+          ],
+          "goto": "ask"
+        },
+        "signs": {
+          "lines": [
+            "\"The stripe on the wall is the line you're heading for. Orange, with an H, brings you back to this hall.\"",
+            "\"And there are yellow help points. They're very patient. They have to be.\""
+          ],
+          "goto": "ask"
+        },
+        "after": {
+          "lines": [
+            "\"Forty-four,\" says the clerk. She turns her list round to show you.",
+            "She has written it in by hand, at the top, above the 1."
+          ]
+        }
+      }
+    },
+    {
+      "id": "helppoint",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "node": "done"
+        },
+        {
+          "node": "ask"
+        }
+      ],
+      "nodes": {
+        "ask": {
+          "lines": [
+            "The help point crackles. \"Where are you trying to go?\""
+          ],
+          "choices": [
+            {
+              "text": "Who knows where Exit 0 is?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Gu's map"
+                  }
+                }
+              ],
+              "goto": "gu"
+            },
+            {
+              "text": "Who can open a locked shutter?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Service key"
+                  }
+                }
+              ],
+              "goto": "shen"
+            },
+            {
+              "text": "How do I get past the guard?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Player's pass"
+                  }
+                }
+              ],
+              "goto": "hana"
+            },
+            {
+              "text": "I have a map, a key and a pass.",
+              "if": [
+                {
+                  "has_item": "Gu's map"
+                },
+                {
+                  "has_item": "Service key"
+                },
+                {
+                  "has_item": "Player's pass"
+                }
+              ],
+              "goto": "ready"
+            },
+            {
+              "text": "Nowhere. Sorry."
+            }
+          ]
+        },
+        "gu": {
+          "lines": [
+            "\"An old man with a ladder, where the three colours cross in the passages. He'll want his painted arrows back.\"",
+            "\"One's by the red trains, under a poster. One's on a counter in the mall. One's at the far end of the green platform, round behind.\""
+          ],
+          "goto": "ask"
+        },
+        "shen": {
+          "lines": [
+            "\"The engineer under the clock in the hall. She's lost her son. He'll be under the clock as well.\"",
+            "There's a pause. \"We have two clocks,\" says the help point."
+          ],
+          "goto": "ask"
+        },
+        "hana": {
+          "lines": [
+            "\"With a player's pass. The player's by the Blue Line stairs in the mall, and she's got somebody else's case.\"",
+            "\"Whoever has hers took it to the blue platform. Find out his name first. He's a heavy sleeper.\""
+          ],
+          "goto": "ask"
+        },
+        "ready": {
+          "lines": [
+            "\"Then what are you talking to me for?\" says the help point. \"Up to the hall. The north corridor. Third shutter.\"",
+            "\"Tell us what it's like,\" it says."
+          ]
+        },
+        "done": {
+          "lines": [
+            "\"What was it like?\" says the help point.",
+            "You tell it. It takes a while. Nobody else presses the button."
+          ]
+        }
+      }
+    },
+    {
+      "id": "gu",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "node": "done"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_gu"
+            },
+            {
+              "has_item": "Red arrow"
+            },
+            {
+              "has_item": "Blue arrow"
+            },
+            {
+              "has_item": "Green arrow"
+            }
+          ],
+          "node": "all"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Red arrow"
+            },
+            {
+              "has_item": "Blue arrow"
+            },
+            {
+              "has_item": "Green arrow"
+            }
+          ],
+          "node": "mine"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_gu"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "An old man is holding a ladder with nobody on it.",
+            "\"Exit 0? Of course there's an Exit 0,\" he says. \"It was the front door. I painted the arrows to it myself. Enamel. Three coats.\"",
+            "\"Then they dug the mall, and moved the front round the side, and put printed signs on top of mine.\" He looks up at one. \"And now I can't find the way without them. Isn't that stupid?\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_gu"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "\"Any sign of my signs?\" says Old Gu. It isn't the first time he's said it."
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "\"There are three left. A red, a blue and a green. Bring me those, and I'll draw you a map.\""
+          ],
+          "choices": [
+            {
+              "text": "Where was the red one?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Red arrow"
+                  }
+                }
+              ],
+              "goto": "red"
+            },
+            {
+              "text": "Where was the blue one?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Blue arrow"
+                  }
+                }
+              ],
+              "goto": "blue"
+            },
+            {
+              "text": "Where was the green one?",
+              "if": [
+                {
+                  "not": {
+                    "has_item": "Green arrow"
+                  }
+                }
+              ],
+              "goto": "green"
+            },
+            {
+              "text": "I'll look."
+            }
+          ]
+        },
+        "red": {
+          "lines": [
+            "\"The red platform, at the end where nobody waits. There'll be a poster over it. They put a poster over everything.\""
+          ],
+          "goto": "ask"
+        },
+        "blue": {
+          "lines": [
+            "\"In the mall. It came down when they did the ceiling.\"",
+            "\"It's a good flat piece of metal. Somebody will be using it for something.\""
+          ],
+          "goto": "ask"
+        },
+        "green": {
+          "lines": [
+            "\"The green platform, right along past the last pillar, where it goes round behind. They stopped building there one day and never said why.\""
+          ],
+          "goto": "ask"
+        },
+        "mine": {
+          "lines": [
+            "An old man is holding a ladder with nobody on it. He sees what you've got under your arm, and lets go of the ladder.",
+            "\"Those are mine,\" he says. \"I mean, I painted those. I'm Gu. That's the way to the front door. Exit 0. Where did you find them?\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_gu"
+            }
+          ],
+          "goto": "all"
+        },
+        "all": {
+          "lines": [
+            "He lays them out on the floor, red, blue, green, and turns each one a little, until they agree.",
+            "\"There,\" he says. \"The north corridor. The third shutter. I must have walked past it ten thousand times.\" He draws it for you, with a cross.",
+            "Then he looks at the arrows, and doesn't pick them up."
+          ],
+          "then": [
+            {
+              "take_item": "Red arrow"
+            },
+            {
+              "take_item": "Blue arrow"
+            },
+            {
+              "take_item": "Green arrow"
+            },
+            {
+              "give_item": "Gu's map"
+            }
+          ],
+          "choices": [
+            {
+              "text": "They should go back up.",
+              "goto": "hung"
+            },
+            {
+              "text": "They're yours. Keep them.",
+              "goto": "kept"
+            }
+          ]
+        },
+        "hung": {
+          "lines": [
+            "\"Up? Where people can see?\" He already has one foot on the ladder.",
+            "\"You go on. By the time you're in there, they'll be in front of you.\""
+          ],
+          "then": [
+            {
+              "set_flag": "arrows_hung"
+            }
+          ]
+        },
+        "kept": {
+          "lines": [
+            "\"Mine,\" he says, to see how it sounds. He holds the red one against his chest like a hot-water bottle.",
+            "\"Inside, keep to the lamps. The dark ways don't go anywhere. I never painted those.\""
+          ]
+        },
+        "done": {
+          "lines": [
+            "\"The third shutter,\" says Old Gu. \"Not the second. The second was a broom cupboard.\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "shen",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Service key"
+            }
+          ],
+          "node": "after"
+        },
+        {
+          "if": [
+            {
+              "flag": "tao_found"
+            }
+          ],
+          "node": "reunion"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_shen"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "A woman in an orange vest is looking hard at everybody under about this height.",
+            "\"My son. Tao. A yellow cap. I told him: if we get separated, meet me under the clock.\"",
+            "\"I've been under the clock for forty minutes. He's never late. He's the only one of us who isn't.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_shen"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "She hasn't moved. \"Under the clock,\" says Shen. \"That's what I told him.\""
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "\"Have you seen him?\""
+          ],
+          "choices": [
+            {
+              "text": "Is this the only clock?",
+              "goto": "clock"
+            },
+            {
+              "text": "Would he come with a stranger?",
+              "goto": "word"
+            },
+            {
+              "text": "I'll keep my eyes open."
+            }
+          ]
+        },
+        "clock": {
+          "lines": [
+            "\"It's the clock,\" says Shen. She looks up at it. \"It's the only one I look at.\""
+          ],
+          "goto": "ask"
+        },
+        "word": {
+          "lines": [
+            "\"Good question. No. There's a word. Only family knows it.\"",
+            "She looks at you for a moment, the way she'd look at a cable. Then she lowers her voice. \"Pineapple bun.\""
+          ],
+          "then": [
+            {
+              "set_flag": "knows_the_word"
+            }
+          ],
+          "goto": "ask"
+        },
+        "reunion": {
+          "lines": [
+            "Tao is telling her about a train. She has one hand flat on top of his cap, as if he might float off.",
+            "\"He says he stood under the clock the whole time,\" says Shen. She looks at you. \"The whole time?\""
+          ],
+          "choices": [
+            {
+              "text": "The whole time.",
+              "goto": "kept"
+            },
+            {
+              "text": "He went to see the green trains first.",
+              "goto": "told"
+            }
+          ]
+        },
+        "kept": {
+          "lines": [
+            "\"Hm,\" says Shen.",
+            "Tao looks at his shoes. Then he looks at you as if you were a train."
+          ],
+          "then": [
+            {
+              "set_flag": "kept_taos_secret"
+            }
+          ],
+          "goto": "key"
+        },
+        "told": {
+          "lines": [
+            "\"Of course he did,\" says Shen. \"So would I have.\"",
+            "Tao stares at her. He hadn't known that about her."
+          ],
+          "then": [
+            {
+              "set_flag": "told_shen"
+            }
+          ],
+          "goto": "key"
+        },
+        "key": {
+          "lines": [
+            "\"Listen. If you need something opened, I've got keys to doors that aren't on the plan any more.\" She works one off the ring.",
+            "\"This does the old shutters. Don't ask me which. Bring it back when you've seen what's there. Or don't.\""
+          ],
+          "then": [
+            {
+              "give_item": "Service key"
+            }
+          ]
+        },
+        "after": {
+          "lines": [
+            "\"There are two clocks,\" says Shen. \"I've worked here for eleven years.\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "tao",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "met_tao"
+            }
+          ],
+          "node": "ask"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "A boy in a yellow cap is standing exactly under the cat clock.",
+            "\"Mum said to meet under the clock,\" he says. \"I'm under the clock. I'm not allowed to go with people.\"",
+            "He thinks about it. \"Unless they know the word.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_tao"
+            }
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "\"What's the word?\""
+          ],
+          "choices": [
+            {
+              "text": "Pineapple bun.",
+              "if": [
+                {
+                  "flag": "knows_the_word"
+                }
+              ],
+              "goto": "right"
+            },
+            {
+              "text": "Please?",
+              "goto": "please"
+            },
+            {
+              "text": "Abracadabra?",
+              "goto": "magic"
+            },
+            {
+              "text": "I'll find out."
+            }
+          ]
+        },
+        "please": {
+          "lines": [
+            "\"That's a good word,\" says Tao. \"It's not the word.\""
+          ],
+          "goto": "ask"
+        },
+        "magic": {
+          "lines": [
+            "He looks at you with real pity."
+          ],
+          "goto": "ask"
+        },
+        "right": {
+          "lines": [
+            "His shoulders come down by about ten centimetres.",
+            "\"She's at the other clock, isn't she,\" says Tao. \"I know the way. I went to see the green trains before. Only three of them.\"",
+            "\"Don't tell Mum,\" he says, and he's off, through everybody's knees."
+          ],
+          "then": [
+            {
+              "set_flag": "tao_found"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hana",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "erhu_back"
+            }
+          ],
+          "node": "playing"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_hana"
+            },
+            {
+              "has_item": "Erhu case"
+            }
+          ],
+          "node": "give"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Erhu case"
+            }
+          ],
+          "node": "mine"
+        },
+        {
+          "if": [
+            {
+              "flag": "met_hana"
+            }
+          ],
+          "node": "again"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "A musician is looking into an open case. There's no instrument in it.",
+            "\"I put it down by the lockers for one minute,\" she says. \"Same size, same black. Somebody took mine and left me this.\"",
+            "\"It's an erhu. Two strings. It was my grandmother's, and it's never liked anybody but us.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_hana"
+            }
+          ],
+          "goto": "ask"
+        },
+        "again": {
+          "lines": [
+            "\"No?\" says Hana. She taps a rhythm on the empty case."
+          ],
+          "goto": "ask"
+        },
+        "ask": {
+          "lines": [
+            "\"I can't play an office,\" she says."
+          ],
+          "choices": [
+            {
+              "text": "What's in the case?",
+              "goto": "inside"
+            },
+            {
+              "text": "You have a pass for the north corridor?",
+              "goto": "pass"
+            },
+            {
+              "text": "I'll find it."
+            }
+          ]
+        },
+        "inside": {
+          "lines": [
+            "\"Cards, and a tie. Have a look, it's there on the floor. It felt rude to.\""
+          ],
+          "goto": "ask"
+        },
+        "pass": {
+          "lines": [
+            "\"Best echo in the station. No people, but a very good echo.\"",
+            "\"I'd lend it to you. I'd lend it to anybody who came back with my erhu.\""
+          ],
+          "goto": "ask"
+        },
+        "mine": {
+          "lines": [
+            "A musician is looking into an open case with no instrument in it. Then she's looking at the one on your back.",
+            "\"That's mine,\" says Hana. \"That's my erhu. I put it down by the lockers for one minute.\""
+          ],
+          "then": [
+            {
+              "set_flag": "met_hana"
+            }
+          ],
+          "goto": "give"
+        },
+        "give": {
+          "lines": [
+            "She opens it before you've let go. She plucks one string, and winces, and then she smiles.",
+            "\"He's carried it flat,\" she says. \"It's been asleep.\"",
+            "\"I'm not going anywhere today. Take my pass. If the guard asks, you turn my pages.\" She's already tuning. \"I don't have any pages.\""
+          ],
+          "then": [
+            {
+              "take_item": "Erhu case"
+            },
+            {
+              "set_flag": "erhu_back"
+            },
+            {
+              "give_item": "Player's pass"
+            }
+          ]
+        },
+        "playing": {
+          "lines": [
+            "Hana plays something slow. It sounds like somebody nearly saying something.",
+            "People slow down as they go by. They think it's their own idea."
+          ]
+        }
+      }
+    },
+    {
+      "id": "ide",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Business card"
+            }
+          ],
+          "node": "card"
+        },
+        {
+          "node": "sleep"
+        }
+      ],
+      "nodes": {
+        "sleep": {
+          "lines": [
+            "A man in a gray suit is asleep, sitting up. There's a long black case beside him.",
+            "\"...in the third quarter...\" he says, and sleeps on. He might wake up for his name. You don't know his name."
+          ]
+        },
+        "card": {
+          "lines": [
+            "A man in a gray suit is asleep, sitting up. There's a long black case beside him."
+          ],
+          "choices": [
+            {
+              "text": "Mr. Ide? Harbour Insurance?",
+              "goto": "wake"
+            },
+            {
+              "text": "Let him sleep."
+            }
+          ]
+        },
+        "wake": {
+          "lines": [
+            "\"Present!\" He's on his feet. He sees the card in your hand. Then he sees the case.",
+            "\"This isn't... It was so light. I thought I was just having a good day.\"",
+            "\"There's a girl who plays one of these, by the Blue Line stairs. I go the long way round every morning, to hear it.\" He goes red. \"Oh, no,\" he says."
+          ],
+          "choices": [
+            {
+              "text": "Come and hear it now.",
+              "goto": "invite"
+            },
+            {
+              "text": "I'll take it back to her.",
+              "goto": "alone"
+            }
+          ]
+        },
+        "invite": {
+          "lines": [
+            "\"I have a two o'clock,\" says Mr. Ide. He looks at the platform clock, and goes on looking at it, until it's five past.",
+            "\"I'll wash my face,\" he says. \"You take it. I'd drop it.\""
+          ],
+          "then": [
+            {
+              "set_flag": "ide_invited"
+            },
+            {
+              "set_flag": "erhu_found"
+            },
+            {
+              "give_item": "Erhu case"
+            }
+          ]
+        },
+        "alone": {
+          "lines": [
+            "\"Tell her... no. Tell her it was in good hands,\" says Mr. Ide. \"They were asleep. But they were good.\"",
+            "He runs for a train. It isn't his, but he gets it."
+          ],
+          "then": [
+            {
+              "set_flag": "erhu_found"
+            },
+            {
+              "give_item": "Erhu case"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "guard",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Player's pass"
+            }
+          ],
+          "node": "pass"
+        },
+        {
+          "node": "no"
+        }
+      ],
+      "nodes": {
+        "no": {
+          "lines": [
+            "\"North corridor. Staff only,\" says the guard. \"And players, if they've got a pass.\""
+          ],
+          "choices": [
+            {
+              "text": "I'm looking for Exit 0.",
+              "goto": "father"
+            },
+            {
+              "text": "All right."
+            }
+          ]
+        },
+        "father": {
+          "lines": [
+            "\"So was my father,\" says the guard. \"Every Sunday. He said it was the best door in the city.\"",
+            "He looks sorry. \"It's still staff only.\""
+          ]
+        },
+        "pass": {
+          "lines": [
+            "\"That's Hana's pass.\" He looks at you, and at the pass. \"And you'd be...\"",
+            "You turn her pages.",
+            "\"She doesn't have any pages,\" says the guard. He thinks about this for exactly as long as he has to, and steps aside."
+          ],
+          "then": [
+            {
+              "set_flag": "corridor_open"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "kiosk",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Blue arrow"
+            }
+          ],
+          "node": "traded"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "node": "traded"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Hot coffee"
+            }
+          ],
+          "node": "trade"
+        },
+        {
+          "if": [
+            {
+              "flag": "kiosk_wants_coffee"
+            }
+          ],
+          "node": "waiting"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"Magazines, gum, umbrellas. Is it raining? I've been down here since five.\"",
+            "His change is lying on an old enamel sign. There's a blue arrow on it, painted by hand."
+          ],
+          "choices": [
+            {
+              "text": "Could I have that sign?",
+              "goto": "swap"
+            },
+            {
+              "text": "Just looking."
+            }
+          ]
+        },
+        "swap": {
+          "lines": [
+            "\"My change tray? It's a good tray.\" He yawns so far that you can see it's true about five o'clock.",
+            "\"Swap you for a coffee. A hot one. There's one machine that does them, in the passages, down a way that doesn't go anywhere. I can't leave the till.\""
+          ],
+          "then": [
+            {
+              "set_flag": "kiosk_wants_coffee"
+            }
+          ]
+        },
+        "waiting": {
+          "lines": [
+            "\"Hot,\" says the kiosk man, with his eyes shut. \"In the passages. North side. It hums.\""
+          ]
+        },
+        "trade": {
+          "lines": [
+            "He smells it before he sees it. \"Is that hot?\""
+          ],
+          "choices": [
+            {
+              "text": "It's yours, for the sign.",
+              "goto": "done"
+            },
+            {
+              "text": "It's mine."
+            }
+          ]
+        },
+        "done": {
+          "lines": [
+            "He tips his change into his cap and gives you the sign, still warm from the till.",
+            "\"Everything points somewhere,\" he says to the coffee."
+          ],
+          "then": [
+            {
+              "take_item": "Hot coffee"
+            },
+            {
+              "give_item": "Blue arrow"
+            }
+          ]
+        },
+        "traded": {
+          "lines": [
+            "\"Magazines, gum, umbrellas,\" says the kiosk man, wide awake. \"It IS raining. I asked somebody.\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "coffee",
+      "start": [
+        {
+          "if": [
+            {
+              "has_item": "Hot coffee"
+            }
+          ],
+          "node": "empty"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Blue arrow"
+            }
+          ],
+          "node": "empty"
+        },
+        {
+          "if": [
+            {
+              "has_item": "Gu's map"
+            }
+          ],
+          "node": "empty"
+        },
+        {
+          "node": "ask"
+        }
+      ],
+      "nodes": {
+        "ask": {
+          "lines": [
+            "A brown machine hums to itself at the end of a way that doesn't go anywhere. HOT, it says. There's a coin in the slot already."
+          ],
+          "choices": [
+            {
+              "text": "Press the button.",
+              "goto": "drop"
+            },
+            {
+              "text": "Leave it."
+            }
+          ]
+        },
+        "drop": {
+          "lines": [
+            "It falls with a bang they must have heard on the blue platform."
+          ],
+          "then": [
+            {
+              "give_item": "Hot coffee"
+            }
+          ]
+        },
+        "empty": {
+          "lines": [
+            "SOLD OUT, says the machine. It sounds proud of it."
+          ]
+        }
+      }
+    },
+    {
+      "id": "poster",
+      "start": [
+        {
+          "node": "ask"
+        }
+      ],
+      "nodes": {
+        "ask": {
+          "lines": [
+            "MIND THE GAP, says a poster. One corner has come away from the wall. There's something hard underneath."
+          ],
+          "choices": [
+            {
+              "text": "Peel it off.",
+              "goto": "peel"
+            },
+            {
+              "text": "Mind the gap."
+            }
+          ]
+        },
+        "peel": {
+          "lines": [
+            "Under the poster there's another sign, an old one, enamel. A red arrow, painted by hand. You can see where the brush turned.",
+            "It comes off the wall as if it had been waiting to be asked."
+          ],
+          "then": [
+            {
+              "set_flag": "red_arrow_found"
+            },
+            {
+              "give_item": "Red arrow"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lin",
+      "start": [
+        {
+          "if": [
+            {
+              "flag": "found_lin"
+            }
+          ],
+          "node": "after"
+        },
+        {
+          "node": "hello"
+        }
+      ],
+      "nodes": {
+        "hello": {
+          "lines": [
+            "\"You took your time,\" says Lin. She's under the lantern, exactly where she said she'd be."
+          ],
+          "choices": [
+            {
+              "text": "There is no Exit 0. Everybody said so.",
+              "goto": "said"
+            },
+            {
+              "text": "You could have said \"the big lantern\".",
+              "goto": "lantern"
+            }
+          ]
+        },
+        "said": {
+          "lines": [
+            "\"And here you are,\" says Lin."
+          ],
+          "goto": "home"
+        },
+        "lantern": {
+          "lines": [
+            "\"I said Exit 0,\" says Lin. \"It's written on it.\" It is written on it."
+          ],
+          "goto": "home"
+        },
+        "home": {
+          "lines": [
+            "\"Grandpa used to meet me here. I come in by the side gate, over there. I thought you'd be ten minutes.\"",
+            "She looks past you, at the open door, and the warm light in it. \"How did you get that open?\"",
+            "So you tell her. About the arrows, and the two clocks, and the wrong case. It gets dark while you're telling it, and the lantern comes on, and people start to come up the stairs."
+          ],
+          "then": [
+            {
+              "set_flag": "found_lin"
+            },
+            {
+              "give_item": "Photograph"
+            },
+            {
+              "warp": "Plaza 23 15"
+            },
+            {
+              "say": [
+                "EXIT ZERO",
+                "Thank you for getting lost. The station is still open, if you'd like to walk around in it. Talk to Lin when you're hungry."
+              ]
+            }
+          ]
+        },
+        "after": {
+          "lines": [
+            "\"Forty-four exits,\" says Lin. \"I've counted. You only ever need the one.\"",
+            "\"Noodles?\" she says."
+          ],
+          "choices": [
+            {
+              "text": "Noodles.",
+              "then": [
+                {
+                  "ending": "noodles"
+                }
+              ]
+            },
+            {
+              "text": "In a minute.",
+              "goto": "minute"
+            }
+          ]
+        },
+        "minute": {
+          "lines": [
+            "\"I'll be under the lantern,\" says Lin."
+          ]
+        }
+      }
+    }
+  ]
+}

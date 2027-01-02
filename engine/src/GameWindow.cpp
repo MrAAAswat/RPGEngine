@@ -4,6 +4,30 @@
 
 #include <SDL.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <SDL_syswm.h>
+#include <windows.h>
+#endif
+
+namespace {
+#ifdef _WIN32
+// The window, if it is fullscreen and not minimised, and its screen's rectangle.
+HWND FullscreenOn(SDL_Window* window, RECT& screen) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!window || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) || !SDL_GetWindowWMInfo(window, &info)) return nullptr;
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfo(MonitorFromWindow(info.info.win.window, MONITOR_DEFAULTTONEAREST), &monitor)) return nullptr;
+    screen = monitor.rcMonitor;
+    return info.info.win.window;
+}
+#endif
+}  // namespace
+
 void GameWindow::PrepareDpi() {
     // Windows: per-monitor DPI aware, so the window isn't drawn small and then
     // blurred up by the system. (Other systems ignore the hint.)
@@ -37,6 +61,18 @@ void GameWindow::SetFullscreen(bool on) {
     if (!m_Window || on == IsFullscreen()) return;
     if (SDL_SetWindowFullscreen(m_Window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
         LOG_WARN("GameWindow: could not {} fullscreen: {}", on ? "go" : "leave", SDL_GetError());
+    KeepOffExclusive();
+}
+
+void GameWindow::KeepOffExclusive() {
+#ifdef _WIN32
+    RECT screen, now;
+    if (!IsFullscreen()) return;
+    HWND window = FullscreenOn(m_Window, screen);
+    if (!window || !GetWindowRect(window, &now) || !EqualRect(&now, &screen)) return;
+    SetWindowPos(window, nullptr, screen.left, screen.top - 1, screen.right - screen.left, screen.bottom - screen.top + 1,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
 }
 
 bool GameWindow::IsFullscreen() const {
@@ -59,6 +95,11 @@ void GameWindow::DrawableSize(int& width, int& height) const {
     width = m_VirtualWidth;
     height = m_VirtualHeight;
     if (m_Window) SDL_GL_GetDrawableSize(m_Window, &width, &height);
+#ifdef _WIN32
+    // Without the row above the screen (KeepOffExclusive): OpenGL counts from the bottom, so nothing moves.
+    RECT screen;
+    if (IsFullscreen() && FullscreenOn(m_Window, screen) && height == screen.bottom - screen.top + 1) --height;
+#endif
 }
 
 bool GameWindow::RestoredSize(int& width, int& height) const {

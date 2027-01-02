@@ -935,6 +935,38 @@ TEST_F(MapViewerModelTest, NpcFieldChangeIsOneUndoStep) {
     EXPECT_EQ(m.NpcEntry(103)["then"], then);
 }
 
+// A first conversation changes the person and dialogues.json, which may not be there yet: one undo step.
+TEST_F(MapViewerModelTest, LettingThePlayerChooseIsOneStepOverBothFiles) {
+    f.Data("npcs.json", R"({"npcs": [
+  {"id": 103, "name": "Old man", "texture": "Chief", "dialogue": [{"lines": ["Tea?"]}]},
+  {"id": 104, "texture": "Chief", "dialogue": [{"lines": ["A"]}, {"lines": ["B"]}]}
+]})");
+    const std::string npcs = f.Root() + "/data/npcs.json", dialogues = f.Root() + "/data/dialogues.json";
+    std::filesystem::remove(std::filesystem::u8path(dialogues));
+    const std::string before = Bytes(npcs);
+    MapViewerModel m = Model();
+    std::string tree;
+    EXPECT_FALSE(m.LetThemChoose(104, &tree));
+    EXPECT_NE(m.statusLine.find("They say other things at other moments"), std::string::npos) << m.statusLine;
+    EXPECT_FALSE(m.LetThemChoose(999, &tree));
+    EXPECT_EQ(Bytes(npcs), before);
+    for (const std::string& had : {std::string(), std::string("{ \"dialogues\": [] }\n")}) {
+        if (!had.empty()) f.Data("dialogues.json", had);
+        ASSERT_TRUE(m.LetThemChoose(103, &tree)) << m.statusLine;
+        EXPECT_EQ(tree, "old_man");
+        EXPECT_EQ(m.NpcEntry(103)["dialogue"], "old_man");
+        EXPECT_NE(Bytes(dialogues).find("\"lines\": [\"Tea?\"]"), std::string::npos) << Bytes(dialogues);
+        EXPECT_FALSE(m.LetThemChoose(103, &tree));   // they have one now
+        ASSERT_TRUE(m.Undo()) << m.statusLine;
+        EXPECT_FALSE(m.CanUndo());
+        EXPECT_EQ(Bytes(npcs), before);
+        EXPECT_EQ(std::filesystem::exists(std::filesystem::u8path(dialogues)), !had.empty());
+        if (!had.empty()) {
+            EXPECT_EQ(Bytes(dialogues), had);
+        }
+    }
+}
+
 TEST_F(MapViewerModelTest, AnIdThatIsNoNumberHidesNoOtherNpc) {
     f.Data("npcs.json", R"({"npcs": [{"id": "x", "texture": "Chief"}, {"id": 103, "texture": "Chief", "sightRange": "x"}]})");
     MapViewerModel m = Model();

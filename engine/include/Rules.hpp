@@ -56,6 +56,7 @@ public:
     virtual void Warp(const std::string& mapFile, int x, int y) = 0;
     virtual void StartDialogue(const std::string& id) = 0;   // dialogues.json
     virtual void OpenScreen(const std::string& name) = 0;     // one of the game's screens
+    virtual void ShowEnding(const std::string& id) = 0;       // story.json; only asks: it opens when nothing else is open
 };
 
 // The shape of a kind's argument (or of an event's field), for tools: the
@@ -110,6 +111,7 @@ struct KindInfo {
     std::string topic;      // what its argument names: "flag", "clue", "item", or ""
     Use use = Use::NONE;    // what it does with that
     ArgSpec spec;           // the argument's shape, typed
+    std::string plain = "";   // what the Studio's forms call it ("remember"); "": its real name
 };
 
 // What an event is, for people and tools.

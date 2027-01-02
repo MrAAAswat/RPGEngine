@@ -13,21 +13,26 @@ expect settings.vsync true
 expect settings.scale "fit"
 dump settings
 
-press Down                  # Fullscreen
-press Down                  # Vsync
+press Down                  # Screen
 press Down                  # Picture
+press Right                 # the choice to the right; again changes nothing
+expect settings.scale "integer"
 press Right
 expect settings.scale "integer"
 dump settings_sharp
-press Right
-expect settings.scale "fit"
-press Up                    # Vsync
 press Left
+expect settings.scale "fit"
+press Down                  # Vsync
+press Z                     # the other choice
 expect settings.vsync false
-press Up                    # Fullscreen
+press Up                    # Picture
+press Up                    # Screen
+press Left
+expect settings.fullscreen false
 press Right
 expect settings.fullscreen true
-press Z                     # closes (and saves)
+dump settings_fullscreen
+press X                     # closes (and saves)
 wait 5
 expect state TITLE
 expect settings.fullscreen true
