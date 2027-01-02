@@ -4,6 +4,7 @@
 // the panel reads them again.
 #include "ContentTools.hpp"
 #include "EditorContext.hpp"
+#include "ImGuiClick.hpp"
 #include "ResourcePaths.hpp"
 #include "StoryPanel.hpp"
 #include "TestHelpers.hpp"
@@ -92,6 +93,11 @@ protected:
         if (shift) io.AddKeyEvent(ImGuiMod_Shift, false);
         Frame();
     }
+    bool Click(const char* window, ImGuiClick::Path path) { return ImGuiClick::Click([this] { Frame(); }, window, path); }
+    bool Pick(const char* window, ImGuiClick::Path list, ImGuiClick::Path option) {
+        return ImGuiClick::Pick([this] { Frame(); }, window, list, option);
+    }
+    nlohmann::json Read(const std::string& file) const { return nlohmann::json::parse(Data().at(file)); }
     void Type(const char* text) {
         Press(ImGuiKey_A, true);   // over what the box holds
         ImGui::GetIO().AddInputCharactersUTF8(text);
@@ -195,6 +201,83 @@ TEST_F(StoryPanelTest, ANewNodeOnTheDialogueCanvasIsLinkedAndUndone) {
 }
 
 namespace {
+// The endings view, as somebody uses it: an ending made, its page written, what comes after it,
+// three places that lead to it, one shown and one taken away; and every step undone.
+TEST_F(StoryPanelTest, AnEndingIsMadeInTheEndingsView) {
+    ASSERT_TRUE(panel->OpenEndings());
+    EXPECT_TRUE(panel->Editing());
+    EXPECT_TRUE(panel->EndingsOpen());
+    Frames(2);
+    ASSERT_TRUE(Click("/endings_", {"+ new ending..."}));
+    Frames(2);
+    Type("The last bus");
+    Press(ImGuiKey_Enter);
+    EXPECT_EQ(panel->Status(), "Saved: new ending \"The last bus\" (the_last_bus).");
+    EXPECT_EQ(panel->OpenEnding(), "the_last_bus");
+    Frames(2);
+    const auto ending = [&] { return Read("story.json")["endings"][0]; };
+
+    ASSERT_TRUE(Click("/ending_", {"pages", 0, "##lines"}));
+    Type("You missed it.");
+    Press(ImGuiKey_Enter);
+    ImGui::GetIO().AddInputCharactersUTF8("It rains.");
+    Frame();
+    Press(ImGuiKey_Enter, true);
+    EXPECT_EQ(ending()["pages"][0]["lines"], nlohmann::json({"You missed it.", "It rains."})) << panel->Status();
+    ASSERT_TRUE(Click("/ending_", {"the player goes on"}));
+    EXPECT_EQ(ending()["goOn"], true);
+    EXPECT_EQ(ending()["once"], true);
+    ASSERT_TRUE(Click("/ending_", {"only the first time"}));
+    EXPECT_FALSE(ending().contains("once"));
+
+    // Talking to somebody, if they have something.
+    ASSERT_TRUE(Pick("/ending_", {"##when"}, {"talks to somebody"}));
+    ASSERT_TRUE(Pick("/ending_", {"##which"}, {"105", "###person"}));
+    ASSERT_TRUE(Pick("/ending_", {"##only"}, {"has an item"}));
+    ASSERT_TRUE(Pick("/ending_", {"##only which"}, {"StudentCard"}));
+    ASSERT_TRUE(Click("/ending_", {"Add"}));
+    EXPECT_EQ(panel->Status(), "Saved: the ending \"the_last_bus\" comes when the player talks to NPC 105.");
+    const nlohmann::json npcs = Read("npcs.json")["npcs"];
+    nlohmann::json guard;
+    for (const auto& npc : npcs)
+        if (npc["id"] == 105) guard = npc;
+    EXPECT_EQ(guard["then"][0], nlohmann::json::parse(R"({"if": [{"has_item": "StudentCard"}], "then": [{"ending": "the_last_bus"}]})"));
+    // An answer, and a moment.
+    ASSERT_TRUE(Pick("/ending_", {"##when"}, {"picks an answer in a conversation"}));
+    ASSERT_TRUE(Pick("/ending_", {"##which"}, {"exam_clerk/ask/0", "###answer"}));
+    ASSERT_TRUE(Click("/ending_", {"Add"}));
+    ASSERT_TRUE(Pick("/ending_", {"##when"}, {"reaches a moment of the story"}));
+    ASSERT_TRUE(Pick("/ending_", {"##which"}, {"professor_questioned", "###moment"}));
+    ASSERT_TRUE(Click("/ending_", {"Add"}));
+    EXPECT_EQ(Read("triggers.json")["triggers"].back()["situation"], "professor_questioned");
+    ASSERT_EQ(panel->EndingPlaces().size(), 3u);
+    EXPECT_EQ(panel->EndingPlaces()[0], "talks to NPC 105 (Security1), only if they have StudentCard");
+    EXPECT_EQ(panel->EndingPlaces()[1].rfind("answers \"", 0), 0u) << panel->EndingPlaces()[1];
+    EXPECT_EQ(panel->EndingPlaces()[2].rfind("reaches \"", 0), 0u) << panel->EndingPlaces()[2];
+
+    ASSERT_TRUE(Click("/ending_", {"places", 0, "x"}));
+    EXPECT_EQ(Data().at("npcs.json"), before.at("npcs.json"));
+    ASSERT_TRUE(Click("/ending_", {"places", 0, "show"}));   // the answer, in its conversation
+    EXPECT_FALSE(panel->EndingsOpen());
+    EXPECT_EQ(panel->OpenTree(), "exam_clerk");
+    EXPECT_EQ(panel->OpenNode(), "ask");
+    ASSERT_TRUE(panel->Select("ending:the_last_bus"));
+    EXPECT_TRUE(panel->EndingsOpen());
+    Frames(2);
+    ASSERT_TRUE(Click("/ending_", {"places", 1, "show"}));   // the moment, among the story's blocks
+    EXPECT_FALSE(panel->EndingsOpen());
+    EXPECT_EQ(panel->Selected(), "situation:professor_questioned");
+
+    panel->OpenEndings();
+    Frames(2);
+    ASSERT_TRUE(Click("/ending_", {"Take this ending away"}));
+    EXPECT_EQ(panel->Status().rfind("Not changed: this leads to \"the_last_bus\" still: ", 0), 0u) << panel->Status();
+    for (int i = 0; i < 12; ++i) Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), before);   // all of it was this panel's undo
+    EXPECT_EQ(panel->OpenEnding(), "");
+    EXPECT_FALSE(panel->Select("ending:the_last_bus"));
+}
+
 // A file saved half typed changes nothing on the panel until it is whole again: the
 // conversation stays open, and so does a story that has only endings.
 class StoryPanelHalfTypedTest : public StoryPanelTest {
@@ -245,6 +328,8 @@ TEST_F(StoryPanelOnABuildCopyTest, IsNotEditedUnlessAllowed) {
     EXPECT_FALSE(panel->Editing());
     EXPECT_NE(panel->Status().find("build folder's copy"), std::string::npos) << panel->Status();
     EXPECT_FALSE(panel->OpenForm("rename"));
+    EXPECT_FALSE(panel->OpenEndings());
+    EXPECT_FALSE(panel->EndingsOpen());
     Frames(2);
     EXPECT_EQ(Data(), before);
     panel->AllowBuildCopy(true);   // --edit-copy

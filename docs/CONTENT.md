@@ -275,6 +275,20 @@ and the effect `{"ending": "delivered"}` shows them, wherever effects can be: an
 fails on one whose way nobody can walk. The story search takes an ending as it takes `say` and plays on:
 what a game over cuts off isn't noticed (a `note:` line says so).
 
+**Without JSON:** **Endings...** in the story view (the studio's Story tab; **Game > Endings...** opens it there).
+
+- **+ new ending...** asks for its title. Then write its pages: what each says, *only if* something holds,
+  and what it says *otherwise*. **^** and **v** change their order.
+- **Then**: the game is over, or the player goes on (*only the first time*, if you like).
+- **It happens when the player...** talks to somebody, picks an answer in a conversation, walks into a
+  zone, comes to a map, gets an item or reaches a moment of the story; *and only if* they have an item or
+  picked a remembered choice, or not. **Add** writes it where it belongs, and **Where it happens** lists every
+  place that leads there, also those written by hand: **show** goes to it, **x** takes it away. One that stands
+  among other steps has no **x**: change it there.
+- On somebody who has a conversation, *talks to* comes after it, whatever the player answered. For one
+  answer only, take *picks an answer in a conversation*.
+- If several endings stand on one person, they are asked from the top: put the one with an *only if* first.
+
 **Choices are flags.** An answer's `then` sets one (`picked_read_it`), and anything later asks for it:
 an NPC's lines, who is there, a trigger, a page. List it in `story.json`'s `flags` with `"choice": true`:
 
@@ -340,7 +354,7 @@ before its first change.
 - **+ situation**: its title (the id is made from it), its quest, and what it comes after (the
   selected situation, to start with). It goes into story.json after that one; a game without a
   story.json gets one.
-- Select a situation to change its title, quest, *it ends its quest*, what it is about, what it comes
+- Select a situation to change its title, quest, *the last part of its quest*, what it is about, what it comes
   after (**x** takes one away; **+ comes after...** lists only those that wouldn't make a circle) and
   **When**, the conditions, picked from lists as in the person window.
 - **When it is reached**: **+ do something when it is reached** adds a `SituationReached` trigger to

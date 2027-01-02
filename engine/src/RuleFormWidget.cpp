@@ -19,12 +19,13 @@ std::string s_Text;
 bool TextField(const char* label, std::string& value, float width, bool lines = false) {
     const ImGuiID id = ImGui::GetID(label);
     std::string shown = s_Typing == id ? s_Text : value;
-    char buffer[2048];
-    std::snprintf(buffer, sizeof(buffer), "%s", shown.c_str());
-    if (lines) ImGui::InputTextMultiline(label, buffer, sizeof(buffer), ImVec2(width, ImGui::GetTextLineHeight() * 3.6f));
+    std::vector<char> room(std::max<size_t>(2048, shown.size() + 1024));   // never cuts what is there
+    char* buffer = room.data();
+    std::copy(shown.begin(), shown.end(), room.begin());
+    if (lines) ImGui::InputTextMultiline(label, buffer, room.size(), ImVec2(width, ImGui::GetTextLineHeight() * 3.6f));
     else {
         ImGui::SetNextItemWidth(width);
-        ImGui::InputText(label, buffer, sizeof(buffer));
+        ImGui::InputText(label, buffer, room.size());
     }
     if (ImGui::IsItemActive()) {
         s_Typing = id;

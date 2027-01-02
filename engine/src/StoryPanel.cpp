@@ -95,6 +95,7 @@ const char* FormTitle(const std::string& form) {
     if (form == "flag") return "New flag";
     if (form == "rename") return "Rename a flag";
     if (form == "node") return "New node";
+    if (form == "ending") return "New ending";
     return "Take a situation away";
 }
 
@@ -254,8 +255,10 @@ bool StoryPanel::Select(const std::string& id) {
         const auto ref = StoryRef::Parse(id);
         if (ref && OpenDialogue(ref->id, NodeInPointer(ref->pointer))) return true;
     }
+    if (id.rfind("ending:", 0) == 0) return OpenEndings(id.substr(7));
     if (!m_Model->Select(id)) return false;
     CloseDialogue();
+    m_EndingsOpen = false;
     m_CentreOn = m_Model->Selected();
     return true;
 }
@@ -268,7 +271,9 @@ void StoryPanel::Draw(EditorContext& context) {
         std::min(static_cast<float>(std::max<size_t>(m_Model->Findings().size(), 1)), 4.0f) * line + 16.0f;
     const ImVec2 room = ImGui::GetContentRegionAvail();
     const float height = std::max(room.y - findings - line - 12.0f, 100.0f);
-    if (!m_Tree.empty()) {   // a conversation, its node beside it
+    if (m_EndingsOpen) {
+        DrawEndings(context, room.x, height);
+    } else if (!m_Tree.empty()) {   // a conversation, its node beside it
         RefreshTree();
         if (room.x >= 2.6f * DETAILS_W) {
             DrawDialogueCanvas(room.x - DETAILS_W - ImGui::GetStyle().ItemSpacing.x, height);
@@ -295,7 +300,8 @@ void StoryPanel::Draw(EditorContext& context) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool keys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput;
     if (keys && ImGui::IsKeyPressed(ImGuiKey_Escape) && m_Form.empty()) {
-        if (!m_Tree.empty() && !m_Node.empty()) m_Node.clear();
+        if (m_EndingsOpen) m_EndingsOpen = false;
+        else if (!m_Tree.empty() && !m_Node.empty()) m_Node.clear();
         else if (!m_Tree.empty()) CloseDialogue();
         else m_Model->ClearSelection();
     }
@@ -389,11 +395,17 @@ void StoryPanel::DrawToolbar() {
             ImGui::EndCombo();
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("show a conversation of dialogues.json on the canvas: its nodes and choices");
-        if (!m_Tree.empty()) {
-            SameLineIfFits(ToolWindow::ButtonWidth("< the story"));
-            if (ImGui::Button("< the story")) CloseDialogue();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("back to the story's blocks (Esc)");
+    }
+    SameLineIfFits(ToolWindow::ButtonWidth("Endings..."));
+    if (ImGui::Button("Endings...")) OpenEndings();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("how the game can end: what the player reads, and what leads there");
+    if (!m_Tree.empty() || m_EndingsOpen) {
+        SameLineIfFits(ToolWindow::ButtonWidth("< the story"));
+        if (ImGui::Button("< the story")) {
+            CloseDialogue();
+            m_EndingsOpen = false;
         }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("back to the story's blocks (Esc)");
     }
     SameLineIfFits(ToolWindow::CheckWidth("EDIT"), 24);
     const std::string why = WhyNotEditable();
@@ -690,11 +702,16 @@ void StoryPanel::DrawFindings(float height) {
 }
 
 void StoryPanel::Choose(const std::string& id) {
+    if (id.rfind("ending:", 0) == 0) {
+        OpenEndings(id.substr(7));
+        return;
+    }
     const std::string before = m_Model->Selected();
     if (!m_Model->Select(id)) {
         m_Status = "Nothing in the story is called " + id + ".";
         return;
     }
+    m_EndingsOpen = false;
     if (!before.empty() && before != m_Model->Selected()) m_Back.push_back(before);
     if (m_Back.size() > 50) m_Back.erase(m_Back.begin());
     m_CentreOn = m_Model->Selected();
@@ -861,6 +878,8 @@ bool StoryPanel::OpenForm(const std::string& form) {
         else
             for (const auto& q : story.Quests())
                 if (q.main) m_FormQuest = q.id;
+    } else if (form == "ending") {
+        // only its title
     } else if (form == "flag") {
         m_FormSituation = topic == "situation" && story.Find(name) ? name : "";
         m_FirstUse = static_cast<int>(m_FormSituation.empty() ? StoryEditor::FirstUse::NONE
@@ -913,7 +932,8 @@ void StoryPanel::DrawSituationForm(const std::string& id, std::string& pick) {
         ImGui::EndCombo();
     }
     bool ends = s.contains("ends") && s["ends"].is_boolean() && s["ends"].get<bool>();
-    if (ImGui::Checkbox("it ends its quest", &ends)) set("ends", ends);
+    if (ImGui::Checkbox("the last part of its quest", &ends)) set("ends", ends);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("the quest is done then; the game goes on (Endings... is where a game ends)");
     ImGui::TextDisabled("about it, for people:");
     std::string about = Text(s, "about");
     if (Paragraph("##about", about, room)) set("about", about);
@@ -1073,6 +1093,9 @@ void StoryPanel::DrawForms() {
         }
         ImGui::TextUnformatted("It comes after:");
         situations("##after", m_FormAfter, "(nothing: it can happen from the start)");
+    } else if (m_Form == "ending") {
+        ImGui::TextUnformatted("Its title, which the player reads above its page:");
+        go |= typed("##title", m_TypedName, sizeof m_TypedName, true);
     } else if (m_Form == "flag") {
         ImGui::TextUnformatted("Its name (letters, digits and _):");
         go |= typed("##name", m_TypedName, sizeof m_TypedName, true);
@@ -1141,6 +1164,10 @@ void StoryPanel::DrawForms() {
             std::string id;
             edit = StoryEditor::NewSituation(m_Root, m_TypedName, m_FormQuest, m_FormAfter, &id);
             select = "situation:" + id;
+        } else if (m_Form == "ending") {
+            std::string id;
+            edit = EndingEditor::New(m_Root, m_TypedName, &id);
+            select = "ending:" + id;
         } else if (m_Form == "flag") {
             edit = StoryEditor::NewFlag(m_Root, *index, m_TypedName, m_TypedAbout, m_FormSituation,
                                         static_cast<StoryEditor::FirstUse>(m_FirstUse));
@@ -1242,6 +1269,7 @@ bool StoryPanel::OpenDialogue(const std::string& tree, const std::string& node) 
         return false;
     }
     if (tree != m_Tree) m_TreeFit = true;
+    m_EndingsOpen = false;
     m_Tree = tree;
     RefreshTree();
     m_Node = node == DialogueGraph::START || m_TreeGraph.Find(node) ? node : "";

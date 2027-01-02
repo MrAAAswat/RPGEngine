@@ -61,6 +61,10 @@ std::vector<Found> Places(const std::string& root, const StoryIndex& index, cons
 // Takes the step away: it stands alone, or in an "if" that does nothing else. A list
 // of steps with nothing left goes too, and so does a trigger. Refused for anything else.
 Edit RemovePlace(const std::string& root, const std::string& id, const StoryRef& where);
+// Whether something in a conversation (its entry in dialogues.json) takes the player to another
+// map: what talking to that person does then doesn't happen, an ending neither.
+bool CanWarp(const nlohmann::ordered_json& conversation);
+
 // Of several endings on one person, puts this one before the one before it (by -1) or after the next (1).
 Edit MovePlace(const std::string& root, const std::string& id, const StoryRef& where, int by);
 

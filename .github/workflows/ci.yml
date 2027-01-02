@@ -169,8 +169,8 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view maze --edit --guide --screenshot mapview/studio-guide.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --map-view Class12F --edit --tool zone --at 1,3 --screenshot mapview/studio-zone.png
 
-      # The story view: The Finals' situations, one selected, and the sample
-      # game's view derived from its data (it has no story.json).
+      # The story view: The Finals' situations, one selected, the sample
+      # game's view derived from its data (it has no story.json), and an ending.
       - name: Story view
         env:
           SDL_AUDIODRIVER: dummy
@@ -183,6 +183,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --select dialogue:exam_clerk --screenshot storyview/exam_clerk.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/RPGEngine --story-view --edit --select "dialogue:exam_clerk#/nodes/ask" --screenshot storyview/exam_clerk_ask.png
           xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game games/sample --story-view --screenshot storyview/sample.png
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/moments --story-view --edit --select ending:home --screenshot storyview/endings.png
 
       - name: Upload story view
         if: always()

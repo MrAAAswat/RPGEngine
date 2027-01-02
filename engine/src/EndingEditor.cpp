@@ -405,6 +405,11 @@ Edit RemovePlace(const std::string& root, const std::string& id, const StoryRef&
     return Made(t, "took away a way to the ending " + Quoted(id), done, out, error);
 }
 
+bool CanWarp(const ordered_json& conversation) {
+    if (conversation.is_object() && conversation.contains("warp") && conversation["warp"].is_string()) return true;
+    return conversation.is_structured() && std::any_of(conversation.begin(), conversation.end(), [](const ordered_json& c) { return CanWarp(c); });
+}
+
 Edit MovePlace(const std::string& root, const std::string& id, const StoryRef& where, int by) {
     const auto spot = where.kind == "npc" ? SpotOf(where) : std::nullopt;
     const Target t = Find(root, where);

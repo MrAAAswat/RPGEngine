@@ -92,6 +92,11 @@ int MapViewer::Run(const std::string& map, const Shot& shot, bool edit, bool edi
     if (m_Model.HasGame())
         m_Shell.AddItem("Game", "Title and menu...", [this] { m_Panel.OpenGame(m_Model); },
                         [this] { return m_Editing ? std::string() : std::string("Turn EDIT on to change them"); });
+    if (m_Model.HasGame())
+        m_Shell.AddItem("Game", "Endings...", [this] {   // they are in the Story panel, which says why if they can't be changed
+            m_Story->OpenEndings();
+            m_Shell.Focus("Story");
+        });
     AddPanels();
     Show(map);
     m_PinnedX = shot.x;

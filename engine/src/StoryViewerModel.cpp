@@ -257,7 +257,7 @@ std::string StoryViewerModel::VsCodeUrl(const Spot& spot) {
 std::string StoryViewerModel::NodeIn(const std::string& text) {
     size_t best = std::string::npos;
     std::string found;
-    for (const char* topic : {"situation", "flag"}) {
+    for (const char* topic : {"situation", "flag", "ending"}) {
         const std::string mark = std::string(topic) + " \"";
         const size_t at = text.find(mark);
         if (at == std::string::npos || at >= best) continue;

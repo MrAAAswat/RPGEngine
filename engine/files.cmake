@@ -123,6 +123,7 @@ set(SRC_FILES
     EditorContext.cpp
     EditorShell.cpp
     StoryPanel.cpp
+    StoryPanelEndings.cpp
     StoryEditor.cpp
     DialogueEditor.cpp
     TextWrap.cpp
