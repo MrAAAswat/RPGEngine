@@ -278,6 +278,28 @@ TEST_F(StoryPanelTest, AnEndingIsMadeInTheEndingsView) {
     EXPECT_FALSE(panel->Select("ending:the_last_bus"));
 }
 
+// An ending whose page asks about a flag and an item: what is ticked goes into the script that shows it.
+class StoryPanelLookTest : public StoryPanelTest {
+protected:
+    void Prepare() override {
+        std::ofstream(fs::u8path(Root()) / "data" / "story.json", std::ios::binary)
+            << R"({ "situations": [], "endings": [{ "id": "gone", "title": "Gone", "pages": [{ "if": [{"flag": "met_ta1"}, {"has_item": "StudentCard"}], "lines": ["Gone."] }] }] })";
+    }
+};
+
+TEST_F(StoryPanelLookTest, TicksGoIntoTheScript) {
+    ASSERT_TRUE(panel->OpenEndings("gone"));
+    Frames(2);
+    EXPECT_NE(panel->LookScript().find(R"(do [{"clear_flag":"met_ta1"},{"if":[{"has_item":)"), std::string::npos) << panel->LookScript();
+    ASSERT_TRUE(Click("/ending_", {"look", "###met_ta1"}));
+    ASSERT_TRUE(Click("/ending_", {"look", "###StudentCard"}));
+    EXPECT_NE(panel->LookScript().find(R"(do [{"set_flag":"met_ta1"},{"give_item":{"count":1,"item":"StudentCard"}},{"ending":"gone"}])"), std::string::npos)
+        << panel->LookScript();
+    ASSERT_TRUE(Click("/ending_", {"look", "###met_ta1"}));
+    EXPECT_NE(panel->LookScript().find(R"(do [{"clear_flag":"met_ta1"},{"give_item")"), std::string::npos) << panel->LookScript();
+    EXPECT_EQ(Data(), before);
+}
+
 // A file saved half typed changes nothing on the panel until it is whole again: the
 // conversation stays open, and so does a story that has only endings.
 class StoryPanelHalfTypedTest : public StoryPanelTest {

@@ -1,0 +1,16 @@
+# Look at the page of the ending home.
+# Written by the story view (LookAtPage::Script); a new game, so no save is touched.
+wait_until state TITLE max 600
+press Z                     # New game (the run's user folder has no saves)
+wait_until state OVERWORLD max 600
+settle                      # what the game says as it starts
+do [{"set_flag":"watchman_saw"},{"ending":"home"}]
+wait_until screen.id home max 600
+expect flags.watchman_saw true
+dump page
+# To here it is what the Studio writes (LookAtPageTest keeps the two the same). The flag also sets
+# off a page after which the player goes on: that one came first, and was turned.
+expect screen.lines ["You are home.", "Somebody saw you go."]
+expect screen.over true
+press Z
+wait_until state TITLE max 120

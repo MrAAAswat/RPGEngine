@@ -95,7 +95,8 @@ void Usage() {
                  "                 [--screenshot FILE [--at X,Y [--person|--play]] [--camera X,Y] [--prop ID|--tile ID] [--tool NAME]\n"
                  "                 [--state start|F1,F2] [--guide] [--form game]] [--simple] [--import DIR|PNG] | --bench N\n"
                  "                 (the Studio opens the map a new game starts on if none is named)\n"
-                 "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple] [--screenshot FILE [--form NAME]]\n"
+                 "       RPGEngine --story-view [--edit|--edit-copy] [--select ID] [--simple]\n"
+                 "                 [--screenshot FILE [--form NAME] [--window WxH]]\n"
                  "       RPGEngine --story-script SITUATION [--out FILE] [--play] | --story-scripts DIR [--play]\n"
                  "  --check         check all game content; prints file: where: problem as it finds them (exit 1 if any),\n"
                  "                  then warnings, then what one order of play can miss for good (exit 3: no problems,\n"
@@ -231,7 +232,7 @@ int RunContentTool(int argc, char** argv) {
          {"--compare-dumps", 2, 2, {}, {"--max-pixels"}},
          {"--story-script", 1, 1, {"--play"}, {"--out"}},
          {"--story-scripts", 1, 1, {"--play"}, {}},
-         {"--story-view", 0, 0, {"--edit", "--edit-copy", "--simple"}, {"--select", "--screenshot", "--form"}}});
+         {"--story-view", 0, 0, {"--edit", "--edit-copy", "--simple"}, {"--select", "--screenshot", "--form", "--window"}}});
     if (!map.error.empty()) { std::cerr << map.error << '\n'; return 2; }
     if (map.tool == "--map-image") return ContentTools::MapImageCommand(map, std::cout);
     if (map.tool == "--map-palette") return ContentTools::MapPaletteCommand(map, std::cout);
@@ -257,6 +258,14 @@ int RunContentTool(int argc, char** argv) {
         shot.editCopy = map.flags.count("--edit-copy") > 0;
         shot.edit = map.flags.count("--edit") > 0 || shot.editCopy || !shot.form.empty();
         shot.simple = map.flags.count("--simple") > 0;
+        if (const auto it = map.flags.find("--window"); it != map.flags.end()) {   // a form longer than the window
+            const auto size = ParseWindowSize(it->second);
+            if (!size || shot.file.empty()) {
+                std::cerr << "--story-view: --window WxH is for a --screenshot, such as 1280x1000" << std::endl;
+                return 2;
+            }
+            std::tie(shot.width, shot.height) = *size;
+        }
         return RunStoryViewer(shot);
     }
     if (map.tool == "--map-view") {   // has a window, but no game

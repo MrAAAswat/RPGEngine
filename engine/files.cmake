@@ -109,6 +109,7 @@ set(SRC_FILES
     Story.cpp
     EndingEditor.cpp
     Endings.cpp
+    LookAtPage.cpp
     EndingScreen.cpp
     StoryIndex.cpp
     StoryReach.cpp
@@ -249,6 +250,7 @@ set(INCLUDE_FILES
     Story.hpp
     EndingEditor.hpp
     Endings.hpp
+    LookAtPage.hpp
     EndingScreen.hpp
     StoryIndex.hpp
     StoryReach.hpp
@@ -336,6 +338,7 @@ set(TEST_FILES
     StoryTest.cpp
     EndingEditorTest.cpp
     EndingTest.cpp
+    LookAtPageTest.cpp
     StoryIndexTest.cpp
     StoryReachTest.cpp
     StorySearchTest.cpp

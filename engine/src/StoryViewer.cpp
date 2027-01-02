@@ -18,6 +18,7 @@ int StoryViewer::Run(const Shot& shot) {
         std::cerr << "story-view: can't open a window" << std::endl;
         return 1;
     }
+    if (shot.width > 0) SDL_SetWindowSize(window, shot.width, shot.height);
     StoryPanel panel(ResourcePaths::Root());
     if (!shot.select.empty() && !panel.Select(shot.select)) {
         std::cerr << "story-view: nothing in the story is called " << shot.select << std::endl;

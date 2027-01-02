@@ -80,7 +80,9 @@ jobs:
           for s in tests/play/behaviour/*.play; do
             xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/behaviour --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           done
-          # Scripts to the moments of a small game with endings.
+          # The Studio's Look at the page, and scripts to the moments of a small game with endings.
+          s=tests/play/moments/look_at_page.play
+          xvfb-run -a -s "-screen 0 1280x720x24" ./build/games/data/RPGEngineStudio --game tests/play/moments --script "$s" || { echo "::error::$s failed (exit $?)"; status=1; }
           xvfb-run -a -s "-screen 0 1280x720x24" cmake -DSTUDIO=build/games/data/RPGEngineStudio -DSOURCE=. -DOUT=playtest/moments -P tests/StoryEndings.cmake || { echo "::error::the scripts to moments with endings failed"; status=1; }
           # The player with a game beside it, in a folder named with letters of any kind.
           xvfb-run -a -s "-screen 0 1280x720x24" cmake -DPLAYER=build/games/data/RPGEnginePlayer -DSOURCE=. -DOUT=player-folder -P tests/PlayerFolder.cmake || { echo "::error::the player with a game beside it failed"; status=1; }

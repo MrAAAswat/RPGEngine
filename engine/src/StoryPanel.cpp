@@ -323,7 +323,6 @@ void StoryPanel::Draw(EditorContext& context) {
 }
 
 void StoryPanel::PlaySituation(const std::string& id) {
-    namespace fs = std::filesystem;
     if (!m_Plays || m_PlaysStamps != m_Stamps) {   // the files changed since the last search
         m_Plays = std::make_unique<StoryScript::Written>(StoryScript::ForGame(StoryScript::Ending::PLAY));
         m_PlaysStamps = m_Stamps;
@@ -335,22 +334,23 @@ void StoryPanel::PlaySituation(const std::string& id) {
                    (why != m_Plays->missing.end() ? "no way to \"" + id + "\": " + why->second : "no situation \"" + id + "\"") + ".";
         return;
     }
+    const std::string error = StartGame(StoryScript::FileName(id), it->second);
+    m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
+                             : "Play this situation: " + error;
+}
+
+std::string StoryPanel::StartGame(const std::string& file, const std::string& text) {
+    namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path dir = fs::absolute(fs::u8path("mapview") / "play", ec);
     fs::create_directories(dir, ec);
-    const fs::path script = dir / fs::u8path(StoryScript::FileName(id));
+    const fs::path script = dir / fs::u8path(file);
     {
         std::ofstream f(script, std::ios::binary);
-        f << it->second;
-        if (!f) {
-            m_Status = "Play this situation: cannot write " + script.u8string();
-            return;
-        }
+        f << text;
+        if (!f) return "cannot write " + script.u8string();
     }
-    const std::string error =
-        ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
-    m_Status = error.empty() ? "Playing to \"" + id + "\" in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
-                             : "Play this situation: " + error;
+    return ProcessLauncher::LaunchSelf({"--script", script.u8string(), "--out", (dir / "run").u8string()}, (dir / "run.log").u8string());
 }
 
 std::string StoryPanel::About() const {

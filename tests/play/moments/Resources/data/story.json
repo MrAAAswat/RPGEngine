@@ -9,6 +9,7 @@
   "endings": [
     { "id": "part_one", "title": "The end of part one", "goOn": true, "pages": [{ "lines": ["A light."] }] },
     { "id": "dream", "title": "A dream", "goOn": true, "once": true, "pages": [{ "lines": ["Water, and a bell."] }] },
-    { "id": "home", "title": "Home", "pages": [{ "lines": ["You are home."] }] }
+    { "id": "home", "title": "Home", "pages": [
+        { "if": [{ "flag": "watchman_saw" }], "lines": ["You are home.", "Somebody saw you go."], "else": ["You are home."] }] }
   ]
 }

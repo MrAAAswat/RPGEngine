@@ -27,6 +27,7 @@
 #include "EditJournal.hpp"
 #include "EditorShell.hpp"
 #include "EndingEditor.hpp"
+#include "LookAtPage.hpp"
 #include "RuleForm.hpp"
 #include "StoryEditor.hpp"
 #include "StoryScript.hpp"
@@ -68,6 +69,7 @@ public:
     bool EndingsOpen() const { return m_EndingsOpen; }
     std::string OpenEnding();                  // the ending shown there; "" if there is none
     std::vector<std::string> EndingPlaces();   // what leads to it, as the view says it
+    std::string LookScript();   // what "Look at the page" plays, as its ticks are
     const std::string& GameTitle() const { return m_Title; }
     std::string About() const;   // the toolbar's line: what the blocks are
     const std::string& Status() const { return m_Status; }   // the line under the panel
@@ -125,9 +127,11 @@ private:
     void DrawEnding(EditorContext& context);
     void DrawEndingPages(const nlohmann::ordered_json& entry, const std::string& id, float room);
     void DrawEndingPlaces(EditorContext& context, const std::string& id, float room);
+    void DrawLookAtPage(const std::string& id);
     void RefreshEndings();   // what the view shows, as the files have it
     nlohmann::ordered_json EndingEntry(const std::string& id) const;   // in story.json ("": the first); null if it isn't there
     std::string PersonName(int id) const;
+    std::string TitleOf(const std::string& ending) const;
     std::string AnswerText(const Answer& a) const;
     std::string FlagText(const std::string& flag) const;   // what story.json says it means
     std::string PlaceText(const EndingEditor::Found& found) const;
@@ -147,6 +151,8 @@ private:
 
     // ---- Play this situation ----
     void PlaySituation(const std::string& id);
+    // Writes the script under mapview/play/ and starts the game with it, not waited for; or why it can't.
+    static std::string StartGame(const std::string& file, const std::string& script);
     std::string m_PlayWanted;   // started once the status line saying so has been drawn
     int m_PlayWait = 0;
     std::unique_ptr<StoryScript::Written> m_Plays;   // the scripts of the last search, while the files are as they were
@@ -223,7 +229,10 @@ private:
         std::vector<Person> people;
         std::vector<Answer> answers;
         std::vector<std::string> zones;
+        LookAtPage::Asked asked;
+        std::string over;   // LookAtPage::OverAtStart
     } m_Now;
+    LookAtPage::Ticks m_Ticks;
     struct Adding {   // the place being put together
         int when = 0, only = 0;
         std::string which, onlyWhich;

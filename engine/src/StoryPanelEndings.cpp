@@ -97,6 +97,43 @@ std::vector<std::string> StoryPanel::EndingPlaces() {
     return out;
 }
 
+void StoryPanel::DrawLookAtPage(const std::string& id) {
+    ImGui::SeparatorText("Look at the page");
+    if (!m_Game->Outline().FindEnding(id)) {
+        ImGui::TextDisabled("It has a mistake to put right first.");
+        return;
+    }
+    const LookAtPage::Asked& asked = m_Now.asked;
+    const bool ticks = !asked.flags.empty() || !asked.items.empty();
+    const auto tick = [&](const std::string& words, const std::string& name, std::set<std::string>& in) {
+        bool on = in.count(name) > 0;
+        if (!ImGui::Checkbox((words + "###" + name).c_str(), &on)) return;
+        if (on) in.insert(name);
+        else in.erase(name);
+    };
+    if (ticks) ImGui::TextDisabled("It asks about these. Tick what is so:");
+    ImGui::PushID("look");
+    for (const auto& flag : asked.flags) tick(FlagText(flag), flag, m_Ticks.flags);
+    for (const auto& [item, count] : asked.items)
+        tick("they have " + (count > 1 ? std::to_string(count) + " of " : std::string()) + item, item, m_Ticks.items);
+    ImGui::PopID();
+    if (ticks) ImGui::TextDisabled("What the game says because of these comes before the page.");
+    for (const auto& other : asked.others) ImGui::TextDisabled("It also asks \"%s\", which can't be ticked: it is as in a new game.", other.c_str());
+    if (!m_Now.over.empty())
+        ImGui::TextColored(YELLOW, "The game is over as it starts here (\"%s\" comes at once), so only that page can be seen.", TitleOf(m_Now.over).c_str());
+    if (ImGui::Button("Look at the page")) {
+        const std::string error = StartGame(LookAtPage::FileName(id), LookScript());
+        m_Status = error.empty() ? "The page opens in the game's window; then the keyboard is yours (a new game; its saves are in mapview/play/run/user)."
+                                 : "Look at the page: " + error;
+    }
+}
+
+std::string StoryPanel::LookScript() {
+    RefreshEndings();
+    const StoryEnding* ending = m_Game->Outline().FindEnding(m_Ending);
+    return ending ? LookAtPage::Script(*ending, m_Ticks) : "";
+}
+
 void StoryPanel::RefreshEndings() {
     if (m_Now.generation == m_Generation && m_Now.ending == m_Ending) return;
     if (!EndingEntry(m_Ending).is_object() || m_Ending.empty()) m_Ending = Text(EndingEntry(""), "id");   // taken away
@@ -105,6 +142,10 @@ void StoryPanel::RefreshEndings() {
     m_Now.ending = m_Ending;
     if (!m_Ending.empty()) m_Now.entry = EndingEntry(m_Ending);
     if (const StoryIndex* index = m_Model->Index(); index && !m_Ending.empty()) m_Now.places = EndingEditor::Places(m_Root, *index, m_Ending);
+    if (const StoryEnding* ending = m_Game->Outline().FindEnding(m_Ending)) {
+        m_Now.asked = LookAtPage::AskedBy(*ending);
+        m_Now.over = LookAtPage::OverAtStart();
+    }
     const auto read = [&](const char* file, const char* list) {
         std::ifstream in(fs::u8path(m_Root + "/data/" + file), std::ios::binary);
         const ordered_json j = in ? ordered_json::parse(in, nullptr, false) : ordered_json();
@@ -122,6 +163,11 @@ void StoryPanel::RefreshEndings() {
             for (size_t i = 0; i < node.choices.size(); ++i)
                 m_Now.answers.push_back({tree, node.name, i, node.choices[i].text, node.lines.empty() ? "" : node.lines.back()});
     }
+}
+
+std::string StoryPanel::TitleOf(const std::string& ending) const {
+    const std::string title = Text(EndingEntry(ending), "title");
+    return title.empty() ? ending : title;
 }
 
 std::string StoryPanel::PersonName(int id) const {
@@ -249,6 +295,7 @@ void StoryPanel::DrawEnding(EditorContext& context) {
         ImGui::TextDisabled("A player who hasn't saved starts again.");
     }
     DrawEndingPlaces(context, id, room);
+    DrawLookAtPage(id);
     ImGui::Separator();
     if (ImGui::Button("Take this ending away"))
         if (const StoryIndex* index = m_Model->Index()) Queue(EndingEditor::Remove(m_Root, *index, id));
