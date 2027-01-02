@@ -475,6 +475,11 @@ void MapViewer::DrawFrame() {
         Show(made);
         m_Model.statusLine = status;
     }
+    if (const std::string talk = m_Panel.TakeConversation(); !talk.empty()) {   // from the person window
+        m_Story->OpenConversation(talk);
+        m_Shell.Focus("Story");
+        m_LettersOf = -1;
+    }
 }
 
 void MapViewer::DrawMapPanel() {

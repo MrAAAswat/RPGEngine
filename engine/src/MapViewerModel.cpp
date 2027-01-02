@@ -1,9 +1,13 @@
 #include "MapViewerModel.hpp"
 
+#include "DialogueEditor.hpp"
 #include "Fields.hpp"
 #include "FriendlyErrors.hpp"
 #include "GameEditor.hpp"
 #include "JsonEdit.hpp"
+#include "NpcEditor.hpp"
+#include "RuleForm.hpp"
+#include "StoryEditor.hpp"
 
 #include "GameConfig.hpp"
 #include "MapChecks.hpp"
@@ -992,6 +996,36 @@ bool MapViewerModel::SetNpcField(int id, const std::string& field, const nlohman
     }
     const std::string name = before.contains("name") && before["name"].is_string() ? " " + before["name"].get<std::string>() : "";
     return WriteFiles({{path, out}}, std::string(remove ? "took out " : "changed ") + "\"" + field + "\" of NPC " + std::to_string(id) + name);
+}
+
+bool MapViewerModel::LetThemChoose(int id, std::string* conversation) {
+    statusLine = WhyNotEditable();
+    if (!statusLine.empty()) return false;
+    SyncJournal();
+    const std::string npcs = m_Root + "/data/npcs.json", dialogues = m_Root + "/data/dialogues.json";
+    const auto refused = [this](const std::string& why) {
+        statusLine = "nothing was changed: " + why;
+        return false;
+    };
+    const nlohmann::ordered_json entry = NpcEntry(id);
+    if (!entry.is_object()) return refused("NPC " + std::to_string(id) + " is no longer in npcs.json");
+    const nlohmann::ordered_json said = entry.contains("dialogue") ? entry["dialogue"] : nlohmann::ordered_json();
+    if (said.is_string()) return refused("they have a conversation already");
+    if (const std::string why = NpcEditor::ChoiceBlocked(said); !why.empty()) return refused(why);
+    std::string before, people, error, made;
+    if (!StoryEditor::Detail::Read(dialogues, before)) return refused("can't read dialogues.json");
+    const std::string name = entry.contains("name") && entry["name"].is_string() ? entry["name"].get<std::string>() : "";
+    const auto talk = DialogueEditor::NewChoice(
+        before.empty() ? StoryEditor::Detail::NewFile(m_Root, "dialogues.schema.json", {"dialogues"}) : before, name,
+        ArgValue::List(said[0]["lines"]), &made);
+    if (!talk.Ok()) return refused(talk.error);
+    if (!JsonEdit::Apply(m_Journal.Text(npcs), {JsonEdit::Change::Set("npcs", id, "dialogue", made)}, people, error))
+        return refused("npcs.json: " + error);
+    if (!WriteFiles({{npcs, people}, {dialogues, talk.text, before}},
+                    "the player can answer " + (name.empty() ? "NPC " + std::to_string(id) : name) + " now (the conversation " + made + ")"))
+        return false;
+    if (conversation) *conversation = made;
+    return true;
 }
 
 // ---- The game itself: game.json ----

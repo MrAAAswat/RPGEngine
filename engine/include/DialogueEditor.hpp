@@ -87,6 +87,11 @@ struct Result {
 // The file at `path` (as it was read: `before`) changed by `result`, as one step.
 StoryEditor::Edit AsEdit(const std::string& path, const std::string& before, const Result& result);
 
+// A first conversation, from what somebody called `name` says: they ask it, the player answers
+// "Yes." or "No.", and each answer has a node with a line of theirs. `id` is the tree's, made from
+// the name. Its question is the node "ask".
+Result NewChoice(const std::string& text, const std::string& name, const std::vector<std::string>& lines, std::string* id = nullptr);
+
 // Nodes. A name is letters, digits and _.
 // Renames a node and every arrow to it (the start, gotos, choices, present) in one step.
 Result RenameNode(const std::string& text, const std::string& tree, const std::string& from, const std::string& to);

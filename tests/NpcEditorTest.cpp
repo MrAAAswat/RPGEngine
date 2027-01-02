@@ -105,6 +105,28 @@ TEST(NpcEditorTest, AConversationCantReplaceTypedLines) {
     EXPECT_EQ(blocked(R"([{"lines": []}, {"lines": [""]}, {"if": []}])"), "");
 }
 
+TEST(NpcEditorTest, OnlyWhatIsAlwaysSaidCanBecomeAQuestion) {
+    const auto blocked = [](const char* dialogue) { return NpcEditor::ChoiceBlocked(ordered_json::parse(dialogue)); };
+    EXPECT_EQ(blocked(R"([{"lines": ["Tea?"]}])"), "");
+    EXPECT_EQ(blocked(R"([{"if": [], "lines": ["", "Tea?"]}])"), "");   // no condition is always
+    const char* nothing = "Write what they say first: it becomes the question.";
+    for (const char* none : {"null", "[]", R"([{"lines": []}])", R"([{"lines": [""]}])", "[7]"}) EXPECT_EQ(blocked(none), nothing) << none;
+    const char* moments = "They say other things at other moments, which would be lost. It works for somebody who always says the same.";
+    EXPECT_EQ(blocked(R"([{"if": [{"flag": "x"}], "lines": ["Tea?"]}])"), moments);
+    EXPECT_EQ(blocked(R"([{"if": [{"flag": "x"}], "lines": ["Tea?"]}, {"lines": ["Coffee?"]}])"), moments);
+    EXPECT_EQ(blocked(R"([{"lines": ["Tea?"]}, {"lines": ["Coffee?"]}])"), moments);
+}
+
+TEST(NpcEditorTest, LinesBelowWhatIsAlwaysSaidAreNeverSaid) {
+    const auto said = ordered_json::parse(R"([{"if": [{"flag": "x"}], "lines": ["A"]}, {"if": [], "lines": ["B"]}, {"if": [{"flag": "y"}], "lines": ["C"]}, {"lines": ["D"]}])");
+    EXPECT_FALSE(NpcEditor::NeverSaid(said, 0));
+    EXPECT_FALSE(NpcEditor::NeverSaid(said, 1));
+    EXPECT_TRUE(NpcEditor::NeverSaid(said, 2));
+    EXPECT_TRUE(NpcEditor::NeverSaid(said, 3));
+    // What the game leaves out isn't said, so what is below it is.
+    EXPECT_FALSE(NpcEditor::NeverSaid(ordered_json::parse(R"([7, {"lines": "A"}, {"lines": ["B"]}])"), 2));
+}
+
 // The checks name a value of the wrong type; what the editor says about the person goes on without it.
 TEST(NpcEditorTest, ValuesOfTheWrongTypeAreReadAsMissing) {
     const auto all = [](const std::string&) { return true; };

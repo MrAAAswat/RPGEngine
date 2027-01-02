@@ -5,6 +5,7 @@
 #include "ContentTools.hpp"
 #include "EditorContext.hpp"
 #include "ImGuiClick.hpp"
+#include "MapViewerModel.hpp"
 #include "ResourcePaths.hpp"
 #include "StoryPanel.hpp"
 #include "TestHelpers.hpp"
@@ -115,6 +116,8 @@ private:
 };
 
 }  // namespace
+
+constexpr int SAYS_ONE_THING = 105;   // a person of The Finals on NTUT with one thing always said
 
 TEST_F(StoryPanelTest, RenamingAFlagInItsFormAndCtrlZ) {
     ASSERT_TRUE(panel->Select("flag:questioned_professor"));
@@ -298,6 +301,60 @@ TEST_F(StoryPanelLookTest, TicksGoIntoTheScript) {
     ASSERT_TRUE(Click("/ending_", {"look", "###met_ta1"}));
     EXPECT_NE(panel->LookScript().find(R"(do [{"clear_flag":"met_ta1"},{"give_item")"), std::string::npos) << panel->LookScript();
     EXPECT_EQ(Data(), before);
+}
+
+// The person window sends to a conversation made this moment; Poll would look only now and then.
+TEST_F(StoryPanelTest, AConversationJustMadeIsOpenedForEditing) {
+    MapViewerModel map(Root(), Root() + "/mapview");
+    ASSERT_TRUE(map.Open("NTUT")) << map.statusLine;
+    std::string tree;
+    ASSERT_TRUE(map.LetThemChoose(SAYS_ONE_THING, &tree)) << map.statusLine;
+    EXPECT_FALSE(panel->OpenConversation("nobody"));
+    ASSERT_TRUE(panel->OpenConversation(tree)) << panel->Status();
+    EXPECT_TRUE(panel->Editing());
+    EXPECT_EQ(panel->OpenTree(), tree);
+    EXPECT_EQ(panel->OpenNode(), "ask");
+    EXPECT_EQ(ContentTools::Texts(ContentTools::CheckAll()), std::vector<std::string>{});
+}
+
+// The map window and the Story panel each keep their own undo. A change to a file in one ends the
+// other's steps over it, and that one says so.
+TEST_F(StoryPanelTest, AChangeInTheMapWindowEndsThePanelsStepsOverTheSameFile) {
+    MapViewerModel map(Root(), Root() + "/mapview");
+    ASSERT_TRUE(map.Open("NTUT")) << map.statusLine;
+    const auto rename = [&](const char* from, const char* to) {   // in the panel: dialogues.json among others
+        ASSERT_TRUE(panel->Select(std::string("flag:") + from));
+        ASSERT_TRUE(panel->OpenForm("rename"));
+        Frames(3);
+        Type(to);
+        Press(ImGuiKey_Enter);
+        ASSERT_EQ(panel->Status().rfind("Saved: ", 0), 0u) << panel->Status();
+        Frames(2);
+    };
+    rename("questioned_professor", "heard_the_alibi");
+    ASSERT_TRUE(map.LetThemChoose(SAYS_ONE_THING)) << map.statusLine;
+    const auto both = Data();
+    ASSERT_TRUE(panel->Poll(true));
+    EXPECT_NE(panel->Status().find("the undo steps from before that are gone"), std::string::npos) << panel->Status();
+    Frames(2);
+    Press(ImGuiKey_Z, true);
+    EXPECT_EQ(Data(), both);   // nothing is taken back over the other's change
+
+    map.Poll();   // (its own write, and the panel's before it)
+    ASSERT_TRUE(map.CanUndo());
+    rename("heard_the_alibi", "knows_the_alibi");
+    const fs::path talks = fs::u8path(Root()) / "data" / "dialogues.json";
+    fs::last_write_time(talks, fs::last_write_time(talks) + std::chrono::seconds(2));   // as if nobody clicked twice in a second
+    EXPECT_TRUE(map.Poll());
+    EXPECT_FALSE(map.CanUndo());
+    EXPECT_NE(map.statusLine.find("the undo steps from before that are gone"), std::string::npos) << map.statusLine;
+
+    std::ofstream(fs::u8path(Root()) / "data" / "zones.json", std::ios::app) << "\n";   // a file no step is over
+    ASSERT_TRUE(panel->Poll(true));
+    EXPECT_EQ(panel->Status().find("undo steps"), std::string::npos) << panel->Status();
+    Frames(2);
+    Press(ImGuiKey_Z, true);
+    EXPECT_NE(Data().at("dialogues.json").find("heard_the_alibi"), std::string::npos);   // still there to take back
 }
 
 // A file saved half typed changes nothing on the panel until it is whole again: the

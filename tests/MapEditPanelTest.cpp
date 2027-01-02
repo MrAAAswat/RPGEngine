@@ -1,6 +1,7 @@
 // The map editor's panel driven by its keys, without a window: a rectangle
 // selected, copied, pasted and undone; moved with the arrows and deleted; the
 // tools' keys; a palette entry dropped on a cell.
+#include "ImGuiClick.hpp"
 #include "MapEditPanel.hpp"
 #include "MapFixture.hpp"
 #include "PersonWindow.hpp"
@@ -184,6 +185,35 @@ TEST_F(MapEditPanelTest, ThePersonWindowShowsAnEntryWithValuesOfTheWrongType) {
         ImGui::EndFrame();
     }
     EXPECT_EQ(window.Shown(), 103);
+}
+
+// "Let the player choose..." makes the conversation and asks for it to be opened; for somebody who has one, "open it" does.
+TEST_F(MapEditPanelTest, ThePersonWindowMakesAFirstConversation) {
+    f.Data("npcs.json", R"({"npcs": [{"id": 103, "name": "Old man", "texture": "Chief", "dialogue": [{"lines": ["Tea?"]}]}]})");
+    MapViewerModel m(f.Root(), f.Root() + "/mapview");
+    m.Open("R");
+    const Rules rules;
+    PersonWindow window;
+    auto frame = [&] {
+        ImGui::GetIO().DeltaTime = 1.0f / 60;
+        ImGui::NewFrame();
+        window.Draw(m, rules, {});
+        ImGui::EndFrame();
+    };
+    window.Open(103);
+    frame();
+    frame();
+    ASSERT_TRUE(ImGuiClick::Click(frame, "###person", {"Let the player choose..."}));
+    EXPECT_EQ(m.NpcEntry(103)["dialogue"], "old_man") << m.statusLine;
+    EXPECT_EQ(window.Shown(), 0);   // out of the conversation's way
+    EXPECT_EQ(window.TakeConversation(), "old_man");
+    EXPECT_EQ(window.TakeConversation(), "");   // once
+
+    window.Open(103);
+    frame();
+    frame();
+    ASSERT_TRUE(ImGuiClick::Click(frame, "###person", {"open it"}));
+    EXPECT_EQ(window.TakeConversation(), "old_man");
 }
 
 // Game > Title and menu...: Enter saves what was typed as one step, Esc saves nothing.

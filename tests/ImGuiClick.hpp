@@ -28,8 +28,8 @@ inline ImGuiWindow* Window(const std::string& name) {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     for (int i = g.Windows.Size - 1; i >= 0; --i) {
         const std::string full = g.Windows[i]->Name;
-        const size_t at = name[0] == '/' ? full.rfind('/') : 0;
-        if (g.Windows[i]->Active && at != std::string::npos && full.find(name, at) != std::string::npos) return g.Windows[i];
+        const size_t slash = full.rfind('/'), at = full.find(name, name[0] == '/' && slash != std::string::npos ? slash : 0);
+        if (g.Windows[i]->Active && at != std::string::npos && (name[0] == '/' || slash == std::string::npos || slash < at)) return g.Windows[i];
     }
     return nullptr;
 }

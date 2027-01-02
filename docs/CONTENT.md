@@ -16,7 +16,7 @@ All of them run without opening the game window.
 | `RPGEngine --map-view MAP` | Opens the studio: a window with the same picture, redrawn when you save the map or its data, and panels around it (the story, a palette, an inspector, problems, the history of your changes) that you can move, close and open again from **View**. `--screenshot FILE` saves the window as a PNG and quits; with it, `--at X,Y` points at a cell and `--camera X,Y` also turns on **screen**. `--select ID` opens it on the Story panel with that selected, `--reveal npc:101` (or `zone:`, `trigger:`, `dialogue:`, `map:NAME#/row/col`) shows where that is on the map. |
 | `RPGEngine --map-view MAP --edit` | The same window, ready to place props and walls. With `--screenshot`, `--prop ID` or `--tile ID` shows that in hand at the `--at` cell. |
 | `RPGENGINE_RESOURCE_DIR=games/lost_property/Resources LostProperty --map-view MAP --edit` | Another game's maps, in its own folder. The copy in the build folder refuses edits (the next build would overwrite them) unless you pass `--edit-copy`. The sample game's folder has no pictures of its own, and Lost Property's no fonts: their `assets-from.txt` lets the viewer, and the game run on that folder (**Play from here**), take them from the main game's `Resources/`. |
-| `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. **EDIT** (or `--edit`) changes the story there: see "Editing the story without JSON". `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits (`--form situation|flag|rename|remove` with a form open, `--window 1280x1000` for a taller picture). |
+| `RPGEngine --story-view` | Opens a window with the story: story.json's situations as blocks on a timeline, one lane per quest, joined where one comes after another (without a story.json: the flags, items and conversations, joined where one leads to another). Click a block or a name to see what it waits for and every place that sets or reads it; click a place to open it in VS Code (right-click copies `file:line:col`). A red `!` marks what can never be reached. It reads the files again when you save them. **EDIT** (or `--edit`) changes the story there: see "Editing the story without JSON". `--select ID` (`situation:solved`, `flag:met_ta1`) opens with that selected; `--screenshot FILE` saves the window as a PNG and quits (`--form situation|ending|flag|rename|remove` with a form open; an ending: `--select ending:ID`, `--window 1280x1000` for a taller picture). |
 | `RPGEngine --map-palette` | Draws every id you can place, at its real size around its anchor cell, into `mapview/palette.png`, and lists the free ids. |
 | `RPGEngine --schema Resources/schemas` | Regenerates the JSON Schemas after a rule kind is added or changed (a test fails until you do). |
 | `RPGEngine --script tests/play/X.play --hidden` | Plays a script and checks what happens on screen (see `engine/include/PlayScript.hpp`). |
@@ -112,7 +112,12 @@ The conversation is in `Resources/data/dialogues.json`:
 Check: `RPGEngine --check` (a `goto` to a missing node, a node nothing leads to). In a play script,
 `expect choices [...]` and `expect choice "..."` see the menu (`tests/play/exam_office.play`).
 
-**Without JSON:** `RPGEngine --story-view --edit` (or the studio's Story tab with EDIT on), then pick the
+**Without JSON:** in the map editor, **Edit this person...** and press **Let the player choose...**: what they
+say becomes the question, with the answers "Yes." and "No." and a line for each, and the conversation opens for
+you to change. It works for somebody who always says the same; for somebody who has a conversation, **open it**
+goes there. Ctrl+Z in the map takes the whole thing back.
+
+Any conversation: `RPGEngine --story-view --edit` (or the studio's Story tab with EDIT on), then pick the
 conversation in the toolbar's list (or `--select dialogue:porter`). Each node is a box, each arrow a
 `goto`, a choice (its words on it) or a thing shown (dashed). Click a box to change what it says (a line
 each), what it does, where it goes, its choices and what showing each clue leads to; type a new name and
@@ -593,7 +598,8 @@ warnings, the toolbar's **problems** hides them), and pointing at one says what 
    move (standing, wandering, a patrol's cells, looking around), how far they see, **Appears when**,
    **After talking** (the quest flags they set, items they give: pick a kind, then its name from the list,
    or type a new flag), **Says** (lines for each moment, the first whose conditions hold is said; or a
-   conversation from `dialogues.json`) and **Looks different when**. Each change is saved in `npcs.json`
+   conversation from `dialogues.json`; lines below some that are always said are marked *never said*) and
+   **Looks different when**. Each change is saved in `npcs.json`
    at once, as one Ctrl+Z, and a mistake shows in red under its row in the words `--check` uses.
    **Wall green**
    blocks every green cell at once: right for tables and buildings, wrong for trees and roofs, which

@@ -164,6 +164,34 @@ std::string ConversationBlocked(const ordered_json& dialogue) {
     return "";
 }
 
+namespace {
+
+bool Always(const ordered_json& entry) { return !entry.contains("if") || entry["if"].is_null() || entry["if"].empty(); }
+
+}  // namespace
+
+std::string ChoiceBlocked(const ordered_json& dialogue) {
+    bool says = false, moments = dialogue.is_array() && dialogue.size() > 1;
+    if (dialogue.is_array())
+        for (const auto& entry : dialogue) {
+            if (!entry.is_object() || !entry.contains("lines")) continue;
+            const auto lines = ArgValue::List(entry["lines"]);
+            says = says || std::any_of(lines.begin(), lines.end(), [](const std::string& l) { return !l.empty(); });
+            moments = moments || !Always(entry);
+        }
+    if (!says) return "Write what they say first: it becomes the question.";
+    return moments ? "They say other things at other moments, which would be lost. It works for somebody who always says the same." : "";
+}
+
+bool NeverSaid(const ordered_json& dialogue, size_t index) {
+    if (!dialogue.is_array()) return false;
+    for (size_t i = 0; i < index && i < dialogue.size(); ++i) {
+        const ordered_json& e = dialogue[i];
+        if (e.is_object() && e.contains("lines") && e["lines"].is_array() && Always(e)) return true;
+    }
+    return false;
+}
+
 const std::vector<std::string>& MovementTypes() {
     static const std::vector<std::string> types = {"STILL", "WANDER", "PATROL", "LOOK_AROUND"};
     return types;

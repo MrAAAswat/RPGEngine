@@ -241,12 +241,23 @@ bool StoryPanel::Reload(bool first) {
     return true;
 }
 
-bool StoryPanel::Poll() {
-    if (SDL_GetTicks() - m_LastPoll < POLL_MS) return false;
+bool StoryPanel::OpenConversation(const std::string& tree) {
+    Poll(true);
+    const DialogueGraph graph = DialogueGraph::Of(m_DialogueText, tree);
+    if (!OpenDialogue(tree, graph.arrows.empty() ? "" : graph.arrows[0].to)) return false;
+    SetEditing(true);
+    return true;
+}
+
+bool StoryPanel::Poll(bool now) {
+    if (!now && SDL_GetTicks() - m_LastPoll < POLL_MS) return false;
     m_LastPoll = SDL_GetTicks();
     if (StampsOf(m_Root) == m_Stamps) return false;
-    m_Journal.Sync();   // steps over a file saved outside end
+    const size_t steps = m_Journal.History().size();
+    m_Journal.Sync();   // steps over a file saved outside (by the map window too) end
+    const bool lost = m_Journal.History().size() < steps;
     Reload(false);
+    if (lost) m_Status = "A file this panel had changed was saved elsewhere; the undo steps from before that are gone.";
     return true;
 }
 

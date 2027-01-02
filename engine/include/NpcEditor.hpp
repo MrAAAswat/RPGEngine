@@ -43,6 +43,11 @@ std::vector<std::string> Warnings(const nlohmann::json& entry, const std::functi
 // Why the person window can't swap this "dialogue" for a conversation: it has
 // typed lines, which would be lost. "" if there are none.
 std::string ConversationBlocked(const nlohmann::ordered_json& dialogue);
+// Why "Let the player choose..." can't make a conversation of it: only what is always said can
+// become its question. "" if it can.
+std::string ChoiceBlocked(const nlohmann::ordered_json& dialogue);
+// Whether its lines at `index` can never be said, because some above them always are.
+bool NeverSaid(const nlohmann::ordered_json& dialogue, size_t index);
 
 // The entry for people, a line per thing: ("says", "Hello."), ("appears when", "flag met_ta1"), ...
 std::vector<std::pair<std::string, std::string>> Summary(const nlohmann::json& entry);

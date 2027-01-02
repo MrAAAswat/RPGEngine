@@ -54,7 +54,10 @@ public:
     void Draw(EditorContext& context) override;
 
     // Reads the files again if one changed (looks at most every half second); true if it did.
-    bool Poll();
+    bool Poll(bool now = false);   // now: whenever it last looked
+    // A conversation on the canvas, its first node selected, with editing on: where the person window
+    // sends to. The files are read first, since it may be new. False if it isn't there.
+    bool OpenConversation(const std::string& tree);
     // Selects a block or a thing (StoryViewerModel::Select) and brings it into
     // view; "dialogue:ID" opens that conversation on the canvas, and
     // "dialogue:ID#/nodes/NODE" selects one of its nodes; "ending:ID" opens the endings view.
